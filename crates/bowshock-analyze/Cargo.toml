@@ -11,30 +11,28 @@ description = "Bowshock desktop app: the Analyze screen (aerodynamics, stability
 bowshock-ui = { path = "../bowshock-ui" }
 bowshock-app-core = { path = "../bowshock-app-core" }
 iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
-png = "0.18"
-glam = { version = "0.33", features = ["bytemuck"] }
-bytemuck = { version = "1", features = ["derive"] }
 bowshock-model = { path = "../bowshock-model" }
 bowshock-sim = { path = "../bowshock-sim" }
 bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
+# The flow viewer's GPU buffers, camera and screenshots. `cfd` only.
+png = { version = "0.18", optional = true }
+glam = { version = "0.33", features = ["bytemuck"], optional = true }
+bytemuck = { version = "1", features = ["derive"], optional = true }
 # The CFD solver behind the `CFD table` method and the uncertainty bands of its table, and remote compute (the solves run on another computer's GPU over SSH). `cfd` only.
 bowshock-cfd = { workspace = true, features = ["serde", "remote"], optional = true }
 # Flow fixtures (`bowshock_cfd::Field3`) are CBOR, raw-deflated. `cfd` only.
 ciborium = { version = "0.2", optional = true }
 flate2 = { version = "1", optional = true }
 
-# The flow-field fixtures of the viewer's tests are read in every build.
 [dev-dependencies]
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
-ciborium = "0.2"
-flate2 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 toml = "1"
 
 [features]
 default = []
-cfd = ["bowshock-app-core/cfd", "dep:bowshock-cfd", "bowshock-cfd/gpu", "dep:ciborium", "dep:flate2"]
+cfd = ["bowshock-app-core/cfd", "dep:bowshock-cfd", "bowshock-cfd/gpu", "dep:ciborium", "dep:flate2", "dep:png", "dep:glam", "dep:bytemuck"]
 # Accessors the app's own tests use; the app enables it for its tests only.
 test-support = []
 

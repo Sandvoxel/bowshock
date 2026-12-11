@@ -1,7 +1,5 @@
-//! The overlay for dragging an internal part (ring, bulkhead, chute, motor mount, ...) in from the parts bin over the rocket. The
-//! view is in X-ray while it is carried (see `View::sync`), so the ghost shows inside the airframe: a dashed outline of the part
-//! at the body part under the cursor, centred on the cursor's station, with a tag saying where it would land. A body part whose
-//! bore the part does not fit gets a red ⊘ and no target. The target is reported when it changes, the drop on release.
+//! The overlay for dragging an internal part in from the parts bin: a dashed ghost outline at the body part under the cursor, with a tag
+//! for where it would land. The view is X-ray while it is carried; a body part the part does not fit gets a red ⊘ and no target.
 
 use bowshock_model::Rocket;
 use glam::Vec3;

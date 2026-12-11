@@ -20,9 +20,8 @@ fn chute(d: f64, event: DeployEvent) -> InternalKind {
     }
 }
 
-/// The dual-deploy fixture of the app (`write_the_dual_deploy_fixture`): nose | main bay (main chute, cord) | av bay | booster
-/// (drogue, cord, fins, motor). Both canopies come out at the av bay. Without `tether_nose` the main bay has no cord and the
-/// main is chosen to come out of the nose joint instead (the fixture's loose variant): the nose comes down on its own.
+/// The dual-deploy fixture of the app: nose | main bay | av bay | booster; both canopies come out at the av bay.
+/// Without `tether_nose` the main bay has no cord and the nose comes down on its own.
 fn dual_deploy(tether_nose: bool) -> (Rocket, [PartId; 5]) {
     let mut r = Rocket::default();
     let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2286, diameter: 0.0762, tip_radius: 0.0 }).unwrap();
@@ -194,9 +193,8 @@ fn a_flight_with_no_hanging_airframe_is_the_flight_of_before() {
     assert_eq!(old.summary.ground_hit_velocity, same.summary.ground_hit_velocity);
     assert_eq!(old.summary.flight_time, same.summary.flight_time);
     assert!(same.branches.is_empty());
-    // Under a drogue-class canopy (H1) the flight with the sections' plan and the one with none are both broadside, and both take the
-    // airframe's drag area from one formula (`bowshock_model::tumble_drag_area`) on the same outlines (`outline_area`) with the same
-    // fade as the canopy fills, so they agree to the integration's noise.
+    // Under a drogue-class canopy (H1) the flight with the sections' plan and the one with none are both broadside and share the airframe drag area
+    // (`bowshock_model::tumble_drag_area`), so they agree to the integration's noise.
     let (planned, plain) = (simulate(&input), simulate(&SimInput { descent: None, ..input.clone() }));
     assert!((planned.summary.ground_hit_velocity / plain.summary.ground_hit_velocity - 1.0).abs() < 0.001);
     assert!((planned.summary.flight_time / plain.summary.flight_time - 1.0).abs() < 0.001, "{} vs {}", planned.summary.flight_time, plain.summary.flight_time);
@@ -288,9 +286,8 @@ fn the_canopy_spread_of_the_dispersion_is_the_published_one_and_the_runs_carry_t
 
 #[test]
 fn a_dispersion_run_without_dispersions_lands_where_the_flight_does() {
-    // A Monte Carlo run is flown for its summary alone, with long steps through the steady descent (`Fidelity::Summary`): with
-    // nothing dispersed it must still be the reported flight, to within 1 m or 0.5 % of the landing distance, 0.1 s of flight time
-    // and 0.1 % of apogee, for the rocket and every piece that comes down on its own.
+    // A Monte Carlo run flown for its summary (`Fidelity::Summary`) with nothing dispersed must still be the reported flight,
+    // to within 1 m or 0.5 % of landing distance, 0.1 s of flight time and 0.1 % of apogee, for every piece.
     let (dual, [_, _, _, _, mount]) = dual_deploy(false);
     let mut high = dual.clone();
     let id = high.active_config_id();
@@ -335,9 +332,8 @@ fn a_dispersion_run_without_dispersions_lands_where_the_flight_does() {
     }
 }
 
-/// A two-stage rocket with dual deploy around an av bay in each stage, no cord on the drogue sides. Sustainer: nose | payload
-/// bay (drogue at apogee) | sustainer band (av bay) | sustainer tube (main at 200 m, cord, motor, fins). Booster: booster band
-/// (av bay) | booster bay (booster main at apogee) | booster tube (motor, fins).
+/// A two-stage rocket with dual deploy around an av bay in each stage, no cord on the drogue sides.
+/// Sustainer: nose | payload bay | av bay | tube; booster: av bay | booster bay | tube.
 fn two_stage_dual_deploy() -> Rocket {
     let mut r = Rocket::default();
     r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.0762, tip_radius: 0.0 }).unwrap();

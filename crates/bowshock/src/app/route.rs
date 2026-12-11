@@ -15,9 +15,8 @@ use bowshock_chrome::{chrome, prefs, print};
 use bowshock_simulate::simulate;
 
 impl App {
-    /// The modal overlays (unsaved changes, export, print, scale) take everything: Escape cancels, Enter confirms, and only the
-    /// clock, the cursor, the layout, the viewport's size reports and the dialogs' own answers get through. `true` when `message`
-    /// is blocked.
+    /// The modal overlays (unsaved changes, export, print, scale) take everything: Escape cancels, Enter confirms, only the clock, cursor, layout,
+    /// viewport size reports and the dialogs' own answers get through. `true` when `message` is blocked.
     pub(super) fn intercept_modals(&self, message: &mut Message) -> bool {
         use keyboard::key::Named;
         let enter = matches!(message, Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers, .. }) if modifiers.is_empty());

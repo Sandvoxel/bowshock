@@ -7,7 +7,6 @@
 mod kit;
 
 pub use kit::size::*;
-#[allow(unused_imports)]
 pub use kit::text;
 pub use kit::Palette as Tokens;
 

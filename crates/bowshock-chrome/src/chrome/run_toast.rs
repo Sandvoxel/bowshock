@@ -22,9 +22,8 @@ pub const MAX_ROWS: usize = 4;
 /// The mono size of a flight's numbers.
 const STATS_SIZE: f32 = 11.5;
 
-/// The toast layer, when there is a report to show and the screen is not Simulate. A finished report that has outlived its time is
-/// not drawn even if the frame clock that clears it has not ticked (it stops while nothing animates), so a stale toast never
-/// covers the panel of another screen.
+/// The toast layer, when there is a report to show and the screen is not Simulate. A finished report that outlived its time
+/// is not drawn even if the frame clock that clears it has not ticked.
 pub fn run_toast(ctx: &Ctx) -> Option<Element<'_, Message>> {
     let report = ctx.run.as_ref()?;
     if ctx.mode == Mode::Simulate || report.until.is_some_and(|until| Instant::now() >= until) {

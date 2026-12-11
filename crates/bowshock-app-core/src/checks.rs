@@ -1,12 +1,5 @@
-//! The checks the app raises (status-strip issues, Inspector notes, picker chips, Simulate verdicts) as data: each one can be
-//! switched off and most have a threshold. They are a user setting (Preferences > Checks, kept in `app/settings.rs`), so they follow
-//! the person to every rocket. Checks that make a flight impossible (no parts, no motor, a motor the database does not know) are
-//! locked on. The stability bands (marginal / stable / over-stable) are not here: they belong to the document (Inspector, Rocket,
-//! Stability limits).
-//!
-//! [`Checks`] holds what differs from the defaults. [`Checks::limits`] is the part the health list of `bowshock_sim::from_model`
-//! judges by; everything else is read by its own producer: `build/inspector/health.rs` (flutter, ejection delay, packing, descent),
-//! `simulate` (rail exit, stability off the rail, landing) and the motor chooser.
+//! The checks the app raises (issues, Inspector notes, chips, verdicts) as data: each can be switched off and most have a threshold.
+//! A user setting (Preferences > Checks); [`Checks::limits`] feeds `bowshock_sim::from_model`, the rest is read by its producer. Flight-blocking checks are locked on.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -395,9 +388,8 @@ impl Checks {
         self.off.is_empty() && self.values.is_empty()
     }
 
-    /// These checks with the overrides of `rocket` applied: what a document's warnings, verdicts and chips judge by. An override
-    /// switches a check on or off whatever the user's setting is (a locked check stays on) and its threshold replaces the user's,
-    /// even when it equals the shipped default. An id this build does not know is skipped.
+    /// These checks with `rocket`'s overrides applied: an override switches a check on or off (a locked one stays on) and replaces its threshold.
+    /// An id this build does not know is skipped.
     pub fn with_overrides(&self, rocket: &Rocket) -> Checks {
         let mut out = self.clone();
         for (key, over) in rocket.check_overrides() {

@@ -58,9 +58,8 @@ pub struct Launch {
     pub wind_speed: f64,
     /// Direction the ground wind blows *from*, clockwise from north (rad), meteorological convention.
     pub wind_from: f64,
-    /// The wind above the ground, ascending in altitude: the ground wind is the point at 0 m, the wind's east and north
-    /// components vary linearly between points and hold above the top one (see [`Launch::wind_at`]). Empty for a wind that
-    /// is the same at every altitude.
+    /// The wind above the ground, ascending in altitude: linear in east and north between points, held above the top one (see [`Launch::wind_at`]).
+    /// Empty for a wind that is the same at every altitude.
     pub wind_levels: Vec<WindPoint>,
     /// Gust intensity.
     pub turbulence: Turbulence,
@@ -148,10 +147,8 @@ pub enum Deploy {
 }
 
 impl Deploy {
-    /// Whether the trigger makes a drogue: a device that opens at apogee or at ejection, before any main. Under drogue-class
-    /// canopies alone the airframe hangs broadside, `0.56 A_profile + 1.42 A_fin` (hypothesis H1 of
-    /// `docs/research/descent-preregistration.md`, adopted after its pre-registered test; Niskanen 2013), not end-on; once a
-    /// canopy of any other trigger (a main) is open on the body, the airframe hangs end-on at [`HANGING_CD`].
+    /// Whether the trigger makes a drogue (apogee or ejection, before any main): under drogue-class canopies alone the airframe hangs broadside,
+    /// `0.56 A_profile + 1.42 A_fin` (Niskanen 2013); with any other canopy open it hangs end-on at [`HANGING_CD`].
     pub fn drogue_class(&self) -> bool {
         matches!(self, Deploy::Apogee | Deploy::Ejection)
     }
@@ -201,13 +198,8 @@ pub struct DescentJoint {
     pub tethered: bool,
 }
 
-/// How the airframe comes apart under recovery, from `bowshock_model::Rocket::recovery_plan`: the sections of every stage, the
-/// joints that open when a device deploys and which section each device hangs from. A body of the descent is a set of
-/// sections tied together (a joint that has not opened, or that is tethered, ties its two sides, and so does a stage
-/// separation until the stage is dropped), flown as a point mass of their dry mass whose airframe drag is the tumble
-/// drag (0.56 / 1.42, Niskanen 2013) (no canopy) or a modest end-on drag (hanging under one). The upper stack only has the sections of the
-/// stages still on it; a dropped stage comes apart under its own devices with its own sections (see `branch.rs`). Without one
-/// ([`SimInput::descent`] `None`) the rocket stays one body and its airframe drag fades out as a canopy fills.
+/// How the airframe comes apart under recovery (`bowshock_model::Rocket::recovery_plan`): sections, the joints a device opens, and where each device hangs.
+/// Without one ([`SimInput::descent`] `None`) the rocket stays one body and its airframe drag fades out as a canopy fills.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Descent {
     /// The sections, fore to aft.
@@ -221,9 +213,8 @@ pub struct Descent {
     pub motor_sections: Vec<usize>,
 }
 
-/// Axial drag coefficient, on its cross-section, of a section hanging in line under a canopy. An own estimate: the zero-lift
-/// build-up gives the whole bundled example 0.55 at 10-40 m/s, and a section in the canopy's wake sees a little less (see the
-/// module docs of [`crate::flight`]).
+/// Axial drag coefficient, on its cross-section, of a section hanging in line under a canopy: an own estimate, a little under the 0.55
+/// that the zero-lift build-up gives the bundled example at 10-40 m/s.
 pub const HANGING_CD: f64 = 0.5;
 
 /// Which equations of motion fly the rocket.
@@ -232,11 +223,8 @@ pub enum FlightModel {
     /// Three degrees of freedom: a point mass whose axis always points into the relative wind (perfect weathercocking, no angle
     /// of attack), Niskanen (2009) section 4.2. Kept for regression and fast sweeps.
     PointMass,
-    /// Rigid body with quaternion attitude: pitch, yaw and roll dynamics under the normal force at the centre of pressure
-    /// about the moving centre of gravity, aerodynamic, body-crossflow and jet damping, thrust along the body axis, and the
-    /// moments of inertia of the parts and of the burning propellant. Wind and gusts produce angle of attack and the rocket
-    /// weathercocks, oscillating about the relative wind with the damping of the design. Under a deployed parachute the descent
-    /// reverts to the point-mass model.
+    /// Rigid body with quaternion attitude: pitch, yaw and roll dynamics, aerodynamic, crossflow and jet damping, inertias of the parts and burning propellant.
+    /// Under a deployed parachute the descent reverts to the point-mass model.
     #[default]
     RigidBody,
 }
@@ -261,9 +249,8 @@ pub struct SimInput {
     pub drag_tables: Vec<Option<DragTable>>,
     /// How the airframe comes apart under recovery; `None` keeps the rocket one body (see [`Descent`]).
     pub descent: Option<Descent>,
-    /// The ground round the pad: everything that comes down lands where it meets it (altitude above the pad at or under the
-    /// terrain's height there). `None` is flat ground at the pad's level, the default. Altitudes (apogee, altitude
-    /// deployments, the wind profile) stay measured from the pad.
+    /// The ground round the pad: everything that comes down lands where it meets it. `None` is flat ground at the pad's level.
+    /// Altitudes (apogee, deployments, wind profile) stay measured from the pad.
     pub terrain: Option<Arc<Terrain>>,
     /// Whether the motor exhaust takes drag off the base while a motor burns (the jet model); default `true`. `false` is a diagnostic for comparison
     /// tools: the base keeps its power-off drag, and the thrust, including its rise with altitude, is unchanged.

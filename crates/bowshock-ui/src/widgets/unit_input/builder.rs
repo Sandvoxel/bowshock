@@ -45,9 +45,8 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
         self
     }
 
-    /// Published with the raw text (`0.5 * {body_tube#3.od}`) and the unit it was typed in instead of
-    /// [`on_commit`](Self::on_commit) when a committed expression contains references. The expression has already been
-    /// evaluated with the [`resolver`](Self::resolver).
+    /// Published with the raw text and the unit it was typed in, instead of [`on_commit`](Self::on_commit), when a committed
+    /// expression contains references. The expression has been evaluated with the [`resolver`](Self::resolver).
     pub fn on_formula(mut self, f: impl Fn(String, &'static Unit) -> M + 'a) -> Self {
         self.on_formula = Some(Box::new(f));
         self

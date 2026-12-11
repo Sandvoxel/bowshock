@@ -1,6 +1,5 @@
-//! The document edits the lanes make: moving a part to a station, changing a length by one of its ends, the targets a carried
-//! part would land on, snapping to faces, and adding a part at a station. Pure functions on [`Rocket`], applied by the lanes'
-//! `update` through `ctx.doc` (so they undo like every other edit), and unit-tested here.
+//! The document edits the lanes make: moving or resizing a part, landing targets for carried parts and snapping to faces. Pure functions
+//! on [`Rocket`] applied through `ctx.doc` by the lanes' `update` (so they undo like other edits).
 
 use crate::build::parts_bin::items::end_landing;
 use bowshock_model::{Dim, InternalKind, PartId, PartKind, RadialKind, Rocket};
@@ -30,14 +29,8 @@ pub fn tube_at(rocket: &Rocket, station: f64) -> Option<PartId> {
     Some(parts[i].id)
 }
 
-/// Station of the fore face of axial part `id`.
-fn fore_of(rocket: &Rocket, id: PartId) -> Option<f64> {
-    rocket.part_station(id)
-}
-
-/// Why dragging part `id` to a fore edge at `start` is refused (and does nothing), if it is: a part of a pod keeps its place in
-/// the pod's stack (the airframe reorders by dragging in the viewport or the parts bin, not in the lanes), and a radial or
-/// internal part of a pod cannot be carried out of the pod. `None` for every other drag.
+/// Why dragging part `id` to a fore edge at `start` is refused, if it is: a pod's airframe parts keep their order (reorder in the viewport
+/// or parts bin), and a radial or internal part of a pod cannot leave it.
 pub fn refusal(rocket: &Rocket, id: PartId, start: f64) -> Option<&'static str> {
     let pod = rocket.pod_of(id)?;
     if rocket.part(id).is_some() {
@@ -48,17 +41,14 @@ pub fn refusal(rocket: &Rocket, id: PartId, start: f64) -> Option<&'static str> 
     (start < fore - 1e-9 || start > aft + 1e-9).then_some("A part cannot be dragged out of its pod")
 }
 
-/// Moves part `id` (radial or internal; axial parts reorder through the viewport's drag path) so its fore edge is at `start`.
-/// An internal part stops at the walls of the tube it is in (a coupler or an inner tube may hang out past them, see
-/// `Rocket::internal_offset`); a radial one may go on to the next tube. A pod set moves along its
-/// parent; a part of a pod moves along the pod's parts and stays in the pod (see [`refusal`]: an axial part of a pod does not
-/// move). Returns whether anything was applied.
+/// Moves radial or internal part `id` so its fore edge is at `start` (axial parts reorder via the viewport); true if applied. An internal
+/// part stops at its tube's walls (`Rocket::internal_offset`), a radial one may go on to the next tube, a pod's parts stay in the pod.
 pub fn move_part(rocket: &mut Rocket, id: PartId, start: f64) -> bool {
     if refusal(rocket, id, start).is_some() {
         return false;
     }
     if let Some(pod) = rocket.radial(id).filter(|r| r.kind.is_pod()) {
-        let Some(fore) = fore_of(rocket, pod.parent) else { return false };
+        let Some(fore) = rocket.part_station(pod.parent) else { return false };
         return rocket.set_dim(id, Dim::Position, start - fore).is_some();
     }
     if rocket.pod_of(id).is_some() {
@@ -71,12 +61,12 @@ pub fn move_part(rocket: &mut Rocket, id: PartId, start: f64) -> bool {
         let Some(parent) = (if within(parent_now) { Some(parent_now) } else { tube_at(rocket, start) }) else {
             return false;
         };
-        let Some(fore) = fore_of(rocket, parent) else { return false };
+        let Some(fore) = rocket.part_station(parent) else { return false };
         return rocket.move_radial(id, parent, start - fore, angle).is_ok();
     }
     if let Some(part) = rocket.internal(id) {
         let parent = part.parent;
-        let Some(fore) = fore_of(rocket, parent) else { return false };
+        let Some(fore) = rocket.part_station(parent) else { return false };
         return rocket.move_internal(id, parent, start - fore).is_ok();
     }
     false
@@ -87,7 +77,7 @@ pub fn move_part(rocket: &mut Rocket, id: PartId, start: f64) -> bool {
 fn move_in_pod(rocket: &mut Rocket, id: PartId, start: f64) -> bool {
     if let Some(radial) = rocket.radial(id) {
         let (parent_now, angle) = (radial.parent, radial.angle);
-        let (Some(fore_now), Some((_, aft_now))) = (fore_of(rocket, parent_now), rocket.part_span(parent_now)) else { return false };
+        let (Some(fore_now), Some((_, aft_now))) = (rocket.part_station(parent_now), rocket.part_span(parent_now)) else { return false };
         if start >= fore_now - 1e-9 && start < aft_now {
             return rocket.set_dim(id, Dim::Position, start - fore_now).is_some();
         }
@@ -95,11 +85,11 @@ fn move_in_pod(rocket: &mut Rocket, id: PartId, start: f64) -> bool {
         let under =
             body.parts().iter().find(|p| rocket.part_span(p.id).is_some_and(|(a, b)| start >= a - 1e-9 && start < b)).or(body.parts().last()).map(|p| p.id);
         let Some(parent) = under else { return false };
-        let Some(fore) = fore_of(rocket, parent) else { return false };
+        let Some(fore) = rocket.part_station(parent) else { return false };
         return rocket.move_radial(id, parent, start - fore, angle).is_ok();
     }
     if let Some(part) = rocket.internal(id) {
-        let Some(fore) = fore_of(rocket, part.parent) else { return false };
+        let Some(fore) = rocket.part_station(part.parent) else { return false };
         return rocket.set_dim(id, Dim::Position, start - fore).is_some();
     }
     false
@@ -132,7 +122,7 @@ fn radial_with_extent(kind: &RadialKind, extent: f64) -> Option<RadialKind> {
 /// the aft end of a fin or lug, either end of an internal part (kept inside its tube). Returns whether anything was applied.
 pub fn resize_part(rocket: &mut Rocket, id: PartId, end: End, station: f64) -> bool {
     if let Some(part) = rocket.part(id) {
-        let Some(fore) = fore_of(rocket, id) else { return false };
+        let Some(fore) = rocket.part_station(id) else { return false };
         if end == End::Fore {
             return false;
         }
@@ -140,7 +130,7 @@ pub fn resize_part(rocket: &mut Rocket, id: PartId, end: End, station: f64) -> b
         return rocket.set_kind(id, kind);
     }
     if let Some(radial) = rocket.radial(id) {
-        let Some(fore) = fore_of(rocket, id) else { return false };
+        let Some(fore) = rocket.part_station(id) else { return false };
         if end == End::Fore {
             return false;
         }
@@ -150,7 +140,7 @@ pub fn resize_part(rocket: &mut Rocket, id: PartId, end: End, station: f64) -> b
     }
     if let Some(part) = rocket.internal(id) {
         let (parent, kind) = (part.parent, part.kind.clone());
-        let (Some(fore), Some((tube_fore, tube_aft))) = (fore_of(rocket, id), rocket.part_span(parent)) else { return false };
+        let (Some(fore), Some((tube_fore, tube_aft))) = (rocket.part_station(id), rocket.part_span(parent)) else { return false };
         let aft = fore + kind.extent();
         // A coupler may run past the tube's ends (it joins the next section) and so may an inner tube (a motor mount sticking out
         // of the back, or up into the section ahead); anything else stops at the walls.
@@ -169,9 +159,8 @@ pub fn resize_part(rocket: &mut Rocket, id: PartId, end: End, station: f64) -> b
     }
 }
 
-/// Where Shift snaps a part spanning `[start, start + extent]`: the shift that brings either of its faces onto the nearest
-/// face in `faces` that is within `tolerance` metres, else `start` unchanged. A face of `flush` (the ends of the tube a motor
-/// mount is in) within `tolerance` wins over any other face, however near.
+/// Where Shift snaps a part spanning `[start, start + extent]`: the shift bringing either face onto the nearest of `faces` within `tolerance`
+/// metres, else `start`. A `flush` face (the ends of a motor mount's tube) within `tolerance` wins over any other.
 pub fn snap_span(start: f64, extent: f64, flush: &[f64], faces: &[f64], tolerance: f64) -> f64 {
     let nearest = |faces: &[f64]| {
         let mut best: Option<f64> = None;
@@ -218,20 +207,18 @@ pub fn nearest_node(rocket: &Rocket, kind: &PartKind, start: f64) -> Option<(usi
 /// tube). `None` for an empty rocket.
 pub fn radial_landing(rocket: &Rocket, kind: &RadialKind, start: f64) -> Option<(PartId, f64)> {
     let parent = tube_at(rocket, start)?;
-    let offset = rocket.clamp_offset(parent, start - fore_of(rocket, parent)?, kind)?;
+    let offset = rocket.clamp_offset(parent, start - rocket.part_station(parent)?, kind)?;
     Some((parent, offset))
 }
 
-/// Where an internal part of `kind` lands with its fore edge at `start`: the tube it is over (its middle decides) and the offset in
-/// it, limited to the tube's walls (a coupler or an inner tube may hang out past either end, see `Rocket::internal_offset`); a
-/// bulkhead near the end of a coupler goes flush inside it instead, and one near the fore end of a motor mount caps it as a cup (see
-/// [`end_landing`]).
+/// Where an internal part of `kind` lands with its fore edge at `start`: the tube its middle is over and the offset in it, within the tube's
+/// walls (`Rocket::internal_offset`); a bulkhead near a coupler's end goes flush inside, one near a mount's fore end caps it ([`end_landing`]).
 pub fn internal_landing(rocket: &Rocket, kind: &InternalKind, start: f64) -> Option<(PartId, f64)> {
     if let Some(flush) = end_landing(rocket, kind, start + kind.extent() / 2.0) {
         return Some(flush);
     }
     let parent = tube_at(rocket, start + kind.extent() / 2.0)?;
-    let offset = rocket.internal_offset(parent, start - fore_of(rocket, parent)?, kind)?;
+    let offset = rocket.internal_offset(parent, start - rocket.part_station(parent)?, kind)?;
     Some((parent, offset))
 }
 

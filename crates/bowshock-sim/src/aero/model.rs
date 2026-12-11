@@ -13,9 +13,8 @@ use crate::tube_fins::TubeFinCalc;
 use crate::vehicle::{BodyKind, Protuberance, Vehicle};
 use std::f64::consts::PI;
 use std::sync::Arc;
-/// The segments of the core body: those after the last separator (a zero-size tube) of the body list, which has every pod copy ahead of the core's segments
-/// (`from_model::add_pods`). The helpers that walk the list as one stack ([`cylinder_share`], [`afterbody_length`], the nose of the calibration features)
-/// must see the core alone: with pods they stopped at a pod's nose or a separator, or counted a pod's tube as the core's.
+/// The segments of the core body: those after the last separator (zero-size tube) of the body list, which has every pod copy ahead of the core's (`from_model::add_pods`).
+/// Helpers that walk the list as one stack ([`cylinder_share`], [`afterbody_length`]) must see the core alone.
 pub(super) fn core_segments(body: &[crate::vehicle::BodySegment]) -> &[crate::vehicle::BodySegment] {
     let separator = |s: &crate::vehicle::BodySegment| s.length == 0.0 && s.fore_radius == 0.0 && s.aft_radius == 0.0 && matches!(s.kind, BodyKind::Tube);
     let start = body.iter().rposition(separator).map_or(0, |i| i + 1);
@@ -33,12 +32,8 @@ pub(super) fn cylinder_share(body: &[crate::vehicle::BodySegment], root: (f64, f
     (over / length).clamp(0.0, 1.0)
 }
 
-/// Normal-force slope of a body segment of negative slope (a boattail) at `mach`: above Mach 1.4 the slender-body loss `2 (A_aft - A_fore)/A_ref` is
-/// scaled by `K(M)/2`, `K` the boattail curve of Moore's correlation (F. G. Moore and T. C. Hymer, *Improved Aeroprediction Code*, AP09, 2008, Fig. 5:
-/// `-(CN_alpha)_B / [1 - (d_B/d)^2]` against Mach number is 2.0 at Mach 1.4, 1.0 at 1.9, 0.85 at 2.7 and 0.8 from 4: read from the figure, linear between
-/// the points). The loss is the slender-body value at Mach 1.4 and half of it at Mach 1.9; Cohen (NACA RM E51C06) measured 0.8 of it at Mach 1.5-2 on
-/// a 2-calibre boattail, the RM-10 body of NACA RM E50D28 (new training data) 0.97 at Mach 1.49 falling to 0.77 at 1.98. Moore's subsonic and
-/// transonic curve (up to 3.2 near Mach 0.95) is **not** used: it made the subsonic scorecard worse. Segments that grow are unchanged.
+/// Normal-force slope of a boattail segment: above Mach 1.4 the slender-body loss `2 (A_aft - A_fore)/A_ref` is scaled by `K(M)/2`, `K` read from Moore and Hymer (AP09, 2008, Fig. 5):
+/// 2.0 at Mach 1.4, 1.0 at 1.9, 0.85 at 2.7, 0.8 from 4, linear between; their subsonic/transonic curve is not used (worse scorecard). Growing segments are unchanged.
 fn boattail_slope(cna: f64, mach: f64) -> f64 {
     const K: [(f64, f64); 4] = [(1.4, 2.0), (1.9, 1.0), (2.7, 0.85), (4.0, 0.8)];
     if cna >= 0.0 || mach <= K[0].0 {
@@ -51,18 +46,8 @@ fn boattail_slope(cna: f64, mach: f64) -> f64 {
     cna * 0.5 * k
 }
 
-/// Hoerner's boundary-layer displacement lift of a body of revolution with a cylindrical afterbody: "in an ogive plus cylinder combination the afterbody is
-/// theoretically not expected to produce any lift ... There is consistent evidence, however, to the effect that such bodies have linear lift derivatives larger
-/// than indicated by [slender-body theory]. An explanation may be found in the growth of the boundary layer (displacement) ... The effect seems to be in the
-/// order of `(0.0001 to 0.0002) l/d` [per degree, on the square of the body diameter]" (S. F. Hoerner and H. V. Borst, *Fluid-Dynamic Lift*, 1975, ch. XIX
-/// eq. 8); the middle of the range, 0.00015, is taken. Hoerner's `C_Lb` of that chapter is on `b^2`, the square of the span (`b = d` for a body of revolution: eq. 3, `dC_Lb/dalpha = (pi/2)(pi/180)` per degree, is the cone's `sin(2 alpha)` on its base area `pi d^2/4` times `pi/4`), so the lift is `0.00015 (l/d) d^2/A_ref` per degree: the code had `pi d^2/4` for `d^2` (a quarter of the way to Hoerner's middle, 21 % low). The growth of the displacement thickness is uniform along the body, so the lift is spread over the
-/// constant-radius segments in proportion to their planform and acts at their middles. Hoerner's evidence is low-speed; supersonically the term fades out with the
-/// weight the inviscid carry-over fades in (Mach 1.0-1.4, [`super::CARRY_BLEND_LO`]), as in Moore's AP09, whose supersonic body lift is the inviscid nose and afterbody
-/// with no displacement lift on the cylinder (its displacement model only trims the boattail angle, AP09 section 2.6; changelog 37). Returns the share and the station of each body segment and the total
-/// slope per radian on the reference area.
-/// Moore's afterbody increment ([`afterbody_increment`], [`CarryOver::lift`]) is an empirical excess of the same kind, so on a cylinder behind a nose the two add. Taking the larger
-/// of the two there, or fading this one out over Mach 0.4-0.8, was scored and not kept: training `CNa` rms z 3.91 to 4.06 and 4.08 (+3.8 and +4.3 %, over the 3 % allowed), with
-/// `Xcp` better by 4-5 % and the holdout `CNa` within 1.2 %.
+/// Hoerner's boundary-layer displacement lift of a body with a cylindrical afterbody: `0.00015 (l/d) d^2/A_ref` per degree, the middle of Hoerner and Borst's range (*Fluid-Dynamic Lift*, 1975, ch. XIX eq. 8).
+/// Spread over the constant-radius segments by planform at their middles and faded out with the inviscid carry-over (Mach 1.0-1.4, [`super::CARRY_BLEND_LO`]); returns each segment's share and station and the total slope per rad.
 fn displacement_lift(v: &Vehicle, max_r: f64) -> (Vec<(f64, f64)>, f64) {
     const PER_DEGREE_PER_FINENESS: f64 = 0.00015;
     let flat = |s: &crate::vehicle::BodySegment| s.fore_radius > 0.0 && (s.fore_radius - s.aft_radius).abs() <= 1e-6 * s.fore_radius;
@@ -284,9 +269,7 @@ impl Aero {
         fin.wake_factor(shed, mach, alpha, self.a_ref)
     }
 
-    /// Selects the smooth-surface skin friction (laminar-to-turbulent transition,
-    /// roughness only limiting above Re 1e6) instead of the default fully turbulent,
-    /// roughness-limited model.
+    /// Selects the smooth-surface skin friction (laminar-to-turbulent transition, roughness limiting only above Re 1e6) instead of the default fully turbulent one.
     pub fn perfect_finish(mut self, on: bool) -> Self {
         self.perfect_finish = on;
         self
@@ -297,12 +280,8 @@ impl Aero {
         self.d_ref
     }
 
-    /// Normal-force slope and CP at `mach`, Reynolds number per metre `re_per_m` (`v/nu`, as in [`Aero::drag`]) and angle of attack `alpha` (rad).
-    ///
-    /// The slope includes the nonlinear viscous crossflow lift of the bodies (Jorgensen, NASA TR R-474: `eta Cd_n A_plan/A_ref sin^2(alpha)`
-    /// at the planform centroid, `Cd_n` at the crossflow Mach number `M sin(alpha)` and crossflow Reynolds number `Re_d sin(alpha)`, `Re_d` on the
-    /// largest body diameter) evaluated at `alpha`, so `cn_alpha * alpha` is the normal force coefficient `CN` there. `re_per_m` matters only
-    /// at `alpha != 0` (and only at crossflow Mach numbers up to 0.5, see [`crossflow`]).
+    /// Normal-force slope and CP at `mach`, Reynolds number per metre `re_per_m` and angle of attack `alpha` (rad); the slope includes the Jorgensen viscous crossflow lift (NASA TR R-474) evaluated at `alpha`.
+    /// `re_per_m` matters only at `alpha != 0` and crossflow Mach numbers up to 0.5 (see [`crossflow`]).
     pub fn stability(&self, mach: f64, re_per_m: f64, alpha: f64) -> Stability {
         let mut comps: Vec<(String, f64, f64)> = Vec::new();
         self.each_component(mach, re_per_m, alpha, |_, name, cna, cp, _| comps.push((name(), cna, cp)));
@@ -409,10 +388,8 @@ impl Aero {
         list.and_then(|l| l.cd_override)
     }
 
-    /// Normal force and drag of every component at `mach`, `re_per_m` (Reynolds number per metre) and angle of attack
-    /// `alpha`, from the build-up (a CFD table is not split by component): the bodies, fin sets, tube fin sets and
-    /// protuberances in the vehicle's order, named by the vehicle's labels. The drags sum to [`Aero::drag_at_alpha`]
-    /// without a table.
+    /// Normal force and drag of every component at `mach`, `re_per_m` and `alpha`, from the build-up, in the vehicle's order and named by its labels.
+    /// The drags sum to [`Aero::drag_at_alpha`] without a table.
     pub fn components(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, alpha: f64) -> Vec<ComponentAero> {
         let k = axial_drag_multiplier(alpha);
         let mut out = Vec::with_capacity(self.bodies.len() + self.fins.len() + self.tube_fins.len() + self.prots.len());
@@ -434,9 +411,7 @@ impl Aero {
         out
     }
 
-    /// Normal-force slope and CP at `mach`, Reynolds number per metre `re_per_m` and angle of attack `alpha` (rad) together with the sums behind
-    /// the pitch damping moment ([`NormalForce::damping_sum`]), without the per-component list of [`Aero::stability`] (no allocation): what the
-    /// rigid-body flight model evaluates every step.
+    /// Normal-force slope and CP with the sums behind the pitch damping moment ([`NormalForce::damping_sum`]), without the per-component list of [`Aero::stability`] (no allocation): what the flight model evaluates every step.
     pub fn normal_force(&self, mach: f64, re_per_m: f64, alpha: f64) -> NormalForce {
         let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
         self.each_component(mach, re_per_m, alpha, |_, _, cna, cp, second| {
@@ -452,12 +427,8 @@ impl Aero {
         (self.stability(mach, re_per_m, alpha).cp - cg) / self.d_ref
     }
 
-    /// Body crossflow damping factor about a centre of gravity at station `cg`: `eta Cd_n sum A_strip |x - cg|^3` (m^5) over strips of
-    /// the body planform. A body turning at rate `w` about its CG meets a crossflow `w (x - cg)` at each station and the crossflow drag of
-    /// Jorgensen's viscous crossflow method (NASA TR R-474, the same `eta Cd_n` as the body lift of [`Aero::stability`], at the low crossflow Mach
-    /// and Reynolds numbers of a turning body: [`RotationCd`]) gives the restoring moment `-1/2 rho K w |w|` (Zipfel 2014, *Modeling
-    /// and Simulation of Aerospace Vehicle Dynamics*, the strip-theory damping of slender bodies). `mach` is the free-stream Mach number (the finite-length
-    /// factor `eta` is 1 in a supersonic stream, see the `crossflow` module).
+    /// Body crossflow damping factor about a CG at station `cg`: `eta Cd_n sum A_strip |x - cg|^3` (m^5) over the body planform strips; the restoring moment is `-1/2 rho K w |w|` (Zipfel 2014).
+    /// `mach` sets the finite-length factor `eta` (1 in a supersonic stream, see the `crossflow` module).
     pub fn crossflow_damping(&self, cg: f64, mach: f64) -> f64 {
         self.crossflow_damping_of(self.crossflow_sum(cg), mach)
     }
@@ -518,23 +489,6 @@ impl Aero {
         }
     }
 
-    /// The build-up's fin drag at zero angle of attack by term, summed over the fin sets: `[friction, leading edge, trailing edge, wave]` (see [`FinCalc::drag`]). A diagnostic:
-    /// no calibration factor, drag override or table is applied, so the sum is [`DragBreakdown::fins`] of the plain build-up without tube fins.
-    pub fn fin_drag_parts(&self, mach: f64, re_per_m: f64) -> [f64; 4] {
-        let m = mach.max(0.0);
-        let skin = SkinMach::new(m, self.perfect_finish);
-        let rough_corr = roughness_correction(m);
-        let mut parts = [0.0; 4];
-        for (i, fin) in self.fins.iter().enumerate() {
-            let re_c = (re_per_m.max(0.0) * fin.mac).max(1.0);
-            let cf = self.rough_cf(self.bodies.len() + i, re_c, skin.cf(re_c), rough_corr);
-            for (sum, part) in parts.iter_mut().zip(fin.drag_parts(m, cf, self.a_ref)) {
-                *sum += part;
-            }
-        }
-        parts
-    }
-
     /// The exhaust of the largest motor's nozzle (exit area estimated from its thrust, see [`crate::vehicle::ThrustCurve::nozzle_exit_diameter`]) expanded to the ambient
     /// static pressure `pressure` (Pa): `F = p A_e gamma_j M_e^2` (own estimate; for comparisons and tests that have no thrust curve at hand).
     pub fn matched_exhaust(&self, pressure: f64) -> Exhaust {
@@ -553,18 +507,16 @@ impl Aero {
         self
     }
 
-    /// This model flying on `table`: its parts at the table's Reynolds number, corrected by the build-up for the
-    /// Reynolds number and motor exhaust of the actual condition. The table is the whole vehicle's drag, so the components'
-    /// drag overrides no longer apply.
+    /// This model flying on `table`: its parts at the table's Reynolds number, corrected by the build-up for the actual Reynolds number and motor exhaust.
+    /// The table is the whole vehicle's drag, so component drag overrides no longer apply.
     pub fn with_table(mut self, table: DragTable) -> Aero {
         self.table = Some(Arc::new(table));
         self.labels = self.labels.without_cd_overrides();
         self
     }
 
-    /// Drag from the CFD table; see [`Aero::with_table`]. With the motor on and a table solved with the jet, each part is the table's times the jet's effect at this Mach number
-    /// ([`DragTable::power_ratio`]: the base annulus around the exit with the jet on over the whole base without it); without one the build-up takes the exit area out of the base
-    /// drag.
+    /// Drag from the CFD table (see [`Aero::with_table`]); with the motor on and a jet-solved table each part is scaled by the jet's effect at this Mach ([`DragTable::power_ratio`]).
+    /// Without a table the build-up takes the exit area out of the base drag.
     fn tabulated(&self, table: &DragTable, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>) -> DragBreakdown {
         let m = mach.max(0.0);
         let air = Atmosphere::standard().at_msl(table.altitude);
@@ -603,13 +555,7 @@ impl Aero {
     }
 
     /// Base drag (coefficient on `A_ref`) of the terminal base while the exhaust `e` runs, given the power-off value `off` of the whole base of area `base_area`.
-    ///
-    /// From Mach 1.2 the jet's own base pressure: Moore & Hymer's modified Brazzel correlation on the annulus around the nozzle exit ([`super::jet`]), which is negative (base thrust)
-    /// at the thrust levels of boosters; below Mach 0.9 half the power-off drag of the whole base (Moore & Hymer's no-engine-data option, eq. 15, a published rule for moderate
-    /// thrust; replaces Fleeman's removal of the exit area); a smoothstep between (own estimate). The whole jet effect fades in with the thrust, linearly from none at zero to
-    /// full from a quarter of the ambient pressure force on the nozzle exit area (**own choice**: low enough that a burn is at full effect except for its tail-off, high enough that a nozzle whose thrust is below it, not flowing as designed, is not counted as a jet): a tail-off to 1 % of the thrust
-    /// halved the base drag as much as the full thrust did, so the base drag doubled in one step at burnout. `ahead_area` is the section the base stands behind
-    /// ([`super::base::body_base_drag`]), for the boat-tail factor of the power-off suction the weak-jet limit relaxes to.
+    /// From Mach 1.2 Moore and Hymer's modified Brazzel annulus correlation ([`super::jet`]); below 0.9 half the power-off drag (their eq. 15); smoothstep between (own estimate). The jet effect fades in linearly with thrust up to a quarter of the ambient force on the exit area (own choice, avoids a drag step at burnout); `ahead_area` feeds the boat-tail factor ([`super::base::body_base_drag`]).
     fn power_on_base(&self, mach: f64, e: Exhaust, off: f64, base_area: f64, ahead_area: f64) -> f64 {
         if self.motor_exit_area <= 0.0 || base_area <= 0.0 {
             return off;
@@ -641,9 +587,7 @@ impl Aero {
         sum.summed()
     }
 
-    /// Calls `f(component, drag)` for every component in the order of [`Aero::flat_index`] with its zero-alpha build-up
-    /// drag: bodies carry friction, pressure and base drag, fin and tube fin sets `fins`, lugs and buttons `protuberances`.
-    /// A component whose label has a drag override gets that value instead, all in its own category (`pressure` for a body).
+    /// Calls `f(component, drag)` for every component in [`Aero::flat_index`] order with its zero-alpha build-up drag; a drag override replaces it, all in the component's own category.
     fn each_drag(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, calibrated: bool, mut f: impl FnMut(Comp, DragBreakdown)) {
         let m = mach.max(0.0);
         let ar = self.a_ref;
@@ -667,9 +611,8 @@ impl Aero {
             f(c, d.summed());
         };
 
-        // Skin friction: a flat-plate Cf at the Reynolds number `re` of the component's reference length (the whole rocket for the bodies
-        // and tube fins, each fin set's own mean aerodynamic chord), floored per finish by the roughness-limited value 0.032 (eps/L)^0.2
-        // on that same length (Schlichting; Niskanen 2009 eq. 3.80), component `k` of `rough_limits`.
+        // Skin friction: flat-plate Cf at the Reynolds number of the component's reference length (whole rocket for bodies and tube fins, mean chord for fins),
+        // floored per finish by the roughness-limited `0.032 (eps/L)^0.2` (Schlichting; Niskanen 2009 eq. 3.80), component `k` of `rough_limits`.
         let skin = SkinMach::new(m, self.perfect_finish);
         let cf = skin.cf(re_len);
         let rough_corr = roughness_correction(m);
@@ -730,9 +673,7 @@ impl Aero {
         }
     }
 
-    /// Drag at angle of attack `alpha`: the zero-alpha build-up scaled by the axial-drag
-    /// multiplier (1 at 0 deg, 1.3 at 17 deg, falling to 0 at 90 deg), which is the drag
-    /// component along the rocket axis.
+    /// Drag at angle of attack `alpha`: the zero-alpha build-up scaled by the axial-drag multiplier (1 at 0 deg, 1.3 at 17 deg, 0 at 90 deg).
     pub fn drag_at_alpha(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, alpha: f64) -> DragBreakdown {
         self.drag(mach, re_per_m, exhaust).scaled(axial_drag_multiplier(alpha))
     }

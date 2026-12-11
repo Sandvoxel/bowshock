@@ -1,14 +1,5 @@
-//! The outline of a nose cone, with its optional spherical tip.
-//!
-//! A nose cone is a sharp profile `r(x)` of one of Crowell's families ([`NoseShape`]) or that profile with its tip replaced by a
-//! sphere of radius `tip_radius` tangent to it (Crowell, *The Descriptive Geometry of Nose Cones*, 1996, the spherically blunted
-//! cone and ogive; the construction and its solve are in [`bowshock_gasdynamics::blunt_nose`]). The part's `length` is the length of
-//! the nose *as built*, from the sphere's apex to the base, so the length the user types is the length they measure; the sharp
-//! profile the sphere sits on is longer by the cut-off and is derived from it.
-//!
-//! [`NoseProfile`] is the one sampler of that outline: [`PartKind::radius_at`], [`PartKind::profile`] (so the viewport, the
-//! Station Lanes silhouette, picking and the printed templates), the mass integration, the aerodynamic body segment and the CFD
-//! body all read the outline through it (or through the [`BluntNose`] it holds), never from the families' closed forms directly.
+//! The outline of a nose cone, a Crowell family profile (1996) with an optional tangent spherical tip. [`NoseProfile`] is the one
+//! sampler of it; the part's `length` is as built, from the sphere's apex, so the sharp profile is longer by the cut-off.
 
 use bowshock_gasdynamics::blunt_nose::{self, BluntNose, Key, MAX_TIP_FRACTION};
 
@@ -34,9 +25,8 @@ fn key(shape: NoseShape, length: f64, base_radius: f64, tip_radius: f64) -> Key 
     [tag, parameter.to_bits(), length.to_bits(), base_radius.to_bits(), tip_radius.to_bits()]
 }
 
-/// The tangent sphere of radius `tip_radius` on a nose of `shape` built `length` long with base radius `base_radius`: `None` for a
-/// pointed nose (zero or negative radius) and when no sphere of that radius is tangent to the family (see
-/// [`PartKind::tip_radius_limits`]). A cone is solved in closed form, every other family numerically.
+/// The tangent sphere of radius `tip_radius` on a nose of `shape` built `length` long: `None` for a pointed nose or when no such
+/// sphere is tangent ([`PartKind::tip_radius_limits`]). A cone is solved in closed form, other families numerically.
 pub fn blunting(shape: NoseShape, length: f64, base_radius: f64, tip_radius: f64) -> Option<BluntNose> {
     if !(tip_radius > 0.0 && length > 0.0 && base_radius > 0.0) || tip_radius > MAX_TIP_FRACTION * base_radius * (1.0 + 1.0e-9) {
         return None;
@@ -174,10 +164,8 @@ impl PartKind {
         }
     }
 
-    /// The tip radii this nose accepts: `(smallest positive, largest)`. The largest is [`MAX_TIP_FRACTION`] (0.9) of the base
-    /// radius; the smallest is 0-ish for families that come to a point and the tip's own curvature for the ones whose tip is
-    /// already round. `None` for a nose no sphere is tangent to (see [`tip_radius_refusal`](Self::tip_radius_refusal)) and for
-    /// other parts.
+    /// The tip radii this nose accepts, `(smallest positive, largest)`: up to [`MAX_TIP_FRACTION`] (0.9) of the base radius. `None`
+    /// where no sphere is tangent ([`tip_radius_refusal`](Self::tip_radius_refusal)) and for other parts.
     pub fn tip_radius_limits(&self) -> Option<(f64, f64)> {
         match *self {
             PartKind::NoseCone { shape, length, diameter, .. } => tip_range(shape, length, diameter / 2.0),
@@ -185,10 +173,8 @@ impl PartKind {
         }
     }
 
-    /// Why this nose takes no tip radius, `None` when it does (and for other parts). The families whose tip is already round (the
-    /// ellipse) or has an infinite slope (power series, Haack, Von Karman) accept a sphere only where one is tangent to the
-    /// profile: the sphere's radius cannot be smaller than the radius of curvature the profile's tip already has, and a profile
-    /// that curves faster than that at its tip (power series with `n < 1/2`) has no tangent sphere at all.
+    /// Why this nose takes no tip radius, `None` when it does (and for other parts). A sphere cannot be smaller than the curvature
+    /// radius of the profile's own tip, and a profile curving faster there (power series with `n < 1/2`) has no tangent sphere.
     pub fn tip_radius_refusal(&self) -> Option<&'static str> {
         let PartKind::NoseCone { shape, .. } = *self else { return None };
         if self.tip_radius_limits().is_some() {
@@ -201,9 +187,8 @@ impl PartKind {
         })
     }
 
-    /// `value` limited to the tip radii this nose accepts, with the reason when it was limited. 0 (pointed) is always allowed
-    /// where a tangent sphere exists; values between 0 and the smallest tangent sphere go up to it. `None` for a part that is not
-    /// a nose.
+    /// `value` limited to the tip radii this nose accepts, with the reason when it was limited: 0 (pointed) is allowed where a
+    /// tangent sphere exists, smaller values go up to the smallest sphere. `None` for a part that is not a nose.
     pub fn clamp_tip_radius(&self, value: f64) -> Option<(f64, Option<&'static str>)> {
         if !matches!(self, PartKind::NoseCone { .. }) {
             return None;

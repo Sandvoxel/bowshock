@@ -4,11 +4,11 @@ use super::*;
 fn the_wheel_mid_radial_drag_steps_the_count_and_does_not_zoom() {
     use iced::widget::canvas::Program;
     let (mut app, _) = app();
-    app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
-    app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
-    app.update(Message::Cursor(Point::new(100.0, 100.0)));
-    app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 3))));
-    app.update(Message::Cursor(Point::new(160.0, 100.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
+    let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 3))));
+    let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
     assert_eq!(app.drag.radial.as_ref().map(|d| d.count), Some(3));
 
     // The overlay that owns the viewport during the drag turns a wheel notch into a count step and captures the event, so
@@ -60,7 +60,7 @@ fn readouts_that_a_handle_drag_changes_are_marked_until_the_release() {
     assert_eq!(app.ctx.changing(), live::Changed::default());
     vp(&mut app, Vp::Edit(Edit::Dim(tube, Dim::Length, 0.6)));
     assert!(app.ctx.changing().length);
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     vp(&mut app, Vp::Edit(Edit::End));
     assert_eq!(app.ctx.changing(), live::Changed::default(), "back to regular on release");
 }
@@ -111,7 +111,7 @@ fn cancelling_a_carry_restores_the_committed_balance_everywhere() {
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
     vp(&mut app, Vp::Surface(Some(target(tube, 0.35, 0.0)), false));
     assert_ne!(app.ctx.shown().now, Some(was));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(committed(&app), was);
     assert_eq!(app.ctx.shown(), live::Shown { now: Some(was), committed: None });
     assert!((f64::from(app.ctx.physics.gauge().target()) - was.margin_cal).abs() < 1e-5);
@@ -122,10 +122,10 @@ fn a_tube_dragged_in_from_the_bin_previews_its_node_and_shifts_the_cg() {
     let (mut app, [_, _, _]) = app();
     let was = committed(&app);
     let row = parts_bin::items::airframe_row("Body tube");
-    app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
-    app.update(Message::Cursor(Point::new(100.0, 100.0)));
-    app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
-    app.update(Message::Cursor(Point::new(160.0, 100.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
+    let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
+    let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
     assert!(app.drag.axial.is_some());
     // No node: the committed balance.
     assert_eq!(app.ctx.shown().now, Some(was));
@@ -160,13 +160,13 @@ fn a_picked_up_part_and_a_radial_pod_preview_where_they_would_land() {
     vp(&mut app, Vp::SnapNode(Some(1)));
     let moved = app.ctx.shown().now.expect("a preview");
     assert!((moved.cg - was.cg).abs() > 1e-6, "the CG moves when the transition does");
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(committed(&app), was);
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));
     vp(&mut app, Vp::SnapNode(Some(1)));
     vp(&mut app, Vp::DropAxial);
     assert!((committed(&app).cg - moved.cg).abs() < 1e-12 && (committed(&app).mass - moved.mass).abs() < 1e-12);
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(committed(&app), was);
     // A pod's parts are carried with the pod: dragging it along the tube previews its CG.
     let pod = app.ctx.doc.edit("Pod", |r| {
@@ -205,5 +205,5 @@ fn the_preview_costs_a_few_milliseconds_at_most() {
     eprintln!("preview per update (two_stage, {}): {each:?}", if cfg!(debug_assertions) { "debug" } else { "release" });
     assert!(app.ctx.shown().now.is_some());
     assert!(each < std::time::Duration::from_millis(200), "{each:?}");
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
 }

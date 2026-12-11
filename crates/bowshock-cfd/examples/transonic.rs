@@ -1,14 +1,5 @@
-//! Transonic Mach sweep of a nose-cylinder body (default: cone-cylinder, fineness-ratio-3 nose) on the sting grid with characteristic far-field BCs, run on the
-//! single-cell wedge of the 3D engine; forebody pressure drag vs Mach compared with the Stoney free-flight data (NACA RM L53K17, digitised from Fig. 5) and
-//! Taylor-Maccoll / tangent-cone theory at the supersonic end.
-//!
-//! Usage: `cargo run --release -p bowshock-cfd --example transonic -- [--body cone|karman|lvhaack|sqrt|parabola|ogive] [--level 0|1|2] [--quick]
-//!   [--mach 0.8,0.9,...] [--warm] [--domain <body lengths>] [--max-iter N] [--limiter minmod|vanalbada] [--lowmach on|off] [--tag name]`
-//! The numerics are the 3D engine's Euler numerics of the Mach regime (`Numerics3::euler_wedge`: line-implicit, van Albada with the low-Mach correction below Mach 0.85,
-//! minmod above). The ogive body is also compared with the NASA TN D-3516 surface-pressure data (M = 0.7, 0.9, 1.0, 1.1, 1.2).
-//!
-//! `--quick` = grid level 0. `--warm` = start every Mach number from the previous converged field (ascending order).
-//! Output: `out/transonic/` (`sweep_<tag>.csv`, `compare_<tag>.csv`, `cp_<tag>_M<m>.csv`, `tables_<tag>.md`).
+//! Transonic Mach sweep of a nose-cylinder body on the sting grid, run on the single-cell wedge of the 3D engine (`Numerics3::euler_wedge`): forebody drag vs Mach against the Stoney free-flight data (NACA RM L53K17) and tangent-cone theory; the ogive also against NASA TN D-3516; output `out/transonic/`.
+//! `cargo run --release -p bowshock-cfd --example transonic -- [--body cone|karman|lvhaack|sqrt|parabola|ogive] [--level 0|1|2] [--quick] [--mach 0.8,0.9,...] [--warm (ascending, from the previous field)] [--domain <body lengths>] [--max-iter N] [--limiter minmod|vanalbada] [--lowmach on|off] [--tag name]`
 
 use bowshock_cfd::cases::transonic::{named_body, stoney, tangent_cone_cd, transonic_wedge_case};
 use bowshock_cfd::cases::wedge::{run_wedge_point, WedgeResult};

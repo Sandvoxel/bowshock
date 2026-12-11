@@ -1,10 +1,10 @@
-//! The rockets of the cross-validation gates (DESIGN3D item 55, `tests/rocket_gates.rs`): geometry and tunnel state of the test articles of the public reports whose data
+//! The rockets of the cross-validation gates (`tests/rocket_gates.rs`): geometry and tunnel state of the test articles of the public reports whose data
 //! `bowshock_gasdynamics::{arcas_stab, yuska, grm}` hold, as `Case3` builders. Lengths in the report's metres, converted to nose diameters here.
-#![allow(dead_code)]
+#![allow(dead_code)] // included by several test crates through `#[path]`, each using a subset
 
 use super::common::{tier, TierKind};
-use bowshock_cfd::engine::case3::{Case3, WallFlow};
-use bowshock_cfd::engine::grid3::{Domain3, FinPhase, Fins3};
+use bowshock_cfd::engine::three_d::case::{Case3, WallFlow};
+use bowshock_cfd::engine::three_d::grid::{Domain3, FinPhase, Fins3};
 use bowshock_cfd::{AftSpec, BodySpec, FinProfile, NoseShape, NoseSpec};
 use bowshock_gasdynamics::{arcas, grm, yuska};
 
@@ -72,7 +72,7 @@ impl Rocket {
 
 const IN: f64 = 0.0254;
 
-/// A wedge over the whole chord from a leading-edge half thickness of a tenth of the maximum: the section of the Finner's fins (`Case3::anf_fins`, DESIGN3D item 38).
+/// A wedge over the whole chord from a leading-edge half thickness of a tenth of the maximum: the section of the Finner's fins (`Case3::anf_fins`).
 fn full_chord_wedge() -> FinProfile {
     FinProfile::Custom { section: vec![[0.0, 0.1], [0.5, 0.55], [1.0, 1.0]] }
 }
@@ -121,12 +121,8 @@ pub fn arcas_rocket(long_extra_tube: f64, re_per_m: f64, t0: f64) -> Rocket {
     }
 }
 
-/// The Yuska models (NASA TN D-3182): `shortened` model B (A without the 4.2 in section), `trimmed` model C (the fin without its 0.57 in tip strip). Nose as the power law the report's table
-/// fits (`NOSE_POWER_N` over `NOSE_POWER_LENGTH`), then the 6 in cylinder. The fin is a swept thick wedge (10 degrees included) of the mean thickness of its root and tip trailing-edge faces,
-/// on the Finner's wedge section (a sharp leading edge, the full-chord wedge), with **a planform the mesher takes in place of the drawing's** (DESIGN3D item 55): the drawing's trailing edge
-/// leans aft with span and its tip hangs 2.34 in behind the base plane (root trailing edge flush with the base), and `plan_fins` refuses a fin that reaches behind its root trailing edge;
-/// the fin used here has the drawing's root chord, tip chord and span (area as drawn) and a trailing edge on the base plane, so its leading-edge sweep is 28 degrees instead of the drawing's
-/// 45 (the drawn leading edge builds no grid either: the 45 degree sweep over a 0.825 d span folds the cells above the tip). Stagnation temperature 300 K assumed (not stated).
+/// The Yuska models (NASA TN D-3182): `shortened` model B, `trimmed` model C (fin without its 0.57 in tip strip); nose as the report's power law (`NOSE_POWER_N` over `NOSE_POWER_LENGTH`), then the 6 in cylinder; swept thick wedge fin on the Finner's wedge section.
+/// The fin planform is the one the mesher takes instead of the drawing's (`plan_fins` refuses a trailing edge that leans behind the root's): drawn root chord, tip chord, span and area, trailing edge on the base plane, leading-edge sweep 28 instead of 45 degrees. Stagnation temperature 300 K assumed.
 pub fn yuska_rocket(shortened: bool, trimmed: bool, re_per_ft: f64) -> Rocket {
     let d = yuska::BODY_DIAMETER;
     let length = if shortened { yuska::MODEL_B_LENGTH } else { yuska::MODEL_A_LENGTH };
@@ -149,9 +145,8 @@ pub fn yuska_rocket(shortened: bool, trimmed: bool, re_per_ft: f64) -> Rocket {
     }
 }
 
-/// The Martin generalized research model B4 + fin F13 (AEDC-TR-75-125 Test 1): tangent ogive of 2.5 d, cylinder to 9.5 d, four clipped-delta fins of root chord 1 d, tip 0.5 d, span 0.75 d on
-/// 33.7 degree leading-edge sweep and an unswept trailing edge at the base, modified double wedge with 4 degree edge angles (hexagonal: bevels of 0.31 of the chord, thickness 0.05 d).
-/// Stagnation temperature 310 K assumed (not stated); fully turbulent (the report does not say how transition was fixed).
+/// The Martin generalized research model B4 + fin F13 (AEDC-TR-75-125 Test 1): tangent ogive 2.5 d, cylinder to 9.5 d, four clipped-delta fins (root 1 d, tip 0.5 d, span 0.75 d, 33.7 degree leading-edge sweep, modified double wedge, 4 degree edge angles, thickness 0.05 d).
+/// Stagnation temperature 310 K assumed; fully turbulent (the report does not say how transition was fixed).
 pub fn grm_rocket() -> Rocket {
     let d = grm::BODY_DIAMETER;
     let span = grm::FIN_SPAN_CAL * d;

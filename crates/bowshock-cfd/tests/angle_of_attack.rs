@@ -142,8 +142,7 @@ fn analysis_full() -> Analysis {
     Analysis::legacy(&spec).unwrap().fins(fins).backend(Backend::Gpu).resolution(Resolution::Coarse)
 }
 
-/// What the flow field of a running 3D solve costs: the same two conditions on the GPU with and without `on_field3(100)` (five times the rate of
-/// the app's 500) and `keep_fields`, alternating, four times each; the first round (kernels, context) is not counted. The solve does not change (same iterations, same CN); the wall time is printed (`SNAPSHOT_COST`).
+/// Cost of the flow field of a running 3D solve: the same two conditions on the GPU with and without `on_field3(100)` and `keep_fields`, four rounds each (the first is not counted); prints `SNAPSHOT_COST`.
 /// `cargo test --release -p bowshock-cfd --features gpu --test angle_of_attack -- --ignored --nocapture gpu_snapshots`, through `gpuq/gpuq`.
 #[test]
 #[ignore = "needs a GPU: run through gpuq/gpuq"]

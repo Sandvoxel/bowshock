@@ -81,9 +81,8 @@ pub fn default_method(kind: &NeedKind) -> Method {
     }
 }
 
-/// The ways a part of this kind can be manufactured (the choices under *Manufacture*): fins, centering rings and bulkheads can be 3D
-/// printed or cut from sheet; nose cones and transitions can only be 3D printed; tubes, parachutes, streamers, cord, motors and
-/// the rest cannot be manufactured.
+/// The ways a part of this kind can be manufactured: fins, rings and bulkheads printed or cut from sheet; nose cones and
+/// transitions printed only; nothing else.
 pub fn manufacture_methods(kind: &NeedKind) -> &'static [Method] {
     match kind {
         NeedKind::Fins { .. } | NeedKind::Ring { .. } | NeedKind::Bulkhead { .. } => &[Method::Print, Method::Cut],
@@ -122,9 +121,8 @@ pub fn is_flat(kind: &NeedKind) -> bool {
     matches!(kind, NeedKind::Ring { .. } | NeedKind::Bulkhead { .. } | NeedKind::Fins { .. })
 }
 
-/// Whether the part is one the catalog has no category for (a bay's rods, U-bolts and eyebolts, a cup): it is bought at a hardware
-/// store, made, or comes from the user's own stock, so it is always sourced and never matched to a product. It is a [`LOCAL_VENDOR`]
-/// line of the order.
+/// Whether the catalog has no category for the part (a bay's rods, U-bolts, eyebolts, a cup): it is never matched to a product
+/// and is a [`LOCAL_VENDOR`] line of the order.
 pub fn is_local(kind: &NeedKind) -> bool {
     matches!(kind, NeedKind::Rod { .. } | NeedKind::Hardware { .. } | NeedKind::Cup { .. })
 }
@@ -371,17 +369,8 @@ fn tube_stock<'c>(catalog: &'c Catalog, key: &str, chosen: &BTreeSet<&str>) -> V
     }
 }
 
-/// What to buy for `needs` given the `choices`.
-///
-/// * Buy: a chosen product is one line per product (`qty` purchases of `pack_qty` pieces). Tube needs on the same vendor product
-///   are cut together: their pieces make one [`cutting::cut`] over that product's lengths. An owned item makes no line.
-/// * Manufacture, cut from sheet: composite plate ([`sheet::priced`]: G10, carbon) is bought; flat parts of the same material and thickness
-///   share sheets ([`sheet::best_of`]). Wood and other cheap sheet is the user's own stock: listed in `own_stock`, not priced.
-/// * Manufacture, 3D print: nothing to buy, nothing in the order.
-/// * Local ([`is_local`]: a bay's rods and hardware; a cup is a [`MADE_VENDOR`] line): one unpriced [`LOCAL_VENDOR`] line per thing to ask for (`2 × 1/4-20
-///   all-thread, 190 mm + 4 nuts`, `2 × U-bolt for 6 mm wire`); never `missing`, whatever the choices say.
-///
-/// A need with no choice, no product or no sheet to cut from is `missing`. Shipping is charged once per vendor with priced lines.
+/// What to buy for `needs` given the `choices`: a line per chosen product (tubes on one product cut together), shared
+/// composite sheet, unpriced local lines. A need with nothing to buy from is `missing`; shipping is once per vendor.
 pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
     let owned = src.inventory.to_parts();
     let mut out = Order::default();
@@ -525,13 +514,8 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
     out
 }
 
-/// The choices for every need that has none yet: the best candidate of each, then the cheapest way to spread the lines over
-/// one to three vendors (each vendor adds its shipping). Choices that name a product, an owned item or a flat method are kept,
-/// as is a vendor lock; vendors in the settings' `excluded` are never suggested.
-///
-/// Flat parts are cut from sheet (an owned ring or bulkhead is used if one fits; the premade candidate is the fallback when no
-/// sheet of the right thickness exists). A vendor set's price is the sum of each line's cost plus shipping per vendor, so
-/// tubes of one product that would be cut together are priced separately.
+/// The choices for every need that has none: the best candidate of each, then the cheapest spread over one to three vendors.
+/// Existing product, owned and flat-method choices and vendor locks are kept; `excluded` vendors are never suggested.
 pub fn suggest(needs: &[Need], chosen: &Choices, src: &Sources, filter: &Filter, ctx: &Context) -> Choices {
     let owned = src.inventory.to_parts();
     let mut out = chosen.clone();
@@ -677,9 +661,8 @@ fn consolidate(pools: &[Pool], fixed: &BTreeSet<String>, settings: &Settings) ->
     }
 }
 
-/// How much worse (in fit score) a candidate may rank than the best product and still count as an equally good fit when spreading
-/// lines over vendors. Fit scores add a fit criterion (at least 1e4 per unit: m/s out of the target band, m of length, a different
-/// nose shape) to a price below 1e4, so this admits a tenth of a unit of misfit but any price.
+/// How much worse (fit score) a candidate may rank than the best and still count as an equal fit when spreading lines over
+/// vendors. A fit criterion adds at least 1e4 per unit and prices stay below 1e4, so this admits 0.1 unit of misfit.
 const SAME_FIT: f64 = 1000.0;
 
 /// Which candidates of a pool count as equally good fits as the best product (owned ones always do).

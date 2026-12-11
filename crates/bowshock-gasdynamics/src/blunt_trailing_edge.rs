@@ -1,39 +1,5 @@
-//! Base drag of the blunt trailing edge of a wing or fin section (a thickened or cut-off trailing edge of height `h`), referenced to the
-//! base area `h x span`, from published two-dimensional base-drag data. Subsonic and supersonic branches are joined by a bridge.
-//!
-//! # Subsonic: Hoerner, *Fluid-Dynamic Drag* (1965), ch. III, "Drag due to blunt trailing edges", eq. 39 and fig. 39
-//!
-//! `C_DB = 0.135 / (C_fB)^(1/3)` with `C_fB = C_Ds c / h` the viscous (friction) drag of the section, on the chord, over the trailing-edge
-//! height: the thicker the boundary layer ahead of the edge relative to the step, the smaller the suction. `C_Ds` is the section's friction
-//! drag coefficient `2 C_f (1 + 2 t/c)` (Hoerner's profile form). Fig. 39 collects airfoil sections with blunt trailing edges (Junkers, AVA,
-//! Tokyo, Muenchen, DVL, NACA and ARC sections, `C_fB` from about 0.03 to 1.6) and shows the curve `0.14 / C_fB^(1/3)` through them (the
-//! text prints 0.135, eq. 39; the sheet-metal joints without a vortex street follow `0.10 / C_fB^(1/3)`). The figure is cited, not
-//! digitised: the closed form is the source's own. The data cover `C_fB` 0.03-1.6; the argument is clamped to that range.
-//!
-//! # Supersonic: E. S. Love, NACA TN 3819 (1957), fig. 5, two-dimensional airfoils with turbulent boundary layers
-//!
-//! Love's fig. 5 plots the base pressure coefficient `P_B = Cp_b` of two-dimensional blunt bases against the free-stream Mach number 1-4
-//! (fully turbulent boundary layer ahead of the base; "once a fully turbulent boundary layer exists ahead of the base, the variation in base
-//! pressure with increasing Reynolds number is small", p. 3). It carries two estimates from the peak-pressure-rise analogy: the basic curve
-//! "from `P_r`" and the curve "from `P_r + 0.06`" (p. 7: "slightly lower base pressures"), and the hatched band of the experimental
-//! compilation of his ref. 25 (blunt-trailing-edge wings of finite span, Mach 1.15-3.1), which lies between the two. The drag coefficient on
-//! the base area is `-Cp_b`.
-//!
-//! *Digitising.* The figure (NTRS scan 19930084517, page 36 of the PDF) was read from the 2262 x 3094 px scan: the gridlines (0.04 in `Cp`,
-//! 0.2 in Mach) were located automatically and both estimate curves were read at 0.2 Mach steps against a calibrated overlay (see
-//! `LOVE_BASIC` and `LOVE_UPPER`); reading uncertainty about +-0.005 in `Cp` (line width and the overlapping hatching), +-0.01 near Mach
-//! 1.0-1.4 where the two dashed curves cross the hatched band. The coefficient used is the mean of the two estimates, smoothed with a
-//! four-term fit in `1/M` (rms 0.002, at most 0.005 from the readings) and tabulated at the 0.2 Mach grid: it follows the centre of the experimental
-//! band, the spread of the data about it being +-0.015 to +-0.03 (3 to 8 %). Below Mach 1 the curve is clamped; above Mach 4, beyond the
-//! figure, the ratio to the vacuum limit `2/(gamma M^2)` is held at its Mach 4 value (0.70, the ratio is constant to within 0.01 from Mach
-//! 2.4 to 4).
-//!
-//! # Bridge
-//!
-//! Hoerner (ch. XVI, p. 16-11) finds for two-dimensional sections no constant transonic base-drag level: the base drag has a "supersonic
-//! character" and rises through Mach 1; Love's theory and data begin at Mach 1.0 and 1.15. Between Mach 0.9, where the subsonic relation
-//! is taken to hold (Hoerner's p. 3-22: the subsonic results hold to Mach 0.7-0.9), and Mach 1.15, where the data begin, the two are
-//! joined by a cubic smoothstep: **own estimate** (no published curve was found for this range).
+//! Base drag of a blunt wing/fin trailing edge of height `h`, on the base area `h x span`: Hoerner's subsonic relation and Love's supersonic curve, bridged.
+//! Subsonic: Hoerner, *Fluid-Dynamic Drag* (1965) eq. 39; supersonic: Love, NACA TN 3819 (1957) fig. 5, mean of the two estimate curves, smoothed.
 
 use crate::GAMMA;
 
@@ -41,7 +7,7 @@ use crate::GAMMA;
 const HOERNER_K: f64 = 0.135;
 /// Range of the data of Hoerner fig. 39 in `C_fB`.
 const C_FB_RANGE: (f64, f64) = (0.03, 1.6);
-/// Mach number up to which the subsonic relation is used, and from which the supersonic data are used.
+/// Mach range of the cubic-smoothstep bridge between the subsonic relation and Love's data (own estimate: no published curve covers it).
 const BRIDGE: (f64, f64) = (0.9, 1.15);
 
 /// Smoothed `-Cp_b` of Love's fig. 5 at Mach 1.0, 1.2, ..., 4.0 (`MACH_STEP` apart).
@@ -61,9 +27,8 @@ fn vacuum(mach: f64) -> f64 {
     2.0 / (GAMMA * mach * mach)
 }
 
-/// Base drag coefficient `-Cp_b` of a two-dimensional blunt base with a turbulent boundary layer at Mach `mach` (Love, NACA TN 3819 fig. 5,
-/// see the module docs): linear in the table of 0.2 Mach steps over Mach 1-4, the value at Mach 1 below it, and the Mach 4 fraction of the
-/// vacuum limit above it.
+/// Base drag `-Cp_b` of a 2D blunt base with a turbulent boundary layer (Love, NACA TN 3819 fig. 5): linear in the table over Mach 1-4,
+/// clamped below, constant fraction of the vacuum limit above.
 pub fn supersonic_base_drag(mach: f64) -> f64 {
     let last = LOVE_TABLE.len() - 1;
     let top = 1.0 + MACH_STEP * last as f64;
@@ -76,7 +41,6 @@ pub fn supersonic_base_drag(mach: f64) -> f64 {
 }
 
 /// Subsonic base drag coefficient `0.135 / C_fB^(1/3)` of a blunt trailing edge (Hoerner eq. 39), `c_fb = C_Ds c / h` the section's friction
-/// drag over the trailing-edge height (clamped to the range 0.03-1.6 of the data).
 pub fn subsonic_base_drag(c_fb: f64) -> f64 {
     HOERNER_K / c_fb.clamp(C_FB_RANGE.0, C_FB_RANGE.1).cbrt()
 }

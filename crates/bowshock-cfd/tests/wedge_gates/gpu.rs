@@ -1,33 +1,20 @@
-//! The GPU half of `wedge_runner()` (stage S2, `gpu3d`): the 3D solver on the GPU through `GpuRunner3` / `GpuSolver3`, the Euler equations only (viscous and
-//! SST are stage S5: the runner reports them as errors, the gate fails rather than passes).
-//!
-//! Selected by `BOWSHOCK_WEDGE_BACKEND=gpu`; every GPU solver run goes through `gpuq`:
-//!
-//! ```text
-//! gpuq/gpuq submit --host local --name wedge-gates -- env BOWSHOCK_WEDGE_BACKEND=gpu \
-//!     cargo test --release -p bowshock-cfd --test wedge_gates -- --ignored --nocapture --test-threads=1 gate_w1 gate_w4
-//! ```
-//!
-//! * `facade_case`: the wedge (`Case3::wedge` on the 2D case's base-wake grid) to its stop rule, drag split by wall class on the device
-//!   (`GpuRunner3::drag_parts`); a wake-less case is the same on the sting grid.
-//! * `cone`, `ogive_forebody_cd`: the 2D grids of `bowshock_cfd::cases` revolved into the one-cell wedge, the iteration and stop rule of those cases.
-//! * `case2d`: the smoke cases of `bowshock_cfd::cases` (transonic / subsonic) on the wedge.
-//! * `gpu_vs_cpu`: tiny wedge / sector, 30 iterations from the free stream, GPU against the f64 CPU solver (`k` and `omega` do not exist in Euler: 0).
+//! The GPU half of `runner()` (`BOWSHOCK_WEDGE_BACKEND=gpu`, through `gpuq`): the 3D Euler solver on the GPU through `GpuRunner3` / `GpuSolver3`; viscous and SST gates report errors (the gate fails rather than passes).
+//! `facade_case` runs the wedge to its stop rule; `cone`, `ogive_forebody_cd`, `case2d` revolve the 2D grids of `bowshock_cfd::cases`; `gpu_vs_cpu` runs 30 iterations from the free stream (`k`, `omega` are 0 in Euler).
 
 use super::*;
 use bowshock_cfd::cases::cone::{build_solver as cone_solver, ConeCase};
 use bowshock_cfd::cases::ogive::{ogive_grid, OgiveCase};
-use bowshock_cfd::engine::case3::{Case3, Numerics3, Tier};
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::grid3::{body_grid3, Fins3, WEDGE_ANGLE};
-use bowshock_cfd::engine::run3::{wall_forces, wall_samples, Wall};
-use bowshock_cfd::gpu_cases::wedge3::wedge_case3;
-use bowshock_cfd::solver::gas3::{cons_to_prim3, freestream3, Cons3};
+use bowshock_cfd::engine::three_d::case::{Case3, Numerics3, Tier};
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::grid::{body_grid3, Fins3, WEDGE_ANGLE};
+use bowshock_cfd::engine::three_d::run::{wall_forces, wall_samples, Wall};
+use bowshock_cfd::gpu_cases::wedge::wedge_case3;
+use bowshock_cfd::solver::axisymmetric::grid::Grid;
 use bowshock_cfd::solver::gpu::{GpuSolver3, Precision};
-use bowshock_cfd::solver::grid::Grid;
-use bowshock_cfd::solver::grid3::{revolve, AxisRun, Grid3, Part, Symmetry};
 use bowshock_cfd::solver::implicit_params::{ImplicitParams, LineSolve3};
-use bowshock_cfd::solver::solver3::{Config3, Scheme3, Solver3};
+use bowshock_cfd::solver::three_d::gas::{cons_to_prim3, freestream3, Cons3};
+use bowshock_cfd::solver::three_d::grid::{revolve, AxisRun, Grid3, Part, Symmetry};
+use bowshock_cfd::solver::three_d::solver::{Config3, Scheme3, Solver3};
 use bowshock_cfd::{Analysis, Wake};
 use serde_json::json;
 use std::time::Instant;
@@ -48,7 +35,7 @@ fn err<E: std::fmt::Display>(e: E) -> String {
 }
 
 /// The 2D engine case of a fixture facade case.
-fn engine_case_of(c: &FacadeCase) -> Result<bowshock_cfd::engine::case::Case, String> {
+fn engine_case_of(c: &FacadeCase) -> Result<bowshock_cfd::engine::axisymmetric::case::Case, String> {
     let mut a = Analysis::legacy(&c.body).map_err(err)?.resolution(c.resolution);
     a = if c.rans {
         // the wall-resolved grid of the facade's viscous analysis (ISA 120 m unless the fixture says otherwise), the wall roughness of the fixture
@@ -93,9 +80,8 @@ fn wedge_of(g2: &Grid, ends: &[f64]) -> Result<Grid3, String> {
     Ok(g)
 }
 
-/// A GPU run of `grid` to the residual-drop rule of the cases of `bowshock_cfd::cases` (`drop` orders below the peak residual from iteration 20; the plateau rule
-/// after 8000 iterations), the Euler equations at `mach`, the implicit scheme of the facade; returns the host solver, the final state, iterations, the stop
-/// reason and the orders dropped.
+/// A GPU run of `grid` to the residual-drop rule of the cases of `bowshock_cfd::cases` (`drop` orders below the peak residual from iteration 20; plateau rule after 8000 iterations), Euler at `mach`, the facade's implicit scheme;
+/// returns the host solver, the final state, iterations, the stop reason and the orders dropped.
 struct GridRun {
     host: Solver3,
     u: Vec<Cons3>,
@@ -160,7 +146,7 @@ fn p_of(q: &Cons3) -> f64 {
 impl GpuWedge {
     /// A RANS case of the facade on the single-cell wedge of its wall-resolved 2D grid, on the GPU: `Case3::wedge_of` carries the 2D case's viscous parameters and numerics
     /// (block lines), `GpuRunner3` runs SST with the shear of the no-slip faces in its device-side class forces and in the monitor.
-    fn rans_case(&self, c: &FacadeCase, case2: &bowshock_cfd::engine::case::Case) -> Result<Numbers, String> {
+    fn rans_case(&self, c: &FacadeCase, case2: &bowshock_cfd::engine::axisymmetric::case::Case) -> Result<Numbers, String> {
         let case = Case3::wedge_of(case2, 0);
         let mut r = GpuRunner3::new(&case, self.precision.unwrap_or_else(|| precision_of(c))).map_err(err)?;
         let t = Instant::now();
@@ -298,13 +284,13 @@ impl WedgeRunner for GpuWedge {
         let cyl = num(&i["cyl_length"]);
         let case2 = match s(&i["builder"]).as_str() {
             "transonic_case" => {
-                let body = bowshock_cfd::engine::body_grid::Body {
-                    nose: bowshock_cfd::engine::body_grid::Nose::Cone { half_angle: (0.5 / num(&i["nose"]["cone_fineness"])).atan() },
+                let body = bowshock_cfd::engine::axisymmetric::body_grid::Body {
+                    nose: bowshock_cfd::engine::axisymmetric::body_grid::Nose::Cone { half_angle: (0.5 / num(&i["nose"]["cone_fineness"])).atan() },
                 };
                 bowshock_cfd::cases::transonic::transonic_case(mach, level, body, cyl)
             }
             "subsonic_case" => {
-                let nose = bowshock_cfd::engine::body_grid::Nose::TangentOgive { fineness: num(&i["nose"]["tangent_ogive_fineness"]) };
+                let nose = bowshock_cfd::engine::axisymmetric::body_grid::Nose::TangentOgive { fineness: num(&i["nose"]["tangent_ogive_fineness"]) };
                 bowshock_cfd::cases::subsonic::subsonic_case(mach, nose, level, i["base"].as_bool().unwrap_or(false))
             }
             other => return Err(format!("case2d builder `{other}` is not known to the GPU runner")),
@@ -360,7 +346,7 @@ impl WedgeRunner for GpuWedge {
     }
 
     fn gpu_vs_cpu(&self, domain: TinyDomain, precision: Prec, scheme: Scheme) -> Result<StateDiff, String> {
-        use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
+        use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
         let mach = 2.0;
         let case = match domain {
             TinyDomain::Wedge => {

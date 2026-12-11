@@ -83,9 +83,8 @@ impl Overlay<'_> {
         }
     }
 
-    /// Places the selection tag, the label of handle `label` (the one under the cursor; the others name themselves only when
-    /// hovered or dragged) and the inset's label so that none overprints another, the inset, the toolbar, the ViewCube or a
-    /// handle (see [`labels`]). The tag goes first. A label with no free spot is dropped.
+    /// Places the selection tag, the hovered handle's label and the inset's label so none overprints another, the inset, the toolbar,
+    /// the ViewCube or a handle (see [`labels`]). The tag goes first; a label with no free spot is dropped.
     pub(super) fn plan(&self, id: PartId, tag_text: &str, b: Rectangle, size: Size, vis: &Visible, label: Option<Dim>) -> Plan {
         let area = Rectangle::new(Point::ORIGIN, size);
         let mut blocked = vec![
@@ -185,9 +184,8 @@ impl Overlay<'_> {
         out
     }
 
-    /// A multi-selection: accent brackets on every selected part and one tag (`3 PARTS`) over the group. No handles. A linked
-    /// radial group (a fin set) is one part with brackets on every copy, dashed on the copies beside the first, as when it is
-    /// selected alone.
+    /// A multi-selection: accent brackets on every selected part and one tag (`3 PARTS`) over the group, no handles. A linked radial
+    /// group is one part, with the copies beside the first dashed.
     pub(super) fn draw_multi(&self, frame: &mut Frame, t: &Tokens, size: Size) {
         let parts = self.selected.iter().chain(&self.also);
         let mut union: Option<Rectangle> = None;

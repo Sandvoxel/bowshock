@@ -1,10 +1,5 @@
-//! Tracing a fin outline from a picture: a photo or drawing of a fin (dark shape on a light page, or the reverse) becomes the
-//! vertex list of a [`RadialKind::FreeformFin`](bowshock_model::RadialKind::FreeformFin).
-//!
-//! The steps are the textbook ones: the grey image is split into shape and background with Otsu's threshold (Otsu 1979); the
-//! largest 8-connected shape is kept and its outer contour followed with Moore-neighbour tracing (stopped by Jacob's criterion);
-//! the contour is reduced to a few vertices with the Ramer–Douglas–Peucker algorithm (Ramer 1972; Douglas & Peucker 1973). The
-//! fin's root is its flat bottom edge: the picture is scaled so that edge is the requested root chord.
+//! Tracing a fin outline from a picture (dark shape on a light page, or the reverse) into the vertex list of a freeform fin; the root is
+//! its flat bottom edge. Otsu threshold (Otsu 1979), largest 8-connected shape, Moore tracing, Ramer–Douglas–Peucker (Ramer 1972; Douglas & Peucker 1973).
 
 /// Smallest picture side, pixels.
 const MIN_SIDE: u32 = 50;
@@ -19,9 +14,8 @@ const MIN_SHAPE: usize = 50;
 
 const NO_FIN: &str = "No fin shape found in the image";
 
-/// The fin outline in `(z, height)` metres from the encoded image `bytes`, scaled so its root edge is `root_chord` long. The
-/// first point is the root's leading end `(0, 0)`, the outline runs round the tip, and the last is the root's trailing end
-/// `(root_chord, 0)`: the order [`RadialKind::FreeformFin`](bowshock_model::RadialKind::FreeformFin) uses.
+/// The fin outline in `(z, height)` metres from the encoded image `bytes`, its root edge `root_chord` long: from the root's leading end
+/// `(0, 0)` round the tip to its trailing end `(root_chord, 0)`, the order [`RadialKind::FreeformFin`](bowshock_model::RadialKind::FreeformFin) uses.
 pub fn trace(bytes: &[u8], root_chord: f64) -> Result<Vec<(f64, f64)>, String> {
     let img = image::load_from_memory(bytes).map_err(|e| format!("Could not read the image: {e}"))?.to_luma8();
     let (w, h) = img.dimensions();

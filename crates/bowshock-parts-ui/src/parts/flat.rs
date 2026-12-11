@@ -30,10 +30,8 @@ fn ring(od: f64, id: f64) -> Shape {
     Shape { outline: vec![outline], circles: if id > 0.0 { vec![((r, r), id / 2.0)] } else { Vec::new() } }
 }
 
-/// The flat discs of bay coupler or bulkhead `id`: for a bay its closure discs (see [`closure_discs`]); for a bulkhead the disc itself
-/// (not a cup's) and its cap. Each a disc with the holes the bay's rods and the hardware through it make. Rod holes stand at their circle and angle
-/// (0° to the right, counter-clockwise, y up as in the DXF); a U-bolt's two holes and an eyebolt's one lie on the vertical through
-/// the bolt's axis (the centre of a solid disc, the middle of a ring's width), as the Print templates draw them.
+/// The flat discs of bay coupler or bulkhead `id` (a bay's closure discs, see [`closure_discs`]; a bulkhead's disc and cap),
+/// with the holes its rods and hardware make: rod holes at their circle and angle (0° right, counter-clockwise, y up as in the DXF).
 fn disc_pieces(rocket: &Rocket, id: PartId) -> Vec<Flat> {
     let bay = rocket.bay(id).is_some();
     let solids = if bay { rocket.bay_pieces(id) } else { rocket.bulkhead_pieces(id) };

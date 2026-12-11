@@ -1,15 +1,5 @@
-//! RockSim engine (`.rse`) parser.
-//!
-//! The format is XML: `<engine-database><engine-list><engine mfg code dia len initWt propWt delays …><comments>…</comments>
-//! <data><eng-data t f m cg/>…</data></engine></engine-list></engine-database>`. Lengths (`dia`, `len`, `cg`) are millimetres,
-//! masses (`initWt`, `propWt`, `m`) grams, `t` seconds and `f` newtons; `delays` is a comma list of seconds in which `P` (or a
-//! number of [`PLUGGED_DELAY`] seconds and more, the stand-in some tools write) means no ejection charge. OpenRocket 26.xx stores
-//! the user-defined thrust curves of a design this way inside the `.ork`.
-//!
-//! The reader is a small hand-written tag scanner (the crate has no XML dependency): it handles quoted attributes, entities,
-//! comments, processing instructions and CDATA, and ignores every element and attribute it has no use for. The per-sample mass
-//! column is not kept ([`Motor`] has one propellant mass, burned off in proportion to impulse); `initWt` and `propWt` give the
-//! masses as RASP's header does.
+//! RockSim engine (`.rse`) parser (XML: lengths mm, masses g, `t` s, `f` N; `delays` a comma list where `P` or >= [`PLUGGED_DELAY`] s means no ejection charge).
+//! A small hand-written tag scanner (no XML dependency); the per-sample mass column is ignored ([`Motor`] burns propellant in proportion to impulse).
 
 use crate::motor::{common_name, Motor};
 use crate::rasp::normalize_manufacturer;
@@ -167,11 +157,8 @@ struct Engine {
     last_mass: Option<f64>,
 }
 
-/// Parses every `<engine>` of an `.rse` source into a [`Motor`] (SI units; [`Motor::id`] is [`Motor::file_id`]).
-///
-/// Comments of the engine are kept in [`Motor::comments`], one line each. An engine with no thrust samples, a non-finite or
-/// negative value, non-increasing times, a missing or non-positive size, or a propellant mass above its total mass is an error
-/// naming its `code`; so is a source with no `<engine>`.
+/// Parses every `<engine>` of an `.rse` source into a [`Motor`] (SI; [`Motor::id`] is [`Motor::file_id`]); comments go to [`Motor::comments`].
+/// Bad samples, sizes or masses, or a source with no `<engine>`, are errors naming the engine `code`.
 pub fn parse_rse(src: &str) -> Result<Vec<Motor>, RseError> {
     let items = scan(src)?;
     let mut motors = Vec::new();

@@ -2,18 +2,11 @@
 
 use bowshock_gasdynamics::blunt_nose::MAX_TIP_FRACTION;
 
-use crate::engine::body_grid::{BaseBody, Body, Family, Nose, Segment};
+use crate::engine::axisymmetric::body_grid::{BaseBody, Body, Family, Nose, Segment};
 use crate::error::Error;
 
-/// Longest accepted body, in nose diameters. The cell count along every tube and cone follows its length (a cell is at most one nose
-/// diameter long at the coarsest grid level), the domain scales with the body length and no solver array or device limit is reached, so
-/// what bounds the length is what has been solved. The two-stage rocket of `tests/long_body.rs` (tangent ogive of fineness 5, a 54 mm
-/// booster on a 38.1 mm sustainer) was run with RANS on the coarse grid on the CPU at Mach 0.5 and 2 at 40, 46, 80 and 100 diameters
-/// (and the Euler sting grid at 40 and 80): every run reaches a stationary drag, in 4500 to 8000 iterations (at 100 diameters 5500 at
-/// Mach 0.5; 15000 at Mach 2, where the drag then wobbles by 0.1 % and the point carries `Warning::OscillatingDrag`); the skin friction
-/// matches the flat-plate estimate over the wetted area to 3 %; the forebody pressure drag does not change with the length; doubling the
-/// axial cell count changes the drag by 0.2 % at 40 as at 80 diameters. The limit was 40 only because the first version of the
-/// validation set it, with no reason recorded. Past 100 diameters nothing has been run.
+/// Longest accepted body, in nose diameters: the two-stage rocket of `tests/long_body.rs` reached a stationary drag with RANS on the coarse grid up to 100 diameters (nothing longer was run);
+/// the cell count and the domain scale with the length and no solver array or device limit is reached.
 const MAX_LENGTH_DIAMETERS: f64 = 100.0;
 /// Steepest accepted nose cone / transition half-angle.
 const MAX_HALF_ANGLE: f64 = 30.0 * std::f64::consts::PI / 180.0;
@@ -66,10 +59,8 @@ pub enum NoseShape {
         /// Series parameter.
         c: f64,
     },
-    /// A sharp nose with its tip replaced by a sphere tangent to the profile (Crowell, *The Descriptive Geometry of Nose Cones*,
-    /// 1996; `bowshock_gasdynamics::blunt_nose`). The [`NoseSpec::length`] is then the nose as built, sphere apex to base; the
-    /// sharp profile the sphere sits on is longer. At most 0.9 of the base radius, and only where a sphere of that radius is
-    /// tangent to the profile.
+    /// A sharp nose with its tip replaced by a sphere tangent to the profile (Crowell, *The Descriptive Geometry of Nose Cones*, 1996; `bowshock_gasdynamics::blunt_nose`);
+    /// [`NoseSpec::length`] is the nose as built, sphere apex to base. The sphere radius is at most 0.9 of the base radius and it must be tangent to the profile.
     Blunted {
         /// The sharp profile.
         base: SharpShape,
@@ -106,9 +97,8 @@ pub enum AftSpec {
         /// Diameter at the aft end.
         aft_diameter: f64,
     },
-    /// Step in diameter (a shoulder, a booster stepping down to the sustainer): the diameter changes to `aft_diameter` over a 45 degree (or steeper) chamfer of one grid cell.
-    /// The 3D engine ([`Engine::Solver3`](bowshock_cfd::Engine::Solver3)) takes it; the legacy engine and fins whose root crosses it refuse. The chamfer is as long as the step is
-    /// tall, at most a tenth of the nose diameter, and is taken from the section after the step (added to the body when the step is the last), so the body keeps its length.
+    /// Step in diameter (a shoulder, a booster stepping down to the sustainer): the diameter changes to `aft_diameter` over a chamfer of 45 degrees or steeper and one grid cell (at most a tenth of
+    /// the nose diameter), taken from the section after the step so the body keeps its length. Only the 3D engine ([`Engine::Solver3`](bowshock_cfd::Engine::Solver3)) takes it; fins whose root crosses it refuse.
     Step {
         /// Diameter after the step.
         aft_diameter: f64,
@@ -165,18 +155,16 @@ pub enum FinProfile {
     Airfoil,
     /// Sharp edges, double-wedge section (supersonic wave drag).
     DoubleWedge,
-    /// Sharp edges, hexagonal (modified double wedge) section: a wedge of chordwise length `wedge_fraction` of the chord at the
-    /// leading and at the trailing edge with a flat mid-section (supersonic wave drag). `0 < wedge_fraction <= 0.5`; 0.5 is the
-    /// double wedge.
+    /// Sharp edges, hexagonal (modified double wedge) section: wedges of chordwise length `wedge_fraction` of the chord at both edges with a flat mid-section (supersonic wave drag);
+    /// `0 < wedge_fraction <= 0.5`, 0.5 is the double wedge.
     Hexagonal {
         /// Length of each wedge as a fraction of the chord.
         wedge_fraction: f64,
     },
     /// Sharp edges, biconvex (circular-arc) section (supersonic wave drag).
     Biconvex,
-    /// User-defined symmetric section: upper-surface coordinates `[x/c, z]` from the leading edge (`x = 0`) to the trailing edge
-    /// (`x = 1`). Only the shape matters: `z` is normalised by its maximum and the maximum thickness is [`FinSpec::thickness`], so
-    /// the scale of `z` is irrelevant (a NACA `.dat` upper surface can be pasted as is).
+    /// User-defined symmetric section: upper-surface coordinates `[x/c, z]` from the leading edge (`x = 0`) to the trailing edge (`x = 1`); only the shape matters (`z` is normalised to the
+    /// maximum thickness [`FinSpec::thickness`]), so a NACA `.dat` upper surface can be pasted as is.
     Custom {
         /// Upper-surface points `[x/c, z]`: at least 3, `x` strictly increasing from 0 to 1, `z >= 0` with a positive maximum.
         section: Vec<[f64; 2]>,

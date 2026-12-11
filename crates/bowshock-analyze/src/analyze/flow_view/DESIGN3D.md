@@ -56,7 +56,7 @@ impl Field3 {
 Tiles: `Full` = identity. `Periodic`: n = round(2pi/w) rotations by m w about x. `Mirror`: n = round(2pi/w) (even); tile m covers
 `[theta0 + m w, theta0 + (m+1) w]`: even m rotate by m w, odd m reflect about the half-plane `theta0` then rotate by (m+1) w (half domain,
 w = pi: identity and y -> -y). `Axisymmetric`: n = round(2pi/w) rotations by 2pi/n. A constructor `debug_assert`s the divisibility.
-Engine constructor: `engine::field3::field3_of(case: &Case3, g: &Grid3, u: &[Cons3], iteration: usize, scale: f64) -> Field3`
+Engine constructor: `engine::three_d::field::field3_of(case: &Case3, g: &Grid3, u: &[Cons3], iteration: usize, scale: f64) -> Field3`
 (`Symmetry::Mirror {0, pi}`, walls found as in `accumulate`, parts by x against `case.body` nose length and `x_base`, fins by `FinSet`
 order, `fin_theta` from the case's fin placement). Real data to draw: `bowshock-cfd/examples/field3_dump.rs` (new) runs the tiny ANF
 case on the GPU (`GpuRunner3::run_on`, `state_f64`) and writes a deflated-CBOR fixture; `crates/bowshock/tests/data/anf_m2_a4.field3`.
@@ -79,7 +79,7 @@ that call. Nothing else in the viewer names `bowshock_cfd::Field`.
   cross-flow sheet = cell layer i. Vertex = mean of the adjacent flow cells' scalar (as today's `Prepared`), solid-adjacent cells ignored, all-solid
   vertices dropped (so the sheet stops at the body and fin surfaces). Scalars are computed only for the cells of the visible sheets
   (schlieren via `density_gradient_at`). Sheet vertex arrays are tiny (<= a few 10^4 vertices) and re-uploaded on change only.
-* **GPU** (`iced` `shader` primitive like `render/pipeline.rs` in `bowshock-app-core`: 4x MSAA colour + `Depth32Float` offscreen pass, premultiplied composite into the
+* **GPU** (`iced` `shader` primitive like `render/pipeline/` in `bowshock-app-core`: 4x MSAA colour + `Depth32Float` offscreen pass, premultiplied composite into the
   widget rectangle). Wall pipeline: opaque, headlight Lambert times the LUT colour of Cp or |cf|; sheet pipeline: unlit LUT colour, depth-tested, `discard`
   on NaN; grid-line pipeline for cell edges (optional). Tiles are **instances**: a storage array of `mat3 + mirrored` (<= 128), mirrored tiles flip
   winding (`front_facing`). Uniforms: view-proj from `bowshock_ui::camera::Camera`, LUT, ranges, scalar index, light dir. World mapping: world (X, Y, Z) =
@@ -118,7 +118,7 @@ second curve for the lower half when it differs), Cp/Mach/Schlieren colour bar, 
 
 ## 7. Commit sequence (each: unit tests, `cargo +stable fmt --all --check`, `cargo +stable clippy --workspace --all-targets -- -D warnings`, nextest app crate, drive shots in `out/`)
 1. `Field3`, `Part`, `WallFace`, `Symmetry`/`Tile` + derived fields + serde (core, new files + 2 registration lines) with tests.
-2. `engine::field3::field3_of` + `field3_dump` example + fixture + tests.
+2. `engine::three_d::field::field3_of` + `field3_dump` example + fixture + tests.
 3. `FieldRef`/`FieldStore`/events/`Solving.picture` switched to `Arc<Field3>`; `axi.rs` adapter; viewer reads a `Meridian` (2D mode only, `flow-view.drive` unchanged, regression test).
 4. `Prepared3` (ranges, wall mesh, sheet builders, picking) with CPU tests.
 5. `gpu3.rs` + `scene3.wgsl`, `camera3.rs`: walls and one meridian sheet on screen; device test; first screenshots.
@@ -150,7 +150,7 @@ second curve for the lower half when it differs), Cp/Mach/Schlieren colour bar, 
   angle of attack; `cfd/run.rs` sends them as `Event::PointField` / `Event::Field`, the stability solve's screen shows its live picture (`solve_view` no longer
   limits the picture to the drag solve) and `FieldStore::replace_stability` / `machs` put its fields beside the drag solve's. The drive script
   `scripts/flow3d-real.drive` and the ignored test `a_real_3d_solve_through_the_app_ends_with_its_fields_in_the_store` use a real solve, not the demo.
-* The wall faces, their parts, the fin azimuths and the symmetry of a `Field3` come from the grid (`engine::field3` through `run3::for_each_wall_face`, the
+* The wall faces, their parts, the fin azimuths and the symmetry of a `Field3` come from the grid (`engine::three_d::field` through `run3::for_each_wall_face`, the
   function the force integration uses), not from positions. `Part::Other` is the sting (hidden). `MAX_TILES` is 256 (the solver's 2 degree wedge is 180 copies).
 * Toggles are SegmentedControl one-segment strips (`flow_view::toggle`: `bg-300` and the accent underline when on): the primary button's accent fill is
   for the one commit action of a region (kit, Button).

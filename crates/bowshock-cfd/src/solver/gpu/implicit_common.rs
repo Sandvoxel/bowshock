@@ -1,5 +1,5 @@
-// What the 2D and 3D line-implicit array-op schemes share: `include!`d by `gpu/mod.rs` before `implicit3.rs` and `implicit.rs`, once per precision. The f32 left-hand side
-// types and helpers (`F`, `cf`, `up_lhs`), the entries `E` of a block of arrays and the shock weight on f32 arrays.
+// What the 2D and 3D line-implicit schemes share, `include!`d before both: the f32 left-hand side types and helpers (`F`, `cf`, `up_lhs`),
+// the entries `E` of a block of arrays and the shock weight on f32 arrays.
 
 use crate::solver::implicit_params::{DtMode, ImplicitParams, LineSolve3};
 
@@ -16,9 +16,6 @@ fn up_lhs(ctx: &Context, data: &[f64], shape: impl Into<luma::Shape>) -> Result<
     Array::from_slice_on(ctx, &v, shape)
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// 4x4 blocks
-// ---------------------------------------------------------------------------------------------------------------------
 
 /// One entry of a block: the constant 0, the constant 1, or an array.
 #[derive(Clone)]

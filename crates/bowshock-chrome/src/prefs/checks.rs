@@ -1,7 +1,5 @@
-//! Preferences > Checks: every warning and verdict the app raises, one row each, with an on/off switch and, where the check judges a
-//! number, its threshold in the user's units. A row that differs from the default has a Reset; the page has a Reset all. The checks
-//! that make a flight impossible are listed as locked rows. The stability bands are a property of each rocket, so this page links to
-//! them instead of repeating them.
+//! Preferences > Checks: every warning and verdict the app raises, one row each, with an on/off switch and a threshold in
+//! the user's units. Rows that differ from the default have a Reset; impossible-flight checks are locked.
 
 use iced::widget::{column, container, row, text, Space};
 use iced::{Center, Element, Fill, Widget};

@@ -1,14 +1,5 @@
-//! Audits the bundled catalogue against ThrustCurve.org's own listing and prints the result as Markdown: every motor whose data file
-//! integrates more than 3 % away from the listed total impulse (the app flies the file's shape at the listed impulse when the two are within
-//! `CERTIFIED_SCALE_LIMIT`, the file as it is beyond), and the curves and masses that look wrong. No network:
-//! it reads the packed catalogue (`data/motors`, the `bowshock-data` submodule).
-//!
-//! ```text
-//! cargo run -p bowshock-motors --example catalogue_audit > data/motors/AUDIT.md
-//! ```
-//!
-//! Run it after every `tc_catalog` regeneration and commit the file with the data: it is the record of which curves disagree with their
-//! listing and why that is believed to be harmless or not (see `data/README.md`, "Listing against curve").
+//! Audits the bundled catalogue against ThrustCurve.org's listing as Markdown: motors whose data file integrates >3 % from the listed impulse, and odd curves/masses.
+//! Run after every `tc_catalog` regeneration: `cargo run -p bowshock-motors --example catalogue_audit > data/motors/AUDIT.md`.
 
 use std::fmt::Write as _;
 

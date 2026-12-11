@@ -1,9 +1,5 @@
-//! Plot data of the Analyze screen: turns an [`Output`] into the linked [`PlotGroup`] of its analysis (and the ground track
-//! and apogee histogram of the Monte Carlo). All y values are converted to the display unit here, so everything below the
-//! view stays SI; [`Scale`] converts the plots' x back.
-//!
-//! The plots carry no numbers and no names: hovering draws the guide line and a dot on each curve, the values are the At cursor panel's,
-//! and its rows (with a colour square) are the legend. What a curve or a dashed line is, where the panel cannot say, is [`Built::help`].
+//! Plot data of the Analyze screen: turns an [`Output`] into the linked [`PlotGroup`] of its analysis (and the Monte Carlo's ground track and apogee histogram), y values in display units ([`Scale`] converts x back).
+//! The plots carry no numbers or names: hovering draws a guide line and a dot per curve, the At cursor panel has the values and its rows are the legend; [`Built::help`] explains a line where the panel cannot.
 
 use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::{AlphaPoint, MachPoint};
@@ -51,9 +47,8 @@ fn unit(q: Quantity, units: UnitSystem) -> &'static Unit {
     q.unit_for(units)
 }
 
-/// Builds the plots of `out` for `units`, with the comparison `overlay` drawn dashed where it has the quantity. `active` is
-/// the document's active configuration: the Cd panels stack its drag by source whatever else is drawn. `cpcg` adds the CP and CG
-/// curves to the margin plots (the margin is their difference, so they are an overlay, off until asked for).
+/// Builds the plots of `out` for `units`, the comparison `overlay` drawn dashed where it has the quantity. `active` is the document's active configuration
+/// (the Cd panels stack its drag by source); `cpcg` adds the CP and CG curves to the margin plots (an overlay: the margin is their difference).
 pub fn build(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId, cpcg: bool, flutter_min: Option<f64>) -> Built {
     let (mut group, ground, scale) = match out.analysis {
         Analysis::Aerodynamics => (aero(out, units, overlay, active, cpcg), None, Scale { x_si: 1.0 }),
@@ -206,9 +201,8 @@ fn overlaid(panel: Panel, overlay: Option<&Overlay>, analysis: Analysis, field: 
     panel.with(Series::new(o.label.clone(), points).color(SeriesColor::Muted).style(LineStyle::Dashed))
 }
 
-/// The Cd panel of the Drag breakdown: the active configuration's drag stacked by source (`active` indexes `runs`) with its total as
-/// an `ink` line on top, whatever else is drawn. Every other configuration is its total Cd as a dashed line in its own colour (the
-/// one of its margin and CP lines); they are added over the stack and never replace it.
+/// The Cd panel of the Drag breakdown: the active configuration's drag stacked by source (`active` indexes `runs`) with its total as an `ink` line on top; every
+/// other configuration is its total Cd as a dashed line in its own colour, added over the stack, never replacing it.
 fn cd_panel(runs: &[(usize, &Run, &[MachPoint])], active: usize) -> Panel {
     let Some((_, run, points)) = runs.get(active) else { return Panel::new("Drag coefficient Cd", "") };
     let subtitle = if runs.len() == 1 { "stacked by source".to_string() } else { format!("stacked by source · {}", run.name) };

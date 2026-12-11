@@ -1,12 +1,12 @@
 //! 3D Euler lift engine: tiny ANF-like case on the CPU.
 
-use bowshock_cfd::engine::case::Case;
-use bowshock_cfd::engine::case3::Case3;
+use bowshock_cfd::engine::axisymmetric::case::Case;
+use bowshock_cfd::engine::axisymmetric::run::run_cold;
 use bowshock_cfd::engine::meshing::Wake;
 use bowshock_cfd::engine::numerics::Numerics;
-use bowshock_cfd::engine::run::run_cold;
-use bowshock_cfd::engine::run3::{lift_forces_upto, run3_cold, run3_on};
-use bowshock_cfd::solver::gas3::cons_to_prim3;
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::run::{lift_forces_upto, run3_cold, run3_on};
+use bowshock_cfd::solver::three_d::gas::cons_to_prim3;
 use bowshock_cfd::StopReason;
 use std::time::Instant;
 

@@ -1,6 +1,7 @@
-//! With the `remote` feature: embeds the source set of the remote worker (a tar.gz) and its key, computed from the workspace this crate sits in. A build of the
-//! worker on the remote machine gets its key from `BOWSHOCK_WORKER_KEY` instead (the lock file is pruned there, so the set differs).
+//! With the `remote` feature: embeds the remote worker's source set (a tar.gz) and its key, computed from the workspace.
+//! A worker build on the remote machine takes its key from `BOWSHOCK_WORKER_KEY` instead (its lock file is pruned).
 
+// The runtime module uses items of the source set that the build script does not.
 #[allow(dead_code)]
 #[path = "src/remote/sourceset.rs"]
 mod sourceset;

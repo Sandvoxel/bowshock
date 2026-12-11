@@ -71,9 +71,8 @@ pub enum NeedKind {
         /// The [`bowshock_model::MaterialId`] key of the part.
         material: String,
     },
-    /// A bulkhead that is a cup over the fore end of a motor mount: one piece, a solid top `thickness` thick of diameter `od` and sides
-    /// `depth` deep from `od` in to `id`, the mount's outer diameter. Made (turned or printed), not matched to a product (see
-    /// [`crate::plan::is_local`]).
+    /// A bulkhead that is a cup over a motor mount's fore end: a solid top `thickness` thick of diameter `od`, sides `depth`
+    /// deep from `od` in to `id`. Made, not matched to a product (see [`crate::plan::is_local`]).
     Cup {
         od: f64,
         id: f64,
@@ -281,9 +280,8 @@ fn solids(rocket: &Rocket, owner: PartId) -> Vec<Piece> {
     }
 }
 
-/// The discs of `owner` that are sourced apart from it, fore to aft, each with the id it is sourced under (see
-/// [`bowshock_model::bay_closure_id`]): for an avionics bay coupler, a plug at the bore for every closed end and a cap at the outer
-/// diameter on a stepped one; for a bulkhead, its cap (the disc itself is the part).
+/// The discs of `owner` sourced apart from it, fore to aft, with their ids (see [`bowshock_model::bay_closure_id`]): a bay's
+/// plugs and caps; a bulkhead's cap.
 pub fn closure_discs(rocket: &Rocket, owner: PartId) -> Vec<(PartId, Piece)> {
     let discs = solids(rocket, owner).into_iter().filter(|p| matches!(p.kind, PieceKind::Disc | PieceKind::Cap));
     discs.filter_map(|p| Some((bay_closure_id(owner, p.side?, p.kind == PieceKind::Cap), p))).collect()
@@ -326,9 +324,8 @@ fn hardware_name(side: Face, kind: Hardware) -> String {
     format!("{side} {}", if kind == Hardware::Eyebolt { "eyebolt" } else { "U-bolt" })
 }
 
-/// What the rods and hardware of `owner` need, in the order it lists them: for a bay the rods (one item, however many), then the
-/// hardware of the fore end and of the aft end; for a bulkhead its hardware. Each has its label ("Avionics bay · Threaded rod"). An
-/// open end has no hardware.
+/// The rods and hardware `owner` needs, in listed order, each with its label ("Avionics bay · Threaded rod"): a bay's rods,
+/// then the fore and aft hardware (none on an open end); a bulkhead's hardware.
 pub fn fittings(rocket: &Rocket, owner: PartId) -> Vec<(PartId, String, NeedKind)> {
     let (Some(size), bay) = (rocket.resolved(owner), rocket.bay(owner)) else { return Vec::new() };
     // The wire follows the diameter of the disc the bolts go through: a bay's bore, a bulkhead's outer diameter.

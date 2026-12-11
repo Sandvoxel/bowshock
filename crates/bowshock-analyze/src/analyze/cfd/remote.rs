@@ -1,22 +1,13 @@
-//! The solves on another computer's GPU: the app side of `bowshock_cfd::remote`.
-//!
-//! A solve opens one [`Session`] per remote machine (an SSH connection to a `bowshock-worker` it has provisioned if need be), runs
-//! Mach numbers through it with the same events a local solve sends, and drops it when the solve ends. A connection or set-up
-//! failure takes that machine out of the solve (see [`super::share`]); there is no quiet fall back to this computer's CPU.
+//! The solves on another computer's GPU: one [`Session`] per remote machine for the length of a solve, sending the events a local solve sends.
+//! A connection or set-up failure takes the machine out of the solve (see [`super::share`]); there is no quiet fall back to this computer's CPU.
 
-#[cfg(feature = "cfd")]
-use super::run::Event;
-use super::run::Outbox;
-#[cfg(feature = "cfd")]
+use super::run::{Event, Outbox};
 use crate::analyze::solve::MachineState;
+use bowshock_app_core::cfd_remote::{device_label, error_text, status_text};
 use bowshock_app_core::settings::Host;
 use bowshock_cfd as solver;
-use std::ops::ControlFlow;
-
-#[cfg(feature = "cfd")]
-use bowshock_app_core::cfd_remote::{device_label, error_text, status_text};
-#[cfg(feature = "cfd")]
 use bowshock_cfd::remote::{Remote, RemoteError, RemoteHost, SetupStatus};
+use std::ops::ControlFlow;
 
 /// How a run through a [`Session`] failed.
 pub(super) enum Failed {
@@ -38,10 +29,8 @@ impl Failed {
 
 /// A connection to a remote GPU for the length of one solve.
 pub(super) struct Session {
-    #[cfg(feature = "cfd")]
     remote: Remote,
     /// What the screen calls the machine.
-    #[cfg(feature = "cfd")]
     name: String,
     /// `NVIDIA GeForce RTX 3090 on omarchy`.
     pub label: String,
@@ -49,7 +38,6 @@ pub(super) struct Session {
 
 /// Opens the session of machine `index`, called `name`, at `host`: sends [`Event::Machine`] for each step of the set-up and once
 /// connected. Blocks (the first connection to a computer that has no worker builds one, minutes).
-#[cfg(feature = "cfd")]
 pub(super) fn connect(host: &Host, name: &str, index: usize, started: std::time::Instant, send: &Outbox) -> Result<Session, String> {
     let host = &RemoteHost { target: host.target.clone(), port: host.port };
     let at = || started.elapsed().as_secs_f64();
@@ -60,13 +48,6 @@ pub(super) fn connect(host: &Host, name: &str, index: usize, started: std::time:
     Ok(Session { remote, name: name.to_string(), label })
 }
 
-/// Without the `cfd` feature no machine can be reached (none is ever picked: Preferences > Compute is not there).
-#[cfg(not(feature = "cfd"))]
-pub(super) fn connect(_host: &Host, name: &str, _index: usize, _started: std::time::Instant, _send: &Outbox) -> Result<Session, String> {
-    Err(format!("Remote GPU {name}: this build has no remote compute (build with --features cfd)"))
-}
-
-#[cfg(feature = "cfd")]
 impl Session {
     fn failed(&self, e: RemoteError, mach: f64) -> Failed {
         match e {
@@ -85,18 +66,5 @@ impl Session {
     ) -> Result<solver::Polar, Failed> {
         let mach = conditions.first().map_or(f64::NAN, |c| c.mach);
         self.remote.solve(spec, conditions, progress).map_err(|e| self.failed(e, mach))
-    }
-}
-
-#[cfg(not(feature = "cfd"))]
-impl Session {
-    /// The points of the analysis `spec` describes (never reached: [`connect`] gives no session).
-    pub fn solve(
-        &mut self,
-        _spec: &solver::AnalysisSpec,
-        _conditions: &[solver::Condition],
-        _progress: &dyn Fn(&solver::Progress) -> ControlFlow<()>,
-    ) -> Result<solver::Polar, Failed> {
-        Err(Failed::Message(format!("Remote GPU {}: this build has no remote compute", self.label)))
     }
 }

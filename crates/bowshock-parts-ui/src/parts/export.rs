@@ -1,6 +1,4 @@
-//! Files the screen writes: the order as CSV, and one manufactured part alone: its 3D model for printing (STL or 3MF; a nose cone
-//! or transition as the options of its choice say, a fin set, ring or bulkhead flat) or its outline for cutting (DXF, SVG or a 1:1
-//! PDF).
+//! Files the screen writes: the order as CSV, and one manufactured part alone (3D model for printing, outline for cutting).
 
 use std::path::{Path, PathBuf};
 
@@ -81,10 +79,8 @@ pub fn print_pieces(rocket: &Rocket, part: PartId, options: &PrintOptions) -> Re
     }
 }
 
-/// Writes part `part` alone as a 3D model, in millimetres: a nose cone or transition as `options` say (one file, or one for the
-/// body and one for each shoulder, or one for each stretch of a bed's height); fins, rings, bulkheads and a bay's discs flat, a
-/// fin set with each fin its own piece on one bed. A single file is written to `path`; several go next to it, named
-/// `<stem>-<piece>.<extension>`. The files written.
+/// Writes part `part` alone as a 3D model in millimetres. One file goes to `path`; several go next to it, named
+/// `<stem>-<piece>.<extension>`. Returns the files written.
 pub fn write_print(rocket: &Rocket, part: PartId, name: &str, options: &PrintOptions, format: PrintFormat, path: &Path) -> Result<Vec<PathBuf>, String> {
     let pieces = print_pieces(rocket, part, options)?;
     let stem = path.file_stem().map_or_else(|| "part".to_string(), |s| s.to_string_lossy().into_owned());

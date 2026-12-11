@@ -54,9 +54,8 @@ pub fn status(plan: &Result<Plan, String>, table: Option<&CfdTable>, altitude: f
     }
 }
 
-/// The verdict on a stored table as one solve (see `State::solve_status`): `drag` is [`status`], `lift` is [`lift_status`], `angles` whether
-/// the solve takes the 3D angles. A table whose drag is fresh is stale when the angles are wanted and are missing or stale; a Mach range the 3D
-/// solve does not cover (`lift` unsupported) wants nothing of it.
+/// The verdict on a stored table as one solve (see `State::solve_status`) from `drag` ([`status`]), `lift` ([`lift_status`]) and whether the solve takes `angles`:
+/// a fresh drag table is stale when wanted angles are missing or stale; a Mach range the 3D solve does not cover wants nothing of them.
 pub fn solve_status(drag: &Status, lift: &Status, angles: bool) -> Status {
     match (drag, lift) {
         (Status::Fresh, Status::Missing | Status::Stale) if angles => Status::Stale,

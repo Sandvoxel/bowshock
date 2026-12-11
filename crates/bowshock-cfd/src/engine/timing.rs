@@ -2,9 +2,8 @@
 
 use std::sync::Mutex;
 
-/// Where the time of one GPU point went (instrumentation only; no numerics). Every [`GpuRunner::run_on`] / `GpuRunner3::run_on` pushes
-/// one record to a process-wide log read with [`take_timings`], and prints it as a `TIMING {json}` line on stderr when the environment
-/// variable `BOWSHOCK_TIMING` is set.
+/// Where the time of one GPU point went (instrumentation only): every [`GpuRunner::run_on`] / `GpuRunner3::run_on` pushes a record to a process-wide log read with
+/// [`take_timings`] and prints it as a `TIMING {json}` stderr line when `BOWSHOCK_TIMING` is set.
 #[derive(Clone, Debug, Default)]
 #[doc(hidden)]
 pub struct PointTiming {
@@ -53,8 +52,8 @@ impl PointTiming {
     }
 }
 
-/// Whether `BOWSHOCK_NO_FIXEDCOST` is set: the measurement switch of the A/B runs of DESIGN3D item 69, which takes the fixed-cost work back to the way it was before (no host build
-/// ahead, ...). Every change of that item is behind it; the results do not depend on it.
+/// Whether `BOWSHOCK_NO_FIXEDCOST` is set: the measurement switch of the A/B runs that take the fixed-cost work (host build ahead, ...) back to the
+/// previous way; results do not depend on it.
 #[doc(hidden)]
 pub fn no_fixedcost() -> bool {
     std::env::var_os("BOWSHOCK_NO_FIXEDCOST").is_some()

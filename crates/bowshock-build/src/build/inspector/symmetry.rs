@@ -1,17 +1,12 @@
-//! The inspector's symmetry surfaces (design/components/Symmetry, Inspector): the bar under the header with the `LINKED ×N`
-//! tag and *Detach* / *Split all* / *Relink* / *Rejoin group*, the confirmation before a count change would drop overrides,
-//! the choice of whose settings win when a free part rejoins a group, and the per-field *Unlink for this fin* / *Relink field*
-//! menu with the link icon after each field of a group that has overrides.
-//!
-//! The clicked copy (A, B, C) is `ctx.symmetry`'s: a right-click on a field unlinks it for that copy only, and the field then
-//! shows that copy's own value in the override style. Every action is one document edit (one undo step); the pending state
-//! (open menu, count confirmation, rejoin choice) is view state and never reaches the document.
+//! The inspector's symmetry surfaces: the `LINKED ×N` bar, the count confirmation, the rejoin choice and the per-field
+//! *Unlink for this fin* menu. The clicked copy is `ctx.symmetry`'s; every action is one undo step.
 
 use bowshock_model::{Dim, PartId, RadialField, RadialPart, Rocket, Winner};
 use iced::widget::{button as plain_button, column, container, mouse_area, row, text, Space};
 use iced::{mouse, Element, Fill, Widget};
 
 use super::edit::Field;
+use super::form::ghost_button;
 use super::part::Params;
 use super::silhouette;
 use super::{Message, State};
@@ -45,10 +40,8 @@ impl<'a> Link<'a> {
     }
 }
 
-/// A numeric field of a radial part with the symmetry affordances: right-click opens *Unlink for this fin* (or *Relink field*
-/// when this copy already has its own value), an unlinked field shows in the override style, and once the group has any
-/// override every field of it carries a link icon (broken `warn` for an unlinked one, `accent` for a linked one).
-/// Without a group (or for a field a copy cannot hold alone) it is a plain field.
+/// A numeric field of a radial part with symmetry affordances: right-click opens *Unlink for this fin* (or *Relink field*), and
+/// once the group has overrides each field shows a link icon. Without a group it is a plain field.
 pub fn linked<'a>(p: &Params<'a>, label: &'static str, value: f64, quantity: Quantity, dim: Dim) -> Element<'a, Message> {
     let f = &p.form;
     let field = Field::Dim(dim);
@@ -79,7 +72,7 @@ pub fn linked<'a>(p: &Params<'a>, label: &'static str, value: f64, quantity: Qua
         return line;
     }
     let (label, message) = if overridden { ("Relink field", Message::Relink(field)) } else { ("Unlink for this fin", Message::Unlink(field)) };
-    let action: Element<'a, Message> = button(label, Weight::Ghost).on_press(message).into();
+    let action: Element<'a, Message> = ghost_button(label, message);
     let item: Element<'a, Message> = container(action).style(theme::overlay).boxed();
     let menu: Element<'a, Message> = container(item).width(Fill).align_right(Fill).boxed();
     column(vec![line, menu]).spacing(SPACE_2).boxed()
@@ -108,9 +101,8 @@ fn name_of(r: &RadialPart) -> String {
     }
 }
 
-/// The symmetry bar of radial part `id`: the `LINKED ×N` tag (with `· K OVR` when copies have unlinked fields) and its actions
-/// for a group, `FREE` and *Rejoin group* for a part of one copy, plus the confirmations and choices in progress. `None` for
-/// a part with nothing to say (a lone lug).
+/// The symmetry bar of radial part `id`: the `LINKED ×N` tag and actions for a group, `FREE` and *Rejoin group* for one copy,
+/// plus pending confirmations. `None` when there is nothing to say.
 pub fn bar<'a>(state: &'a State, ctx: &'a Ctx, id: PartId) -> Option<Element<'a, Message>> {
     let rocket = ctx.doc.rocket();
     let r = rocket.radial(id)?;
@@ -151,9 +143,7 @@ pub fn bar<'a>(state: &'a State, ctx: &'a Ctx, id: PartId) -> Option<Element<'a,
         let note = format!("Changing the count re-spaces the copies and drops {n} per-copy override{}.", if n == 1 { "" } else { "s" });
         rows.push(text(note).size(TEXT_LABEL).style(theme::muted).boxed());
         rows.push(
-            row(vec![text_button(format!("Change to {count}"), Message::ConfirmCount), button("Cancel", Weight::Ghost).on_press(Message::CancelCount).into()])
-                .spacing(SPACE_2)
-                .boxed(),
+            row(vec![text_button(format!("Change to {count}"), Message::ConfirmCount), ghost_button("Cancel", Message::CancelCount)]).spacing(SPACE_2).boxed(),
         );
     }
 
@@ -161,7 +151,7 @@ pub fn bar<'a>(state: &'a State, ctx: &'a Ctx, id: PartId) -> Option<Element<'a,
         rows.push(text("Rejoin which group?").size(TEXT_LABEL).style(theme::muted).boxed());
         let mut choices: Vec<Element<'a, Message>> =
             candidates.iter().filter_map(|g| rocket.radial(*g)).map(|g| text_button(name_of(g), Message::RejoinWith(g.id))).collect();
-        choices.push(button("Cancel", Weight::Ghost).on_press(Message::RejoinCancel).into());
+        choices.push(ghost_button("Cancel", Message::RejoinCancel));
         rows.push(row(choices).spacing(SPACE_2).wrap().boxed());
     }
 
@@ -172,7 +162,7 @@ pub fn bar<'a>(state: &'a State, ctx: &'a Ctx, id: PartId) -> Option<Element<'a,
                 row(vec![
                     text_button("Group's".into(), Message::RejoinChoose(Winner::Group)),
                     text_button(format!("{}'s", r.display_name()), Message::RejoinChoose(Winner::Part)),
-                    button("Cancel", Weight::Ghost).on_press(Message::RejoinCancel).into(),
+                    ghost_button("Cancel", Message::RejoinCancel),
                 ])
                 .spacing(SPACE_2)
                 .boxed(),

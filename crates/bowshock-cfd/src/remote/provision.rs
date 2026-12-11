@@ -1,7 +1,5 @@
-//! Installing the worker on the remote machine: the commands (pure, tested) and the steps that run them over ssh.
-//!
-//! The worker lives in `~/.cache/bowshock/worker/<key>/bowshock-worker`, `<key>` being [`WORKER_KEY`]. A missing worker is installed
-//! either from a locally built binary of the same key (same platform) or by building the embedded source set on the remote.
+//! Installing the worker on the remote machine: the commands (pure, tested) and the steps that run them over ssh. The worker lives in `~/.cache/bowshock/worker/<key>/bowshock-worker`
+//! (`<key>` is [`WORKER_KEY`]), installed from a locally built binary of the same key or by building the embedded source set on the remote.
 
 use crate::remote::client::{RemoteError, RemoteHost};
 use crate::remote::proto::DeviceInfo;

@@ -1,9 +1,9 @@
 //! Cell budget of the product grids: ni x nj x nk, the cells that are never updated (the solid body block, the fin boxes), and where the fluid cells are (upstream, along the body,
 //! in the wake; inside 2 body lengths or beyond). Mesher only, seconds. `cargo test -p bowshock-cfd --test grid_census -- --ignored --nocapture`.
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
-use bowshock_cfd::engine::grid3::{Domain3, FinPhase, Fins3};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
+use bowshock_cfd::engine::three_d::grid::{Domain3, FinPhase, Fins3};
 use bowshock_cfd::FinProfile;
 
 fn census(name: &str, case: &Case3) {
@@ -16,8 +16,8 @@ fn census(name: &str, case: &Case3) {
     let (mut up, mut along, mut wake, mut far) = (0usize, 0usize, 0usize, 0usize);
     let mut axis_cols = 0usize;
     for c in 0..n {
-        if g.part[c] != bowshock_cfd::solver::grid3::PART_FLUID {
-            if g.part[c] == bowshock_cfd::solver::grid3::PART_DEAD {
+        if g.part[c] != bowshock_cfd::solver::three_d::grid::PART_FLUID {
+            if g.part[c] == bowshock_cfd::solver::three_d::grid::PART_DEAD {
                 dead += 1;
                 continue;
             }
@@ -137,7 +137,7 @@ fn the_parameters_of_the_grids() {
     let b = d.grid.base.as_ref().unwrap();
     println!("PARAMS example finless Draft base grid: n_up {} n_nose {} n_seg {:?} n_wake {} n_sting {} n_gap {} nj_out {} dx_tip {} dr_wall {:.3e} x_up {} x_down {} r_far {}", b.n_up, b.n_nose, b.n_seg, b.n_wake, b.n_sting, b.n_gap, b.nj_out, b.dx_tip, b.dr_wall, b.x_up, b.x_down, b.r_far);
     let s = Case3::sector(2.0, example_body(), example_fins(), Tier::Coarse(ex), 0);
-    let g = bowshock_cfd::engine::grid3::body_grid3(&s.grid).unwrap();
+    let g = bowshock_cfd::engine::three_d::grid::body_grid3(&s.grid).unwrap();
     println!("PARAMS example sector Coarse: nk {} (stack {:?})", g.nk, s.grid.fin_stack);
 }
 
@@ -185,9 +185,9 @@ fn the_levers_of_the_draft_tier() {
 /// surface, the base plane, the fin boxes and the axis fall on even indices), a uniform state prolongs to a uniform state and `restrict(prolong(u)) = u`.
 #[test]
 fn a_coarsened_grid_pairs_with_the_fine_one() {
-    use bowshock_cfd::engine::grid3::body_grid3;
-    use bowshock_cfd::engine::sequence3::{prolong, restrict};
-    use bowshock_cfd::solver::gas3::{prim_to_cons3, Cons3};
+    use bowshock_cfd::engine::three_d::grid::body_grid3;
+    use bowshock_cfd::engine::three_d::sequence::{prolong, restrict};
+    use bowshock_cfd::solver::three_d::gas::{prim_to_cons3, Cons3};
     let ex = flow(1.7e6, 3.0);
     let cases: Vec<(&str, Case3)> = vec![
         ("finless wedge, Coarse", Case3::wedge(2.0, example_body(), 0).with_tier(Tier::Coarse(ex))),
@@ -214,7 +214,7 @@ fn a_coarsened_grid_pairs_with_the_fine_one() {
         let u = prolong(&coarse, &uc, &fine, q).unwrap_or_else(|e| panic!("{name}: {e}"));
         let back = restrict(&fine, &u, &coarse, q).expect("restrict");
         for (c, (a, b)) in uc.iter().zip(&back).enumerate() {
-            if coarse.part[c] == bowshock_cfd::solver::grid3::PART_FLUID {
+            if coarse.part[c] == bowshock_cfd::solver::three_d::grid::PART_FLUID {
                 assert!((0..5).all(|m| (a[m] - b[m]).abs() <= 1e-13 * a[m].abs().max(1.0)), "{name}: cell {c}: {a:?} vs {b:?}");
             }
         }

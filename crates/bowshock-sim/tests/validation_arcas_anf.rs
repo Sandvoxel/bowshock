@@ -1,53 +1,5 @@
-//! Supersonic validation of the `Aero` build-up against the two published reference models whose digitised data are committed in
-//! `bowshock-gasdynamics`: the half-scale Arcas sounding rocket (NASA TN D-4014, Babb & Fuller 1967, Langley Unitary Plan tunnel,
-//! Mach 1.5-4.63, Re = 9.84e6 per metre, transition strips: fully turbulent) and the Army-Navy Basic Finner (Dupuis & Hathaway,
-//! DREV-TM-9703, free flight at sea level, and the DRDC wind-tunnel / free-flight stability points replotted by Yayla 2021).
-//! Public API only: the file builds and runs unchanged on every revision of `Aero`.
-//!
-//! `cargo test -p bowshock-sim --test validation_arcas_anf -- --nocapture` prints one line per data point
-//! (`quantity, Mach, data, Bowshock, error %`) and, per quantity, the mean absolute and the worst percentage error.
-//!
-//! # What is compared with what
-//! * **Arcas axial force.** The data (`arcas::SUPERSONIC`, D-4014 Fig. 5 minus the chamber correction of Fig. 4(a)) are `C_A,corr`:
-//!   the axial force with the base-ANNULUS pressure force removed, so it includes boattail, fins and fin anchors but not the base
-//!   drag. They are therefore compared with Bowshock's `total - base` (never with `total`); the Bowshock base term is printed in
-//!   the note column. "Fins off" is the same vehicle without its fin set; the fin increment is `(on) - (off)` of Bowshock against the
-//!   `on - off` of the data. The short model's fins-off data carry the (non-flush) fin anchors in the boattail slots, which the model
-//!   does not have.
-//! * **Arcas `CN_alpha`.** The data are the secant over alpha = 0 to 4 degrees, `(C_N(4 deg) - C_N(0)) / 4 deg`, per radian on the
-//!   body cross-section; `C_N(0)` was absorbed into the increment by the digitiser. Bowshock's `stability(mach, re_per_m, alpha).cn_alpha` is
-//!   `C_N / alpha` at that alpha with `C_N(0) = 0`, so the secant is `stability(mach, re_per_m, 4 deg).cn_alpha` and the secant centre of
-//!   pressure `(C_N(4) x_cp(4) - 0) / C_N(4) = stability(mach, 4 deg).cp`. The report's `x_cp` curve is read at small alpha; the value at
-//!   alpha -> 0 (Bowshock without body lift) is printed as INFO rows and not asserted.
-//! * **Basic Finner.** `anf::CD0` is the zero-incidence drag (base included, so Bowshock's `total`), zero-cant free-flight single fits,
-//!   Mach 1.056-2.97. `CN_alpha` and `x_cp` of `anf::WIND_TUNNEL` / `anf::FREE_FLIGHT` are SLOPES at small incidence, so Bowshock is
-//!   evaluated at alpha = 0. Rows with Mach below 1.05 are left out (this is the supersonic harness); the summary gives the full set
-//!   (Mach >= 1.05) and the fully supersonic set (Mach >= 1.5). Reynolds number per metre: sea-level standard atmosphere at the
-//!   Mach number (`rho a M / mu`), fully turbulent. The range models flew with a cold wall (DREV-TM-9703: the data friction is about
-//!   12-14 % above the adiabatic-wall value of the build-up).
-//!
-//! # Modelling choices (and what is unknown)
-//! * **Arcas nose:** the real nose has tabulated ordinates and reaches full radius at 9.375 in; as in `arcas.rs` it is modelled as a
-//!   tangent ogive of the 10.6 in station of the shoulder (up to 7 % thicker in radius than the real profile): a known error of the
-//!   nose wave drag and normal force that the data cannot separate from the others.
-//! * **Arcas boattail and base:** conical boattail 1.81 in long from 2.25 in to the 1.47 in base diameter (D-4014 Fig. 1(a)); the
-//!   reflex-lip detail of the base is not modelled; the tunnel's sting and the base flow it disturbs are not modelled (hence the base
-//!   is excluded from the comparison). No fin anchors.
-//! * **Arcas fins:** four fins, root chord 3.38 in, tip chord 2.165 in, span 2.103 in, 1.215 in tip sweep (30 degree leading edge),
-//!   thickness 0.123 in (mean of the 0.150 in root and 0.096 in tip; which end is which is uncertain), leading edge 3.65 in ahead of
-//!   the base (fin root on the cylinder and the boattail; the model has the fin stand on the full body radius). The fin SECTION is not
-//!   stated in the sources committed here: the double wedge (sharp leading and trailing edge) used by the CFD gates of the repo
-//!   (`tests/fin_gates/rockets.rs`) is taken; the sensitivity to the other sections available in `FinCrossSection` is printed.
-//! * **Arcas long model:** the cylinder of `arcas_stab::LONG_TUBE_LENGTH`, same fins at the same distance from the base; only its
-//!   `x_cp` is tabulated at Mach 1.5 and up.
-//! * **Basic Finner:** conical nose of 2.84 cal (10 degree half angle, tip radius 0.004 cal taken as sharp), cylinder to 10 cal, four
-//!   rectangular fins (chord 1 cal, exposed span 1 cal, 0.08 cal thick) flush with the base (as `examples/anf_gate.rs`). The real fin
-//!   section is sharp at the leading edge and blunt (0.08 cal) at the trailing edge (`anf` docs: Abiza et al., Shelton et al.). No
-//!   `FinCrossSection` has both: the double wedge is taken because the leading edge dominates the wave drag, and it LACKS the base
-//!   suction of the blunt trailing edge (four fins x 0.08 cal x 1 cal = 0.41 of the reference area `pi/4 cal^2`), a known
-//!   underestimate of the drag; `Square` (the `anf_gate` choice) has the trailing edge but also a blunt leading edge with
-//!   stagnation drag, which the real fin does not have. The sensitivity to all sections is printed. Fin cant (2 degrees on the
-//!   data shots) is roll only and ignored.
+//! Supersonic validation of the `Aero` build-up against the Arcas sounding rocket (NASA TN D-4014) and the Army-Navy Basic Finner (DREV-TM-9703) data in `bowshock-gasdynamics`;
+//! public API only. `cargo test -p bowshock-sim --test validation_arcas_anf -- --nocapture` prints every data point and the mean/worst error per quantity.
 
 use bowshock_gasdynamics::{anf, arcas, arcas_stab};
 use bowshock_sim::vehicle::{BodyKind, BodySegment, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle};
@@ -238,24 +190,8 @@ fn stats(rows: &[Row], quantity: &str, from: f64) -> Option<(usize, f64, f64, f6
 const FROM_ALL: f64 = 1.05;
 const FROM_SUPERSONIC: f64 = 1.5;
 
-/// Asserted tolerances, percent: `(quantity, [mean |err| and worst |err| over Mach >= 1.05, the same over Mach >= 1.5])`. Each is the
-/// error of the build-up with the published supersonic methods (the `/tmp/validation-after.txt` numbers of the change that introduced
-/// them, recorded in `docs/aero-references.md`) plus about 3 percentage points on the mean and 4 on the worst case, so that a
-/// regression of the method shows and the scatter does not. The values the data themselves allow:
-/// * Arcas `CN_alpha`: +-0.9 per rad (+-1.2 / +-1.3 per rad at Mach >= 2.96), i.e. 7-10 % of 9-14 on the fins-on and 20-40 % of 2.5-4.5 on the fins-off data
-///   (the fins-off data are not smooth in Mach: 2.46, 2.87, 3.37, 3.00, 3.64, 4.47). Measured: fins on 11.7 % mean (worst 16.3 %), fins off 11.1 % (29.6 %), plus
-///   3 and 4 points, never above the bounds of the build-up before the nose-induced lift (13 / 23 fins on, 23 / 45 fins off);
-/// * Arcas `x_cp`: +-0.09 cal (short, +-0.12 cal long): 0.6 % of 14 cal. Measured 3.0 % (worst 4.8 %) short and 5.0 % (7.2 %) long, all too far forward
-///   (before the carry-over of NACA Rep. 1307 Charts 4 and 14 replaced the own fit `w` that had been tuned on this table: 2.8 / 4.2 % and 3.6 / 6.4 %, and with the
-///   fins-on `CN_alpha` 11.7 % too high, 2.9 % with the carry-over and 5.2 % with Hoerner's boundary-layer displacement lift of the long body, fins off 21 % against 17.5 %; 11.2 % and 36.3 % (worst 56.9 %) with Moore's supersonic boattail loss, which moves the Arcas `x_cp` from 6.1 / 8.2 to 3.0 / 5.0 % and the RM-10 body of NACA RM E50D28 by 0.8 cal but lifts the fins-off body, whose measured slope is not smooth in Mach and 0.5-1.0 per rad below the model at Mach 1.8-4): the fin lift is right and the lift of the body, whose centroid is too far forward, is not;
-/// * Arcas `C_A,corr`: +-0.012 (4-6 % of 0.2-0.5), plus the fin anchors, the 7 % thicker nose and the unknown fin section (the sensitivity block
-///   below spans -33 % to +23 % of the data on the fin increment with the section alone);
-/// * ANF `C_D0`: single-fit shots, probable error printed as 0 %, 2 % between the two Mach 3 shots, about 5 % for the Mach and cold-wall effects (see `anf`),
-///   and the double wedge standing in for the real sharp-leading, blunt-trailing section lacks the trailing-edge base (about 0.1 of Cd);
-/// * ANF `CN_alpha` (measured wind tunnel 2.3 / 5.3 %, free flight 4.8 / 9.5 %, Mach >= 1.5 1.9 / 2.9 and 4.5 / 9.5) and `x_cp` (wind tunnel 1.7 / 2.8, free flight 2.3 / 7.7;
-///   was 3.1 / 7.5 and
-///   4.3 / 7.8): +-3 % digitisation of each of `C_N,alpha` and `C_m,alpha` (+-0.1 cal in `x_cp` at 3 cal of lever arm), and the 11 % tunnel-to-tunnel
-///   spread in `CN_alpha` / 0.4 cal in `x_cp` at Mach 3 (Dupuis & Berner), 0.05 in `C_N,alpha` shot-to-shot in the transonic band.
+/// Asserted tolerances, percent: `(quantity, [mean |err| and worst |err| over Mach >= 1.05, the same over Mach >= 1.5])`: the build-up's measured error
+/// plus about 3 points on the mean and 4 on the worst case (`docs/aero-references.md`), so regressions show and scatter does not.
 const TOLERANCES: &[(&str, [f64; 4])] = &[
     ("ARCAS C_A,corr fins off", [27.0, 33.0, 27.0, 33.0]),
     ("ARCAS C_A,corr fins on", [29.0, 37.0, 29.0, 37.0]),
@@ -322,9 +258,8 @@ fn anf_rows() -> Vec<Row> {
     for &(mach, cd0) in anf::CD0.iter().filter(|p| p.0 >= FROM_ALL) {
         let dr = a.drag(mach, anf_re_per_m(mach), None);
         rows.push(Row::new("ANF CD0", mach, cd0, dr.total, format!("(base {:.4}, fins {:.4}, body pressure {:.4})", dr.base, dr.fins, dr.pressure)));
-        // The real fin has a blunt (0.08 cal) trailing edge that no `FinCrossSection` combines with a sharp leading edge: the comparison above is therefore
-        // limited to the double wedge, which lacks that base drag. The printed (not asserted) row adds it by hand: four fins x 0.08 cal x 1 cal of base area
-        // over the reference area pi/4 cal^2, at Love's supersonic base pressure (`bowshock_gasdynamics::blunt_trailing_edge`).
+        // The real fin has a blunt (0.08 cal) trailing edge no `FinCrossSection` combines with a sharp leading edge; the printed (not asserted) row adds its base drag by hand
+        // at Love's supersonic base pressure (`bowshock_gasdynamics::blunt_trailing_edge`).
         let te = bowshock_gasdynamics::blunt_trailing_edge::blunt_trailing_edge_drag(mach, 0.004) * 4.0 * 0.08 / (std::f64::consts::FRAC_PI_4);
         rows.push(Row::new("INFO ANF CD0 + hand-added trailing-edge base", mach, cd0, dr.total + te, format!("(trailing-edge base {te:.4})")));
     }

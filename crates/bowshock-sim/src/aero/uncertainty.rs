@@ -1,29 +1,5 @@
-//! The model-form uncertainty of the aerodynamics, sampled for the Monte Carlo (layer 3 of the design, section 5.5 and 7 of
-//! `docs/aero-calibration.md`).
-//!
-//! **What it samples.** What [`Calibration`] says is left of the error of the build-up for a rocket the fit has not seen: three random
-//! functions of Mach, drawn once per flight, `delta_D(M)` and `delta_N(M)` (the logarithm of a multiplier of the zero-lift drag and of
-//! the normal-force slope) and `delta_P(M)` (a shift of the centre of pressure in calibres of the reference diameter, positive aft).
-//! Each is a Gaussian process on a Mach grid of 25 nodes with the scale `tau_q(M)` of the calibration (inflated outside the validated
-//! domain and by the jackknife factor, times the user's `scale`) and the covariance
-//!
-//! `Sigma_ij = tau_i tau_j [rho + (1 - rho) Gibbs(M_i, M_j)]`
-//!
-//! where `rho` is the share of the variance that is one value for the whole flight (the configuration's random effect) and the Gibbs
-//! kernel `sqrt(2 l l' / (l^2 + l'^2)) exp(-(M - M')^2 / (l^2 + l'^2))` (Rasmussen and Williams 2006, section 4.2.3) has the length
-//! scale `l(M)` of the calibration: short in the transonic band, where the error changes fast. Between the nodes a draw is interpolated
-//! by a monotone cubic (PCHIP, Fritsch and Carlson 1980), C1 and without overshoot, and held beyond the ends of the grid.
-//!
-//! **Correlation between the quantities.** Three independent unit fields (zero mean, unit variance, the correlation of their own `rho`)
-//! are mixed with the Cholesky factor of the 3x3 correlation of the calibration and then scaled by their `tau`. The mixing is of the
-//! unit fields, so the correlation between two quantities at one Mach number is exactly the entry of the matrix only when their `rho`
-//! agree; when they differ the mixed field has the Mach correlation of the weighted sum of the two kernels, an approximation.
-//!
-//! **What it does not do.** It does not replace the thrust, mass, wind, rail, canopy and deployment draws of
-//! [`monte_carlo`](crate::monte_carlo), and when it is on it replaces the scalar drag draw (`Dispersion::cd_scale`) because it is the
-//! same uncertainty. It is a draw per flight, not per step, a function of Mach alone (no Reynolds number, angle of attack or altitude
-//! dependence of the error), it does not carry the parameter uncertainty of the fitted factors (only the residual model-form error),
-//! and it is no better than the tau it is built from: for a vehicle far from the training set the calibration only widens it.
+//! Model-form uncertainty of the aerodynamics for the Monte Carlo (`docs/aero-calibration.md` s. 5.5, 7): per-flight Gaussian-process draws of log drag and
+//! normal-force multipliers and a CP shift in calibres, Gibbs-kernel covariance scaled by the calibration's `tau`.
 
 use super::calibration::Calibration;
 use crate::rng::Rng;
@@ -53,9 +29,8 @@ impl AeroUncertainty {
     /// `tau_q(M) = scale jackknife_q tau(q, M) inflation(vehicle, M)` at each node, the inflation taken in sea-level air.
     pub fn new(cal: &Calibration, vehicle: &Vehicle, scale: f64) -> AeroUncertainty {
         let n = GRID.len();
-        // The node at Mach 0 takes the inflation of the next one: the distance to the training set uses the Reynolds number of sea-level air
-        // at the Mach number, which is zero at rest (its logarithm is 0 against 14 for the data), so Mach 0 would read as the farthest point of
-        // the domain and double the scale of a rocket on the pad and at rail exit, where the draw is interpolated between the first two nodes.
+        // Mach 0 takes the next node's inflation: sea-level Reynolds number is zero at rest, so Mach 0 would read as the farthest point of the
+        // training domain and double the scale on the pad and at rail exit.
         let inflation: Vec<f64> = GRID.iter().map(|&m| cal.inflation(vehicle, m.max(GRID[1]), 0.0)).collect();
         let ell: Vec<f64> = GRID.iter().map(|&m| cal.length_scale(m)).collect();
         let tau = KEYS.map(|k| (0..n).map(|i| scale * cal.quantity(k).jackknife * cal.tau(k, GRID[i]) * inflation[i]).collect::<Vec<f64>>());

@@ -1,46 +1,49 @@
-#![allow(unused_must_use)] // The tests drive `update` directly and have no runtime to hand its tasks to.
-
-mod assemblies;
-mod assembly_library;
-mod carry;
-mod cfd_flag;
-mod check_overrides;
-mod commands;
-mod edit;
-mod placing;
-mod pods;
-mod preview;
-mod recovery;
-mod view;
-
 mod analyze_optimize_view;
 #[cfg(feature = "cfd")]
 mod analyze_solve_demo;
-// Moved from analyze/ (add here).
-
-// Moved from build/, viewport/, export/ (add here).
+mod assemblies;
+mod assembly_library;
+mod build_inspector_charges;
 mod build_inspector_formulas;
+mod build_inspector_fx;
 mod build_inspector_health;
 mod build_inspector_multi;
+mod build_inspector_pods;
 mod build_inspector_silhouette;
+mod build_inspector_stages;
 mod build_inspector_symmetry;
 mod build_inspector_tests;
 mod build_lanes;
-
-#[cfg(feature = "cfd")]
-mod simulate_flight;
-mod simulate_results;
-mod simulate_tests;
-// Moved from simulate/ (add here).
-
-// Moved from chrome/, prefs/, print/ (add here).
+mod carry;
+mod cfd_flag;
+mod check_overrides;
 mod chrome_config_picker;
 mod chrome_tests;
+mod commands;
+mod edit;
+mod multi;
+mod placing;
+mod placing_bays;
+mod pods;
 #[cfg(feature = "cfd")]
 mod prefs_compute;
 mod prefs_tests;
-
-mod multi;
+mod preview;
+mod recovery;
+mod simulate_cant;
+#[cfg(feature = "cfd")]
+mod simulate_drag_source;
+#[cfg(feature = "cfd")]
+mod simulate_flight;
+mod simulate_flights;
+mod simulate_panels;
+mod simulate_plot_views;
+mod simulate_replay;
+mod simulate_results;
+mod simulate_selection;
+mod simulate_sites;
+mod simulate_support;
+mod view;
 
 use super::message::shortcut;
 use super::{part_menu, scale, settings};
@@ -83,7 +86,7 @@ pub(super) fn app() -> (App, [PartId; 3]) {
 }
 
 pub(super) fn vp(app: &mut App, message: Vp) {
-    app.update(Message::Viewport(message));
+    let _ = app.update(Message::Viewport(message));
 }
 
 /// The app with the viewport fitted to 900 × 560 and its animation landed.
@@ -134,9 +137,9 @@ pub(super) fn nose_reasons(app: &App) -> Vec<Option<String>> {
 /// An example with an unsaved edit, New pressed: the modal is up holding New.
 pub(super) fn dirty_app() -> App {
     let mut app = App::new();
-    app.update(Message::Example);
+    let _ = app.update(Message::Example);
     app.ctx.doc.edit("Rename", |r| r.name = "changed".to_string());
-    app.update(Message::New);
+    let _ = app.update(Message::New);
     app
 }
 

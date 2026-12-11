@@ -1,16 +1,5 @@
-//! The ground's shape round the pad, for flights that land on real terrain (see [`crate::SimInput::terrain`]).
-//!
-//! The terrain is a **polar heightfield** centred on the pad: rings of [`Terrain::SEGMENTS`] points at radii growing by the
-//! same factor from ring to ring ([`Terrain::INNER`] metres for the first), so the points are about as far apart round a ring as
-//! from one ring to the next and the detail falls off with distance from the pad (centimetres beside it, about 37 m at 3 km,
-//! a few hundred metres tens of kilometres out). Between the points the ground is made of flat triangles: each quad of two
-//! neighbouring rings and segments split along its diagonal from the inner ring's first corner to the outer ring's second, and
-//! a fan from the pad to the first ring. A renderer that draws those same triangles (the Simulate replay does) shows exactly the
-//! ground the flight landed on.
-//!
-//! Heights are metres above the pad's ground (the pad is at 0), in the launch's local frame: `x` east, `y` north. They fade
-//! to 0 over the outer tenth of the radius and are 0 beyond it, so the terrain meets a flat plain at the pad's level. Every
-//! height lookup is a pure function of the stored heights: flights over the same terrain are the same flight.
+//! The ground's shape round the pad (see [`crate::SimInput::terrain`]): a polar heightfield of rings of [`Terrain::SEGMENTS`] points from [`Terrain::INNER`] m,
+//! radii growing geometrically, flat triangles between points; heights fade to 0 over the outer tenth.
 
 use std::f64::consts::TAU;
 use std::sync::atomic::{AtomicU64, Ordering};

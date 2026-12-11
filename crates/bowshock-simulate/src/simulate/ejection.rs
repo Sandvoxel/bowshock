@@ -1,7 +1,5 @@
-//! What a run asks of the shear pins of the joints that open in it: [`loads`] works out `bowshock_sim::joint_load` for a run once
-//! (the rocket's recovery plan against the run's trajectory, with the vehicle the document flies now) and keeps it for as long as
-//! the run lives, so the summary can show it on every redraw. Only a run that is not stale has loads: the plan and the vehicle
-//! are the document's, and a run of an older revision would be judged against the wrong rocket.
+//! Shear-pin loads of the joints that open in a run: [`loads`] computes `bowshock_sim::joint_load` once per run.
+//! Only a non-stale run has loads, since the plan and vehicle are the document's.
 
 use std::cell::RefCell;
 use std::rc::Rc;

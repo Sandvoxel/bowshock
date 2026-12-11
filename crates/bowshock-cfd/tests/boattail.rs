@@ -1,28 +1,16 @@
-//! Boattail pressure drag diagnosis (DESIGN3D item 64): the Fox TM X-2439 boattail (configuration 4: tangent ogive 2 d, cylinder 2 d, 10 degree boattail of 1 d, sting 0.13 d) on the Euler wedge,
-//! the wall `Cp` along the boattail against the tabulated data, the total-pressure and entropy loss of the first cell row along the wall, and the variants of the numerics and the grid that could
-//! explain the over-predicted drag.
-//!
-//! `BT_MACHS` (comma list, default `0.404,0.608,0.831`), `BT_VARIANTS` (comma list, default `base`), tokens joined by `+`:
-//! - `lvl<N>`: grid level (default 0); `ref<NN>`: `with_refinement(NN / 10)`;
-//! - `fo`: first order throughout; `nolm`: the low-Mach flux correction off; `lm`: on; `pc`: low-Mach preconditioning of the implicit left-hand side on; `minmod`, `venk`: limiter;
-//! - `sting<R>`: the sting radius (default 0.13); `cflmax<N>`, `cfl0_<x>`, `sub<N>`, `nobc`, `nolines`: implicit parameters;
-//! - `seg<k>`, `wake<k>`, `gap<k>`, `njo<k>`, `dx<k>`, `drw<k>`: the boattail cells, the cells behind the base, the rows between sting and base radius, the rows above, the end-cell size and the first cell height refined by `k`;
-//! - `closed`: the boattail continues as a sting of the base radius to the outflow (`Wake::Sting`, no base, no wake: the pressure drag of nose and boattail must vanish, d'Alembert);
-//! - `round`: the shoulder rounded by four short cones (2.5, 5, 7.5 degrees over 0.2 d) before the 10 degrees; `nosting`: full-disc base; `cyl<L>`: cylinder length (default 2);
-//! - `iters<N>`: cap of the iterations.
-//!
-//! Prints `BT <variant> M<mach> ...` lines. CPU unless `BOWSHOCK_WEDGE_BACKEND=gpu`.
+//! Boattail pressure drag diagnosis: the Fox TM X-2439 boattail (configuration 4) on the Euler wedge, wall `Cp` against the data, and the numerics / grid variants named by `BT_VARIANTS` (tokens joined by `+`, parsed in `case_of`).
+//! `BT_MACHS` (default `0.404,0.608,0.831`); prints `BT <variant> M<mach> ...` lines; CPU unless `BOWSHOCK_WEDGE_BACKEND=gpu`.
 #[path = "fin_gates/common.rs"]
 mod common;
 
 use bowshock_cfd::cases::subsonic::fox_tm_x2439 as fox;
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose, Segment};
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::run3::{wall_samples, Wall};
-use bowshock_cfd::solver::gas3::{cons_to_prim3, GAMMA};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose, Segment};
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::run::{wall_samples, Wall};
+use bowshock_cfd::solver::three_d::gas::{cons_to_prim3, GAMMA};
 use common::{Session, Solved};
 
-fn host(s: &Session) -> &bowshock_cfd::solver::solver3::Solver3 {
+fn host(s: &Session) -> &bowshock_cfd::solver::three_d::solver::Solver3 {
     match s {
         Session::Cpu(sol) => sol,
         #[cfg(feature = "gpu")]
@@ -290,7 +278,7 @@ fn bt2_one(m: f64, variant: &str) {
     let every: usize = std::env::var("BT_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(10);
     let case = case_of(m, variant);
     let prec = if std::env::var("BT_PREC").as_deref() == Ok("ext") { Precision::Extended } else { Precision::F32 };
-    let mut r = bowshock_cfd::engine::gpu3::GpuRunner3::new(&case, prec).expect("gpu runner");
+    let mut r = bowshock_cfd::engine::three_d::gpu::GpuRunner3::new(&case, prec).expect("gpu runner");
     let mut cpu = case.build_solver_cached().expect("cpu solver");
     let tag = format!("BT2 {variant} M{m:.3}");
     let g = cpu.grid.clone();
@@ -375,7 +363,7 @@ fn bt3_fox_legacy_2d() {
             let k = fox::MACH.iter().position(|x| (x - m).abs() < 1e-9).expect("a Fox Mach number");
             let case = bowshock_cfd::cases::subsonic::fox_case(false, m, level);
             let t0 = std::time::Instant::now();
-            let r = bowshock_cfd::engine::run::run_cold(&case);
+            let r = bowshock_cfd::engine::axisymmetric::run::run_cold(&case);
             let tag = format!("BT 2D lvl{level} M{m:.3}");
             println!(
                 "{tag} iters {} stop {:?} drop {:.2} t {:.0}s | cd_nose {:+.4} cd_aft {:?} cd_base {:+.4} cp_base {:+.4}",
@@ -409,9 +397,8 @@ fn bt3_fox_legacy_2d() {
     }
 }
 
-/// The pressure drag on `S = pi d^2 / 4` of the nose (`nose`) or the boattail of the Fox body (configuration 4) by the trapezoid over the orifices in the area `A / S = 4 r^2`, from the data (`cp`
-/// `None`) or from the `Cp` at the orifices `cp`. The nose starts at the tip with the first orifice's `Cp`, ends at `x = 2` with the last nose orifice's; the boattail goes from `x = 4` (the first
-/// orifice behind it) to the base (`x = 5`, the last orifice).
+/// Pressure drag on `S = pi d^2 / 4` of the nose or the boattail of the Fox body: trapezoid over the orifices (area `A / S = 4 r^2`), from the data (`cp` `None`) or the orifice `Cp`.
+/// The nose runs from the tip to `x = 2`, the boattail from `x = 4` (the first orifice behind it) to the base at `x = 5`.
 fn quad(k: usize, nose: bool, cp: Option<&[f64]>) -> f64 {
     let xs = &fox::OGIVE_CYL_X_D;
     let data = match k {
@@ -444,9 +431,8 @@ fn quad(k: usize, nose: bool, cp: Option<&[f64]>) -> f64 {
     (0..xq.len() - 1).map(|i| 0.5 * (cq[i] + cq[i + 1]) * (area(xq[i + 1]) - area(xq[i]))).sum()
 }
 
-/// The amplification of a perturbation of the y-momentum of the first fluid row above the sting (and, for comparison, above the cylinder) in one implicit iteration, CPU against GPU, at fixed CFL
-/// (`BT_CFLS`, comma list): the state is the free stream plus `eps` in `rho v` of the row's cells, `cfl0 = cfl_max = CFL`, second order, one step. Prints the largest `|dU|` of the row after the step
-/// over `eps` for the five components.
+/// Amplification of a y-momentum perturbation of the first fluid row above the sting (and the cylinder) in one implicit iteration, CPU against GPU, at the fixed CFLs of `BT_CFLS`.
+/// The state is the free stream plus `eps` in `rho v` of the row, second order, one step; prints the largest `|dU|` of the row over `eps` per component.
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "diagnosis: GPU against CPU, one implicit step of a perturbed state"]
@@ -463,7 +449,7 @@ fn bt4_perturbation() {
         case.numerics.implicit.cfl_max = cfl;
         case.numerics.first_order_iters = 0;
         let cpu_only = std::env::var("BT_CPU_ONLY").is_ok();
-        let mut r = (!cpu_only).then(|| bowshock_cfd::engine::gpu3::GpuRunner3::new(&case, Precision::F32).expect("gpu runner"));
+        let mut r = (!cpu_only).then(|| bowshock_cfd::engine::three_d::gpu::GpuRunner3::new(&case, Precision::F32).expect("gpu runner"));
         let mut cpu = case.build_solver_cached().expect("cpu solver");
         let g = cpu.grid.clone();
         let first_fluid = |i: usize| (0..g.nj).find(|&j| !g.is_solid(i, j, 0)).unwrap();

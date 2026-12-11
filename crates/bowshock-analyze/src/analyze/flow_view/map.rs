@@ -1,14 +1,5 @@
-//! The colour maps of the flow viewer: small tables of stops, sampled by linear interpolation in sRGB.
-//!
-//! * [`VIRIDIS`] (Mach number): the nine stops of matplotlib's `viridis` at 0, 1/8 ... 1, as R's `viridis(9)` lists them (van der
-//!   Walt and Smith, matplotlib 2015, CC0). Perceptually uniform, and its lightness rises monotonically.
-//! * [`RDBU`] (pressure coefficient): ColorBrewer's 11-class `RdBu` (Harrower and Brewer 2003, Apache 2.0) run from blue (suction)
-//!   through white (the free-stream pressure) to red (compression). It is not uniform in the strict sense, but its lightness rises
-//!   from each end to the neutral centre, which is what a map that is read about zero needs.
-//! * [`GREY`] (schlieren): a grey ramp from near black to near white, reversed in the light theme so that the undisturbed flow is
-//!   the quiet end against the screen.
-//!
-//! The tests check the lightness (CIE L*) of each is monotone.
+//! Colour maps of the flow viewer, sampled linearly in sRGB: `viridis` (Mach; van der Walt and Smith, CC0), ColorBrewer `RdBu` (Cp; Harrower and Brewer, Apache 2.0), a grey ramp
+//! (schlieren, reversed in the light theme), and the colour ranges fitted to them. The tests check that the lightness (CIE L*) of each map is monotone.
 
 use iced::Color;
 
@@ -110,6 +101,42 @@ pub fn lut(stops: &[[u8; 3]]) -> [[f32; 4]; LUT] {
     std::array::from_fn(|k| iced::advanced::graphics::color::pack(color(stops, k as f32 / (LUT - 1) as f32)).components())
 }
 
+/// Floor of the density gradient (per unit of length) before the logarithm: nothing below it is told from the free stream.
+pub const GRADIENT_FLOOR: f32 = 1e-3;
+/// Decades of density gradient the schlieren ramp spans.
+pub const SCHLIEREN_DECADES: f32 = 3.0;
+
+/// The value at fraction `q` (0 to 1) of `values` in ascending order, `None` without values. Reorders `values`.
+pub fn quantile(values: &mut [f32], q: f32) -> Option<f32> {
+    let last = values.len().checked_sub(1)?;
+    let at = ((values.len() as f32 * q) as usize).min(last);
+    Some(*values.select_nth_unstable_by(at, f32::total_cmp).1)
+}
+
+/// The range of `values` that leaves out the strongest few per cent at either end: `symmetric` about zero (Cp), `log` (the schlieren's
+/// log10: at least a decade wide), else from the low end. `None` without values.
+pub fn robust_range(symmetric: bool, log: bool, values: &mut [f32]) -> Option<(f32, f32)> {
+    if values.len() < 4 {
+        return None;
+    }
+    values.sort_by(f32::total_cmp);
+    let at = |q: f32| values[((values.len() - 1) as f32 * q).round() as usize];
+    let (lo, hi) = if log { (at(0.10), at(0.995)) } else { (at(0.02), at(0.98)) };
+    let (mut lo, mut hi) = (lo, hi);
+    if symmetric {
+        let m = (lo.abs().max(hi.abs()) * 20.0).ceil() / 20.0;
+        return Some((-m.max(0.05), m.max(0.05)));
+    }
+    if log && hi - lo < 1.0 {
+        lo = hi - 1.0;
+    }
+    if hi - lo < 1e-3 * (1.0 + hi.abs()) {
+        lo -= 0.05;
+        hi += 0.05;
+    }
+    Some((lo, hi))
+}
+
 #[cfg(test)]
 /// CIE L* (0 to 100) of an sRGB colour (0 to 1 per channel), D65.
 pub fn lightness(rgb: [f32; 3]) -> f32 {
@@ -161,5 +188,22 @@ mod tests {
         let mid = sample(&GREY_DARK, 0.5);
         assert!((mid[0] - (12.0 + 244.0) / 2.0 / 255.0).abs() < 1e-6);
         assert_eq!(lut(&VIRIDIS).len(), LUT);
+    }
+
+    #[test]
+    fn the_robust_range_leaves_out_the_tails_and_is_symmetric_for_cp() {
+        let mut v: Vec<f32> = (0..1000).map(|i| i as f32 / 999.0).collect();
+        v[0] = -50.0;
+        v[999] = 80.0;
+        let (lo, hi) = robust_range(false, false, &mut v.clone()).unwrap();
+        assert!(lo > 0.0 && lo < 0.05 && hi > 0.95 && hi < 1.0, "{lo} {hi}");
+        let (lo, hi) = robust_range(true, false, &mut v.clone()).unwrap();
+        assert_eq!(lo, -hi);
+        assert!((0.95..=1.05).contains(&hi), "{hi}");
+        // the schlieren's log range is at least a decade wide, a flat field a little wider than nothing
+        assert!(robust_range(false, true, &mut [2.0; 50]).map(|(l, h)| h - l).unwrap() >= 1.0);
+        let (l, h) = robust_range(false, false, &mut [1.0; 50]).unwrap();
+        assert!(h > l);
+        assert_eq!(robust_range(false, false, &mut [1.0, 2.0]), None);
     }
 }

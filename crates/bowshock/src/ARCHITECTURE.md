@@ -16,7 +16,7 @@ bin main.rs                     CLI (app / `<file>` / drive / gallery / import /
 bin app/mod.rs                  App lifecycle (new, launch, update, after_update, view, subscription); re-exports app-core's modules as `app::{ctx, document, physics, ..}`
 bin app/message.rs              Message, KeyPress, the global keyboard map (`shortcut`)
 bin app/route.rs                message routing (a screen's `Action` is lifted by `lift`; `Message::Request(r)` goes first, as `request_message(r)`), modal interception (`intercept_modals`), key dispatch; builds the `BuildCtx` for Build
-bin app/files.rs                New / Open / Save / Save As / the built-in example, unsaved-changes guard; `.ork` import, which first registers the thrust curves stored in the file (`use_embedded_curves`) so they never reach the ThrustCurve lookup
+bin app/files/mod.rs             New / Open / Save / Save As / the built-in example, unsaved-changes guard; `.ork` import, which first registers the thrust curves stored in the file (`use_embedded_curves`) so they never reach the ThrustCurve lookup
 bin app/import.rs               File > Import assemblies… and its window
 bin app/scale.rs                the Scale overlay: multiply the whole rocket or the selected parts by one factor, one undo step
 bin app/part_menu.rs            the part context menu (right-click a part in the viewport or a lanes bar) and its actions
@@ -198,7 +198,7 @@ ctx.doc.seal();                                                      // end the 
 * Undo/redo (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y), dirty flag, the file name and the dirty square in the top bar,
   New/Open/Save/Save As (`.bowshock` is binary: `BOWSHOCK` magic, a `u16` version, then deflated CBOR; `Rocket::to_bytes` /
   `from_bytes`, layout and evolution rules in `bowshock-model/src/format.rs`) all live in app-core's `document.rs` and
-  the binary's `app/files.rs`. `Document::revision()` increases on every change including live drag updates, undo and redo; derived data
+  the binary's `app/files/`. `Document::revision()` increases on every change including live drag updates, undo and redo; derived data
   is stale when its revision differs.
 * Configurations are part of the rocket: switching, adding, renaming, deleting a configuration are `ctx.doc.edit(..)` calls
   (see `chrome/mod.rs`, `chrome/config_picker/`), so they undo. Editing one in place is the motor chooser's edit mode

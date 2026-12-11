@@ -140,9 +140,8 @@ pub enum Message {
 }
 
 impl Message {
-    /// Whether the message is news from work running off the UI thread (a solver's progress, a finished flight, a lookup's
-    /// answer) or a report of the keys held, as opposed to something the person did. Such a message must not close an open
-    /// menu: a solve reports about ten times a second.
+    /// Whether the message is news from off-UI-thread work (solver progress, a finished flight, a lookup) or a report of held keys, not something
+    /// the person did: such a message must not close an open menu (a solve reports about ten times a second).
     pub(super) fn background(&self) -> bool {
         use analyze::Message as Analyze;
         use simulate::Message as Simulate;

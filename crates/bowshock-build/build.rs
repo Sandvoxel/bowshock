@@ -1,6 +1,5 @@
-//! Lists the built-in presets, `data/presets/*.json` in the `bowshock-data` submodule, for `src/build/parts_bin/presets.rs` to
-//! embed: it writes `$OUT_DIR/presets.rs`, a `FILES` list of `include_str!` of each file in file-name order. A new preset file
-//! needs no code change. Cargo reruns this when anything under `data/presets` changes.
+//! Writes `$OUT_DIR/presets.rs`: an `include_str!` list of `data/presets/*.json` (the `bowshock-data` submodule) in file-name
+//! order, embedded by `src/build/parts_bin/presets.rs`; reruns when `data/presets` changes.
 
 use std::path::PathBuf;
 

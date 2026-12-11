@@ -1,18 +1,12 @@
-//! Trackpad pinch (macOS), shared by every surface that zooms about the cursor: the viewport, Station Lanes, the plots and the
-//! ground track.
-//!
-//! The pinned iced drops winit's `PinchGesture`; the vendored `iced_core`/`iced_winit` (see `vendor/README.md`) forward it as
-//! [`iced::mouse::Event::PinchGesture`]. Its `delta` is the change in magnification since the previous event, small and
-//! frequent (about every frame), so applying it directly is already smooth: no animation is layered on top, which would only
-//! add lag between the fingers and the picture.
+//! Trackpad pinch (macOS) shared by every surface that zooms about the cursor. The vendored `iced_winit` forwards it as
+//! [`iced::mouse::Event::PinchGesture`]; its `delta` is applied directly, with no animation.
 
 /// The stage of a pinch gesture. `iced::mouse` does not re-export it (only `iced::advanced::mouse` does), so the app reaches it
 /// from here.
 pub use iced::advanced::mouse::GesturePhase as Phase;
 
-/// How much one unit of pinch magnification zooms: the zoom factor of a whole gesture is `exp(GAIN * total delta)`. One keeps
-/// the picture under the fingers at the scale the trackpad reports (a pinch that doubles the gap doubles the zoom, to first
-/// order), like every other Mac app.
+/// Zoom per unit of pinch magnification: a whole gesture zooms by `exp(GAIN * total delta)`. One matches the trackpad's
+/// reported scale, like other Mac apps.
 pub const GAIN: f32 = 1.0;
 
 /// The most one event may zoom by, either way. A lost frame or a bad device report must not throw the view across the scale

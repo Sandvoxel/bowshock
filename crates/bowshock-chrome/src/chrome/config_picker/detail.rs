@@ -1,6 +1,5 @@
-//! The detail pane of the motor chooser (its right region): the highlighted motor's thrust curve, what this rocket does with it
-//! (the quick flight), the ejection delay it goes in with (read-only: the Inspector edits delays) and its specs. With motors pinned the curves overlay and the numbers read side
-//! by side, one column each.
+//! The detail pane of the motor chooser: the highlighted motor's thrust curve, the quick flight, its delay (read-only) and its
+//! specs. With motors pinned the curves overlay and the numbers read side by side.
 
 use bowshock_motors::search as motor_search;
 use bowshock_motors::Motor;

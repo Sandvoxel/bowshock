@@ -1,18 +1,5 @@
-//! The validation scorecard: Bowshock's aerodynamics against every dataset of `tests/data/validation/` and its flight simulation against the flight fixtures.
-//!
-//! ```text
-//! cargo run --release -p bowshock-sim --example scorecard                          # writes docs/validation.md and target/scorecard.json
-//! cargo run --release -p bowshock-sim --example scorecard -- --compare old.json    # then prints the deltas against an earlier scorecard.json
-//! cargo run --release -p bowshock-sim --example scorecard -- --write-baseline      # also stores the numbers the regression test holds the model to
-//! cargo run --release -p bowshock-sim --example scorecard -- --no-docs             # only target/scorecard.json (and the comparison)
-//! cargo run --release -p bowshock-sim --example scorecard -- --check-geometry DIR  # builds the vehicles of one configuration folder and prints their sanity checks (no data is evaluated)
-//! cargo run --release -p bowshock-sim --example scorecard -- --calibrate           # fits the aerodynamic calibration on the TRAINING configurations only, writes data/aero-calibration.json
-//! cargo run --release -p bowshock-sim --example scorecard -- --calibrate-holdout   # evaluates that calibration on the holdout, ONCE, and finalises the file
-//! cargo run --release -p bowshock-sim --example scorecard -- --sealed               # the SEALED configurations and flights, ONCE: prints, writes target/sealed.json, logs sealed-log.json (a rerun needs BOWSHOCK_SEALED_RERUN=1)
-//! cargo run --release -p bowshock-sim --example scorecard -- --level3              # the apogee intervals of the dispersion Monte Carlo against the measured apogees (tests/data/validation/level3.json)
-//! ```
-//!
-//! Method, split and registry: `docs/validation.md`.
+//! The validation scorecard: aerodynamics against `tests/data/validation/` and the flight simulation against the flight fixtures (method: `docs/validation.md`).
+//! Flags: `--compare old.json`, `--write-baseline`, `--no-docs`, `--check-geometry DIR`, `--calibrate`, `--calibrate-holdout`, `--sealed`, `--level3`.
 
 #[path = "../tests/scorecard/mod.rs"]
 mod scorecard;

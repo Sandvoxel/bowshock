@@ -1,26 +1,5 @@
-//! Clusters of motors in one mount: several identical tubes in a pattern across the airframe, each holding the same motor.
-//!
-//! A cluster is stored on the inner tube it multiplies ([`InternalPart::cluster`](crate::InternalPart::cluster)): the tube is one
-//! of `count` identical tubes placed in a [`ClusterLayout`] about the airframe axis, and the mount's motor in a configuration is
-//! the motor of every tube. The pattern is centred on the axis (its centroid is the axis), so the cluster's CG is on the axis and
-//! only the moments of inertia see the offsets.
-//!
-//! Positions are written from the plain geometry of each pattern, in tube diameters `d`, with `s` the cluster's `spacing`:
-//!
-//! | layout | `count` tubes | positions |
-//! |---|---|---|
-//! | [`Row`](ClusterLayout::Row) | `n` in a line | evenly `s d` apart along X, centred |
-//! | [`Ring`](ClusterLayout::Ring) | `n` on a circle | a regular `n`-gon whose neighbours are `s d` apart (circumradius `s d / (2 sin(pi/n))`), a flat side down |
-//! | [`Star`](ClusterLayout::Star) | one in the middle and `n - 1` round it | the ring tubes on a circle of radius `s d`, one straight up |
-//! | [`Grid`](ClusterLayout::Grid) | `n` in rows | a square grid of pitch `s d`, `ceil(sqrt(n))` wide, filled row by row, centred on its centroid |
-//!
-//! Rotation turns the whole pattern about the axis the way the angle of a radial part does: from +Y towards +X (so a rotation of a quarter turn
-//! takes the tube that was straight up to +X, and a fin at angle 0 and the first tube of a ring both point to +Y).
-//!
-//! The moments of inertia follow the parallel-axis theorem: a mass `m` at distance `r` from the axis adds `m r^2` about the long
-//! axis and, averaged over the directions the offset can point in, `m r^2 / 2` about a transverse axis through the CG (the same
-//! averaging the model already uses for off-axis parts, see [`Rocket::component_mass`](crate::Rocket::component_mass)). For a
-//! ring of three or more that average is exact; for two tubes it is the mean over the pattern's turn.
+//! Clusters of motors in one mount: identical tubes in a pattern about the airframe axis, stored on the inner tube they multiply
+//! ([`InternalPart::cluster`](crate::InternalPart::cluster)), each holding the mount's motor. The pattern is centred on the axis.
 
 use std::cell::Cell;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -33,16 +12,16 @@ pub const MAX_CLUSTER: u8 = 12;
 /// The smallest and largest [`MotorCluster::spacing`] (tube diameters): at least touching.
 pub const SPACING_RANGE: (f64, f64) = (1.0, 5.0);
 
-/// How the tubes of a cluster are arranged (see the module docs for the positions).
+/// How the tubes of a cluster are arranged, in tube diameters `d` with `s` the cluster's `spacing`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ClusterLayout {
-    /// In a line.
+    /// In a line, `s d` apart along X.
     Row,
-    /// On a circle, a regular polygon.
+    /// A regular polygon whose neighbours are `s d` apart (circumradius `s d / (2 sin(pi/n))`), a flat side down.
     Ring,
-    /// One in the middle and the rest on a circle round it.
+    /// One in the middle and the rest on a circle of radius `s d` round it, one straight up.
     Star,
-    /// In a square grid.
+    /// A square grid of pitch `s d`, `ceil(sqrt(n))` wide, filled row by row.
     Grid,
 }
 
@@ -81,7 +60,7 @@ impl MotorCluster {
         MotorCluster { layout, count, spacing: SPACING_RANGE.0, rotation: 0.0 }
     }
 
-    /// This cluster with its numbers made sensible: a count in `2..=MAX_CLUSTER`, a finite spacing in [`SPACING_RANGE`] and a finite
+    /// This cluster with its numbers made sensible: a count in `2..=MAX_CLUSTER`, a finite spacing in `SPACING_RANGE` and a finite
     /// rotation within a turn either way. `None` for a count below two (a single tube is no cluster).
     pub fn clean(self) -> Option<MotorCluster> {
         let finite = |x: f64, fallback: f64| if x.is_finite() { x } else { fallback };
@@ -94,7 +73,7 @@ impl MotorCluster {
     }
 
     /// The tube centres across the airframe axis, metres, for tubes of outer diameter `tube_diameter`: `(x, y)` in the rocket's axes
-    /// (angle 0 of a radial part is +Y, increasing towards +X). Their centroid is the origin.
+    /// (+Y is angle 0, increasing towards +X). Their centroid is the origin, so only the inertias see the offsets.
     pub fn offsets(&self, tube_diameter: f64) -> Vec<(f64, f64)> {
         let n = usize::from(self.count.max(1));
         let u = self.spacing * tube_diameter;

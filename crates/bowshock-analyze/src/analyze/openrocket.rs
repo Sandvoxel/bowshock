@@ -1,17 +1,5 @@
-//! The CFD results as OpenRocket aerodynamic lookup tables (*Simulation options → Aerodynamic data → Configure…*; OpenRocket user guide, *Advanced flight
-//! simulation*, "Aerodynamic lookup tables"): a drag table `Mach,AoA,Cd` and a stability table `Mach,AoA,Cn,Cm,Cp`. Headers are case-insensitive, `#` lines are
-//! comments, values are interpolated in Mach and angle and clamped outside the table. The files are read back by [`super::import`], which is the round-trip test.
-//!
-//! What the tables hold:
-//!
-//! * **Drag**: the solved Cd of every Mach number at zero angle of attack (the whole table, including the build-up method's lugs and rail buttons) on the vehicle's
-//!   reference area, as the CFD table stores it. OpenRocket then flies this Cd at every angle (no AoA column).
-//! * **Stability**: the normal force `Cn` and the centre of pressure `Cp` (metres from the nose tip) of the 3D solve at the angle it was solved at, preceded by the
-//!   zero-angle row (`Cn` 0, `Cm` 0, the same `Cp`: the centre of pressure of the normal force is the limit at zero angle). `Cm` is the pitching moment about the nose
-//!   tip on the reference area and diameter, `-Cn Cp / d` (the solver's definition, nose-up positive). OpenRocket clamps outside the table: beyond the largest
-//!   solved angle the table holds its edge values.
-//!
-//! The comment lines of a file say what the numbers are (solver, grid, altitude) and, for the 3D engine, the uncertainty of the table.
+//! The CFD results as OpenRocket aerodynamic lookup tables: the drag table `Mach,AoA,Cd` (the stored Cd at zero angle, build-up lugs and rail buttons included) and, with a 3D solve, the
+//! stability table `Mach,AoA,Cn,Cm,Cp` (Cm = -Cn·Cp/d about the nose tip, after a zero-angle row). Read back by [`super::import`], which is the round-trip test.
 
 use bowshock_model::{CfdLiftTable, CfdTable};
 

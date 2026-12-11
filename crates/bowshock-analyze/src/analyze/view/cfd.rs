@@ -1,10 +1,11 @@
-//! The CFD table method's parts of the Analyze left panel: the provenance lines, the solve's buttons, the 3D angles option, and why the
-//! flow field cannot be shown. Only in a build with the `cfd` feature.
+//! The CFD table method's parts of the Analyze left panel: the provenance lines, the solve's buttons, the 3D angles option, and why the flow
+//! field cannot be shown.
 
 use iced::widget::{row, tooltip};
 use iced::{Element, Widget};
 
-use super::{bubble, muted, row_of};
+use super::left::{bubble, row_of};
+use super::muted;
 use crate::analyze::cfd;
 use crate::analyze::{Message, State};
 use bowshock_app_core::aero::Method;
@@ -89,9 +90,8 @@ pub(super) fn flow_reason(state: &State) -> Option<&'static str> {
     }
 }
 
-/// The provenance of the CFD table method, line by line: the solve in progress, or what the table is and was not (the kit's
-/// `42 Mach × 9 AoA points · solved on GPU (Luma) · 6 min ago`: here the drag at zero incidence and, when the solve took them, the 3D
-/// angles), then why the plots show another method if they do. What each part comes from is worded in [`cfd`] (`wording.rs`).
+/// The provenance of the CFD table method, line by line: the solve in progress, or what the table is and was not (the drag at zero incidence and, when
+/// the solve took them, the 3D angles: `42 Mach × 9 AoA points · solved on GPU (Luma) · 6 min ago`), then why the plots show another method if they do.
 pub(super) fn cfd_lines(state: &State) -> Vec<String> {
     let cfd = &state.cfd;
     let base = state.base_method.name();

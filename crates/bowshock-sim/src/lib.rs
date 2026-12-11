@@ -1,25 +1,5 @@
-//! Rocket aerodynamics (Barrowman build-up) and flight simulation (point mass or rigid body).
-//!
-//! * [`atmosphere`]: ISA 1976 with site altitude and ground-temperature offset.
-//! * [`aero`]: Barrowman centre of pressure / normal force and a component drag build-up (Niskanen 2009, section 3.4).
-//! * [`flight`]: flight simulation (rail, thrust, staging, recovery): a 3-DOF point mass or, by default, a rigid body with
-//!   pitch/yaw/roll dynamics.
-//! * [`analysis`]: sweeps vs Mach and angle of attack, Monte Carlo dispersion.
-//! * [`flutter`]: fin flutter along a flight (Martin, NACA TN 4197, 1958, in the form of Bennett 2023).
-//! * [`tube_fins`]: tube fin aerodynamics (open tubes on the outside of the body).
-//! * [`roll`]: the pitch natural frequency and the check of the spin rate of canted fins against it (roll-pitch resonance).
-//! * [`terrain`]: the ground round the pad (a polar heightfield) that a flight lands on when [`SimInput::terrain`] has one.
-//!
-//! Everything is SI (metres, kilograms, seconds, radians, pascals). Axial stations are measured
-//! from the nose tip, increasing aft. The core modules do not know about the application's
-//! document model; [`from_model`] is the one bridge that maps a `bowshock-model` rocket and a
-//! `bowshock-motors` database into [`Vehicle`] and [`SimInput`].
-//!
-//! References: Barrowman, J. S. (1967) "The Practical Calculation of the Aerodynamic
-//! Characteristics of Slender Finned Vehicles"; Niskanen, S. (2009) "Development of an Open Source
-//! model rocket simulation software", Helsinki University of Technology; Martin, NACA TN 4197 (1958) and Bennett (2023) "Fin
-//! Flutter Analysis Revisited (Again)" for fin flutter; Zipfel (2014) "Modeling and Simulation of Aerospace Vehicle Dynamics"
-//! for the rigid-body equations.
+//! Rocket aerodynamics (Barrowman build-up) and flight simulation (point mass or rigid body); SI units, axial stations from the nose tip increasing aft.
+//! [`from_model`] is the one bridge from `bowshock-model` and `bowshock-motors` into [`Vehicle`] and [`SimInput`].
 
 pub mod aero;
 pub mod analysis;

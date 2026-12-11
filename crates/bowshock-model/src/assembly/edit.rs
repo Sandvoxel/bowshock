@@ -10,11 +10,8 @@ use crate::rocket::Rocket;
 use crate::PartId;
 
 impl AssemblyDef {
-    /// The definition as a standalone document containing just the fragment, ids as in the definition (new parts get ids that were
-    /// never used by it). A stack is the document's stack. An internal or surface assembly needs a host: the document gets a stand-in
-    /// body tube of the recorded [`Host`] (outer diameter, wall, length) with the members in it or on it at the positions they were
-    /// made at, flagged ([`Rocket::stand_in`]) so [`from_rocket`](Self::from_rocket) strips it again. The document has no motors and
-    /// no flights of its own to keep: only the fragment is read back.
+    /// The definition as a standalone document of just the fragment, ids as in the definition. An internal or surface assembly gets a stand-in
+    /// host tube of the recorded [`Host`] ([`Rocket::stand_in`]) that [`from_rocket`](Self::from_rocket) strips again; no motors or flights.
     pub fn to_rocket(&self) -> Rocket {
         let frag = &self.fragment;
         let mut rocket = Rocket {
@@ -42,15 +39,8 @@ impl AssemblyDef {
         rocket
     }
 
-    /// The definition an edited document holds: its parts, radial parts and internal parts with their ids as they are (a part the
-    /// editor added has a new id), minus the stand-in host, which becomes the recorded [`Host`] of an internal or surface assembly.
-    /// Formulas whose target and references are all members are kept; the rest are dropped (the fields keep their values). Motor
-    /// assignments are not read. `identity`, `version` and `name` are stored as given (the caller bumps the version for a changed
-    /// definition). `from_rocket(.., &def.to_rocket())` is `def` again.
-    ///
-    /// # Errors
-    /// [`AssemblyError::Empty`], [`AssemblyError::MixedClasses`] (radial and internal parts with no airframe part), or
-    /// [`AssemblyError::Invalid`] for anything else that is not an assembly (an internal part left in a part that is not there).
+    /// The definition an edited document holds: its parts with their ids (editor additions get new ids), minus the stand-in host, which becomes the [`Host`].
+    /// Formulas wholly inside are kept, motors are not read; `from_rocket(.., &def.to_rocket())` is `def`. Fails with `Empty`, `MixedClasses` or `Invalid`.
     pub fn from_rocket(identity: AssemblyId, version: u32, name: &str, rocket: &Rocket) -> Result<AssemblyDef, AssemblyError> {
         let stand_in = rocket.stand_in.and_then(|id| rocket.parts.iter().find(|p| p.id == id));
         let host_id = stand_in.map(|p| p.id);

@@ -1,15 +1,5 @@
-//! Drive targets: names a drive script (`drive.rs`) can press where no text says what a thing is (an icon tile, a dropdown's
-//! closed face, a bar drawn on a canvas).
-//!
-//! A target is a widget [`Id`]. Two shapes:
-//!
-//! * a **singleton** is a plain id (`shell-view`, `compare-menu`): wrap the widget with [`mark`], and a script says `click #shell-view`;
-//! * a **family** has a kind and a name (`tile:Nose cone`, `lane:Fin set`): the id is [`id`]`(kind, name)`, and a script says
-//!   `click tile "Nose cone"`. [`KINDS`] lists the kinds the script syntax knows.
-//!
-//! The emulator finds a widget by id wherever a container reports it, so [`mark`] wraps a widget in an id'd container (which keeps
-//! its size). A canvas draws its own bars, which no widget reports: [`over`] wraps it and reports one rectangle per bar.
-//! Nothing here changes how a widget lays out, draws or reacts; the ids are read only by the drive harness.
+//! Drive targets: ids a drive script (`drive.rs`) can press where no text names a thing (an icon tile, a dropdown face, a
+//! canvas bar). [`mark`] wraps a widget in an id'd container, [`over`] reports a canvas's bars; layout is unchanged.
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::widget::{Operation, Tree};

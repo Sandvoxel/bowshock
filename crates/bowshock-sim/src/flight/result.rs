@@ -35,9 +35,6 @@ pub struct Event {
 }
 
 /// One recorded instant of the flight. All values are SI (m, s, kg, N, Pa, K, rad); stations are from the nose tip.
-///
-/// The flight data set: position and velocity, aerodynamics (Mach, dynamic pressure, Reynolds
-/// number, the drag-coefficient build-up), forces, mass and balance, the atmosphere and the recovery device state.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sample {
     /// Time (s).
@@ -99,10 +96,8 @@ pub struct Sample {
     pub cp: f64,
     /// Static margin in calibers at the current Mach, zero angle of attack and current CG.
     pub stability_margin: f64,
-    /// Angle between the rocket's axis and the air velocity (rad), 0 flying nose first, `pi` tail first. In the rigid-body model it
-    /// is the real angle of attack (wind, gusts and the turn of the flight path make it non-zero). In the point-mass model the
-    /// rocket weathercocks perfectly, so it is zero in free flight and non-zero only on the rail (the rail fixes the axis) and
-    /// below 1 m/s of air speed.
+    /// Angle between the rocket's axis and the air velocity (rad), 0 nose first, `pi` tail first. Zero in free point-mass flight
+    /// (perfect weathercocking); non-zero there only on the rail and below 1 m/s of air speed.
     pub angle_of_attack: f64,
     /// Horizontal wind speed at the rocket, gusts included (m/s).
     pub wind_speed: f64,
@@ -121,19 +116,16 @@ pub struct Sample {
     /// Rate of turn of the rocket's axis, the magnitude of the pitch and yaw rates (rad/s). Zero in the point-mass model, on the
     /// rail and under a parachute.
     pub pitch_rate: f64,
-    /// Roll rate about the axis (rad/s), right-handed about the nose direction: positive is clockwise seen from behind, the way a
-    /// fin's roll angle increases and positive fin cant turns the rocket. Zero without cant, in the point-mass model, on the rail
-    /// and under a parachute.
+    /// Roll rate about the axis (rad/s), positive clockwise seen from behind (the way a fin's roll angle and positive cant turn the rocket).
+    /// Zero without cant, in the point-mass model, on the rail and under a parachute.
     pub roll_rate: f64,
     /// Elevation of the rocket's axis above the horizontal (rad): `+pi/2` nose straight up, `-pi/2` nose straight down. It lags the
     /// flight-path angle by the angle of attack.
     pub attitude_angle: f64,
     /// Attitude quaternion `[w, x, y, z]` rotating body vectors (x along the nose) into x east, y north, z up.
     pub attitude: [f64; 4],
-    /// Natural frequency of the pitch oscillation at this instant (rad/s), `sqrt(q A_ref CNalpha (x_cp - x_cg) / I)` (see
-    /// [`crate::roll::pitch_frequency`]); zero where the rocket does not oscillate: in the point-mass model, on the rail, under a
-    /// parachute, or when the CP is not aft of the CG. The spin rate [`roll_rate`](Self::roll_rate) is compared against it
-    /// (roll-pitch resonance, [`Summary::roll_resonance`]).
+    /// Natural frequency of the pitch oscillation at this instant (rad/s), see [`crate::roll::pitch_frequency`]; zero in the point-mass model, on the rail,
+    /// under a parachute, or when the CP is not aft of the CG. Compared with [`roll_rate`](Self::roll_rate) for [`Summary::roll_resonance`].
     pub pitch_frequency: f64,
 }
 
@@ -159,9 +151,8 @@ pub struct Summary {
     pub max_velocity: f64,
     /// Maximum Mach number before apogee.
     pub max_mach: f64,
-    /// Largest angle between the rocket's axis and the air velocity (rad) between rail exit and apogee while the air speed is at
-    /// least 30 m/s: tens of degrees mean it turned over under power or coast (lost stability), a few degrees a wind or a gust. In
-    /// the point-mass model the axis follows the ground velocity, so only wind and gusts open an angle there (a few degrees at most).
+    /// Largest angle between the rocket's axis and the air velocity (rad) from rail exit to apogee while the air speed is at least 30 m/s:
+    /// tens of degrees mean it turned over (lost stability), a few degrees a wind or gust.
     pub peak_angle_of_attack: f64,
     /// Maximum kinematic acceleration before apogee (in g).
     pub max_acceleration_g: f64,
@@ -209,9 +200,8 @@ pub enum BranchKind {
     Body,
 }
 
-/// A stage dropped at a separation, or a body released under recovery, flown on its own from the separation state to the
-/// ground (see the module docs of [`crate::flight`]). Times are seconds from launch, like the primary track's; the stations of the samples (`cg`, `cp`) are
-/// from the nose tip of the whole rocket, like the primary track's.
+/// A stage dropped at a separation, or a body released under recovery, flown on its own from the separation state to the ground (see [`crate::flight`]).
+/// Times are from launch and stations (`cg`, `cp`) from the nose tip of the whole rocket, like the primary track's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Branch {
     /// A dropped stage or a released body.

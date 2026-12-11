@@ -1,6 +1,5 @@
-//! What a held part is made of: the part picked up for moving with what it carries ([`Origin`]), the stand-in rockets a held
-//! radial or internal part is built on, and how it lands. The viewport's drag overlay and carry state work from these, and the
-//! mesh draws the ghost from them, so what is drawn is what drops.
+//! What a held part is made of: the part picked up with what it carries ([`Origin`]), the stand-in rockets a held radial or
+//! internal part is built on, and how it lands, so the ghost shows what the drop makes.
 
 use bowshock_model::{AssemblyDef, InternalKind, InternalPart, Part, PartId, PartKind, PodBody, RadialPart, Rocket};
 
@@ -71,9 +70,8 @@ pub fn restore_motors(rocket: &mut Rocket, from: &Rocket) {
     }
 }
 
-/// Lands the part picked up (`origin`, of `kind`) on attach node `node` of `rocket` with what it carried: its radial and internal
-/// parts, offsets limited to the matched part by the model, and its motors (from `base`, the rocket as it was before the drag).
-/// The matched kind. A drop and the ghost both use this, so the ghost shows exactly what the drop makes.
+/// Lands the part picked up (`origin`, of `kind`) on attach node `node` of `rocket` with its radial and internal parts and its motors
+/// (from `base`, the rocket before the drag). Returns the matched kind; a drop and the ghost both use this.
 pub fn land_carried(rocket: &mut Rocket, node: usize, kind: &PartKind, origin: &Origin, base: Option<&Rocket>) -> Option<PartKind> {
     let matched = rocket.matched(node, kind);
     rocket.restore(node, Part { kind: matched.clone(), ..origin.part.clone() }).ok()?;

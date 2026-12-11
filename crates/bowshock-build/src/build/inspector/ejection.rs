@@ -1,12 +1,5 @@
-//! The ejection charge's rows of the inspector, and the vent holes of a tube or coupler. A charge is a part (see
-//! [`bowshock_model::InternalKind::EjectionCharge`]): black powder in a canister the user places in a tube, firing the joint at
-//! the end of the tube it faces, against the shear pins of that joint. The model works the rest out from the parts
-//! ([`bowshock_model::Ejection`]: the compartment, the charge from the pressure, the force on the bulkhead against the pins);
-//! this builds the rows and says what an edit does. The flight adds what it asks of the pins (`bowshock_sim::joint_load`, flown
-//! with the default launch like the other flight chips).
-//!
-//! Charges are a planning tool: nothing here changes what the flight or the recovery plan does. A parachute that opens a joint
-//! with no charge in its tube gets one muted hint line with the calculator's grams and a button that places a charge there.
+//! The ejection charge's rows of the inspector, and the vent holes of a tube or coupler. A charge is a part
+//! ([`bowshock_model::InternalKind::EjectionCharge`]); this builds the rows and says what an edit does. Charges only plan.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -540,9 +533,8 @@ pub fn hint<'a>(p: &Params<'a>, device: PartId, aft: PartId) -> Vec<Element<'a, 
     vec![Element::from(button("Add ejection charge", Weight::Ghost).small().tooltip(words).on_press(Message::AddCharge(device)))]
 }
 
-/// The compact vent row of a charge's bay `tube`: the checkbox, the chip for what the holes do, the count and diameter while
-/// there are holes, the rule's suggestion and a button that applies it. It edits the tube's own stored vent (the one the tube's
-/// section shows), so the flight load and pins below follow at once. Empty when the bay cannot be vented.
+/// The compact vent row of a charge's bay `tube`: checkbox, effect chip, count and diameter, the rule's suggestion and its
+/// apply button. It edits the tube's own vent. Empty when the bay cannot be vented.
 fn vent_inline<'a>(p: &Params<'a>, tube: PartId, aft: PartId, fit: JointFit, leak_area: f64) -> Vec<Element<'a, Message>> {
     let Some(report) = p.rocket.vent_report(tube) else { return Vec::new() };
     let system = p.form.ctx.units;

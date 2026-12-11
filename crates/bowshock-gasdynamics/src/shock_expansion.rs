@@ -1,11 +1,5 @@
-//! Independent surface-pressure theory for slender bodies of revolution (no CFD involved):
-//!
-//! * **tangent cone**: local Cp of the Taylor-Maccoll cone whose half angle equals the local surface slope;
-//! * **shock-expansion**: Taylor-Maccoll cone flow at the (conical) nose tip, then Prandtl-Meyer expansion
-//!   along the surface through the turning angle `theta_tip - theta_local` (isentropic, surface streamline
-//!   only; shock curvature/vorticity and the axisymmetric relief are ignored).
-//!
-//! Both are classical first estimates; neither is exact on a curved ogive.
+//! Surface-pressure theories for slender bodies of revolution: tangent-cone Cp, and shock-expansion (Taylor-Maccoll tip cone, then isentropic
+//! Prandtl-Meyer expansion along the surface; shock curvature and vorticity ignored).
 
 use crate::taylor_maccoll::{solve_cone, ConeSolution};
 use crate::GAMMA;
@@ -119,9 +113,7 @@ impl SurfaceTheory {
         cp_from_ratio(p_ratio, self.mach)
     }
 
-    /// Forebody pressure-drag coefficient referenced to the base area `pi R^2`:
-    /// `CD = (1/R^2) * integral Cp d(r^2)`, integrated over the nose with `n` midpoint panels
-    /// uniform in `x`.
+    /// Forebody pressure-drag coefficient on the base area `pi R^2`, `CD = (1/R^2) integral Cp d(r^2)`, with `n` midpoint panels uniform in `x`.
     pub fn forebody_cd(&self, cp: impl Fn(&Self, f64) -> f64, n: usize) -> f64 {
         let l = self.body.nose_length();
         let r2 = self.body.radius().powi(2);

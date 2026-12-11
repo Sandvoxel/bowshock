@@ -1,37 +1,5 @@
-//! Delay drilling: shortening the delay element of an adjustable motor, and which cut to make for a flight's optimum delay.
-//!
-//! # What the tools do
-//!
-//! A flyer shortens an adjustable motor's delay by drilling the delay element, so the motor ships with its longest delay and
-//! the delay is set by how many seconds are *removed* (the tool is marked with the amount removed, not the resulting delay).
-//!
-//! - **AeroTech DMS** (single-use, `delayAdjustable` on ThrustCurve): the Universal delay drilling tool is marked `-4` and
-//!   `-8` seconds, one on each end, and an optional washer removes 2 s less, so 2, 4, 6 or 8 s come off: `14 → 12, 10, 8, 6`
-//!   (ThrustCurve lists `6,8,10,12,14 adjustable`). Instructions:
-//!   <https://www.rocketryworks.com/content/PDF/DMS%20Delay%20Adjustment%20Instructions.pdf>.
-//! - **AeroTech RMS / RMS-Plus** reloads: the RMS delay drilling tool (RDDT) has the same `-4` / `-8` ends and washer, and
-//!   AeroTech says no delay should be shortened to less than 4 s
-//!   (<https://www.rocketarium.com/RMS/Accessories/Delay-Drilling-Tool-18-38>; 54 mm instructions:
-//!   <https://d3l66gvjdr7rqw.cloudfront.net/Templates/170652/myimages/rms-54%201706-2800%20plus%202-pg%20instr%206-11-20_1656447249301.pdf>).
-//!   ThrustCurve lists an RMS reload's delays as the cuts it supports (`4,6,8,10`) and does not flag it adjustable.
-//! - **Cesaroni Pro-X** (Pro29, Pro38, Pro54): the ProDAT tool *reduces* the delay supplied; the Pro38 tool has four fixed
-//!   reductions (five delays: the listed `3,5,7,9,12`), the Pro54 tool a vernier from 0 to 10 s
-//!   (<https://pro38.com/frequently-asked-questions>).
-//! - Every other motor (an AeroTech single-use motor without the flag, Loki, Estes, ...) comes in fixed delays: pick a
-//!   different motor, do not drill it.
-//!
-//! The motor database's [`Motor::delays`] are exactly these cuts for an adjustable motor, so the tool's stops are the listed
-//! delays: the longest is the supplied one and each shorter one is a cut ([`Tool`]).
-//!
-//! # Which cut
-//!
-//! [`Tool::suggest`] takes the **longest delay that is not later than the optimum by more than [`DELAY_OK`](bowshock_app_core::checks::DELAY_OK)** (0.5 s, the
-//! tolerance the delay chip already calls "on time"): a hair late is fine, anything later rounds down to the next shorter cut.
-//! The reasoning, after Apogee Components' advice to round the optimum delay *down* (<https://apogeerockets.com/Peak-of-Flight/Newsletter520>):
-//! the simulated optimum assumes a straight flight, and a real one (wind, weathercocking, a hard coast) reaches apogee
-//! sooner, while a charge that fires early costs only a little speed and a charge that fires late deploys the recovery on the
-//! way down. For 14 s supplied and an optimum of 9.6 s that is 10 s (0.4 s late, drill 4 s); at 9.4 s it is 8 s (1.4 s early).
-//! A drilled delay that cannot be cut short enough, or a motor that is too short even undrilled, comes with a [`Limit`].
+//! Delay drilling: shortening an adjustable motor's delay element (a tool marks the seconds *removed*), and the cut for a flight's optimum.
+//! The motor's [`Motor::delays`] are the tool's stops; [`Tool::suggest`] rounds the optimum down, as a real flight reaches apogee sooner.
 
 use bowshock_motors::Motor;
 
@@ -77,10 +45,8 @@ pub struct Suggestion {
 }
 
 impl Tool {
-    /// The tool of `motor` when it is delay-adjustable ([`Motor::delay_adjustable`]); `None` for a motor with fixed delays.
-    /// `shipped` is the delay this motor was supplied with when that is not the longest listed one (a flyer's own record of
-    /// the delay on the motor in hand); the cuts stay the motor's, measured from it, and a cut that would leave no delay is
-    /// dropped.
+    /// The tool of `motor` when it is delay-adjustable; `None` for fixed delays. `shipped` is the delay on the motor in hand when
+    /// not the longest listed; cuts are measured from it and a cut leaving no delay is dropped.
     pub fn of(motor: &Motor, shipped: Option<f64>) -> Option<Tool> {
         let supplied = motor.shipped_delay()?;
         let shipped = shipped.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(supplied);

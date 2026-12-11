@@ -1,10 +1,5 @@
-//! Timing harness for the flight simulation and the Monte Carlo dispersion study on long flights: the bundled certification
-//! example, the two-stage example (the booster comes down on its own), the dual-deploy fixture with the nose let go (it lands on
-//! its own) and the same with a J motor and a 2 m main opening at 600 m (a long descent).
-//!
-//! `cargo run --release -p bowshock-sim --example sim_timing [runs]` (default 20 Monte Carlo runs). With `loop <case> <seconds>`
-//! it flies one case's Monte Carlo over and over for that long (for attaching a sampling profiler such as macOS `sample`); with
-//! `dump` it prints every case's summaries, samples and a small study in full precision, to compare two builds.
+//! Timing harness for the flight simulation and Monte Carlo dispersion on long flights: `sim_timing [runs]` (default 20),
+//! `loop <case> <seconds>` repeats one case for profiling, `dump` prints full-precision summaries to compare builds.
 
 use bowshock_model::{DeployEvent, Deployment, InternalKind, MassRole, MaterialId, NoseShape, PartKind, RadialKind, Rocket};
 use bowshock_motors::MotorDb;

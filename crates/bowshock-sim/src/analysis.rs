@@ -31,9 +31,8 @@ fn lerp_range(range: (f64, f64), i: usize, n: usize) -> f64 {
     }
 }
 
-/// Aerodynamics against Mach: `n` evenly spaced points over `mach_range` at angle of attack
-/// `alpha` (rad). Reynolds number follows from the Mach number's velocity and the air at
-/// `altitude` metres above the site of `atmosphere`. Drag is for motor-off (full base area).
+/// Aerodynamics against Mach: `n` evenly spaced points over `mach_range` at angle of attack `alpha` (rad), with the air at `altitude` metres above the site
+/// of `atmosphere`. Drag is motor-off (full base area).
 pub fn vs_mach(vehicle: &Vehicle, cg: f64, mach_range: (f64, f64), n: usize, alpha: f64, atmosphere: &Atmosphere, altitude: f64) -> Vec<MachPoint> {
     let machs: Vec<f64> = (0..n).map(|i| lerp_range(mach_range, i, n)).collect();
     vs_machs(vehicle, cg, &machs, alpha, atmosphere, altitude)
@@ -67,13 +66,13 @@ pub struct AlphaPoint {
     pub cn_alpha: f64,
     /// Normal force coefficient `CN = cn_alpha * alpha`.
     pub cn: f64,
-    /// Drag coefficient `CD = CA cos(alpha) + CN sin(alpha)` (along the wind), each category scaled by the same factor `CD/CA` from the
-    /// zero-alpha build-up times [`crate::aero::axial_drag_multiplier`] (`CA`, the axial force the flight resolves in body axes). It was `CA` itself,
-    /// labelled drag in the sweep: at 10 degrees with `CN_alpha` 10 and `CD0` 0.5, 0.60 shown against 0.89.
+    /// Drag coefficient `CD = CA cos(alpha) + CN sin(alpha)` (along the wind), each category scaled by the same factor `CD/CA` from the zero-alpha build-up
+    /// times [`crate::aero::axial_drag_multiplier`] (`CA` is the axial force the flight resolves in body axes).
     pub drag: DragBreakdown,
 }
 
-/// The drag along the wind: `CA cos(alpha) + CN sin(alpha)` for the axial-force build-up `axial` and normal force `cn`, with the categories scaled in proportion.
+/// The drag along the wind: `CA cos(alpha) + CN sin(alpha)` for the axial-force build-up `axial` and normal force `cn`, with the categories scaled in
+/// proportion.
 fn wind_axis_drag(axial: DragBreakdown, cn: f64, alpha: f64) -> DragBreakdown {
     if axial.total.abs() < 1e-12 {
         return axial;
@@ -104,45 +103,12 @@ pub fn vs_alpha(vehicle: &Vehicle, cg: f64, mach: f64, alpha_range: (f64, f64), 
         .collect()
 }
 
-/// How far a production high-power motor's delivered total impulse lies from its certified one, as a fraction: the centre of the Monte Carlo's thrust draw
-/// ([`Dispersion::thrust_bias`]) in the app. **A prior from published repeat tests, not a fit to flights**, and applied to the dispersed flights only: the nominal flight
-/// flies the certified impulse.
-///
-/// * Tripoli Motor Testing re-tested 22 AeroTech H-M motors in 2001-04: the impulse moved by a median of -2.65 % (mean -2.61 %, 17 of 22 lower, sample SD 4.4 points,
-///   which is 2.5-3.1 % for one test: the 3 % of `thrust_scale`). Compiled from the archived TMT letters in
-///   <https://github.com/nrdptel/fusionspace-eridanus/blob/main/docs/research/hpr-lot-impulse.md> section 2 (the letters themselves were not re-read here).
-/// * Lecomte, Gelain, Di Matteo and Hendrick, "Experimental Investigation of Solid Rocket Motors for a Student Sounding Rocket", EUCASS 2025
-///   (DOI 10.13009/EUCASS2025-024), table 3: four static firings of the Cesaroni Pro38 540I470 gave 523.6 N s against 540.1 (-3.06 %), with a burn 3.5 % longer.
-/// * Thrust rebuilt from the flight accelerometers of the two fixtures whose flown mass is known (`docs/research/boost-speed.md`): -1.8 % +- 0.6 % on the weighed HMC
-///   Adventurer (four flights, three motor types) and -2.3 % +- 1.2 % on Prometheus (two loggers), both against the certified impulse, with burns 2-5 % longer.
-///
-/// The bound the first source gives for today's production is 0 to -4 %. With this centre the measured apogee lies below the predicted median on 53 % of the 36 flight
-/// fixtures (72 % without it), `scorecard --level3`.
+/// How far a delivered total impulse lies from the certified one (fraction): the centre of the Monte Carlo thrust draw ([`Dispersion::thrust_bias`]).
+/// **A prior from published repeat tests (Tripoli TMT 2001-04: median -2.65 %; Lecomte et al. 2025: -3.06 %), not a fit to flights**; dispersed flights only.
 pub const DELIVERED_IMPULSE_BIAS: f64 = -0.027;
 
-/// The one-sigma fractional spread of a parachute's drag area `Cd A` as flown, against the area and `Cd` the designer entered: 20 %. The default of
-/// [`Dispersion::canopy_cda`] in the app (`bowshock_app_core::aero::dispersion`). **Sized from published descent data, not fitted to any flight of the
-/// scorecard**; `docs/aero-calibration.md` ("Parachute drag") and `docs/research/descent.md` carry the same derivation, and the scorecard's descent section
-/// checks the resulting band against the logged descents (`docs/validation.md`).
-///
-/// In a steady descent the rate goes as `(Cd A)^-1/2`, so a fractional spread of the descent speed is half the spread of `Cd A`: a speed `e` above the
-/// prediction is a drag area `(1 + e)^-2` of the entered one.
-///
-/// * Firth, "Drag Coefficient of a Model Rocket Recovery Parachute", *Peak of Flight* 662 (Apogee Components, 2025): 15 logged flights of one rocket under one 24 in
-///   flat hexagon, whose descent speed lay between -15 % and +19 % of the maker's 0.75 prediction. `ln(1.19 / 0.85) = 0.336`. Read as the extremes of 15
-///   draws (the expected range of 15 normal samples is 3.47 sigma) that is a speed sigma of 0.097; read as the 90 % edges (3.29 sigma) 0.102. Either way
-///   the drag area has a sigma of about **0.20**, twice that.
-/// * Knacke, *Parachute Recovery Systems Design Manual*, NWC TP 6575 (1991), Figures 5-18 and 5-24, as read by the third-party compilation
-///   `hobby-parachute-cd.md` (github.com/nrdptel/fusionspace-eridanus; the figures were not re-read here): a solid flat canopy has `Cd0` 0.85 to 1.05 at the 15 to
-///   20 ft/s of a hobby main, where 0.75 to 0.80 is what is usually entered, because an unstable canopy's drag rises as it slows from oscillation to glide
-///   (p. 5-17). If the flown `Cd` lies anywhere in that range and 0.78 was entered, the root-mean-square deviation is
-///   `sqrt((0.2 / sqrt 12)^2 + (0.95 - 0.78)^2) = 0.18`, or 23 % of the entered value. That is a bias of the entered number, not a spread of flights, so it
-///   does not move the centre (the scorecard's mains are fast in 7 flights and slow in 3: no sign to correct); it says the 20 % above is not generous.
-/// * Other spreads of one canopy against its maker's number (same compilation, section 4): two rooftop drops 13 % and 23 % slower than the 0.75 prediction,
-///   29 balloon descents of a 7 ft Rocketman 10 to 25 % faster than its table, the Iris Ultra maker's own 16-row log -17 % to +3 % (median -7 %) of its rating.
-///
-/// The spread covers `Cd`, the area basis (a nominal against a projected diameter), the canopy's own variation and the speed dependence of `Cd`; what it
-/// does not cover is the flown mass (the dry mass has its own 2 %), a wind's vertical component, or a drogue's airframe drag (`docs/research/descent.md`).
+/// The one-sigma fractional spread of a parachute's drag area `Cd A` as flown: 20 %, the default of [`Dispersion::canopy_cda`].
+/// **Sized from published descent data (Firth 2025; Knacke 1991), not fitted to any scorecard flight**; see `docs/aero-calibration.md`.
 pub const CANOPY_CDA_SIGMA: f64 = 0.20;
 
 /// The factor on a canopy's drag area for the normal draw `z` at fractional spread `sigma`: `1 + sigma z`, never below 0.3 (a canopy does not lose
@@ -176,11 +142,8 @@ pub struct Dispersion {
     /// Standard deviation (m) of the altitude at which an altitude-triggered device deploys, drawn independently per device
     /// (a barometric altimeter is good to about 10-15 m).
     pub deploy_altitude: f64,
-    /// The model-form uncertainty of the aerodynamics: 0 is off, 1 draws, once per flight and from a stream of its own (the other
-    /// draws and the results at 0 do not change), the zero-lift drag, normal-force slope and centre of pressure as smooth functions
-    /// of Mach with the uncertainty estimated for [`Calibration::shipped`](crate::aero::calibration::Calibration::shipped) and the
-    /// vehicle ([`AeroUncertainty`]); other values scale it. When on, this draw replaces the `cd_scale` draw (both are the drag
-    /// uncertainty): the drag scalar stays at its nominal 1.
+    /// The model-form uncertainty of the aerodynamics: 0 is off, 1 draws (once per flight, own stream) smooth Mach functions of zero-lift drag, normal-force
+    /// slope and CP ([`AeroUncertainty`]); other values scale it. When on, this draw replaces the `cd_scale` draw, which stays at its nominal 1.
     pub aero_model_form: f64,
 }
 
@@ -227,8 +190,6 @@ pub struct MonteCarloStats {
     pub ellipse_major: f64,
     /// 1-sigma landing ellipse semi-minor axis (m).
     pub ellipse_minor: f64,
-    /// Angle of the major axis, counter-clockwise from east (rad).
-    pub ellipse_angle: f64,
     /// Median distance of the landings from their mean (m), the circular error probable.
     pub cep50: f64,
 }
@@ -242,9 +203,8 @@ pub struct MonteCarlo {
     pub stats: MonteCarloStats,
 }
 
-/// Flies `input` `runs` times with Gaussian dispersions `sigma` around the nominal conditions.
-/// The random stream derives from `input.launch.seed`, so results are reproducible; the runs
-/// execute on all available cores.
+/// Flies `input` `runs` times with Gaussian dispersions `sigma` around the nominal conditions;
+/// the random stream derives from `input.launch.seed` (reproducible) and the runs execute on all available cores.
 pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCarlo {
     let aeros = build_aeros(input);
     let base = &input.launch;
@@ -364,7 +324,6 @@ fn statistics(runs: &[MonteCarloRun]) -> MonteCarloStats {
         landing_std: [sxx.sqrt(), syy.sqrt()],
         ellipse_major: (half + rad).max(0.0).sqrt(),
         ellipse_minor: (half - rad).max(0.0).sqrt(),
-        ellipse_angle: 0.5 * (2.0 * sxy).atan2(sxx - syy),
         cep50: dists[dists.len() / 2],
     }
 }

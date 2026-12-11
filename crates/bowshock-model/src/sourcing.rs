@@ -1,8 +1,5 @@
-//! Where each part of the design comes from (the Parts screen): a catalog product to buy, an owned item, manufacturing it
-//! (3D printing it, or cutting it from sheet). Stored with the document, keyed by part id (or by [`bay_closure_id`] for the end discs
-//! of an avionics bay and the caps of bulkheads, [`bay_fitting_id`] for their rods and hardware), so the choices save, load and undo
-//! with everything else. The catalog itself lives in
-//! `bowshock-parts`; the model only keeps the user's choices.
+//! Where each part comes from (the Parts screen): a catalog product to buy, an owned item, or manufacturing it (print or cut from sheet).
+//! Stored with the document by part id, or by synthetic ids for bay closures, fittings and groups; the catalog itself is in `bowshock-parts`.
 
 use std::collections::BTreeMap;
 
@@ -24,10 +21,8 @@ const BAY_GROUP: PartId = 1 << 60;
 const SLOT_SHIFT: u32 = 48;
 const SLOT_MASK: PartId = 0b11 << SLOT_SHIFT;
 
-/// The id a closure disc of bay coupler `coupler` is sourced under: the plug (or, with `cap`, the cap) of end `side`; or, for a
-/// bulkhead `coupler`, its cap on face `side` (its disc is the part itself). These discs are not parts of the design, but each has
-/// its own sourcing choice, so each has a key of its own in [`Rocket::sourcing`] that no part's id can be (the choice is kept while
-/// the end is open or the cap is off, and comes back with it).
+/// The id a closure disc of bay coupler `coupler` is sourced under: the plug (or, with `cap`, the cap) of end `side`, or a bulkhead's
+/// cap on face `side`. A key in [`Rocket::sourcing`] no part's id can be; the choice is kept while the end is open or the cap off.
 pub fn bay_closure_id(coupler: PartId, side: Face, cap: bool) -> PartId {
     let slot = PartId::from(side == Face::Aft) << 1 | PartId::from(cap);
     BAY_CLOSURE | (slot << SLOT_SHIFT) | coupler
@@ -50,8 +45,8 @@ pub enum BayFitting {
     Hardware(Face),
 }
 
-/// The id the rods or hardware `fitting` of bay coupler or bulkhead `coupler` are sourced under. Like [`bay_closure_id`], a key no part's id
-/// can be and no closure's id equals; the closures keep the ids they have always had.
+/// The id the rods or hardware `fitting` of bay coupler or bulkhead `coupler` are sourced under: like [`bay_closure_id`], a key no
+/// part's id can be and no closure's id equals.
 pub fn bay_fitting_id(coupler: PartId, fitting: BayFitting) -> PartId {
     let slot: PartId = match fitting {
         BayFitting::Rods => 0,
@@ -98,9 +93,8 @@ pub enum Method {
     /// Manufactured by the user, 3D printed: the part's model is exported as STL or 3MF (fins, rings, bulkheads, nose cones,
     /// transitions; see `bowshock_parts::plan::manufacture_methods`).
     Print,
-    /// Manufactured by the user, cut from sheet stock: the outline is exported as DXF, SVG or PDF (rings, bulkheads, fins). Files
-    /// written before the Manufacture source existed call it `cut_from_sheet`, and what was once "sent out" as a DXF is the same
-    /// outline.
+    /// Manufactured by the user, cut from sheet stock: the outline is exported as DXF, SVG or PDF (rings, bulkheads, fins).
+    /// `cut_from_sheet` and `send_out` are the names older files use for it.
     #[serde(alias = "cut_from_sheet", alias = "send_out")]
     Cut,
 }
@@ -267,7 +261,7 @@ mod tests {
         assert_ne!(printed, cut);
         assert_eq!(ciborium::from_reader::<Method, _>(&printed[..]).unwrap(), Method::Print);
         assert_eq!(ciborium::from_reader::<Method, _>(&cut[..]).unwrap(), Method::Cut);
-        // What a document written before the Manufacture source stored for a part cut from sheet.
+        // The older `cut_from_sheet` name still reads.
         let mut old = Vec::new();
         ciborium::into_writer("cut_from_sheet", &mut old).unwrap();
         assert_eq!(ciborium::from_reader::<Method, _>(&old[..]).unwrap(), Method::Cut);
@@ -333,7 +327,7 @@ mod tests {
         assert!(bay_closure_of(rods).is_none() && bay_closure_of(fore).is_none() && bay_closure_of(group).is_none());
         assert_eq!((bay_group_of(group), bay_group_of(coupler), bay_group_of(rods)), (Some(coupler), None, None));
         assert_eq!([rods, fore, closure, group, coupler].map(bay_owner_of), [Some(coupler), Some(coupler), Some(coupler), Some(coupler), None]);
-        // The closure id is what it has always been.
+        // The closure id value is fixed: saved choices key on it.
         assert_eq!(closure, (1 << 62) | (0b11 << 48) | coupler);
 
         // A plain coupler has no fittings to source; a bay's rods and bolts are the pieces its settings make.

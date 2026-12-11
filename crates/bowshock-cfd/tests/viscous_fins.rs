@@ -1,13 +1,9 @@
-//! First RANS runs with fins through `Case3` on the CPU (`Solver3` with the SST model): the ANF body and fins at Mach 2, a finned sector on the wall-resolved
-//! `Coarse` tier (fin stack, `y+` ~ 1 on the body, 15 on the fin sides) and a half domain at 2 degrees on the `Lift` tier (`y+` 60), a few hundred iterations each.
-//! They print, every 50 iterations, the density residual, the pressure and friction drag of body and fins, the smallest density / pressure / `k` / `omega`, and where the
-//! largest residual sits (the region of the grid: axis, nose, body, fin leading edge / trailing edge / tip / junction, wake). `#[ignore]`d: minutes of CPU.
-//!
-//! `cargo test -p bowshock-cfd --test viscous_fins -- --ignored --nocapture <name>`; knobs: `ITERS` (default 300), `MACH` (2).
+//! First RANS runs with fins through `Case3` on the CPU (`Solver3` with SST): the ANF body and fins at Mach 2, a finned sector on the Coarse tier and a half domain at 2 degrees on the Lift tier; `#[ignore]`d, minutes of CPU.
+//! Every 50 iterations they print the residual, the pressure and friction drag of body and fins, the minimum state and where the largest residual sits; `cargo test -p bowshock-cfd --test viscous_fins -- --ignored --nocapture <name>`; knobs `ITERS` (300), `MACH` (2).
 
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
-use bowshock_cfd::engine::grid3::{Domain3, FinPhase};
-use bowshock_cfd::engine::run3::{drag_parts_on, lift_forces, y_plus_at, y_plus_max, y_plus_max_of};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
+use bowshock_cfd::engine::three_d::grid::{Domain3, FinPhase};
+use bowshock_cfd::engine::three_d::run::{drag_parts_on, lift_forces, y_plus_at, y_plus_max, y_plus_max_of};
 use bowshock_cfd::FinProfile;
 
 fn env<T: std::str::FromStr>(key: &str, default: T) -> T {
@@ -30,7 +26,7 @@ fn plate_cf(re_c: f64, mach: f64, x: f64) -> f64 {
 }
 
 /// Where in the grid is the cell `c`: a name for the region.
-fn region(case: &Case3, g: &bowshock_cfd::solver::grid3::Grid3, c: usize) -> String {
+fn region(case: &Case3, g: &bowshock_cfd::solver::three_d::grid::Grid3, c: usize) -> String {
     let (i, j, k) = (c % g.ni, (c / g.ni) % g.nj, c / (g.ni * g.nj));
     let x = g.xc[c];
     let r = x[1].hypot(x[2]);
@@ -84,7 +80,7 @@ fn run(case: &Case3, iters: usize, what: &str) {
             let fluid: Vec<usize> = (0..g.part.len()).filter(|&c| g.part[c] == 0).collect();
             let (kmin, wmin) = fluid.iter().fold((f64::INFINITY, f64::INFINITY), |a, &c| (a.0.min(rans.turb[c][0]), a.1.min(rans.turb[c][1])));
             let (rmin, pmin) = fluid.iter().fold((f64::INFINITY, f64::INFINITY), |a, &c| {
-                let w = bowshock_cfd::solver::gas3::cons_to_prim3(&s.u[c]);
+                let w = bowshock_cfd::solver::three_d::gas::cons_to_prim3(&s.u[c]);
                 (a.0.min(w[0]), a.1.min(w[4]))
             });
             let big = fluid.iter().copied().max_by(|&a, &b| s.res[a][0].abs().total_cmp(&s.res[b][0].abs())).unwrap();
@@ -119,7 +115,7 @@ fn run(case: &Case3, iters: usize, what: &str) {
     for (y, dir, idx, cell, class) in yp.iter().take(3) {
         println!("  y+ {y:.1} at the {} face {idx:?} ({class:?}): {}", ["i", "j", "k"][*dir], region(case, &g, *cell));
     }
-    use bowshock_cfd::engine::run3::Wall;
+    use bowshock_cfd::engine::three_d::run::Wall;
     println!(
         "  y+max by class: body {:.2}, fin sides {:.2}, fin tips {:.2}",
         y_plus_max_of(&s, |c| matches!(c, Wall::Body(_))),
@@ -136,7 +132,7 @@ fn run(case: &Case3, iters: usize, what: &str) {
 #[ignore = "RANS on the CPU: minutes"]
 fn the_finned_sector_on_the_coarse_tier_runs() {
     let mach = env("MACH", 2.0);
-    let fins = bowshock_cfd::engine::grid3::Fins3 { profile: FinProfile::DoubleWedge, ..Case3::anf_fins() };
+    let fins = bowshock_cfd::engine::three_d::grid::Fins3 { profile: FinProfile::DoubleWedge, ..Case3::anf_fins() };
     let case = Case3::sector(mach, Case3::anf_body(), fins, Tier::Coarse(flow(mach)), 0);
     run(&case, env("ITERS", 300), "sector, Coarse tier (fin stack)");
 }
@@ -146,7 +142,7 @@ fn the_finned_sector_on_the_coarse_tier_runs() {
 #[ignore = "RANS on the CPU: minutes"]
 fn the_half_domain_at_two_degrees_on_the_lift_tier_runs() {
     let mach = env("MACH", 2.0);
-    let fins = bowshock_cfd::engine::grid3::Fins3 { profile: FinProfile::DoubleWedge, ..Case3::anf_fins() };
+    let fins = bowshock_cfd::engine::three_d::grid::Fins3 { profile: FinProfile::DoubleWedge, ..Case3::anf_fins() };
     let mut case = Case3::base_half(mach, 2f64.to_radians(), Case3::anf_body(), Some(fins), Tier::Lift(flow(mach)), 0);
     case.grid.domain = Domain3::Half { phase: FinPhase::Between };
     run(&case, env("ITERS", 300), "half domain at 2 degrees, Lift tier");

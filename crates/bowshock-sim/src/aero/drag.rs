@@ -40,11 +40,8 @@ pub(crate) fn lug_drag(re_per_m: f64, d_in: f64, inner_area: f64, frontal: f64, 
     (tube_cd * inner_area + 0.7 * (stag + base) * frontal) / a_ref
 }
 
-/// Drag coefficient of a circular cylinder of infinite length across the flow, on `d` times its length: Gaudet & Winter, RAE Technical Memorandum Aero 1538 (1973), figs. 19 and 20,
-/// `C_D = g(M) + 0.08 log10(Re_d)` from Mach 0.6 up (their own cylinders at Mach 0.8, 1.4, 2.2 and 2.8 and Reynolds numbers of 1.3e4 to 1.6e5 on the diameter; Welsh's flight test
-/// between them through Mach 1; Gowen & Perkins, Stanton, Walter & Lange to Mach 4.9), read off fig. 20 to 0.02 (0.05 and 0.02 in Mach number on the transonic peak). At Mach 0.2
-/// their cylinder is 1.2 up to `Re_d` 5e4 and falls to 0.97 at 1.6e5 (the critical Reynolds number); the fall is not modelled (it moves with roughness and stream turbulence, and
-/// is gone at Mach 0.8), so the low-speed value is the subcritical 1.2, joined linearly in Mach number to the Mach 0.6 curve.
+/// Drag coefficient of an infinite circular cylinder across the flow, on `d` times its length: Gaudet & Winter RAE TM Aero 1538 (1973) figs. 19-20, `C_D =
+/// g(M) + 0.08 log10(Re_d)` from Mach 0.6 (read to 0.02); below, the subcritical 1.2 joined linearly in Mach (the Reynolds crisis is not modelled).
 fn cylinder_cd(mach: f64, re_d: f64) -> f64 {
     const MACH: [f64; 17] = [0.6, 0.7, 0.8, 0.86, 0.94, 1.0, 1.06, 1.2, 1.26, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.2];
     const G: [f64; 17] = [0.98, 1.10, 0.95, 1.03, 1.69, 1.52, 1.40, 1.28, 1.15, 1.08, 1.02, 0.97, 0.94, 0.92, 0.90, 0.88, 0.89];
@@ -61,22 +58,8 @@ fn cylinder_cd(mach: f64, re_d: f64) -> f64 {
     }
 }
 
-/// Rail button drag: the measured drag of a circular cylinder standing on a wall under a turbulent boundary layer (Gaudet & Winter, RAE Technical Memorandum Aero 1538, 1973: cylinders
-/// of 12.7 mm, 0.1 to 2 boundary-layer thicknesses long, on a balance in the wall of the RAE 8 ft tunnel at Mach 0.2, 0.8, 1.4, 2.2 and 2.8; registry
-/// `gaudet-winter-rae-tm1538-cylinders`, training). Their method, on the frontal area `h d` and the free stream's dynamic pressure:
-///
-/// * a button as tall as the layer has the fraction `C_D,delta / C_D,inf` of the infinite cylinder's coefficient [`cylinder_cd`]: 0.65 at Mach 0.2, 0.77 at 0.8 and 1.4, 0.72 at 2.2
-///   and 0.675 at 2.8 (fig. 21; held beyond Mach 2.8, where the line of the figure would go on falling);
-/// * a shorter one has less by a drag-defect function times the local skin-friction coefficient, `C_D = C_D,delta - F(M, h/delta) cf` (eq. 6): fig. 22, one curve at Mach 0.2 and
-///   four within 15 % of each other, in no order of Mach number, at Mach 0.8 to 2.8 (their mean here). Drawn down to `h = 0.05 delta` (held below) and measured at `cf` of 0.0012
-///   to 0.0022: `cf` is held at 0.0022 above that (Wieghardt's low-speed protuberances at `cf` 0.0027, Hoerner's `(h/delta)^(1/3)`, are 9 % above the held value at half the layer
-///   and 23 % above the unheld one);
-/// * a taller one has the layer's part and the infinite cylinder's coefficient on the rest, `C_D = (delta/h) C_D,delta + (1 - delta/h) C_D,inf` (eq. 7).
-///
-/// The layer is the turbulent one of the rest of the build-up: thickness `0.37 x / Re_x^0.2` and the local friction coefficient `(2 log10 Re_x - 0.65)^-2.3` (both Schlichting)
-/// times the turbulent compressibility factor `turbulent` of [`super::tables::SkinMach`], which together give the tunnel wall's measured `cf` within 5 % at the measured thickness.
-/// (Before 2026-12 the drag was the cylinder curve of Gowen & Perkins times 0.85 at the mean dynamic pressure and Mach number of a 1/7-power profile over the button's height: 2 to
-/// 12 % above these measurements for a button as tall as the layer or taller, 6 to 40 % above at 0.4 to 0.6 of it, 45 to 110 % above at 0.2.)
+/// Rail button drag: a cylinder on a wall under a turbulent boundary layer (Gaudet & Winter, RAE TM Aero 1538, 1973), on `h d`: 0.65-0.77 of [`cylinder_cd`]
+/// at `h = delta` (fig. 21), less `F(M, h/delta) cf` (eq. 6) for shorter, a layer/cylinder mix (eq. 7) for taller.
 pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, diameter: f64, turbulent: f64, a_ref: f64) -> f64 {
     const MACH: [f64; 7] = [0.2, 0.5, 0.8, 1.05, 1.4, 2.2, 2.8];
     const AT_LAYER: [f64; 7] = [0.65, 0.69, 0.77, 0.79, 0.77, 0.72, 0.675];
@@ -110,18 +93,12 @@ pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, d
     cd * ref_area / a_ref
 }
 
-/// Largest afterbody slope of Stoney's equation: "less than about 15 deg; at or above this degree of convergence large discrepancies may be expected" (TR R-100 p. 14). Steeper
-/// frusta keep Niskanen's rule, which treats the flow as separated.
+/// Largest afterbody slope of Stoney's equation: "less than about 15 deg; at or above this degree of convergence large discrepancies may be expected" (TR
+/// R-100 p. 14). Steeper frusta keep Niskanen's rule, which treats the flow as separated.
 const BOAT_TAIL_MAX_ANGLE: f64 = 15.0;
 
-/// Pressure drag of a converging frustum on the reference area. From Mach 1.2: the first term of Stoney's semi-empirical afterbody equation (W. E. Stoney Jr., NASA TR R-100 (1961), eq. 1,
-/// also the "NASA method" of Missile DATCOM), `C_D = (0.001 theta + 0.00071 theta^2)/M (1 - (r_b/R)^n)` on the maximum section `pi R^2`, `theta` the slope in degrees,
-/// `n = 4` below Mach 3.5 and 3 above (the base term of the equation, `C_D,b (r_b/R)^3`, is the base drag of [`super::base`]). It is a second-order-theory fit tested at Mach 1.2
-/// (free flight, 16 afterbodies, +-0.01) and valid for M >= 1.5 theory. Below Mach 0.8 Niskanen's rule (eq. 3.88, `fallback`, the Fleeman base coefficient times the
-/// annulus area and a fineness scale: a subsonic interpolation) and between the two a smootherstep (own estimate; Missile DATCOM fairs the same range with a cubic).
-///
-/// From Mach 1.2 the frustum's own pressure drag from the method-of-characteristics solution of the whole afterbody (`supersonic`, [`super::nose::afterbody_pressure_cd`];
-/// changelogs 34-35), held at its Mach 1.2 value into the blend; Stoney's equation (`share` of the run's) where it does not apply. The result is this frustum's, on `a_ref`.
+/// Pressure drag of a converging frustum on the reference area: from Mach 1.2 the characteristics drag of the afterbody (`supersonic`) or Stoney's equation
+/// (NASA TR R-100 eq. 1; `share`), below Mach 0.8 Niskanen's rule (eq. 3.88, `fallback`), a smootherstep between (own estimate).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn boat_tail_cd(
     mach: f64,
@@ -254,12 +231,8 @@ fn converges(s: &BodySegment) -> bool {
     !matches!(s.kind, BodyKind::Tube) && s.length >= 0.001 && s.fore_radius - s.aft_radius >= 1e-9
 }
 
-/// Pressure drag of afterbodies made of several converging frusta, which must not depend on how the afterbody is cut. [`body_calc`] prices each
-/// frustum alone; Stoney's term summed over the pieces of one cone is `f(theta) sum (r_i^4 - r_{i+1}^4)/r_i^2`, more than `f(theta) (R^4 - r_b^4)/R^2` of
-/// the cone described whole (+18 % for a frustum split in two at Mach 2). Each run of consecutive converging frusta (touching, each starting at the
-/// radius the last ended at) is therefore priced as one afterbody: `R` where it starts, `r_b` where it ends, the slope of its chord, Niskanen's
-/// fineness scale on the whole run; the result is shared out between the frusta in proportion to their annulus area `Delta A` (`share`), which keeps the component table.
-/// For a curved (parabolic) afterbody the chord cone is an **own estimate**.
+/// Pressure drag of afterbodies of several converging frusta, independent of how it is cut: each run of touching frusta is priced as one chord cone (own
+/// estimate for curved ones), shared out by annulus area `Delta A` (`share`); per-piece Stoney sums overcharge a split frustum by 18 % at Mach 2.
 pub(super) fn merge_afterbodies(body: &[BodySegment], calcs: &mut [BodyCalc]) {
     let mut i = 0;
     while i < body.len() {
@@ -316,10 +289,8 @@ pub(super) fn merge_afterbodies(body: &[BodySegment], calcs: &mut [BodyCalc]) {
     }
 }
 
-/// Cross-section area (m^2) the base at the aft end of segment `i` stands behind, when that end closes a body (nothing follows it): the largest section of
-/// the afterbody, i.e. of the chain of non-growing segments that run into it (a boat-tail, however it is cut, and the tube behind it). Moore and Hymer's
-/// `(d_B/d)^3` is on the diameter of the section ahead of the afterbody; it was taken from the last segment alone, so a boat-tail followed by a millimetre
-/// of tube, or cut in two, changed the base drag (a long tube behind it fades the effect out, see the end of the function). `None` where the base is not terminal or the last segment grows (a flare ends in its own section).
+/// Cross-section area (m^2) the base at the aft end of segment `i` stands behind: the largest section of the chain of non-growing segments running into it
+/// (Moore and Hymer's `(d_B/d)^3`); `None` where the base is not terminal or the last segment grows (a flare ends in its own section).
 pub(super) fn terminal_base_ahead(body: &[BodySegment], i: usize) -> Option<f64> {
     let last = &body[i];
     if body.get(i + 1).is_some_and(|n| n.fore_radius >= 1e-9) || last.aft_radius < 1e-9 || last.aft_radius > last.fore_radius + 1e-9 {
@@ -349,8 +320,8 @@ pub(super) fn terminal_base_ahead(body: &[BodySegment], i: usize) -> Option<f64>
         }
         j -= 1;
     }
-    // A short tube behind the boat-tail is still in its wake; a long one is a cylindrical base of its own: the boat-tail's section is felt over the first
-    // calibre of tube and fades to nothing there (**own estimate**: a retainer ring or a millimetre of tube must not undo the boat-tail effect, a metre of tube must).
+    // A short tube behind the boat-tail is in its wake: its section is felt over the first calibre of tube and fades to nothing there (**own estimate**; a
+    // millimetre of tube must not undo the boat-tail effect).
     let fade = (1.0 - tube / (2.0 * last.aft_radius)).clamp(0.0, 1.0);
     let own = PI * last.aft_radius * last.aft_radius;
     Some(own + fade * (PI * r_max * r_max - own))

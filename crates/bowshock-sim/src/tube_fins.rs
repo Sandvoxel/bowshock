@@ -1,55 +1,5 @@
-//! Tube fins: open tubes standing against the body with air flowing through them, the aerodynamics of an empty body tube on
-//! the outside of a rocket.
-//!
-//! Each tube is computed alone and the results are multiplied by the tube count; the interference between tubes and with
-//! the body is not modelled except for the interstice area below. Coefficients are on the rocket's reference area (Niskanen
-//! 2009, *Development of an Open Source model rocket simulation software*, section 3.1.1).
-//!
-//! * **Normal force.** The tube is a ring airfoil: Ribner (1947), "The ring airfoil in nonaxial flow", J. Aeronautical
-//!   Sciences 14(9), eq. (5), with the aspect ratio `AR = 2 r_in / L` and `AR' = 2 AR / pi`:
-//!   `CN_alpha A_ref = 2 AR'/(1 + AR') pi^2 r_in L` per tube. There is no Mach dependence and no body-fin interference
-//!   factor. The angle of attack is limited to a 20 degree stall angle (`CN = CN_alpha min(alpha, 20 deg)`).
-//! * **Centre of pressure.** The fin CP rule of Niskanen (2009, section 3.2.2) applied to the tube's chord `L` from its fore
-//!   end ([`fin_cp_fraction`]): the quarter chord up to Mach 0.5; above Mach 2 Fleeman's empirical
-//!   `(x - 0.67)/(2x - 1)` of `x = AR beta` (eq. 3.35; Fleeman 2006, *Tactical Missile Design*, 2nd ed., p. 33); between
-//!   them the fifth-order polynomial of eq. 3.36 that meets the Mach 2 value and slope. The empirical formula is a fit for
-//!   fins of ordinary aspect ratio: it falls below the quarter chord for `x < 0.84` and has a pole at `x = 0.5`, which long
-//!   tubes (low `AR`) reach. No published planform-independent value covers that range, so Bowshock holds the subsonic
-//!   thin-airfoil quarter chord for `x <= 0.84` (where the formula itself returns 0.25, so the two meet), joins it to the
-//!   formula at `x = 1` with a cubic Hermite bridge that matches value and slope at both ends, and, when the endpoint slope
-//!   would make the eq. 3.36 polynomial overshoot and move the CP forward, uses a shape-preserving power of the limiting
-//!   monotone quintic instead.
-//!   This is our own continuity estimate. A long tube (`AR sqrt(3) <= 0.84`, i.e. `L >= 4.1 r_in`) keeps its CP at the
-//!   quarter chord from subsonic speed until `AR beta` reaches 0.84, past Mach 2.
-//! * **Friction drag.** `Cf A_wet / A_ref` with the rocket's flat-plate `Cf` and the *outer* wetted area of the tube less the
-//!   part of the body surface it covers; the inside of the tube is not counted as wetted area. The flow through the bore is
-//!   charged as a pressure drop instead (next item). No cylindrical-body correction applies (a tube fin is not a body).
-//! * **Pressure drag.** The bore is a short pipe: the Darcy-Weisbach pressure drop `C_D,bore = f L / (2 r_in)` on the bore
-//!   area, with the Swamee-Jain explicit friction factor `f = 0.25 / log10(eps/(3.7 D) + 5.74/Re^0.9)^2`, `D = 2 r_in`,
-//!   `Re = V D / nu` (Swamee & Jain 1976, "Explicit equations for pipe-flow problems", J. Hydraulics Division ASCE
-//!   102(HY5)), with no compressibility factor. The annular front face carries `0.7 (C_stag + C_base)` and the interstice
-//!   between the tube and the body (the area the tube, its neighbour and the body enclose) `(C_stag + C_base)`, with the
-//!   blunt-cylinder stagnation coefficient `C_stag = 0.85 q_stag/q` (Niskanen 2009, eqs. B.1-B.2, after Hoerner 1965,
-//!   *Fluid-Dynamic Drag*, pp. 15-2, 16-3) and the base coefficient of eq. 3.94 (Fleeman p. 23).
-//!   - *Annulus.* The tube wall is a square-edged fin bent into a ring, and the published square-edge fin rule (Niskanen
-//!     2009 eqs. 3.90, 3.92-3.93) charges `C_stag + C_base` on its edge area; that is the upper bound. The wall (0.3-1 mm) is
-//!     much thinner than the boundary layer at its trailing edge (about 2 mm on a 76 mm tube at 100 m/s), so the trailing
-//!     edge does not see a full body-base suction, and the leading edge stagnates only the air that does not turn into the
-//!     bore. The factor 0.7 is our estimate of that relief; it is not a published value. With 1.0 instead, the *Tube fin
-//!     rocket* comparison case gains +5 % Cd at Mach 0.3 and +8 % at Mach 2, away from the reference runs.
-//!   - *Interstice.* The cusp-shaped channel between the tube and the body is a corner a few millimetres across, filled by
-//!     the two walls' boundary layers, so it is treated as dead air: a blunt face in front (`C_stag`) and a base behind
-//!     (`C_base`), the same blunt-body estimate as for a square edge.
-//!
-//!   The Mach number enters only through `Re`, `C_stag` and `C_base`, so the drag stays bounded through Mach 1. The whole-rocket
-//!   results are compared with independent reference runs in the comparison report under `docs/` (tube fin section).
-//! * **Base drag.** None: an open tube has no base.
-//!
-//! Interstice, tangent to the body: the tube axis is `D = R + r` from the body axis (`R` the body radius, `r` the tube's outer
-//! radius), the tangent from the body axis to the tube circle has length `d = sqrt(D^2 - r^2)`, and with `theta1 =
-//! acos(r/D)` the interstice is `d r - r^2 theta1 - R^2 (pi/2 - theta1)`; the covered body area is `2 L R (pi/2 - theta1)`
-//! and the tube's exposed outer surface `2 L r (pi - theta1)`. A tube with a gap to the body is a free tube: no interstice,
-//! no covered area, the whole outer surface wetted.
+//! Tube fins: open tubes against the body with air flowing through them, each computed alone, times the tube count, on the reference area.
+//! Normal force is Ribner's ring airfoil (1947); drag is friction plus bore, annulus and interstice pressure drag (Niskanen 2009, section 3.1.1).
 
 use crate::aero::{lug_drag, FIN_STALL};
 use crate::vehicle::TubeFinSet;
@@ -68,12 +18,8 @@ fn source_supersonic_cp_gradient(x: f64) -> f64 {
     (2.0 * SUPERSONIC_CP_OFFSET - 1.0) / (d * d)
 }
 
-/// Supersonic CP as a fraction of the MAC from its leading edge, `(x - 0.67)/(2x - 1)` with
-/// `x = AR beta` (Fleeman 2001; Niskanen 2009 §3.2.2). The published rule falls to the quarter
-/// chord at `x = 0.84` and runs into a pole at `x = 1/2` below that, so for `x < 1` it is replaced
-/// by a cubic Hermite from the quarter chord at `x = 0.84` to the rule's value and slope at `x = 1`
-/// (an engineering bridge, not a published curve): low-aspect-ratio fins keep a CP between the
-/// subsonic and supersonic limits.
+/// Supersonic CP as a fraction of the MAC from its leading edge, `(x - 0.67)/(2x - 1)`, `x = AR beta` (Fleeman 2001; Niskanen 2009 §3.2.2);
+/// below `x = 1` a cubic Hermite from the quarter chord at `x = 0.84` replaces it (own bridge: the rule has a pole at `x = 1/2`).
 fn supersonic_cp(x: f64) -> f64 {
     if x <= LOW_AR_CP_BRIDGE_START {
         return SUBSONIC_CP_POS;
@@ -101,9 +47,8 @@ fn supersonic_cp_gradient(x: f64) -> f64 {
     (sb * SUBSONIC_CP_POS - sb * source_supersonic_cp(1.0)) / w + (3.0 * t2 - 2.0 * t) * source_supersonic_cp_gradient(1.0)
 }
 
-/// Fin CP fraction of the MAC: quarter chord up to Mach 0.5, a quintic in Mach up to Mach 2 that
-/// meets the supersonic value and slope there (the transonic interpolation of Niskanen 2009
-/// §3.2.2, with a monotone variant when the quintic would overshoot), then the supersonic rule.
+/// Fin CP fraction of the MAC: quarter chord up to Mach 0.5, a quintic in Mach to Mach 2 (Niskanen 2009 §3.2.2; monotone variant
+/// when the quintic would overshoot), then the supersonic rule.
 pub(crate) fn fin_cp_fraction(mach: f64, ar: f64) -> f64 {
     if mach <= 0.5 {
         return SUBSONIC_CP_POS;
@@ -291,14 +236,8 @@ mod tests {
         (TubeFinCalc::new(t).cp(mach) - t.station) / t.length
     }
 
-    /// Hand values of the CP rule (Niskanen 2009 eqs. 3.35-3.36 with Bowshock's low-aspect-ratio bridge). A short tube,
-    /// `AR = 2 (0.0117)/0.03 = 0.78`: `x2 = AR sqrt(3) = 1.351000`, past the formula's `AR beta >= 1` bound, so at Mach 2 the CP
-    /// is `(x2 - 0.67)/(2 x2 - 1) = 0.400117`. Mach 1.2 is `t = 0.7/1.5` along the quintic with `delta = 0.150117` and the
-    /// endpoint slope `x2 0.34/(2 x2 - 1)^2 = 0.158568` (ratio 1.056, under 5/3): `0.25 + (10 delta - 6 s) t^2 +
-    /// (-20 delta + 14 s) t^3 + (15 delta - 11 s) t^4 + (3 s - 4 delta) t^5 = 0.311521`.
-    /// A tube of `AR = 2 (0.011)/0.04 = 0.55` has `x2 = 0.952628`, inside the Hermite bridge from 0.84 to 1: 0.305133 at Mach 2,
-    /// and its endpoint slope ratio 11.27 takes the shape-preserving branch: `0.25 + delta B(t)^(ratio 3/5)` with the limiting
-    /// quintic `B(t) = t^3 (10/3 - 10/3 t + t^2)`, 0.250001 at Mach 1.2.
+    /// Hand values of the CP rule (Niskanen 2009 eqs. 3.35-3.36 with the low-aspect-ratio bridge): `AR = 0.78` gives CP 0.400117 at Mach 2 and 0.311521 at Mach
+    /// 1.2; `AR = 0.55` is inside the Hermite bridge (0.305133 at Mach 2) and takes the shape-preserving branch (0.250001 at Mach 1.2).
     #[test]
     fn centre_of_pressure_moves_with_mach_by_the_hand_values() {
         let short = TubeFinSet { length: 0.03, ..set() };
@@ -313,10 +252,8 @@ mod tests {
         assert!((cp_fraction(&bridged, 2.0) - 0.305_133_187).abs() < 1e-8, "{}", cp_fraction(&bridged, 2.0));
     }
 
-    /// The tubes of the *Tube fin rocket* comparison case: six tubes of `r_in = 12.065 mm`, `L = 76.2 mm` (`AR = 0.3167`,
-    /// `AR sqrt(3) = 0.548`, under the 0.84 bridge start). The CP stays at the quarter chord until `AR beta = 0.84` (Mach 2.83),
-    /// then moves aft along the bridge; the unbridged formula would put it at `(0.548 - 0.67)/(1.097 - 1) = -1.245` chords,
-    /// ahead of the tube, at Mach 2.
+    /// The tubes of the *Tube fin rocket* comparison case (`r_in = 12.065 mm`, `L = 76.2 mm`, `AR sqrt(3) = 0.548`): the CP stays at the quarter chord until
+    /// Mach 2.83, where the unbridged formula would put it ahead of the tube at Mach 2.
     #[test]
     fn long_tube_keeps_its_cp_at_the_quarter_chord() {
         let t = TubeFinSet {
@@ -373,9 +310,8 @@ mod tests {
         assert!((free.wetted_area() - 0.15 * 2.0 * PI * 0.0127).abs() < 1e-12);
     }
 
-    /// Pressure and friction drag by hand at Mach 0.3, V = 102 m/s, nu = 1.4607e-5 m^2/s: stagnation
-    /// 0.869297, base 0.1317, Re(bore) = 163401, Swamee-Jain f = 0.026155, bore drag f L / D = 0.167658, annular front face
-    /// 7.6655e-5 m^2: per tube `Cd = 0.037528`, three tubes 0.112583. Friction with Cf = 0.004: 3 (0.004)(4.0593e-3)/A_ref.
+    /// Pressure and friction drag by hand at Mach 0.3, V = 102 m/s, nu = 1.4607e-5 m^2/s: per tube `Cd = 0.037528`, three tubes 0.112583;
+    /// friction with Cf = 0.004: 3 (0.004)(4.0593e-3)/A_ref.
     #[test]
     fn drag_matches_the_hand_calculation() {
         let calc = TubeFinCalc::new(&set());
@@ -390,10 +326,8 @@ mod tests {
         assert!(calc.pressure_cd(0.0, stag, base, A_REF) > 0.0);
     }
 
-    /// Mach 2, V = 680.588 m/s: stagnation `0.85 (1.84 - 0.76/4 + 0.166/16 + 0.035/64) = 1.411784`, base `0.25/2 = 0.125`,
-    /// Re(bore) = 1.09028e6, Swamee-Jain f = 0.025256, `f L / D = 0.161897`. Per tube: bore 0.015267, annular front face
-    /// 0.018082, interstice 0.015259, so three tubes 0.145826. The bore keeps its subsonic pipe-flow form; dividing `f` by
-    /// `beta = sqrt(M^2 - 1)` would give 0.126468 here and diverge at Mach 1.
+    /// Mach 2, V = 680.588 m/s by hand: per tube bore 0.015267, annular front face 0.018082, interstice 0.015259, so three tubes 0.145826;
+    /// the bore keeps its subsonic pipe-flow form (dividing `f` by `beta` would diverge at Mach 1).
     #[test]
     fn supersonic_drag_has_no_prandtl_glauert_factor_on_the_bore() {
         let calc = TubeFinCalc::new(&set());

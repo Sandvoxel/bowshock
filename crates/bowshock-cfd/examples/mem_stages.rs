@@ -1,17 +1,10 @@
-//! `mem_stages`: the device memory of this process after each stage of a GPU runner (nvidia-smi per-process figure, one sample after a `sync`), to see where the transient
-//! buffers of the 3D step come from: the context, the persistent arrays (`GpuRunner3::new`), the compile of the loop (first `run_monitored`), later chunks, the eager
-//! `lift_forces` evaluation, the eval-per-iteration loop.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example mem_stages -- --case sector|wedge [--mach 2.0] [--sub N]
-//! ```
-//!
-//! `sector` is the G-F1 case (ANF body, four thin fins, Coarse tier) as `bench3 --case sector-rans`; `wedge` the example-table wedge at Mach 0.5.
+//! `mem_stages`: the device memory of this process after each stage of a GPU runner (nvidia-smi per-process figure after a `sync`): context, persistent arrays, loop compile, later chunks, eager `lift_forces`, the eval loop.
+//! `cargo run --release -p bowshock-cfd --example mem_stages -- --case sector|wedge [--mach 2.0] [--sub N]`; `sector` is the G-F1 case as `bench3 --case sector-rans`, `wedge` the example-table wedge at Mach 0.5.
 
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow};
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::grid3::Fins3;
-use bowshock_cfd::gpu_cases::wedge3::engine_case;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow};
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::grid::Fins3;
+use bowshock_cfd::gpu_cases::wedge::engine_case;
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::{AftSpec, BodySpec, FinProfile, NoseShape, NoseSpec, Resolution};
 use std::process::Command;

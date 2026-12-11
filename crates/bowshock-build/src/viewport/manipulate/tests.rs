@@ -264,7 +264,7 @@ mod label_tests {
         let mut camera = if profile {
             Camera { yaw: -std::f32::consts::FRAC_PI_2, pitch: 0.0, ortho_blend: 1.0, ..Camera::upright() }
         } else {
-            crate::viewport::home(Camera::upright())
+            crate::viewport::camera::home(Camera::upright())
         };
         camera.fit(Vec3::new(-0.04, -0.04, 0.0), Vec3::new(0.04, 0.04, 1.142), size);
         camera

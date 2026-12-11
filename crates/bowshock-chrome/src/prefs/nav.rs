@@ -18,9 +18,8 @@ pub(super) const SEARCH_ID: &str = "prefs-search";
 /// Edge of a glyph.
 const GLYPH: f32 = 16.0;
 
-/// The list: the sections, then (pinned to the bottom) the version.
-///
-/// While `query` is not empty no page is current, and the pages with no match (not in `hits`) are dimmed.
+/// The list: the sections, then the version pinned to the bottom. While `query` is not empty no page is current, and pages
+/// not in `hits` are dimmed.
 pub(super) fn list<'a>(current: PrefsSection, ctx: &Ctx, query: &'a str, hits: &[PrefsSection]) -> Element<'a, Message> {
     let searching = !query.trim().is_empty();
     let search = text_input("Search settings", query).id(SEARCH_ID).on_input(Message::Search).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input);

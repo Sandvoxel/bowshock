@@ -1,11 +1,5 @@
-//! The data sources of the Simulate plots: every quantity a flight records per sample ([`bowshock_sim::Sample`]), named, grouped
-//! for the source picker, with the unit it is shown in.
-//!
-//! A plot has **one y-axis** (design/components/PlotZoom: "never dual-axis"), so two sources can share a plot only when they
-//! measure the same kind of thing: that is [`Dim`], and [`Channel::joins`] is the rule. Channels are addressed by a stable string
-//! key (the key the document stores in `PlotLayout`), so a saved layout survives reordering this table.
-//!
-//! Values are SI in the samples; [`Channel::unit`] gives the display unit through `units.rs` (`Quantity`) for the app's unit set.
+//! Data sources of the Simulate plots: every per-sample quantity of a flight, named, grouped, with its display unit.
+//! A plot has one y-axis, so sources share a plot only when their [`Dim`] matches ([`Channel::joins`]); keys are stable for saved layouts.
 
 use bowshock_sim::Sample;
 

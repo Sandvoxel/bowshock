@@ -1,9 +1,5 @@
-//! The version of this build, the check for a newer release, and the bug-report link (Preferences > About, the top bar).
-//!
-//! The check asks GitHub for the latest **published** release of the repository (drafts are not visible to it) and compares its tag
-//! with this build's version ([`newer`]). Nothing is downloaded or installed: a newer release is offered as a link to its page, where
-//! the installers are. The windowed app checks once at start-up while Preferences > About > *Check for updates at start-up* is on
-//! (the default); a headless run or a test checks only when `BOWSHOCK_UPDATE_URL` names an endpoint ([`crate::env::Env::update_url`]).
+//! The build's version, the check for a newer release (the latest published GitHub release, compared by [`newer`]) and the bug-report link.
+//! Nothing is downloaded; the windowed app checks at start-up when allowed, a headless run only when `BOWSHOCK_UPDATE_URL` ([`crate::env::Env::update_url`]) is set.
 
 use std::time::Duration;
 
@@ -85,9 +81,8 @@ pub fn status(outcome: Result<Option<Release>, String>) -> UpdateStatus {
     }
 }
 
-/// Whether `candidate` is a later version than `current`: `major.minor.patch` compared as numbers, then a release is later than a
-/// pre-release of the same numbers (`0.2.0` after `0.2.0-beta.1`), and two pre-releases compare by their text. A version that is
-/// not `x.y.z` is never newer.
+/// Whether `candidate` is later than `current`: `major.minor.patch` as numbers, a release after a pre-release of the same numbers (`0.2.0` after
+/// `0.2.0-beta.1`), pre-releases by text. A version that is not `x.y.z` is never newer.
 pub fn newer(current: &str, candidate: &str) -> bool {
     fn split(v: &str) -> Option<([u64; 3], Option<&str>)> {
         let v = v.trim().trim_start_matches('v');

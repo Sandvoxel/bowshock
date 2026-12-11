@@ -1,12 +1,5 @@
-//! Progress of a running solve: a callback that sees where each run is and can stop it.
-//!
-//! The solvers iterate for seconds to minutes per Mach number. [`Analysis::on_progress`](bowshock_cfd::Analysis::on_progress) registers a
-//! callback that is called from the thread that runs the analysis, once per [`SAMPLE_INTERVAL`] solver iterations (the interval at
-//! which the stop rules sample their monitor), with a [`Progress`] snapshot. Reporting reads numbers the solver already has: it does
-//! not change the iteration, the stop rules or the result. The callback decides whether to go on: returning
-//! [`ControlFlow::Break`] ends the run at once and the analysis returns [`Error::Cancelled`](bowshock_cfd::Error::Cancelled).
-//!
-//! The callback runs on the solver's thread between iterations: keep it short (hand the snapshot to a channel, throttle there).
+//! Progress of a running solve: a callback that sees where each run is and can stop it. [`Analysis::on_progress`](bowshock_cfd::Analysis::on_progress) calls it on the solving thread
+//! once per [`SAMPLE_INTERVAL`] iterations; [`ControlFlow::Break`] ends the run with [`Error::Cancelled`](bowshock_cfd::Error::Cancelled). Reporting changes no result; keep the callback short.
 
 use std::fmt;
 use std::ops::ControlFlow;
@@ -29,13 +22,11 @@ pub struct Progress {
     pub max_iterations: usize,
     /// Orders of magnitude the density residual has dropped from its peak (0 until it has a peak).
     pub residual_drop_orders: f64,
-    /// The quantity the stop rule watches at the latest sample: the total drag coefficient of a viscous drag run (on the analysis's
-    /// reference area), the normal force coefficient of a 3D run; NaN before the first sample. Other runs report their own monitor
-    /// (the nose drag of an Euler body with a sting, the base pressure of an Euler base wake) in the solver's internal units.
+    /// The quantity the stop rule watches at the latest sample: the total drag coefficient (on the reference area) of a viscous drag run, the normal force coefficient of a 3D run;
+    /// NaN before the first sample. Other runs report their own monitor in the solver's internal units.
     pub monitor: f64,
-    /// Range (max − min) of the monitor over the last stop-rule window relative to the magnitude of its mean; `None` until the
-    /// window is full. A run stops on its stationary rule when this drops below [`Progress::tolerance`] (and the residual condition
-    /// of the rule holds).
+    /// Range (max − min) of the monitor over the last stop-rule window relative to the magnitude of its mean; `None` until the window is full.
+    /// A run stops on its stationary rule when this drops below [`Progress::tolerance`] (and the residual condition of the rule holds).
     pub spread: Option<f64>,
     /// The relative tolerance of the stationary rule, if the run has one.
     pub tolerance: Option<f64>,

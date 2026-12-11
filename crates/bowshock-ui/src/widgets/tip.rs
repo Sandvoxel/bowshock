@@ -1,19 +1,5 @@
-//! Hover tips for every surface: one look (`bg-200` in a 1 px `line-200` frame, 13 px / 11 px type, numbers mono) and one
-//! placement rule, whether the tip is drawn into a canvas frame (Station Lanes, plots, the viewport overlays, the ground track)
-//! or wraps an ordinary widget.
-//!
-//! A canvas cannot draw outside its own bounds, so [`Tip::draw`] places the box with [`place`]: beside the anchor, flipped to the
-//! other side where it would run out, and finally clamped inside the `bounds` it is given. Ordinary widgets use [`Tip::over`] /
-//! [`hover`], which ride on iced's tooltip (already kept inside the window).
-//!
-//! ```ignore
-//! // In a canvas Program::draw, with `at` the hovered marker and `frame.size()` the canvas:
-//! Tip::new("CG").row("Station", "704.0 mm").row("From nose", "61.6 %")
-//!     .draw(&mut frame, t, at, Rectangle::with_size(frame.size()));
-//! // Around a normal widget:
-//! tip::hover(icon_button(..), "Undo the last edit")
-//! Tip::new("Fin set").line("Three fins, linked").over(content, tooltip::Position::Right)
-//! ```
+//! Hover tips for every surface: one look (`bg-200` in a 1 px `line-200` frame) and one placement rule, drawn into a canvas
+//! frame with [`Tip::draw`] or around a widget with [`Tip::over`] / [`hover`].
 
 use iced::advanced::text::{self as typeset, Alignment, Paragraph as _};
 use iced::widget::canvas::{Frame, Stroke, Text};
@@ -96,9 +82,8 @@ impl Tip {
         Size::new((w + 2.0 * PAD_X).min(MAX_W).ceil(), h)
     }
 
-    /// Draws the tip into `frame` next to `anchor` (the hovered point, in the frame's coordinates), kept inside `bounds` (the
-    /// frame's own rectangle, or a smaller area such as the plot rectangle). Lines do not wrap in a canvas: keep them short.
-    /// Returns the rectangle it took, so a caller can keep other marks out of it.
+    /// Draws the tip into `frame` next to `anchor`, kept inside `bounds`. Lines do not wrap in a canvas: keep them short.
+    /// Returns the rectangle it took.
     pub fn draw(&self, frame: &mut Frame, t: &Tokens, anchor: Point, bounds: Rectangle) -> Rectangle {
         let rect = place(anchor, self.size(), bounds);
         frame.fill_rectangle(rect.position(), rect.size(), t.bg_200);
@@ -160,9 +145,8 @@ pub fn hover<'a, M: 'a>(content: impl Into<Element<'a, M>>, sentence: impl Into<
     Tip::text(sentence).over(content, tooltip::Position::Bottom)
 }
 
-/// Where a tip of `size` goes for a hover at `anchor`: below right of it, flipped to the left / above where that side would run
-/// past `bounds`, and then clamped so that it lies inside `bounds` (a tip larger than `bounds` is pinned to its top left corner).
-/// Whole pixels, so the frame stays crisp.
+/// Where a tip of `size` goes for a hover at `anchor`: below right of it, flipped where that side would run past `bounds`,
+/// then clamped inside (a larger tip is pinned top left). Whole pixels.
 pub fn place(anchor: Point, size: Size, bounds: Rectangle) -> Rectangle {
     let mut x = anchor.x + GAP;
     if x + size.width > bounds.x + bounds.width {

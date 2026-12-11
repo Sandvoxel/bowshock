@@ -1,7 +1,5 @@
-//! The Rocket inspector: what shows when nothing is selected (design/components/Inspector). An empty rocket shows its name and
-//! designer only; once it has parts, an accordion of `Rocket` (name, designer, reference diameter, length, part count) and the
-//! collapsed `Stability limits`. Stages, the active configuration and the balance live in the lanes, the status strip and the
-//! config picker, so they are not repeated here; only a stage that has no joint between its motors keeps a note with the fix.
+//! The Rocket inspector (nothing selected): name and designer, then an accordion of `Rocket`, `Stability limits` and Health.
+//! A stage with no joint between its motors keeps a note with the fix.
 
 use super::{parse_list, PublisherField};
 use bowshock_model::{Rocket, StageIssue};
@@ -128,9 +126,8 @@ fn override_words(rocket: &Rocket, id: Id, units: bowshock_ui::units::UnitSystem
     parts.join(", ")
 }
 
-/// The Health section: every issue the status strip counts, each with a *Turn off for this rocket* when a check raised it, then
-/// the checks this rocket overrides with a *Restore* each (a check that is off raises nothing, so this is the way back).
-/// Returns the section's summary and rows.
+/// The Health section: every issue the status strip counts, each with *Turn off for this rocket*, then the checks this rocket
+/// overrides with a *Restore* each. Returns the summary and rows.
 fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Message>>) {
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     let issues: Vec<_> = ctx.physics.issues().collect();

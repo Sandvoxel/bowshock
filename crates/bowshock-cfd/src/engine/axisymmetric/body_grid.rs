@@ -1,0 +1,596 @@
+//! Large-domain stretched body-fitted grid for ogive-cylinder / cone-cylinder bodies in subsonic and transonic flow (far field many body lengths away),
+//! and the base-wake grid with a solid body block. Lengths in body diameters, `d = 1`; the nose tip is at the origin of an H-grid.
+
+use crate::error::Error;
+use crate::solver::axisymmetric::grid::Block;
+use crate::solver::axisymmetric::grid::{geometric_offsets, Grid};
+use bowshock_gasdynamics::shock_expansion::Ogive;
+
+/// Nose shape of the body (diameter `d = 1`, nose length `L_n`).
+#[derive(Clone, Copy, Debug)]
+pub enum Nose {
+    /// Circular-arc tangent ogive of the given fineness `L_n/d`.
+    TangentOgive { fineness: f64 },
+    /// Cone of half angle `theta` \[rad\], nose length `R/tan(theta)`.
+    Cone { half_angle: f64 },
+    /// Power series `r/R = (x/L_n)^n` (`n = 1` cone, `n = 1/2` parabola with its vertex at the tip).
+    Power { fineness: f64, n: f64 },
+    /// Parabolic series `r/R = (2 eta - K eta^2)/(2 - K)`, `eta = x/L_n` (`K = 0` cone, `K = 1` tangent parabola).
+    Parabolic { fineness: f64, k: f64 },
+    /// Haack series `r/R = sqrt((theta - sin(2 theta)/2 + C sin^3 theta)/pi)`, `theta = acos(1 - 2 eta)`
+    /// (`C = 0` Von Karman / LD-Haack, `C = 1/3` LV-Haack).
+    Haack { fineness: f64, c: f64 },
+    /// A sharp nose of a [`Family`] with its tip replaced by a tangent sphere (Crowell, *The Descriptive Geometry of Nose Cones*, 1996). Lengths in diameters;
+    /// the nose length is the built length (sphere apex to base), the tip sphere sits on the sharp nose `tip.sharp_length` long.
+    Blunt { family: Family, tip: bowshock_gasdynamics::blunt_nose::BluntNose },
+}
+
+impl Nose {
+    /// Cone with fineness `L_n/d` (half angle `atan(1/(2 L_n/d))`).
+    pub fn cone_fineness(fineness: f64) -> Nose {
+        Nose::Cone { half_angle: (0.5 / fineness).atan() }
+    }
+}
+
+/// Nose plus cylinder, `d = 1`.
+#[derive(Clone, Copy, Debug)]
+pub struct Body {
+    pub nose: Nose,
+}
+
+impl Body {
+    pub fn radius(&self) -> f64 {
+        0.5
+    }
+    pub fn nose_length(&self) -> f64 {
+        match self.nose {
+            Nose::TangentOgive { fineness } | Nose::Power { fineness, .. } | Nose::Parabolic { fineness, .. } | Nose::Haack { fineness, .. } => fineness,
+            Nose::Cone { half_angle } => self.radius() / half_angle.tan(),
+            Nose::Blunt { tip, .. } => tip.length(),
+        }
+    }
+    /// Body radius at `x` (0 upstream of the tip, `R` on the cylinder).
+    pub fn r(&self, x: f64) -> f64 {
+        if x <= 0.0 {
+            return 0.0;
+        }
+        let (ln, rr) = (self.nose_length(), self.radius());
+        if x >= ln {
+            return rr;
+        }
+        let xs = match self.nose {
+            Nose::Blunt { tip, .. } => x + tip.apex(),
+            _ => x,
+        };
+        let eta = x / ln;
+        match self.nose {
+            Nose::Blunt { family, tip } => {
+                if xs <= tip.x_t {
+                    tip.sphere(xs)
+                } else {
+                    Body { nose: family.nose(tip.sharp_length) }.r(xs)
+                }
+            }
+            Nose::TangentOgive { fineness } => Ogive { fineness }.r(x),
+            Nose::Cone { half_angle } => x * half_angle.tan(),
+            Nose::Power { n, .. } => rr * eta.powf(n),
+            Nose::Parabolic { k, .. } => rr * (2.0 * eta - k * eta * eta) / (2.0 - k),
+            Nose::Haack { c, .. } => {
+                let th = (1.0 - 2.0 * eta).clamp(-1.0, 1.0).acos();
+                rr * ((th - 0.5 * (2.0 * th).sin() + c * th.sin().powi(3)) / std::f64::consts::PI).max(0.0).sqrt()
+            }
+        }
+    }
+    /// Half angle of the tip [rad] (tangent cone; `pi/2` for tips with infinite slope).
+    pub fn tip_half_angle(&self) -> f64 {
+        self.slope(1e-9 * self.nose_length().max(1.0)).atan()
+    }
+    /// Surface slope `dr/dx` on the nose (0 on the cylinder): analytic for ogive/cone, central difference otherwise.
+    pub fn slope(&self, x: f64) -> f64 {
+        let ln = self.nose_length();
+        if x >= ln {
+            return 0.0;
+        }
+        match self.nose {
+            Nose::Blunt { family, tip } => {
+                let xs = x + tip.apex();
+                if xs <= tip.x_t {
+                    tip.sphere_slope(xs)
+                } else {
+                    Body { nose: family.nose(tip.sharp_length) }.slope(xs)
+                }
+            }
+            Nose::TangentOgive { fineness } => Ogive { fineness }.slope(x),
+            Nose::Cone { half_angle } => half_angle.tan(),
+            _ => {
+                let h = 1e-6 * ln;
+                let (a, b) = ((x - h).max(0.0), (x + h).min(ln));
+                (self.r(b) - self.r(a)) / (b - a)
+            }
+        }
+    }
+}
+
+/// The sharp family a [`Nose::Blunt`] tip sits on: [`Nose`]'s variants without the length, which the blunted nose supplies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Family {
+    TangentOgive,
+    Cone,
+    Power { n: f64 },
+    Parabolic { k: f64 },
+    Haack { c: f64 },
+}
+
+impl Family {
+    /// The sharp nose of this family with nose length (fineness) `fineness` diameters.
+    pub fn nose(self, fineness: f64) -> Nose {
+        match self {
+            Family::TangentOgive => Nose::TangentOgive { fineness },
+            Family::Cone => Nose::cone_fineness(fineness),
+            Family::Power { n } => Nose::Power { fineness, n },
+            Family::Parabolic { k } => Nose::Parabolic { fineness, k },
+            Family::Haack { c } => Nose::Haack { fineness, c },
+        }
+    }
+
+    /// The blunted nose `built_length` diameters long with a tip sphere of radius `tip_radius` ([`bowshock_gasdynamics::blunt_nose::solve`]);
+    /// `None` when no such tangent sphere exists or the nose cannot be that short.
+    pub fn blunted(self, built_length: f64, tip_radius: f64) -> Option<Nose> {
+        use bowshock_gasdynamics::blunt_nose;
+        let tip = match self {
+            Family::Cone => blunt_nose::cone(built_length, 0.5, tip_radius)?,
+            other => blunt_nose::solve(&|l: f64, x: f64| Body { nose: other.nose(l) }.r(x), built_length, tip_radius)?,
+        };
+        Some(Nose::Blunt { family: self, tip })
+    }
+}
+
+/// Parameters of the large-domain (sting) grid.
+#[derive(Clone, Debug)]
+pub struct LargeGridParams {
+    pub body: BaseBody,
+    /// Distance of the inflow plane upstream of the tip.
+    pub x_up: f64,
+    /// Distance of the outflow plane behind the end of the nose (`> body.aft_length()`); the sting continues to it.
+    pub x_down: f64,
+    /// Outer boundary radius.
+    pub r_far: f64,
+    pub n_up: usize,
+    pub n_nose: usize,
+    /// Cells per aft segment (one entry per `body.segments`).
+    pub n_seg: Vec<usize>,
+    pub n_ext: usize,
+    pub nj: usize,
+    /// Cell size at the nose tip and at the segment ends (x direction).
+    pub dx_tip: f64,
+    /// First cell height at the wall (and at the axis upstream of the tip).
+    pub dr_wall: f64,
+}
+
+/// Symmetric two-sided clustering of `n` cells on `[0, len]` with end-cell size `dx` (uniform if `dx >= len/n`).
+pub fn two_sided_nodes(len: f64, n: usize, dx: f64) -> Vec<f64> {
+    let node = |delta: f64, k: usize| {
+        let t = k as f64 / n as f64;
+        if delta < 1e-9 {
+            len * t
+        } else {
+            0.5 * len * (1.0 + (delta * (t - 0.5)).tanh() / (0.5 * delta).tanh())
+        }
+    };
+    if dx >= len / n as f64 {
+        return (0..=n).map(|k| node(0.0, k)).collect();
+    }
+    let (mut lo, mut hi) = (0.0f64, 40.0f64);
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if node(mid, 1) > dx {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let delta = 0.5 * (lo + hi);
+    (0..=n).map(|k| node(delta, k)).collect()
+}
+
+/// Axial node positions (increasing) of the large-domain grid, `n_up + n_nose + sum(n_seg) + n_ext + 1` entries.
+pub fn axial_nodes(p: &LargeGridParams) -> Result<Vec<f64>, Error> {
+    let bb = &p.body;
+    let nseg = bb.segments.len();
+    let ln = bb.body.nose_length();
+    let bad = |m: &str| Err(Error::Grid(m.to_string()));
+    if !(p.x_up > 0.0 && p.x_down > bb.aft_length() && nseg >= 1 && ln > 0.0 && p.dx_tip > 0.0) {
+        return bad("x_up and dx_tip must be positive and x_down must exceed the aft length");
+    }
+    if p.n_seg.len() != nseg || !bb.segments.iter().all(|s| s.length > 0.0) {
+        return bad("n_seg needs one entry per body segment and segment lengths must be positive");
+    }
+    if !(p.n_up >= 1 && p.n_nose >= 2 && p.n_seg.iter().all(|&n| n >= 1) && p.n_ext >= 1) {
+        return bad("cell counts need n_up >= 1, n_nose >= 2, n_seg >= 1, n_ext >= 1");
+    }
+    let nose = two_sided_nodes(ln, p.n_nose, p.dx_tip);
+    let d_tip = nose[1] - nose[0];
+    let d_sh = nose[p.n_nose] - nose[p.n_nose - 1];
+    let mut xs = Vec::with_capacity(p.n_up + p.n_nose + p.n_seg.iter().sum::<usize>() + p.n_ext + 1);
+    let up = geometric_offsets(d_tip, p.x_up, p.n_up);
+    for k in (1..=p.n_up).rev() {
+        xs.push(-up[k]);
+    }
+    xs.extend(nose.iter().copied()); // x = 0 ..= L_n
+    let mut d_prev = d_sh;
+    for (k, seg) in bb.segments.iter().enumerate() {
+        let n = p.n_seg[k];
+        let x0 = bb.station(k).0;
+        // a geometric ramp from the shoulder cell exists only if even its steepest contraction (q = 0.2) fits in the segment
+        let geometric_fits = d_prev * (1.0 - 0.2f64.powi(n as i32)) / 0.8 < seg.length;
+        let offs = if k == nseg - 1 && seg.slope == 0.0 && geometric_fits {
+            geometric_offsets(d_prev, seg.length, n)
+        } else {
+            two_sided_nodes(seg.length, n, p.dx_tip)
+        };
+        for i in 1..=n {
+            xs.push(x0 + offs[i]);
+        }
+        d_prev = offs[n] - offs[n - 1];
+    }
+    let x_base = bb.x_base();
+    let ext = geometric_offsets(d_prev, p.x_down - bb.aft_length(), p.n_ext);
+    for k in 1..=p.n_ext {
+        xs.push(x_base + ext[k]);
+    }
+    Ok(xs)
+}
+
+/// Radial fractions `0 = s_0 < ... < s_nj = 1` (geometric, first cell `dr_wall / r_far`).
+pub fn radial_fractions(dr_wall: f64, r_far: f64, nj: usize) -> Vec<f64> {
+    geometric_offsets(dr_wall / r_far, 1.0, nj)
+}
+
+/// Build the large-domain grid.
+pub fn large_domain_grid(p: &LargeGridParams) -> Result<Grid, Error> {
+    let xs = axial_nodes(p)?;
+    if !(p.nj >= 1 && p.dr_wall > 0.0 && p.r_far > 0.0) {
+        return Err(Error::Grid("nj >= 1, dr_wall > 0 and r_far > 0 are required".to_string()));
+    }
+    let ni = xs.len() - 1;
+    let nj = p.nj;
+    let sj = radial_fractions(p.dr_wall, p.r_far, nj);
+    let mut x = vec![0.0; (ni + 1) * (nj + 1)];
+    let mut r = vec![0.0; (ni + 1) * (nj + 1)];
+    for i in 0..=ni {
+        let r_in = p.body.r(xs[i]);
+        for j in 0..=nj {
+            x[j * (ni + 1) + i] = xs[i];
+            r[j * (ni + 1) + i] = r_in + sj[j] * (p.r_far - r_in);
+        }
+    }
+    Grid::try_from_nodes(ni, nj, x, r).map_err(Error::Grid)
+}
+
+/// One conical (or cylindrical) piece of the aft body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Segment {
+    pub length: f64,
+    /// `dr/dx`; `0.0` is a tube.
+    pub slope: f64,
+}
+
+/// A segment of at least this slope (45 degrees: boattails and flares are far below) is a diameter step: one grid cell wide, see [`Segment::step`].
+pub const STEP_SLOPE: f64 = 1.0;
+
+impl Segment {
+    /// A change of radius `dr` (positive: wider) as a very steep ramp `width` long, the chamfer of one cell; `width` is the neighbouring cell size
+    /// and the slope `|dr| / width` must be at least [`STEP_SLOPE`].
+    pub fn step(dr: f64, width: f64) -> Segment {
+        Segment { length: width, slope: dr / width }
+    }
+
+    /// Whether this segment is a diameter step (one cell, never clustered or subdivided by the builders).
+    pub fn is_step(&self) -> bool {
+        self.slope.abs() >= STEP_SLOPE
+    }
+}
+
+/// Nose followed by conical segments (tubes, flares, boattails) and a flat base, on a sting or free (wake behind the base).
+/// The profile is `body.r(x)` to `x = L_n`, then `r` linear per segment, then an annular base of inner radius `sting_radius` (`0`: full disc).
+#[derive(Clone, Debug)]
+pub struct BaseBody {
+    pub body: Body,
+    pub segments: Vec<Segment>,
+    pub sting_radius: f64,
+}
+
+impl BaseBody {
+    /// Nose followed by one tube of the given length, no sting.
+    pub fn cylinder(body: Body, length: f64) -> BaseBody {
+        BaseBody { body, segments: vec![Segment { length, slope: 0.0 }], sting_radius: 0.0 }
+    }
+    /// Append a conical boattail of the given length and half-angle [rad].
+    pub fn with_boattail(mut self, length: f64, half_angle: f64) -> BaseBody {
+        self.segments.push(Segment { length, slope: -half_angle.tan() });
+        self
+    }
+    /// Append a diameter step: the radius changes by `dr` over an axial `width` (see [`Segment::step`]); the meridian grids give it one cell.
+    pub fn with_step(mut self, dr: f64, width: f64) -> BaseBody {
+        self.segments.push(Segment::step(dr, width));
+        self
+    }
+    /// Set the sting radius behind the base.
+    pub fn with_sting(mut self, radius: f64) -> BaseBody {
+        self.sting_radius = radius;
+        self
+    }
+    /// `(x, r)` where segment `k` starts; `k == segments.len()` is the base plane.
+    pub fn station(&self, k: usize) -> (f64, f64) {
+        let (mut x, mut r) = (self.body.nose_length(), self.body.radius());
+        for s in &self.segments[..k] {
+            x += s.length;
+            r += s.length * s.slope;
+        }
+        (x, r)
+    }
+    /// Total length of the aft segments.
+    pub fn aft_length(&self) -> f64 {
+        self.segments.iter().fold(0.0, |a, s| a + s.length)
+    }
+    /// Axial position of the flat base.
+    pub fn x_base(&self) -> f64 {
+        self.station(self.segments.len()).0
+    }
+    /// Outer radius of the base face.
+    pub fn base_radius(&self) -> f64 {
+        self.station(self.segments.len()).1
+    }
+    /// Whether an aft segment narrows the body towards the base (a conical boattail; a diameter step is not one): the afterbody whose pressure recovery the base-wake grids resolve
+    /// with a smaller end-cell size ([`bowshock_cfd::engine::meshing::refine_boattail`]).
+    pub fn has_boattail(&self) -> bool {
+        self.segments.iter().any(|s| !s.is_step() && s.slope < 0.0)
+    }
+    /// Diameter of the largest cross-section of the body (the nose base, a tube or the end of a flare), in nose diameters.
+    pub fn largest_diameter(&self) -> f64 {
+        2.0 * (0..=self.segments.len()).map(|k| self.station(k).1).fold(self.body.radius(), f64::max)
+    }
+    /// Factor `(d_nose / d_largest)^2` from coefficients on the nose-base area (`d_nose = 1`, what the engine reports) to the area of the largest
+    /// cross-section, the facade's default reference; any 3D coefficients reported through the facade must apply it too.
+    pub fn nose_to_largest_area(&self) -> f64 {
+        (2.0 * self.body.radius() / self.largest_diameter()).powi(2)
+    }
+    /// Index of the segment containing `x` (`x` between the end of the nose and the base).
+    fn segment_at(&self, x: f64) -> Option<(usize, f64, f64)> {
+        let (mut x0, mut r0) = (self.body.nose_length(), self.body.radius());
+        for (k, s) in self.segments.iter().enumerate() {
+            let x1 = x0 + s.length;
+            if x < x1 {
+                return Some((k, x0, r0));
+            }
+            x0 = x1;
+            r0 += s.length * s.slope;
+        }
+        None
+    }
+    /// Body radius at `x` (0 upstream of the tip, base radius behind the base: the line the wall grid row follows).
+    pub fn r(&self, x: f64) -> f64 {
+        if x <= self.body.nose_length() {
+            return self.body.r(x);
+        }
+        match self.segment_at(x) {
+            Some((k, x0, r0)) => r0 + (x - x0) * self.segments[k].slope,
+            None => self.base_radius(),
+        }
+    }
+    /// Profile slope `dr/dx` at `x` (0 behind the base).
+    pub fn slope(&self, x: f64) -> f64 {
+        if x < self.body.nose_length() {
+            return self.body.slope(x);
+        }
+        self.segment_at(x).map_or(0.0, |(k, ..)| self.segments[k].slope)
+    }
+}
+
+/// Rows of the gap behind the base that form the nozzle exit (motor-on grids).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NozzleRows {
+    /// Exit radius (also the radial position of the lip).
+    pub r_exit: f64,
+    /// Number of gap rows inside the exit (rows `0..n_jet` of the base block).
+    pub n_jet: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct BaseGridParams {
+    pub body: BaseBody,
+    /// Inflow plane distance upstream of the tip, outflow plane distance behind the base, outer radius.
+    pub x_up: f64,
+    pub x_down: f64,
+    pub r_far: f64,
+    /// Cells upstream of the tip, along the nose, per aft segment (one entry per `body.segments`) and behind the base.
+    pub n_up: usize,
+    pub n_nose: usize,
+    pub n_seg: Vec<usize>,
+    pub n_wake: usize,
+    /// The first `n` of the `n_wake` cells behind the base cover `length` (nose diameters, geometric from the last cell of the body; the remaining cells go geometrically to
+    /// `x_down`): the recirculation region of a subsonic base wake resolved by cells of its own size instead of the fan that starts from the body's end cell. `None`: the fan alone.
+    pub wake_near: Option<(f64, usize)>,
+    /// Rows inside the sting (solid; 0 without sting, otherwise >= 2), rows between the sting (or axis) and the base
+    /// radius behind the base (these rows are solid beside the body), rows above the body surface.
+    pub n_sting: usize,
+    pub n_gap: usize,
+    pub nj_out: usize,
+    /// End-cell size along x at the tip, shoulder, boattail ends and base, first cell height at walls / base corner.
+    pub dx_tip: f64,
+    pub dr_wall: f64,
+    /// Cluster the rows of the gap between the sting (or axis) and the base radius at the base corner only (geometric growth
+    /// from `dr_wall` towards the sting) instead of at both ends.
+    pub gap_one_sided: bool,
+    /// First cell height of the gap rows at the base corner when it differs from `dr_wall` (`None`: `dr_wall`). The gap rows below the body surface are solid: a
+    /// coarser spacing here (the Draft tier) saves the rows, and the cells of the body block behind them.
+    pub dr_gap: Option<f64>,
+    /// Motor-on grids: the rows of the gap behind the base that form the nozzle exit (needs `n_sting == 0`).
+    pub nozzle: Option<NozzleRows>,
+}
+
+/// Grid with a solid body block and base (`solver::Block`): the first `j_end = n_sting + n_gap` rows lie inside the body for `x < x_base`
+/// and behind the base (wake cells). Returns the grid and the block for `Solver::set_block`.
+pub fn base_domain_grid(p: &BaseGridParams) -> Result<(Grid, Block), Error> {
+    let bb = &p.body;
+    let (xs, i_end) = base_axial_nodes(p)?;
+    let ni = xs.len() - 1;
+    let (j_sting, j_end) = (p.n_sting, p.n_sting + p.n_gap);
+    let nj = j_end + p.nj_out;
+    let re = bb.base_radius();
+    let below = base_rows_below(p, &xs, i_end)?;
+    let sj = radial_fractions(p.dr_wall, p.r_far - re, p.nj_out);
+    let mut x = vec![0.0; (ni + 1) * (nj + 1)];
+    let mut r = vec![0.0; (ni + 1) * (nj + 1)];
+    for i in 0..=ni {
+        let rw = bb.r(xs[i]);
+        for j in 0..=nj {
+            let rad = if j <= j_end {
+                below[j * (ni + 1) + i]
+            } else if i >= i_end {
+                re + sj[j - j_end] * (p.r_far - re)
+            } else {
+                rw + sj[j - j_end] * (p.r_far - rw)
+            };
+            x[j * (ni + 1) + i] = xs[i];
+            r[j * (ni + 1) + i] = rad;
+        }
+    }
+    let grid = Grid::try_from_nodes(ni, nj, x, r).map_err(Error::Grid)?;
+    Ok((grid, Block { i_end, j_end, j_sting }))
+}
+
+/// The axial nodes of the base-wake grid (`n_up + n_nose + sum(n_seg) + n_wake + 1` of them, increasing) and the index of the node on the base plane.
+pub(crate) fn base_axial_nodes(p: &BaseGridParams) -> Result<(Vec<f64>, usize), Error> {
+    let bb = &p.body;
+    let ln = bb.body.nose_length();
+    let bad = |m: &str| Err(Error::Grid(m.to_string()));
+    if !(p.n_up >= 1 && p.n_nose >= 2 && p.n_wake >= 2 && p.n_gap >= 2 && p.nj_out >= 1) {
+        return bad("cell counts need n_up >= 1, n_nose >= 2, n_wake >= 2, n_gap >= 2, nj_out >= 1");
+    }
+    if bb.segments.is_empty() || p.n_seg.len() != bb.segments.len() || !p.n_seg.iter().all(|&n| n >= 1) {
+        return bad("n_seg needs one entry >= 1 per body segment");
+    }
+    if !bb.segments.iter().all(|s| s.length > 0.0) {
+        return bad("segment lengths must be positive");
+    }
+    if !(p.n_sting == 0 || p.n_sting >= 2) {
+        return bad("n_sting must be 0 or >= 2");
+    }
+    if bb.sting_radius >= bb.base_radius() {
+        return bad("sting thicker than the base");
+    }
+    if !(ln > 0.0 && p.x_up > 0.0 && p.x_down > 0.0 && p.dx_tip > 0.0 && p.dr_wall > 0.0 && p.r_far > bb.base_radius()) {
+        return bad("x_up, x_down, dx_tip, dr_wall must be positive, r_far must exceed the base radius");
+    }
+    let nose = two_sided_nodes(ln, p.n_nose, p.dx_tip);
+    let d_tip = nose[1] - nose[0];
+    let mut xs: Vec<f64> = Vec::new();
+    let up = geometric_offsets(d_tip, p.x_up, p.n_up);
+    for k in (1..=p.n_up).rev() {
+        xs.push(-up[k]);
+    }
+    xs.extend(nose.iter().copied());
+    for (k, seg) in bb.segments.iter().enumerate() {
+        let seg_nodes = two_sided_nodes(seg.length, p.n_seg[k], p.dx_tip);
+        let x0 = bb.station(k).0;
+        for i in 1..=p.n_seg[k] {
+            xs.push(x0 + seg_nodes[i]);
+        }
+    }
+    let i_end = xs.len() - 1; // node index of the base plane is xs.len() - 1 at this point
+    let d_base = xs[i_end] - xs[i_end - 1];
+    let x_base = bb.x_base();
+    match p.wake_near {
+        Some((length, n)) if n >= 1 && n < p.n_wake && length > 0.0 && length < p.x_down => {
+            let near = geometric_offsets(d_base, length, n);
+            let d_last = near[n] - near[n - 1];
+            let far = geometric_offsets(d_last, p.x_down - length, p.n_wake - n);
+            xs.extend(near[1..].iter().map(|o| x_base + o));
+            xs.extend(far[1..].iter().map(|o| x_base + length + o));
+        }
+        _ => {
+            let wake = geometric_offsets(d_base, p.x_down, p.n_wake);
+            for k in 1..=p.n_wake {
+                xs.push(x_base + wake[k]);
+            }
+        }
+    }
+    Ok((xs, i_end))
+}
+
+/// Radii of rows `0..=j_end` at every node column of `xs` (`(j_end + 1) * (ni + 1)`, `j` major): below the surface for `x < x_base`,
+/// behind the base the sting rows, the gap rows (with nozzle rows if motor-on) and the base-radius row.
+pub(crate) fn base_rows_below(p: &BaseGridParams, xs: &[f64], i_end: usize) -> Result<Vec<f64>, Error> {
+    let bb = &p.body;
+    let bad = |m: &str| Err(Error::Grid(m.to_string()));
+    let ni = xs.len() - 1;
+    let (j_sting, j_end) = (p.n_sting, p.n_sting + p.n_gap);
+    let (re, rs) = (bb.base_radius(), bb.sting_radius);
+    let gap = if let Some(nz) = p.nozzle {
+        if bb.sting_radius != 0.0 {
+            return bad("a nozzle needs a base without a sting");
+        }
+        if !(nz.r_exit > 0.0 && nz.r_exit < re) {
+            return bad("nozzle exit radius must be inside the base");
+        }
+        if !(nz.n_jet >= 2 && nz.n_jet + 2 <= p.n_gap) {
+            return bad("nozzle needs 2 <= n_jet and n_jet + 2 <= n_gap");
+        }
+        let off = geometric_offsets(p.dr_wall, nz.r_exit, nz.n_jet);
+        let outer = two_sided_nodes(re - nz.r_exit, p.n_gap - nz.n_jet, p.dr_wall);
+        (0..=p.n_gap).map(|k| if k <= nz.n_jet { nz.r_exit - off[nz.n_jet - k] } else { nz.r_exit + outer[k - nz.n_jet] }).collect()
+    } else if p.gap_one_sided {
+        let off = geometric_offsets(p.dr_gap.unwrap_or(p.dr_wall), re - rs, p.n_gap);
+        (0..=p.n_gap).map(|k| (re - rs) - off[p.n_gap - k]).collect()
+    } else {
+        two_sided_nodes(re - rs, p.n_gap, p.dr_gap.unwrap_or(p.dr_wall))
+    };
+    let mut r = vec![0.0; (j_end + 1) * (ni + 1)];
+    for i in 0..=ni {
+        let rw = bb.r(xs[i]);
+        for j in 0..=j_end {
+            r[j * (ni + 1) + i] = if i >= i_end {
+                if j <= j_sting {
+                    rs - (j_sting - j) as f64 * p.dr_wall
+                } else {
+                    rs + gap[j - j_sting]
+                }
+            } else {
+                rw - (j_end - j) as f64 * p.dr_wall
+            };
+        }
+    }
+    Ok(r)
+}
+
+/// Largest allowed ratio of neighbouring cell sizes checked by [`check_quality`] for inviscid grids.
+pub const MAX_STRETCHING: f64 = 1.5;
+/// Largest allowed ratio of neighbouring cell heights in `j` for viscous grids (wall-resolved boundary layer).
+pub const MAX_STRETCHING_VISCOUS_J: f64 = 1.3;
+
+/// Reject grids whose neighbouring cell sizes differ by more than `max_i` along `i` on the first fluid wall row or by more than `max_j` along `j`
+/// in the last cell column over the fluid rows.
+pub fn check_quality(grid: &Grid, block: Option<Block>, max_i: f64, max_j: f64) -> Result<(), Error> {
+    let ratio = |a: f64, b: f64| (a / b).max(b / a);
+    let (j_wall, j_start) = block.map_or((0, 0), |b| (b.j_end, b.j_sting));
+    for i in 1..grid.ni {
+        let (a, b) = (grid.node(i, j_wall).0 - grid.node(i - 1, j_wall).0, grid.node(i + 1, j_wall).0 - grid.node(i, j_wall).0);
+        let q = ratio(a, b);
+        if q.is_nan() || q > max_i {
+            return Err(Error::Grid(format!("stretching ratio {q:.2} at i = {i}")));
+        }
+    }
+    let ic = grid.ni - 1;
+    for j in j_start + 1..grid.nj {
+        let (a, b) = (grid.node(ic, j).1 - grid.node(ic, j - 1).1, grid.node(ic, j + 1).1 - grid.node(ic, j).1);
+        let q = ratio(a, b);
+        if q.is_nan() || q > max_j {
+            return Err(Error::Grid(format!("stretching ratio {q:.2} at j = {j}")));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

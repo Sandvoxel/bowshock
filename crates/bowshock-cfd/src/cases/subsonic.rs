@@ -1,19 +1,13 @@
-//! Subsonic validation cases (M ~ 0.1 - 0.8): nose-cylinder-(boattail) bodies, either with a flat blunt base and wake
-//! (`Wake::Base`) or with the cylinder continuing as a sting to the outflow plane (`Wake::Sting`), and the published Fox
-//! TM X-2439 wall-pressure data. The runner, stop rules and post-processing are in `bowshock_cfd::engine::run`.
-//!
-//! Lengths are in body diameters (`d = 1`, `R = 0.5`). Drag coefficients are pressure drag only (inviscid), referenced to the
-//! maximum cross-section `pi R^2`.
+//! Subsonic validation cases (M ~ 0.1 - 0.8): nose-cylinder-(boattail) bodies with a flat base and wake (`Wake::Base`) or a sting to the outflow plane (`Wake::Sting`),
+//! and the Fox TM X-2439 wall-pressure data; the runner is `bowshock_cfd::engine::axisymmetric::run`. Lengths in diameters, pressure drag per `pi R^2`.
 
-use crate::engine::body_grid::{BaseBody, Body, Nose};
-use crate::engine::case::Case;
+use crate::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use crate::engine::axisymmetric::case::Case;
 use crate::engine::meshing::Wake;
 use crate::engine::numerics::Numerics;
 
-/// Body `nose + 6 d` cylinder (no boattail, no sting), domain `10 L` upstream and radially, `5 L` downstream (`L` = total body
-/// length), grid level 0/1/2 (cells per diameter doubling each level). `base`: finite body with a flat base and a wake region
-/// (`Wake::Base`); otherwise the cylinder continues as a sting to the outflow plane (`Wake::Sting`). Numerics:
-/// [`Numerics::subsonic`] (line-implicit, van Albada limiter, low-Mach correction on).
+/// Body `nose + 6 d` cylinder, domain `10 L` upstream and radially and `5 L` downstream (`L` body length), grid level 0/1/2; `base`: flat base and wake, else a sting.
+/// Numerics: [`Numerics::subsonic`] (line-implicit, van Albada, low-Mach correction).
 pub fn subsonic_case(mach: f64, nose: Nose, level: u32, base: bool) -> Case {
     let body = BaseBody::cylinder(Body { nose }, 6.0);
     let wake = if base { Wake::Base } else { Wake::Sting };
@@ -21,7 +15,7 @@ pub fn subsonic_case(mach: f64, nose: Nose, level: u32, base: bool) -> Case {
 }
 
 /// [`subsonic_case`] on the single-cell wedge of the 3D engine: the base-wake grid (`base`) or the sting grid at grid `level`.
-pub fn subsonic_wedge_case(mach: f64, nose: Nose, level: u32, base: bool) -> crate::engine::case3::Case3 {
+pub fn subsonic_wedge_case(mach: f64, nose: Nose, level: u32, base: bool) -> crate::engine::three_d::case::Case3 {
     let body = BaseBody::cylinder(Body { nose }, 6.0);
     if base {
         crate::cases::wedge::base_case(mach, body, level)
@@ -31,7 +25,7 @@ pub fn subsonic_wedge_case(mach: f64, nose: Nose, level: u32, base: bool) -> cra
 }
 
 /// [`fox_case`] on the single-cell wedge of the 3D engine (base-wake grid, the sting behind the base).
-pub fn fox_wedge_case(cone: bool, mach: f64, level: u32) -> crate::engine::case3::Case3 {
+pub fn fox_wedge_case(cone: bool, mach: f64, level: u32) -> crate::engine::three_d::case::Case3 {
     let nose = if cone { Nose::Cone { half_angle: 10f64.to_radians() } } else { Nose::TangentOgive { fineness: 2.0 } };
     let body = BaseBody::cylinder(Body { nose }, 2.0).with_boattail(1.0, 10f64.to_radians()).with_sting(fox_tm_x2439::STING_RADIUS);
     crate::cases::wedge::base_case(mach, body, level)
@@ -45,21 +39,8 @@ pub fn fox_case(cone: bool, mach: f64, level: u32) -> Case {
     Case::new(mach, body, level, Wake::Base, Numerics::subsonic(level, Wake::Base))
 }
 
-/// Published subsonic wall pressures on axisymmetric nose-cylinder-boattail bodies on a sting, zero angle of attack.
-///
-/// Source: C. H. Fox Jr., "Experimental Surface Pressure Distributions for a Family of Axisymmetric Bodies at Subsonic Speeds",
-/// NASA TM X-2439 (Langley, December 1971), NTRS 19720009348; Langley 7- by 10-foot high-speed tunnel, sting-mounted models,
-/// `D = 14.605 cm`, `Re_D = 0.44e6 .. 0.68e6`, boundary-layer state not stated (probably laminar/transitional on the nose), no wall
-/// or sting corrections described. **Tabulated** data (Table VI = configuration 4, Table IV = configuration 2), transcribed from the
-/// scanned table pages by OCR with 2-3 repeated rows per value (angle of attack -0.02 .. -0.10 deg, not exactly zero) and a visual
-/// check of part of the blocks. Values are the mean of the upper and lower meridian orifices (they differ by 0.002 - 0.02).
-/// Uncertainty: stated gage accuracy +-0.5 % of full scale = +-0.017 (M = 0.40), +-0.008 (0.61), +-0.0055 (0.83) in Cp for the
-/// 34 kPa gages (half for the 17 kPa gages); repeatability +-0.002 .. 0.004 (up to 0.02 near shoulders at M = 0.83); a transcription error of
-/// single values is possible.
-///
-/// Configuration 4: tangent ogive nose of length 2.0 D (arc radius 4.25 D), cylinder 2.0 D, 10 deg boattail of 1.0 D length, flat
-/// annular base on a sting (sting radius taken as 0.13 D from the base-orifice radii). Configuration 2: 10 deg half-angle cone
-/// (length 2.836 D), cylinder 2.0 D, same boattail and base. Nominal Mach numbers 0.4, 0.6, 0.8 are 0.404, 0.608, 0.831 in the tables.
+/// Fox, NASA TM X-2439 (1971), Tables VI (configuration 4) and IV (configuration 2): subsonic wall pressures on sting-mounted nose-cylinder-boattail bodies, alpha ~ 0,
+/// Re_D 0.44e6-0.68e6; mean of upper/lower orifices, OCR-transcribed (gage accuracy +-0.0055 to +-0.017 Cp). Nominal M 0.4, 0.6, 0.8 are 0.404, 0.608, 0.831.
 pub mod fox_tm_x2439 {
     pub const MACH: [f64; 3] = [0.404, 0.608, 0.831];
     /// Gage-accuracy uncertainty in Cp at the three Mach numbers (34 kPa gages).
@@ -105,11 +86,11 @@ pub mod fox_tm_x2439 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::axisymmetric::run::run_cold;
     use crate::engine::result::StopReason;
-    use crate::engine::run::run_cold;
-    use crate::solver::gas::freestream;
+    use crate::solver::axisymmetric::gas::freestream;
+    use crate::solver::axisymmetric::solver::Scheme;
     use crate::solver::implicit_params::ImplicitParams;
-    use crate::solver::solver::Scheme;
     use bowshock_gasdynamics::base_drag::base_drag_coefficient;
 
     fn small(base: bool, mach: f64) -> Case {
@@ -149,9 +130,8 @@ mod tests {
         assert!((r.cd_total_model - r.cd_total).abs() < 1e-15);
     }
 
-    /// Base smoke test at M = 0.2: the inviscid wake reaches a stationary base pressure (not a 6-order drop), the base pressure is a
-    /// suction (Cp_b < 0), the drag breakdown adds up, the pressure drag of the closed body is dominated by the base (base CD =
-    /// -Cp_b A_b / A_ref = -Cp_b for a full disc) and the modelled base drag is the correlation's for a full disc.
+    /// Base smoke test at M = 0.2: the inviscid wake reaches a stationary base pressure, a suction (Cp_b < 0), the drag breakdown adds up and the base drag
+    /// is the correlation's for a full disc.
     #[test]
     #[ignore = "slow (26 s): the inviscid base wake on the standard level-0 grids needs 4000 iterations to be judged stationary"]
     fn subsonic_smoke_with_base() {
@@ -175,10 +155,8 @@ mod tests {
         assert!((r.cd_base_model - base_drag_coefficient(0.2)).abs() < 1e-15);
     }
 
-    /// A uniform free stream is a fixed point of the blocked-grid solver with the implicit scheme (body block, base wall, wake):
-    /// the residual of the free stream is non-zero only through the body (it is blocked), so check the far field stays quiet
-    /// and the state positive after a few iterations from the free stream; and the explicit and implicit residual norms at
-    /// iteration 0 are identical (same residual kernel).
+    /// A uniform free stream is a fixed point of the blocked-grid implicit solver: the far field stays quiet, the state positive, and the explicit and implicit
+    /// residual norms at iteration 0 are identical.
     #[test]
     fn blocked_grid_first_residual_is_scheme_independent() {
         let mut a = small(true, 0.4);
@@ -188,7 +166,7 @@ mod tests {
         assert!(ra > 0.0 && (ra - rb).abs() <= 1e-14 * ra, "{ra:e} vs {rb:e}");
         // solid cells never change
         let b = sa.block().unwrap();
-        let q0 = crate::solver::gas::prim_to_cons(&freestream(0.4));
+        let q0 = crate::solver::axisymmetric::gas::prim_to_cons(&freestream(0.4));
         for j in 0..b.j_end {
             for i in 0..b.i_end {
                 for k in 0..4 {
@@ -199,13 +177,11 @@ mod tests {
         }
     }
 
-    /// The converged state must not depend on the pseudo-time scheme: explicit SSP-RK3, line-implicit (with and without defect
-    /// correction, Rusanov and Roe-type left-hand side) and the point-implicit variant reach the same fixed point. The explicit
-    /// comparison uses the first-order scheme (the limited second-order explicit iteration only reaches a limit cycle, README);
-    /// the implicit variants are also compared with each other in the second-order van Albada scheme.
+    /// The converged state must not depend on the pseudo-time scheme: explicit SSP-RK3 (first order), line-implicit variants and the point-implicit variant reach the same
+    /// fixed point; the implicit variants are also compared in second-order van Albada.
     #[test]
     fn converged_state_is_independent_of_the_acceleration_scheme() {
-        use crate::solver::gas::Cons;
+        use crate::solver::axisymmetric::gas::Cons;
         use crate::solver::limiter::Limiter;
         let mut case = subsonic_case(0.5, Nose::TangentOgive { fineness: 3.0 }, 0, false);
         case.grid_sting.n_up = 12;

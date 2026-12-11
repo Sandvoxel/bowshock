@@ -1,47 +1,5 @@
-//! Barrowman's method, for comparison with the [`Aero`](crate::Aero) model: it is self-contained, takes a [`Vehicle`] and nothing
-//! else, and no flight uses it.
-//!
-//! # Normal force and centre of pressure
-//!
-//! The linear theory of Barrowman (1967, M.S. thesis, "The Practical Calculation of the Aerodynamic Characteristics of Slender
-//! Finned Vehicles"; also the 1966 NARAM-8 CP report), as transcribed in Niskanen (2009) chapter 3:
-//!
-//! * nose: `CNα = 2` (on its own base area), CP at 0.466 L for the ogive, 2/3 L for the cone, 1/2 L for the parabola, 1/3 L for
-//!   the ellipse, and the centroid rule `L − V/A` (Barrowman's general form) for the von Karman nose;
-//! * conical transition: `CNα = 2[(d_aft/d)² − (d_fore/d)²]` at `X + L/3 · [1 + (1 − d_fore/d_aft)/(1 − (d_fore/d_aft)²)]`;
-//! * fins: `CNα = 4N (s/d)² / (1 + sqrt(1 + (2 L_m/(C_r + C_t))²))` times the body interference factor `1 + r/(s + r)`, `L_m` the
-//!   length of the mid-chord line, CP at `X_m (C_r + 2C_t)/(3(C_r + C_t)) + ((C_r + C_t) − C_r C_t/(C_r + C_t))/6` behind the root
-//!   leading edge (the quarter of the mean aerodynamic chord);
-//! * no body lift, no compressibility and no fin-to-fin carry-over; an elliptical fin is taken as its trapezoid
-//!   (`root_chord`, `tip_chord`, `span`, `sweep`). Tube fins and protuberances carry no normal force.
-//!
-//! # Drag
-//!
-//! Barrowman's own thesis drag method is not available to this project, so the drag is Niskanen's (2009, section 3.4 and appendix B)
-//! transcription of the Barrowman-lineage build-up, equation by equation (zero angle of attack, motor off):
-//!
-//! * skin friction (3.77-3.85): one `Cf` for the whole rocket from its Reynolds number `R = V L/ν`: `1.48·10⁻²` below 10⁴, the
-//!   turbulent fit `1/(1.5 ln R − 5.6)²` (3.78) up to the roughness-critical `R_crit = 51 (R_s/L)^-1.039` (3.79), `0.032 (R_s/L)^0.2` above
-//!   it (3.80); compressibility `×(1 − 0.1M²)` subsonic (3.82), `/(1 + 0.15M²)^0.58` supersonic (3.83), `/(1 + 0.18M²)` for the
-//!   roughness-limited value, never below the turbulent one (3.84); then `Cf (1 + 1/(2 f_B)) A_wet,body + (1 + 2t/c̄) A_wet,fins` over
-//!   `A_ref` (3.85), `f_B` the rocket's fineness ratio, `c̄` the fins' mean aerodynamic chord, fin area both sides;
-//! * nose pressure drag: `0.8 sin²φ` at low subsonic speed (3.86), `φ` the joint angle between nose and body (zero for a smooth
-//!   joint); raised as `a M^b + (C_D)_{M=0}` (3.87) to the conical nose's value `sin ε` at Mach 1 (B.6) with slope `4/(γ+1)(1 − ½C_D)`
-//!   (B.5), a cubic to the supersonic `2.1 sin²ε + 0.5 sin ε/√(M²−1)` at Mach 1.3 (B.4); tangent ogives follow the conical curve
-//!   (B.4 end, shape factor 1 at κ = 1, B.8). Shoulders: the same with the area difference as reference. Boattails: base area ×
-//!   base drag × `1` for `γ < 1`, `(3 − γ)/2` for `1 < γ < 3`, `0` above (3.88), `γ = l/(d₁ − d₂)`;
-//! * base drag `0.12 + 0.13M²` / `0.25/M` (3.94) on the last segment's base;
-//! * fins (3.89-3.93): leading edge `(1 − M²)^-0.417 − 1`, `1 − 1.785(M − 0.9)`, `1.214 − 0.502/M² + 0.1095/M⁴` (3.89) for rounded and
-//!   airfoil edges, the stagnation drag `0.85 q_stag/q` (B.1, B.2) for a square edge, times `cos²Γ_L` (3.91); trailing edge the full
-//!   base drag for a square edge, half for a rounded one, none for a tapering one (3.92), on the frontal area `N t s`.
-//!
-//! Gaps against the thesis: the transonic blend of the friction compressibility factor over Mach 0.9-1.1 is ours (the thesis gives
-//! only the subsonic and supersonic factors); the thesis' experimental curves (Stoney) for the elliptical, parabolic and von Karman
-//! noses are not in its text, so those noses use the conical curve with their own joint angle for the subsonic part; our sharp-edged
-//! fin sections (double wedge, hexagonal, biconvex, leading-edge wedge) have no thesis counterpart and take the airfoil leading edge
-//! (the wedge's trailing edge is a full square base, the others tapering); the boattail reference area of (3.88) is read as the area
-//! the boattail removes from the base; fin-body interference and protuberances are not counted; the thesis' boundary layer is
-//! assumed fully turbulent, as there.
+//! Barrowman's method, for comparison with the [`Aero`](crate::Aero) model (no flight uses it): linear-theory normal force and CP (Barrowman 1967,
+//! Niskanen 2009 chapter 3) and the Niskanen section 3.4 / appendix B drag build-up at zero angle of attack, motor off.
 
 use crate::aero::DragBreakdown;
 use crate::analysis::MachPoint;

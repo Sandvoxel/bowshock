@@ -1,13 +1,5 @@
-//! The viewport's drawn overlays and the small HUD panels (design/README.md section 8, InsideViews, Staging, Navigation).
-//!
-//! [`Markers`] is one canvas above the model and the manipulation overlay: the CG and CP markers (a glyph each, right of the body)
-//! with the margin bracket between them, the separation seams, diamonds and stage brackets of a staged rocket and the exploded
-//! view's dashed leaders. The markers carry no numbers: they are always on show, and the values come up as a hover tip on a marker
-//! or the bracket. A marker whose station is out of the viewport is pinned to its edge with an arrow towards it. The canvas is
-//! interactive only where it draws something clickable (a separation's diamond, a part in the exploded view) and otherwise lets
-//! events through to the layers below.
-//!
-//! The framed HUD panel is a widget: [`hints_bar`] (bottom centre); the toolbar is in `mod.rs`.
+//! The viewport's drawn overlays and HUD panels: [`Markers`] is the canvas of CG/CP markers, margin bracket, stage seams and exploded
+//! leaders; [`hints_bar`] is the bottom-centre key-hint panel.
 
 use std::f32::consts::TAU;
 
@@ -584,9 +576,8 @@ impl canvas::Program<Message> for Markers<'_> {
                     (s.fore_station as f32, s.aft_station as f32, name)
                 })
                 .collect();
-            // Beside the rocket while the view shows its length: every stage's span on screen must hold its own label height.
-            // Turned towards the axis the spans shrink to nothing and the labels pile up, so the strip is then pinned to the
-            // right edge of the viewport at a fixed size (nose end at the top), where it stays readable from any direction.
+            // Beside the rocket while the view shows its length (each stage's span must hold its label); turned towards the axis the
+            // spans shrink, so the strip is pinned to the right edge at a fixed size, nose end at the top.
             let label_w = |name: &str| name.chars().count() as f32 * TEXT_LABEL * 0.62 + STAGE_PAD;
             let label_h = TEXT_LABEL + 2.0 * STAGE_PAD;
             let spans: Vec<(f32, f32)> = named.iter().map(|(fore, aft, _)| (self.axis(*fore, size).y, self.axis(*aft, size).y)).collect();
@@ -721,9 +712,8 @@ fn fit_hints(pairs: &[(&'static str, &'static str)], room: f32) -> usize {
     count
 }
 
-/// The bottom row of the viewport, `space-4` from the edges: the key hints in the middle (when there are any) and room at the right
-/// for the scale bar. The hint bar keeps to the room left of the scale bar: pairs that do not fit are left off (the last ones,
-/// `Esc cancel` before the main verb), so it never covers it.
+/// The bottom row, `space-4` from the edges: key hints in the middle and room at the right for the scale bar. Hint pairs that do not
+/// fit are left off (the last ones, `Esc cancel` before the main verb).
 pub fn hints_bar<'a, M: 'a>(pairs: Vec<(&'static str, &'static str)>) -> Element<'a, M> {
     if pairs.is_empty() {
         return Space::new().boxed();

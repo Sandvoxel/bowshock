@@ -1,43 +1,5 @@
-//! The dropped stages. At each separation the stage that is let go (stage `k`: everything between the joint and its own aft end,
-//! see [`Vehicle::dropped_stage`]) is flown on its own from the state of the rocket at that instant to the ground, after the upper
-//! stack's flight is done, as a branch of the simulation that starts from the state at
-//! the separation. The upper stack's flight never depends on a branch.
-//!
-//! * **Start.** Time, attitude (body to inertial), body rate and the gust state are the upper stack's at the separation, so the
-//!   branch continues the rocket's own motion (no separation impulse is modelled); the position and velocity are those of the
-//!   stage's own CG then, aft of the rocket's along the axis (the rocket's velocity plus its turn rate about its CG times that
-//!   offset). The gust process runs on its own random stream.
-//! * **Mass.** The stage's own dry mass and inertias and its own motor, as the vehicle builder produced them for the stage
-//!   ([`StageMass`](crate::vehicle::StageMass)): a motor that has burned out is its casing, one still burning at the
-//!   separation goes on burning for the rest of its curve (thrust along the stage's axis, propellant falling).
-//! * **Aerodynamics.** The [`Aero`] build-up of the dropped assembly alone: the body segments, fins and protuberances between the
-//!   joint and the aft end, stations measured from the joint, coefficients on the whole vehicle's reference area. There is no
-//!   nose: the first segment of the new vehicle has nothing ahead of it, so the build-up treats its whole forward cross-section
-//!   as a forward-facing step, a flat face with the **stagnation drag** `0.85 q_stag/q * pi r^2 / A_ref` (Niskanen 2009 eqs.
-//!   B.1-B.2; an **own estimate** for an open tube or coupler face, which leaks into the airframe, see `docs/aero-references.md`);
-//!   the aft end keeps its **base drag** (reduced by the exhaust while the motor burns). Skin friction uses the stage's own
-//!   length and wetted area. Normal force and CP are the Barrowman build-up of that geometry (viscous crossflow body lift of the cylinders (Jorgensen),
-//!   the fins' lift); CFD drag tables are for the whole stack and are not used.
-//! * **Attitude and stability.** With the rigid-body model the same equations of motion fly the stage as the rest of the rocket
-//!   (axial drag with its angle-of-attack multiplier, normal force at the CP about the stage's own CG, damping from the fins,
-//!   the body's crossflow drag on the turning body and the jet): a stage that is stable alone weathercocks into the relative
-//!   wind; one that is not, which is the usual fate of a spent booster whose CP is ahead of its CG, is turned by its own normal
-//!   force, flips and **tumbles**, and the crossflow drag of the turning body brakes the rotation, all from the existing
-//!   model. Flying tail-first uses the coefficients of the mirror angle `pi - alpha`, the rigid-body model's rule. With the
-//!   point-mass model the stage's axis follows the relative wind and has no tumble (that model has none for any body).
-//! * **Recovery.** The recovery devices of the stage (the ones [`RecoveryDevice::stage`] assigns to it) deploy on their own
-//!   triggers, as they do on the upper stack, with the stage's own apogee for [`Deploy::Apogee`] and its own ejection charge for
-//!   [`Deploy::Ejection`]; one that opened before the separation (a device the whole stack was hanging from) carries on from
-//!   its state. Under a canopy the descent is a point mass, as everywhere. Devices of other stages are not on this body.
-//! * **Coming apart.** When the upper stack's input has a [`Descent`] whose stage `k` has joints of its own, the stage comes
-//!   apart under its devices like the upper stack does (see `descent.rs`): its sections are the stage's, the body holding its
-//!   motor mount goes on as this branch, and every other body is flown to the ground as a [`BranchKind::Body`] branch listed
-//!   after it.
-//! * **Step size.** The rules of the upper stack: the fine step while the motor burns and just after an event, the coarser steps
-//!   otherwise, and the rigid-body step limit.
-//!
-//! Not modelled: the separation springs or a stage that is still pushed by the one
-//! above it, and fin-set interference with the stage that left.
+//! Dropped stages: each stage let go at a separation is flown alone from the rocket's state at that instant to the ground (see [`Vehicle::dropped_stage`]).
+//! The upper stack never depends on a branch; the dropped stage has no nose (stagnation drag on its open face, `docs/aero-references.md`).
 
 use super::descent::{self, canopy_label, phase_label, Body, BodyStart};
 use super::record;

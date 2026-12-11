@@ -28,9 +28,8 @@ pub fn simulate(input: &SimInput) -> FlightResult {
 /// pad in a breeze, is at a large angle of attack without being unstable.
 const PEAK_ALPHA_MIN_SPEED: f64 = 30.0;
 
-/// Flies `input` once, nominally, for the summary of the upper stack alone ([`Fidelity::Summary`]): no samples, no dropped stages
-/// and no released bodies flown. What a quick look at a design wants (a list of candidate motors, each flown in a few
-/// milliseconds): its apogee, speeds, stability and optimum delay match [`simulate`]'s within 1e-5.
+/// Flies `input` once, nominally, for the summary of the upper stack alone ([`Fidelity::Summary`]): no samples, no dropped stages or released bodies flown.
+/// Apogee, speeds, stability and optimum delay match [`simulate`]'s within 1e-5.
 pub fn simulate_summary(input: &SimInput) -> Summary {
     let aeros = build_aeros(input);
     run(input, &input.launch, Tweaks::NOMINAL, &aeros).summary
@@ -41,9 +40,8 @@ pub(crate) fn run(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero])
     track(input, launch, tw, aeros, Fidelity::Summary).0
 }
 
-/// The upper stack's flight with everything else that comes down on its own flown to the ground: the dropped stages after each
-/// separation and the bodies released under recovery (what a Monte Carlo run needs, so each piece gets its own scatter). Flown for
-/// the summaries alone ([`Fidelity::Summary`]): no samples are recorded.
+/// The upper stack's flight plus every dropped stage and released body flown to the ground (what a Monte Carlo run needs),
+/// for the summaries alone ([`Fidelity::Summary`]): no samples are recorded.
 pub(crate) fn run_with_bodies(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero]) -> FlightResult {
     let (mut result, handoffs, bodies) = track(input, launch, tw, aeros, Fidelity::Summary);
     result.branches = handoffs.iter().flat_map(|h| branch::fly(input, launch, tw, h, Fidelity::Summary)).collect();

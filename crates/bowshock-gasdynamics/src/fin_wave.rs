@@ -1,31 +1,14 @@
-//! Wave drag of a thin symmetric fin section at zero incidence in supersonic flow, from Ackeret's linearised theory (J. Ackeret,
-//! *Über Luftkräfte bei sehr grossen Geschwindigkeiten insbesondere bei ebenen Strömungen*, Helvetica Physica Acta 1, 1925; the
-//! thin-airfoil result as in Liepmann and Roshko, *Elements of Gasdynamics*, 1957, ch. 10).
-//!
-//! For a section of chord `c` with upper and lower surfaces `z_u(x)` and `z_l(x) = -z_u(x)` the wave drag coefficient on the
-//! planform area is
-//!
-//! `cd_w = (2 / beta) (1 / c) integral over the chord of [(dz_u/dx)^2 + (dz_l/dx)^2] dx`, `beta = sqrt(M^2 - 1)`.
-//!
-//! With the half thickness `z_u = (t / 2) zeta(xi)`, `xi = x / c`, normalised so that the maximum of `zeta` is 1, and
-//! `tau = t / c`, this is `cd_w = S tau^2 / beta` with the shape factor `S = integral over 0..1 of (d zeta / d xi)^2 d xi`
-//! (the `2 / beta` times the two surfaces `2` times `(tau / 2)^2`).
-//!
-//! The linear theory holds for wedge half-angles of a few degrees; a fin whose edges are bevelled steeply (a 1/4 in fin with 1/8 in wedges has 45 degrees) is outside it, and it has
-//! no bound: it keeps growing as `1 / f` while the pressure on a wedge face cannot exceed the stagnation pressure behind a normal shock. [`exact_wedge_wave_drag`] takes the same
-//! `cd_w = tau (Cp_leading + |Cp_trailing|)` (which is the Ackeret formula for `Cp = +-2 theta / beta`) with the pressure of the exact oblique shock on the leading wedge
-//! ([`wedge_compression_cp`]) and the isentropic Prandtl-Meyer expansion on the trailing wedge ([`wedge_expansion_cp`]).
+//! Wave drag of a thin symmetric fin section at zero incidence in supersonic flow: Ackeret's linearised theory (Liepmann & Roshko, *Elements of
+//! Gasdynamics*, ch. 10) `cd_w = S tau^2 / beta` on the planform, `tau = t / c`, shape factor `S = integral (d zeta / d xi)^2 d xi`, plus exact wedge pressures.
 
 use crate::shock_expansion::prandtl_meyer;
 use crate::taylor_maccoll::oblique_deflection;
 use crate::GAMMA;
 
-/// The Mach number below which `beta = sqrt(M^2 - 1)` is floored: `beta^2` is held at 0.3225 (the value at Mach 1.15), so the
-/// `1 / beta` of the linear theory stays finite towards Mach 1. The same treatment serves every section.
+/// `beta^2 = M^2 - 1` is floored at 0.3225 (its value at Mach 1.15) so the `1 / beta` of the linear theory stays finite towards Mach 1.
 const BETA_SQUARED_FLOOR: f64 = 0.3225;
 
-/// The Mach number below which the exact wedge pressures are held at their value there: the same Mach 1.15 as [`BETA_SQUARED_FLOOR`] (the attached oblique shock is limited
-/// to wedges of a few degrees at Mach 1.15, and the pressure stays bounded by the stagnation pressure).
+/// Mach number below which the exact wedge pressures are held at their value there (same Mach 1.15 as [`BETA_SQUARED_FLOOR`]).
 const EXACT_MACH_FLOOR: f64 = 1.15;
 
 /// Stagnation pressure behind a normal shock over the free-stream static pressure (the Rayleigh pitot formula) at Mach `mach` > 1.
@@ -35,10 +18,8 @@ fn pitot_ratio(mach: f64) -> f64 {
     ((g + 1.0).powi(2) * m2 / (4.0 * g * m2 - 2.0 * (g - 1.0))).powf(g / (g - 1.0)) * (1.0 - g + 2.0 * g * m2) / (g + 1.0)
 }
 
-/// Pressure coefficient `(p - p_inf) / q_inf` on the face of a wedge of half-angle `theta` (rad) in flow at Mach `mach`: the weak oblique shock where it is attached (NACA Rep. 1135,
-/// Ames Research Staff 1953), `2 theta / beta` for small angles. Beyond the largest attached deflection the shock is detached and the pressure runs from the one at that deflection
-/// to the stagnation pressure coefficient behind a normal shock at `theta = pi / 2` (the plate across the stream), linearly in `theta` (**own interpolation**: no closed form of a
-/// detached wedge exists; the two ends are exact). Zero at or below Mach 1.
+/// `Cp` on the face of a wedge of half-angle `theta` (rad) at Mach `mach`: weak oblique shock (NACA Rep. 1135) where attached, else linear in `theta`
+/// (own interpolation) from the detachment value to the normal-shock stagnation `Cp` at `pi / 2`. Zero at or below Mach 1.
 pub fn wedge_compression_cp(mach: f64, theta: f64) -> f64 {
     if mach <= 1.0 || theta <= 0.0 {
         return 0.0;
@@ -69,8 +50,7 @@ pub fn wedge_compression_cp(mach: f64, theta: f64) -> f64 {
     }
 }
 
-/// Pressure coefficient (negative) on the face of a wedge that turns the flow away by `theta` (rad): the isentropic Prandtl-Meyer expansion, `-2 theta / beta` for small
-/// angles and the vacuum limit `-2 / (gamma M^2)` when the turning exhausts the flow's Prandtl-Meyer angle. Zero at or below Mach 1.
+/// Negative `Cp` on the face of a wedge turning the flow away by `theta` (rad): isentropic Prandtl-Meyer expansion, limited by the vacuum value. Zero at or below Mach 1.
 pub fn wedge_expansion_cp(mach: f64, theta: f64) -> f64 {
     if mach <= 1.0 || theta <= 0.0 {
         return 0.0;
@@ -98,10 +78,8 @@ pub fn wedge_expansion_cp(mach: f64, theta: f64) -> f64 {
     2.0 * (ratio - 1.0) / (g * m2)
 }
 
-/// Wave drag coefficient on the planform area of a fin section of thickness ratio `tau` whose leading wedge has the half-angle `theta_le` and whose trailing wedge has `theta_te`
-/// (rad; zero for a blunt trailing edge, whose drag is the base drag), at Mach `mach`: `tau (Cp_leading + |Cp_trailing|)` from the exact pressures of
-/// [`wedge_compression_cp`] and [`wedge_expansion_cp`], held at their value at Mach 1.15 below it. Equal to Ackeret's `S tau^2 / beta` ([`wave_drag_coefficient`]) for thin wedges
-/// (the second-order terms of the two faces cancel, so the difference is of third order: 4 % at 10 degrees and Mach 3) and bounded for steep ones.
+/// Wave drag on the planform of a section with thickness ratio `tau` and leading / trailing wedge half-angles `theta_le`, `theta_te` (rad; 0 for a blunt
+/// trailing edge): `tau (Cp_leading + |Cp_trailing|)` from the exact wedge pressures at Mach `mach`, held at Mach 1.15 below it; equals Ackeret's for thin wedges.
 pub fn exact_wedge_wave_drag(theta_le: f64, theta_te: f64, tau: f64, mach: f64) -> f64 {
     let m = mach.max(EXACT_MACH_FLOOR);
     tau * (wedge_compression_cp(m, theta_le) - wedge_expansion_cp(m, theta_te))
@@ -112,15 +90,12 @@ pub fn double_wedge_slope_integral() -> f64 {
     4.0
 }
 
-/// Shape factor `S` of a hexagonal (modified double wedge) section with a wedge of chordwise length `wedge_fraction * c` at the
-/// leading and at the trailing edge and a flat mid-section: slope `1 / f` over `f` at each end, so `S = 2 (1/f)^2 f = 2 / f`.
-/// It equals the double wedge's 4 at `f = 0.5`. Valid for `0 < f <= 0.5`.
+/// Shape factor `S = 2 / f` of a hexagonal section with a wedge of chord fraction `f` at each edge and a flat middle (`0 < f <= 0.5`; the double wedge's 4 at 0.5).
 pub fn hexagonal_slope_integral(wedge_fraction: f64) -> f64 {
     2.0 / wedge_fraction
 }
 
-/// Shape factor `S` of a section with a wedge of chordwise length `wedge_fraction * c` at the leading edge and a flat mid-section to a blunt trailing edge: slope `1 / f` over
-/// `f` (one wedge), so `S = (1/f)^2 f = 1 / f`; `1` for the single wedge (Hoerner's `K = 1`, ch. XVII eq. 31-34). Valid for `0 < f <= 1`.
+/// Shape factor `S = 1 / f` of a section with a leading wedge of chord fraction `f` and a blunt trailing edge (Hoerner ch. XVII eq. 31-34); `0 < f <= 1`.
 pub fn le_wedge_slope_integral(wedge_fraction: f64) -> f64 {
     1.0 / wedge_fraction
 }
@@ -131,23 +106,13 @@ pub fn biconvex_slope_integral() -> f64 {
     16.0 / 3.0
 }
 
-/// Shape factor `S` of a round-nosed airfoil section of the NACA type (rounded leading edge, maximum thickness near 30 % of the chord, thin
-/// trailing edge): `K = 6.0` of Hoerner, *Fluid-Dynamic Drag* (1965), p. 17-15 ("`K` values ... estimated for various foil shapes ... 6.0 in
-/// round-nosed foils with x/c = 30 %", after Nonweiler, ARC R&M 2795, and Cooper, NACA TN 3183), with the wave drag written
-/// `C_Dw / (t/c) = K tan(mu)` on the frontal area, i.e. `cd_w = K tau^2 / beta` on the planform: the double wedge has `K = 4` and the
-/// biconvex `16/3` in the same convention. The linear theory alone is singular for a round nose (`zeta'^2 ~ 1/xi`); the value applies
-/// to the section aft of the nose region, whose blunt-leading-edge drag is a separate term (Hoerner: the `K` of straight wings with a
-/// detached bow wave, 7.5 at Mach 1.65 and 11 at 2.4 for a 65-009 section, contains that nose peak). Cross-check (own): the squared-slope
-/// integral of the NACA four-digit thickness distribution `10 (0.2969 sqrt(xi) - 0.1260 xi - 0.3516 xi^2 + 0.2843 xi^3 - 0.1036 xi^4)` (peak
-/// 1 at `xi = 0.30`) is 6.0 when the nose forward of `xi = 0.0071` is left out (slope above about 28 degrees for a 6 % section), 9.9 for
-/// `xi = 0.001`, 5.4 for 0.01.
+/// Shape factor `S` of a NACA round-nosed section (max thickness near 30 % chord): `K = 6.0` of Hoerner, *Fluid-Dynamic Drag* (1965), p. 17-15, on the planform;
+/// valid aft of the nose region, whose blunt-leading-edge drag is separate.
 pub fn round_nosed_slope_integral() -> f64 {
     6.0
 }
 
-/// Ackeret wave drag coefficient `S tau^2 / beta` of a fin section with shape factor `slope_integral` and thickness ratio `tau`
-/// (thickness over chord) at Mach `mach`, referenced to the fin planform area. Zero below Mach 1; `beta` is floored at its value
-/// at Mach 1.15.
+/// Ackeret wave drag `S tau^2 / beta` on the planform for shape factor `slope_integral` and thickness ratio `tau`; zero below Mach 1, `beta` floored at its Mach 1.15 value.
 pub fn wave_drag_coefficient(slope_integral: f64, tau: f64, mach: f64) -> f64 {
     if mach < 1.0 {
         return 0.0;
@@ -156,36 +121,24 @@ pub fn wave_drag_coefficient(slope_integral: f64, tau: f64, mach: f64) -> f64 {
     slope_integral * tau * tau / beta
 }
 
-/// Mach number at which the fin wave drag reaches its plateau (the Ackeret value of Mach 1.15 and above, `beta` floored), measured on the Mach number normal to the sweep line:
-/// NACA TN 3501 (Nelson & McDevitt 1955, 22 rectangular symmetrical wings, Ames 16-ft bump) reaches its zero-lift drag plateau at Mach 1.05-1.10; the Arcas fin increment
-/// (NASA TN D-4013, fig. 11) at about 1.0-1.05.
+/// Normal Mach number at which the fin wave drag reaches its plateau (NACA TN 3501 reaches it at Mach 1.05-1.10, the Arcas fin at 1.0-1.05).
 const RAMP_END: f64 = 1.05;
 
-/// Normal Mach number at which the fin wave drag starts to rise, for a section of thickness ratio `tau`: Korn's drag-divergence relation `M_DD + t/c = kappa` has the thickness slope -1
-/// (Mason, *Configuration Aerodynamics*, ch. 7, eq. 7-3; `kappa_A` 0.87 for NACA 6-series airfoils, 8-14 % thick), anchored here to the measured rise of the 4 % thick, aspect-ratio 2
-/// wings of NACA TN 3501 fig. 15(a), which carry 14, 48, 81 and 100 % of their increment at Mach 0.90, 0.95, 1.00 and 1.05: a cubic smoothstep from 0.88 to 1.05 gives 4, 37, 79 and
-/// 100 % (own fit of the onset: `0.92 - t/c`, kept within 0.80 to 0.95; thin fins are an extrapolation of the 8-14 % airfoil equation).
+/// Normal Mach number at which the wave drag starts to rise: Korn's `M_DD + t/c = kappa` (Mason, *Configuration Aerodynamics*, ch. 7), own fit `0.92 - t/c`
+/// clamped to 0.80-0.95 against NACA TN 3501 fig. 15(a).
 pub fn transonic_ramp_start(tau: f64) -> f64 {
     (0.92 - tau).clamp(0.80, 0.95)
 }
 
-/// **The end of the ramp is divided by the sweep on purpose** (a review asked for it at the free-stream Mach 1.05, with only the onset moved by Mason's eq. 7-4):
-/// a swept fin whose leading edge is subsonic (`M cos(sweep) < 1`) has a fraction of the two-dimensional wave drag, which is what the ramp in the normal Mach number
-/// gives (the leading edge turns supersonic, so the unswept value is reached, at `M cos(sweep) = 1.05`). With the end at the free-stream Mach 1.05 the scorecard's
-/// CD rms z went 7.09 to 8.87 (training) and 6.29 to 8.03 (holdout): the swept-fin configurations are over-predicted from Mach 1.05 to 1.5.
-///
-/// Fraction of the supersonic plateau of the wave drag that a fin section of thickness ratio `tau` and sweep `cos_sweep` (cosine of the sweep of its mid-chord line) carries at Mach `mach`:
-/// 0 below [`transonic_ramp_start`], 1 from 1.05 (a cubic smoothstep between, zero slope at both ends), in terms of the Mach number normal to the sweep line `M cos(sweep)`: the drag
-/// rise of a swept wing is delayed to `M_DD = kappa/cos(sweep) - (t/c)/cos^2(sweep)` (Mason eq. 7-4; the simple-sweep independence principle, Hoerner ch. III, which `bowshock-sim`'s fin
-/// leading-edge drag already uses). The linear theory itself has no drag below Mach 1; the measured rise of an unswept fin starts at Mach 0.85-0.9 (NACA TN 3501, Arcas).
+/// Fraction of the supersonic wave-drag plateau carried at Mach `mach` by a section of thickness ratio `tau` and mid-chord sweep cosine `cos_sweep`: a cubic
+/// smoothstep in the normal Mach number `M cos(sweep)` from `transonic_ramp_start` to 1.05 (end divided by the sweep on purpose: swept subsonic edges carry less).
 pub fn transonic_ramp(tau: f64, mach: f64, cos_sweep: f64) -> f64 {
     let start = transonic_ramp_start(tau);
     let x = ((mach * cos_sweep.clamp(0.2, 1.0) - start) / (RAMP_END - start)).clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
 
-/// Wave drag coefficient of a fin section through the transonic range: the Ackeret value at Mach 1 and above ([`wave_drag_coefficient`], `beta` floored below Mach 1.15), taken at
-/// Mach 1 below it, times [`transonic_ramp`] (instead of switching on at Mach 1). The amplitude is that of the unswept section, as before: the sweep only moves the rise.
+/// Wave drag of a fin section through the transonic range: the Ackeret value at `mach.max(1)` times [`transonic_ramp`]; sweep only moves the rise.
 pub fn transonic_wave_drag_coefficient(slope_integral: f64, tau: f64, mach: f64, cos_sweep: f64) -> f64 {
     transonic_ramp(tau, mach, cos_sweep) * wave_drag_coefficient(slope_integral, tau, mach.max(1.0))
 }
@@ -194,24 +147,12 @@ pub fn transonic_wave_drag_coefficient(slope_integral: f64, tau: f64, mach: f64,
 const RELIEF_X0: f64 = 0.95;
 /// Exponent of `x` in [`swept_wave_fraction`].
 const RELIEF_P: f64 = 1.5;
-/// Mach number from which the sweep relief begins to replace the transonic ramp, and the one from which it has replaced it (the data begin at Mach 1.62).
+/// Mach range over which the sweep relief replaces the transonic ramp (the data begin at Mach 1.62).
 const RELIEF_FROM: f64 = 1.3;
 const RELIEF_FULL: f64 = 1.6;
 
-/// Fraction of the two-dimensional (unswept) wave drag of a fin at `mach`, given the transonic ramp `ramp` of its mid-chord sweep ([`transonic_ramp`]) and the cosines of the
-/// sweep of its leading edge and of its mid-chord line.
-///
-/// Up to Mach 1.3 it is the ramp, as before. From Mach 1.6 a fin whose trailing edge is unswept (a triangle, a trapezoid with a square tail: the planforms of the data below) carries
-/// the **sweep relief** `1 - exp(-(x / 0.95)^1.5)` of its leading edge, which replaces the ramp (a wing swept far behind the Mach line has drag from its thickness whatever its mid-chord
-/// sweep); a cubic smoothstep in Mach number between the two. `x = tan(eps) / tan(mu) = sqrt(M^2 - 1) / tan(sweep_leading)` is the tangent of the half-angle between the leading edge and
-/// the flow over the tangent of the Mach angle (`x = 1` is the sonic leading edge, `M cos(sweep) = 1`). A fin whose trailing edge is swept as far as its leading edge (a parallelogram)
-/// has no data in the training registry and keeps the ramp: the weight of the relief is `1 - tan(sweep_trailing) / tan(sweep_leading)`, the tangent of the trailing edge being twice that
-/// of the mid-chord line less that of the leading edge (the mid-chord tangent is the mean of the two), clamped to 0..1. **The weight is the author's interpolation.**
-///
-/// The relief is fitted to the minimum drag of the 11 wedge-leading-edge triangular wings of NACA Report 1238 (Love 1955, 8 % thick, apex half-angle 10 to 45 degrees, Mach 1.62, 1.92 and
-/// 2.40; registry `love-naca-rep1238-triangular-wings`): the measured wave drag over the exact wedge plateau of the section is one smooth curve of `x` (0.13 at 0.22, 0.40 at 0.6,
-/// 0.66 at 1.0, 0.79 at 1.3, 0.92 at 1.65, 1.0 at 2.2; rms 0.03) with no peak at the sonic leading edge, where linear theory has one (Puckett 1946: 1.7 times the plateau). One for an
-/// unswept fin.
+/// Fraction of the unswept wave drag at `mach`, given the mid-chord `ramp` ([`transonic_ramp`]) and the leading-edge / mid-chord sweep cosines: the ramp up to
+/// Mach 1.3, then the sweep relief `1 - exp(-(x/0.95)^1.5)`, `x = beta / tan(sweep_lead)`, fitted to NACA Rep. 1238 triangular wings (own weighting for swept trailing edges).
 pub fn swept_wave_fraction(ramp: f64, mach: f64, cos_lead: f64, cos_mid: f64) -> f64 {
     if mach <= RELIEF_FROM {
         return ramp;
@@ -390,9 +331,8 @@ mod tests {
 
     #[test]
     fn the_sweep_relief_follows_the_triangular_wings_of_naca_report_1238() {
-        // Love 1955, wedge-leading-edge triangular wings: (Mach number, tan(eps) / tan(mu), measured wave drag over the exact wedge plateau of the section), read off the registry
-        // folder `love-naca-rep1238-triangular-wings` with the model's own friction taken off; the relief is fitted to them (rms 0.03), so the tolerance is the scatter
-        // a triangle whose leading edge has this x at this Mach number: tan(sweep) = beta / x, its mid-chord line has half that tangent
+        // Love 1955 (NACA Rep. 1238) triangular wings: (Mach, tan(eps) / tan(mu), measured wave drag over the exact wedge plateau), friction removed;
+        // the relief is fitted to them (rms 0.03). A triangle with leading-edge x at this Mach has tan(sweep) = beta / x and half that mid-chord tangent.
         let triangle = |mach: f64, x: f64| {
             let t = (mach * mach - 1.0).sqrt() / x;
             (1.0 / (1.0 + t * t).sqrt(), 1.0 / (1.0 + 0.25 * t * t).sqrt())

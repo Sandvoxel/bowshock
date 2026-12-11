@@ -1,17 +1,16 @@
 use roxmltree::Node;
 
-use super::super::xml::*;
-use super::super::{Builder, Parent};
 use super::shoulder;
 use crate::geometry::{NoseShape, PartKind};
 use crate::material::MaterialKind;
+use crate::ork::xml::*;
+use crate::ork::{Builder, Parent};
 use crate::rocket::Rocket;
 use crate::PartId;
 
 impl<'w> Builder<'w> {
-    /// Resolves the radii of a run of axial components the way OpenRocket does: an `auto` radius follows the neighbour (a
-    /// tube's and a transition's fore radius the aft radius of the part ahead, a nose cone's or transition's aft radius the
-    /// fore radius of the part behind). The number stored next to `auto` can be stale, so it is only the last resort.
+    /// Resolves the radii of a run of axial components as OpenRocket does: an `auto` radius follows the neighbour ahead (fore) or behind (aft);
+    /// the number stored next to `auto` can be stale, so it is the last resort.
     pub(in crate::ork) fn plan_radii(&mut self, nodes: &[Node]) {
         #[derive(Clone, Copy)]
         enum Spec {
@@ -107,7 +106,7 @@ impl<'w> Builder<'w> {
                 (PartKind::Transition { length, fore_diameter: 2.0 * rf, aft_diameter: 0.0 }, [None, None])
             }
             "nosecone" => {
-                let shape = self.nose_shape(&label, text(n, "shape").unwrap_or("ogive"), num(n, "shapeparameter").unwrap_or(1.0), length, 2.0 * ra);
+                let shape = self.nose_shape(&label, text(n, "shape").unwrap_or("ogive"), num(n, "shapeparameter").unwrap_or(1.0));
                 (PartKind::NoseCone { shape, length, diameter: 2.0 * ra, tip_radius: 0.0 }, [None, shoulder(n, "aft")])
             }
             "bodytube" => (PartKind::BodyTube { length, diameter: 2.0 * rf }, [None, None]),
@@ -157,9 +156,13 @@ impl<'w> Builder<'w> {
                 self.body_tube_mount(&label, &parent, m);
             }
         }
-        // A capped shoulder has a disc closing its far end (the model's shoulder is an open tube): its mass and position are
-        // added to the part's by overriding both.
-        let density = child(n, "material").and_then(|m| m.attribute("density")).and_then(|d| d.parse::<f64>().ok()).unwrap_or(0.0);
+        self.settle_mass_with_caps(id, n, length, station, scale);
+    }
+
+    /// Settles the mass of axial part `id`; a capped shoulder (a disc closing its far end, which the model's open shoulder lacks) adds its mass and
+    /// position through overrides.
+    fn settle_mass_with_caps(&mut self, id: PartId, n: Node, length: f64, station: f64, scale: f64) {
+        let density = stated_density(n, "material").unwrap_or(0.0);
         let mut caps: Vec<(f64, f64)> = Vec::new(); // (mass, position behind the part's fore face)
         for which in ["fore", "aft"] {
             if text(n, &format!("{which}shouldercapped")) != Some("true") {
@@ -223,7 +226,7 @@ impl<'w> Builder<'w> {
         }
     }
 
-    pub(in crate::ork) fn nose_shape(&mut self, label: &str, shape: &str, param: f64, length: f64, diameter: f64) -> NoseShape {
+    pub(in crate::ork) fn nose_shape(&mut self, label: &str, shape: &str, param: f64) -> NoseShape {
         match shape {
             "conical" => NoseShape::Conical,
             "ogive" => {
@@ -251,7 +254,6 @@ impl<'w> Builder<'w> {
                         |n: f64| -> f64 { (1..=32).map(|i| f64::from(i) / 32.0).map(|t: f64| ((2.0 * t - k * t * t) / (2.0 - k) - t.powf(n)).powi(2)).sum() };
                     let n = (30..=100).map(|i| f64::from(i) / 100.0).min_by(|a, b| err(*a).total_cmp(&err(*b))).unwrap_or(0.5);
                     self.warn(format!("{label}: parabolic nose with K = {param} imported as the power series n = {n:.2}"));
-                    let _ = (length, diameter);
                     NoseShape::PowerSeries(n)
                 }
             }

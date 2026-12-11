@@ -1,38 +1,5 @@
-//! `bowshock drive <script> [out-dir]`: run the app headless from a script and save screenshots, so the UI can be
-//! exercised and inspected without a display (by people, CI, or coding agents).
-//!
-//! The script is iced's `.ice` instruction syntax plus a few directives, one per line:
-//!
-//! ```text
-//! viewport 1280x800        # logical size; only before the first instruction (default 1280x800)
-//! scale 2                  # screenshot scale factor (default 2)
-//! click "Cutaway"          # iced instructions: click/move/press/release <target>, type "text", type enter, expect "text"
-//! click (640, 400)         # a target is "text", #widget-id, or (x, y) in logical px
-//! click tile "Nose cone"   # a named target of a family (below)
-//! screenshot cutaway.png   # save a PNG into the output directory
-//! wheel 6 (-67, 158)       # scroll the wheel 6 notches (negative: back) over the 3D view, at an offset in px from its centre
-//! # comment
-//! ```
-//!
-//! ## Targets
-//!
-//! Prefer a name to a coordinate: a name follows the widget when the layout moves. Where text cannot say what a thing is (an icon
-//! tile, the closed face of a dropdown, a bar drawn on a canvas) the widget carries a drive target (`widgets/target.rs`):
-//!
-//! * **`#id`** for a one-off widget: `click #shell-view` (the viewport's shell-view select), `#snap-step` (its snap-step select),
-//!   `#compare-menu` / `#export-menu` (Analyze's `Compare ▾` / `Export ▾` triggers), `#inspector-more` (the Inspector header's
-//!   `…`), `#inspector-pencil` (its rename pencil), `#parts-search` (the bin's search field), `#prefs-search` (Preferences' search box).
-//! * **`<kind> "<name>"`** for a family, with `click`, `press`, `release` or `move` (and `right` for a right click):
-//!   * `tile "Nose cone"`: a parts-bin tile or row, by the name its hover tip shows (`tile "H128W"` for a motor row);
-//!   * `rail "Fins & guides"`: a bin category button (`Airframe`, `Fins & guides`, `Internal`, `Recovery`, `Mass`, `Presets`);
-//!   * `lane "Fin set"`: a bar of Station Lanes, by its part's name without the count (`Fin set ×3` is `Fin set`). The second bar of
-//!     one name is `lane "Centering ring" 2`; a bar's resize edge is `lane "Body tube" aft` (or `fore`), and both go together:
-//!     `lane "Body tube" 2 fore`. A press on the bar itself lands at its centre.
-//!
-//! A target the screen does not show (another bin category, a bar scrolled away) fails the run like any other: `failed.png` shows
-//! the screen it looked at.
-//!
-//! Rendering uses iced's headless renderer, the same one the window uses (`ICED_TEST_BACKEND` selects it).
+//! `bowshock drive <script> [out-dir]`: runs the app headless from iced `.ice` instructions plus `viewport WxH`, `scale N`, `screenshot f.png`
+//! and `wheel N (dx, dy)`; targets are `"text"`, `#id`, `(x, y)` or `<tile|rail|lane> "name"` (see `widgets/target.rs`). A failed target saves `failed.png`.
 
 use std::path::{Path, PathBuf};
 use std::{fmt, fs};

@@ -1,9 +1,5 @@
-//! The flow fields of the points of the table on show: kept for the session beside the table, never saved.
-//!
-//! A solve brings back the final flow field of every point it solves ([`bowshock_cfd::Field3`], about 0.5 MB on the coarse grid and
-//! 1.1 MB on the medium one). The table in the document is a cache of drag numbers and stays small, so the fields live here, in the
-//! app's state: not in the `.bowshock` file, not in undo. A table loaded from a file has none until it is solved again. They are
-//! dropped as soon as the geometry they were solved for is no longer the document's (see [`FieldStore::retain_for`]).
+//! The final flow fields of the points of the table on show ([`bowshock_cfd::Field3`], 0.5-1.1 MB each): kept in the app's state for the session, never saved
+//! or undone, and dropped once the geometry they were solved for is no longer the document's ([`FieldStore::retain_for`]).
 
 use bowshock_cfd as solver;
 use bowshock_model::CfdTable;
@@ -38,8 +34,7 @@ impl fmt::Debug for FieldRef {
 struct Stamp {
     /// The geometry the fields were solved for.
     geometry: u64,
-    /// The table of the solve (its key and when it was solved), so another table of the same geometry (a file opened, an undo) has
-    /// none of these fields.
+    /// The table of the solve (its key and when it was solved): another table of the same geometry (a file opened, an undo) has none of these fields.
     key: u64,
     solved_at: u64,
 }
@@ -74,9 +69,8 @@ pub struct FieldStore {
 }
 
 impl FieldStore {
-    /// Keeps `fields` (the final fields of the points of the solve that made `table`) in place of what was kept; those that are not
-    /// of a Mach node of the table are left out. The fields at an angle of attack of the 3D stability solve of the same geometry stay
-    /// (the stability table rides on a new drag table of the same geometry, see [`FieldStore::replace_stability`]).
+    /// Keeps `fields` (the final fields of the solve that made `table`) in place of what was kept, leaving out those not at a Mach node of the table.
+    /// Fields at an angle of attack of the same geometry stay (the stability table rides on a new drag table, see [`FieldStore::replace_stability`]).
     pub fn replace(&mut self, table: &CfdTable, fields: impl IntoIterator<Item = Arc<solver::Field3>>) {
         let stamp = Stamp::of(table);
         let mut kept: Vec<Arc<solver::Field3>> = fields.into_iter().filter(|f| table.points.iter().any(|p| same(p.mach, f.mach))).collect();
@@ -88,9 +82,8 @@ impl FieldStore {
         self.fields = kept;
     }
 
-    /// Keeps `fields` (the final fields of a 3D stability solve, at angles of attack) beside the fields of the drag solve of `table`, in
-    /// place of the fields at an angle of attack that were kept. Their Mach numbers are those of the stability solve, not of the table.
-    /// Nothing is kept for another table than the one the store holds fields for (or none yet).
+    /// Keeps `fields` (a 3D stability solve's, at angles of attack) beside the drag fields of `table`, in place of those at an angle kept before; their Mach
+    /// numbers are the stability solve's. Nothing is kept for a table other than the one the store holds fields for (or none yet).
     pub fn replace_stability(&mut self, table: &CfdTable, fields: impl IntoIterator<Item = Arc<solver::Field3>>) {
         let stamp = Stamp::of(table);
         if self.stamp.is_some_and(|s| s != stamp) {

@@ -1,13 +1,5 @@
-//! Stability gate: how far is the Extended (Barrowman build-up) CP and CNα from the Army-Navy Basic Finner data?
-//!
-//! ```text
-//! cargo run --release -p bowshock-sim --example anf_gate
-//! ```
-//!
-//! Builds the ANF directly (geometry from [`bowshock_gasdynamics::anf`]), evaluates [`bowshock_sim::vs_mach`] at each data Mach
-//! (α = 2°, sea level) and prints/writes `out/gate/anf_gate.md`: one table for the wind tunnel, one for free flight,
-//! and the checkpoint decision. Gate: Extended within [`CP_TOL_CAL`] cal of the data x_cp and [`CNA_TOL`] of the data CNα at
-//! every data Mach.
+//! Stability gate: Extended (Barrowman build-up) CP and CNα against Army-Navy Basic Finner data at each data Mach (α = 2°, sea level); writes `out/gate/anf_gate.md`.
+//! Gate: CP within [`CP_TOL_CAL`] cal and CNα within [`CNA_TOL`]. Run: `cargo run --release -p bowshock-sim --example anf_gate`.
 
 use std::fmt::Write as _;
 

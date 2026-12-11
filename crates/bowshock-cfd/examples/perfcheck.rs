@@ -1,9 +1,5 @@
-//! Perf ledger check: groups the perf ledger (a JSON-lines file kept outside this repository) by (host, case, precision), prints a Markdown table and exits 1 when the latest
-//! entry of any group is more than 10 % above the best prior one.
-//!
+//! Perf ledger check: groups the ledger (a JSON-lines file kept outside this repository) by (host, case, precision), prints a Markdown table and exits 1 when the latest entry of a group is more than 10 % above the best prior one (metric `us_per_iter`, else `wall_s`).
 //! `cargo run --release -p bowshock-cfd --example perfcheck -- <ledger.jsonl>` (or `BOWSHOCK_PERF_LEDGER=<ledger.jsonl>`)
-//!
-//! The metric is `us_per_iter`; entries without it (e.g. the `3d-anf-L0-table` entry) are compared on `wall_s`.
 
 use serde_json::Value;
 

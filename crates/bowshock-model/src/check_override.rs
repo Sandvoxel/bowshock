@@ -1,7 +1,5 @@
-//! Per-document overrides of the app's checks (Preferences > Checks): a rocket can switch a warning on or off, or judge it by
-//! its own threshold, whatever the user's settings say. The keys are the check ids of the app (`"flutter"`, `"landing_speed"`);
-//! this crate does not know what they mean, it only keeps them with the document. Older readers skip the field, so adding it did
-//! not raise [`Rocket::requires`](crate::Rocket::requires).
+//! Per-document overrides of the app's checks (Preferences > Checks): switch a warning on or off or give it its own threshold; the keys are the app's check ids
+//! (`"flutter"`), which this crate only stores. Older readers skip the field, so it does not raise [`Rocket::requires`](crate::Rocket::requires).
 
 use std::collections::BTreeMap;
 

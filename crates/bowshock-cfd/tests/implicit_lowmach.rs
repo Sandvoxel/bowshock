@@ -1,15 +1,13 @@
-//! The low-Mach preconditioning of the implicit left-hand side (`ImplicitParams::low_mach_precond`) on the GPU against the f64 CPU `Solver`
-//! with the same parameters: the state after 20 implicit iterations of the sting case (level 0, first 5 first order) as in `implicit.rs`.
-//! The tolerances are those of `implicit_scheme_state_matches_cpu` (1e-3 f32, 1e-4 double-float). The preconditioning off is covered by
-//! `implicit.rs`.
+//! The low-Mach preconditioning of the implicit left-hand side (`ImplicitParams::low_mach_precond`) on the GPU against the f64 CPU `Solver`: the sting case after 20 implicit iterations, as in `implicit.rs`.
+//! Tolerances are those of `implicit_scheme_state_matches_cpu` (1e-3 f32, 1e-4 double-float); the preconditioning off is covered by `implicit.rs`.
 
 use bowshock_cfd::cases::subsonic::subsonic_case;
-use bowshock_cfd::engine::body_grid::Nose;
+use bowshock_cfd::engine::axisymmetric::body_grid::Nose;
+use bowshock_cfd::solver::axisymmetric::solver::Scheme;
 use bowshock_cfd::solver::implicit_params::ImplicitParams;
-use bowshock_cfd::solver::solver::Scheme;
 
 /// The sting case at `mach` with the preconditioning switched on.
-fn preconditioned_case(mach: f64) -> bowshock_cfd::engine::case::Case {
+fn preconditioned_case(mach: f64) -> bowshock_cfd::engine::axisymmetric::case::Case {
     let mut case = subsonic_case(mach, Nose::TangentOgive { fineness: 3.0 }, 0, false);
     case.numerics.first_order_iters = 5;
     let Scheme::Implicit(p) = case.numerics.scheme else { panic!("the sting case is implicit") };

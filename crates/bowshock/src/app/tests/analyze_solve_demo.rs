@@ -1,6 +1,5 @@
-// The screen-level tests below play scripted solves through the real `State::update`: choosing the method starts a (scripted)
-// solve, the script's events go in as the worker's would, and what the app and the document hold afterwards is what the user
-// would have. Nothing runs a solver.
+// Screen-level tests that play scripted solves through the real `State::update`: the script's events go in as the worker's would and
+// the app and document are checked afterwards. Nothing runs a solver.
 
 use crate::app::{App, Message as AppMessage, Mode};
 use bowshock_analyze::analyze::cfd::{self, Event, Job};
@@ -487,10 +486,8 @@ fn a_stopped_solve_keeps_the_fields_of_the_angles_it_keeps() {
     assert_eq!(store.len(), table.points.len() + kept, "the drag nodes' fields and the angle of each kept Mach number; the running one is not kept");
 }
 
-/// A real solve of the example (GPU, minutes) through the app's own path: the events of the one `solve` (the drag nodes, then the 3D
-/// angles with the live snapshots of a running angle and the final field of each) reach the app, which stores the table with its
-/// angles and keeps the fields. `cargo nextest run --release -p bowshock a_real_solve --run-ignored only --no-capture` (through
-/// `gpuq/gpuq`).
+/// A real solve of the example (GPU, minutes) through the app's own path: the drag nodes and 3D angles reach the app, which stores the table and fields.
+/// `cargo nextest run --release -p bowshock a_real_solve --run-ignored only --no-capture` (through `gpuq/gpuq`).
 #[test]
 #[ignore = "solves the example's whole table, drag and 3D angles, on the GPU"]
 fn a_real_solve_through_the_app_ends_with_its_table_and_fields_in_the_store() {
@@ -534,8 +531,7 @@ fn a_real_solve_through_the_app_ends_with_its_table_and_fields_in_the_store() {
     assert!(picture.field.cells() > 100_000 && !picture.field.fin_theta.is_empty() && picture.field.iteration > 100);
 }
 
-/// A real solve of the finless example with the 3D engine (`BOWSHOCK_ENGINE=3d`, GPU): the drag nodes are wedges, the angles the half domain on the base-wake grid.
-/// The events reach the app like the legacy engine's, the drag nodes' final fields are wedge `Field3`s that the viewer shows side-on, and the table is stored.
+/// A real solve of the finless example with the 3D engine (`BOWSHOCK_ENGINE=3d`, GPU): wedge drag-node fields, half-domain angles, table stored.
 /// `gpuq/gpuq submit --host local --name engine3d-app -- env BOWSHOCK_ENGINE=3d cargo nextest run --release -p bowshock a_real_finless_3d_engine --run-ignored only --no-capture`.
 #[test]
 #[ignore = "BOWSHOCK_ENGINE=3d: solves a finless table and its angles with the 3D engine on the GPU"]

@@ -1,6 +1,5 @@
-//! The results table of the motor chooser: sortable column heads, one two-line row per motor (designation over maker and what is
-//! special about it, class and impulse, thrust, burn, delays, and the quick flight's apogee, rail exit and margin for this rocket),
-//! the heading of the recently used motors, and under the local results the online search and its results.
+//! The results table of the motor chooser: sortable heads, one two-line row per motor with the quick flight's numbers, the
+//! recently used heading, and the online search results under the local ones.
 
 use bowshock_model::StabilityBands;
 use bowshock_motors::search::{self as motor_search, Sort};

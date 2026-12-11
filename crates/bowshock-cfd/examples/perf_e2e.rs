@@ -1,17 +1,10 @@
-//! End-to-end set-up and iteration-cost breakdown of one cold 3D point (the ANF at level 0, M 2, alpha 2 degrees) as the app runs it
-//! (`GpuRunner3` in extended precision), plus diagnostics for the per-chunk overhead and for what a changed Mach number costs.
-//!
-//! ```text
-//! BOWSHOCK_TIMING=1 cargo run --release -p bowshock-cfd --example perf_e2e
-//! ```
-//!
-//! Prints one `PERF {"case":"3d-anf-L0-point-M2",..}` line (the cold point: host build, context, upload, run) and the diagnostics as
-//! plain text. Instrumentation only: nothing here changes a result.
+//! End-to-end set-up and iteration-cost breakdown of one cold 3D point (the ANF at level 0, M 2, alpha 2 degrees, `GpuRunner3` in extended precision) as the app runs it, plus the per-chunk overhead and the cost of a changed Mach number;
+//! prints one `PERF {..}` line and plain-text diagnostics; instrumentation only. `BOWSHOCK_TIMING=1 cargo run --release -p bowshock-cfd --example perf_e2e`
 
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::grid3::body_grid3;
-use bowshock_cfd::engine::run3::forces_on;
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::grid::body_grid3;
+use bowshock_cfd::engine::three_d::run::forces_on;
 use bowshock_cfd::engine::timing::{take_timings, PointTiming};
 use bowshock_cfd::solver::gpu::{GpuSolver3, Precision};
 use std::time::Instant;

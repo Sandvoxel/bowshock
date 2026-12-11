@@ -1,6 +1,5 @@
-//! The recovery rows of the inspector: which joint a parachute or streamer opens and what it hangs from, what a shock cord ties,
-//! and a joint that separates with no canopy. All of it is the rocket's (not a configuration's); the words come from
-//! [`crate::build::recovery`].
+//! The recovery rows of the inspector: the joint a device opens and what it hangs from, what a shock cord ties, and a joint that
+//! separates with no canopy. All are the rocket's, not a configuration's; the words come from [`crate::build::recovery`].
 
 use bowshock_model::{DeployEvent, JointChoice, PartId, Rocket};
 use iced::widget::{container, row, text};

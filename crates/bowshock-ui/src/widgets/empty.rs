@@ -1,10 +1,4 @@
-//! Empty state: one message in the middle of the space that has nothing to show, and at most one action. It replaces the
-//! panels of zeros, dash cells and repeated "cannot…" lines of a screen that has nothing to work on.
-//!
-//! ```ignore
-//! empty("The rocket has no parts.").action("Go to Build", Message::Mode(Mode::Build))
-//! empty("Cannot fly: no motor.").tone(Tone::Err).mark(Mark::Error)
-//! ```
+//! Empty state: one message in the middle of a space with nothing to show, and at most one action.
 
 use std::borrow::Cow;
 

@@ -1,10 +1,5 @@
-//! Preferences > Compute: which computers the CFD solves run on. This computer and every machine added here (a remote GPU over SSH)
-//! has a switch; a machine that is off is never contacted. The solves either use one machine (picked from those that are on) or
-//! share the work: every machine that is on takes the next Mach number when it is free, so a faster one does more.
-//!
-//! Each machine has its own `Test connection`, which sets its worker up on first use and reports each step, then `<gpu> on
-//! <host>` or why not. The choice is kept in the user's settings (`Settings.compute`, held by [`Ctx`]); a test runs on its own
-//! thread.
+//! Preferences > Compute: which computers the CFD solves run on (this one and remote GPUs over SSH, each with a switch and
+//! `Test connection`). Solves use one machine or share the work; the choice is kept in `Settings.compute`.
 
 use std::collections::BTreeMap;
 use std::fmt;

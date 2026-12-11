@@ -3,37 +3,37 @@ use super::*;
 #[test]
 fn a_click_attaches_radial_parts_to_the_aftmost_tube_with_the_symmetry_count() {
     let (mut app, [_, tube, _]) = app();
-    app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
-    app.update(Message::PartsBin(parts_bin::Message::Symmetry(4)));
-    app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 0))));
-    app.update(Message::Released);
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Symmetry(4)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 0))));
+    let _ = app.update(Message::Released);
     let [fins] = app.ctx.doc.rocket().radials() else { panic!("one radial part") };
     assert_eq!((fins.parent, fins.count, fins.angle), (tube, 4, 0.0));
     // Flush with the aft end of the tube (0.5 long, 0.12 root chord).
     assert!((fins.offset - (0.5 - 0.12)).abs() < 1e-9);
     // With nothing to attach to, a click does nothing.
     let mut empty = App::new();
-    empty.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
-    empty.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 1))));
-    empty.update(Message::Released);
+    let _ = empty.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
+    let _ = empty.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 1))));
+    let _ = empty.update(Message::Released);
     assert!(empty.ctx.doc.rocket().radials().is_empty());
 }
 
 #[test]
 fn dragging_a_radial_part_onto_the_surface_creates_a_group_with_the_live_count() {
     let (mut app, [_, tube, _]) = app();
-    app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
-    app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
     // Press the lug row and move beyond the slop: the drag starts with the footer's count.
-    app.update(Message::Cursor(Point::new(100.0, 100.0)));
-    app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 3))));
-    app.update(Message::Cursor(Point::new(160.0, 100.0)));
+    let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 3))));
+    let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
     assert!(app.drag.radial.as_ref().is_some_and(|d| d.count == 3 && d.row == Some(3)));
     // X cycles the count (and the footer's, for the next one); Shift+X goes back.
-    app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(true)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(true)));
     assert_eq!((app.drag.radial.as_ref().unwrap().count, app.drag.symmetry), (4, 4));
-    app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
-    app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
     assert_eq!(app.drag.radial.as_ref().unwrap().count, 2);
     vp(&mut app, Vp::Surface(Some(target(tube, 0.1, 1.0)), false));
     assert!(app.drag.radial.as_ref().is_some_and(|d| d.target == Some(target(tube, 0.1, 1.0))));
@@ -44,14 +44,14 @@ fn dragging_a_radial_part_onto_the_surface_creates_a_group_with_the_live_count()
 
     // No target: cancelled. Escape: cancelled.
     let start = |app: &mut App| {
-        app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 4))));
-        app.update(Message::Cursor(Point::new(220.0, 100.0)));
+        let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 4))));
+        let _ = app.update(Message::Cursor(Point::new(220.0, 100.0)));
     };
     start(&mut app);
     vp(&mut app, Vp::DropRadial);
     start(&mut app);
     vp(&mut app, Vp::Surface(Some(target(tube, 0.1, 1.0)), false));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket().radials().len(), 1);
 }
 
@@ -63,7 +63,7 @@ fn a_radial_group_can_be_picked_up_moved_and_put_back_and_deleted() {
     vp(&mut app, Vp::Grab(Pick::Radial { id, instance: 1 }));
     assert!(app.ctx.doc.rocket().radials().is_empty() && app.ctx.selection == Selection::Part(id));
     // Cancelled, or dropped with no target: back as it was.
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket().radials(), before.as_slice());
     vp(&mut app, Vp::Grab(Pick::Radial { id, instance: 1 }));
     vp(&mut app, Vp::DropRadial);
@@ -75,7 +75,7 @@ fn a_radial_group_can_be_picked_up_moved_and_put_back_and_deleted() {
     let moved = app.ctx.doc.rocket().radial(id).unwrap();
     assert_eq!((moved.parent, moved.count, moved.angle), (transition, 3, 2.0));
     // Deleting the selected group removes all of it; its ids are not reused.
-    app.update(Message::Delete);
+    let _ = app.update(Message::Delete);
     assert!(app.ctx.doc.rocket().radials().is_empty() && app.ctx.selection == Selection::None);
     assert_eq!(app.ctx.doc.rocket().parts().len(), 3);
 }
@@ -86,19 +86,19 @@ fn an_ordinary_tube_dragged_onto_a_tubes_side_becomes_a_pod_and_a_node_still_sta
     let before = app.ctx.doc.rocket().clone();
     let row = parts_bin::items::airframe_row("Body tube");
     let start = |app: &mut App| {
-        app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
-        app.update(Message::Cursor(Point::new(100.0, 100.0)));
-        app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
-        app.update(Message::Cursor(Point::new(160.0, 100.0)));
+        let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
+        let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
+        let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
+        let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
     };
     // On a tube's side: a pod set of the bin's symmetry count whose body is exactly the part dropped.
-    app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
     start(&mut app);
     assert!(app.drag.axial.as_ref().is_some_and(|d| d.count == 3 && d.surface.is_none()));
     vp(&mut app, Vp::AxialSurface(Some(target(tube, 0.1, 1.0))));
     assert!(app.drag.axial.as_ref().is_some_and(|d| d.surface.is_some() && d.snap.is_none()));
     // X cycles the copies while it hovers there.
-    app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(false)));
     assert_eq!(app.drag.axial.as_ref().unwrap().count, 2);
     vp(&mut app, Vp::DropAxial);
     let pod = app.ctx.doc.rocket().pods().next().expect("a pod set").clone();
@@ -109,7 +109,7 @@ fn an_ordinary_tube_dragged_onto_a_tubes_side_becomes_a_pod_and_a_node_still_sta
     assert_eq!(app.ctx.doc.rocket().parts().len(), 3, "the core is unchanged");
     assert_eq!(app.ctx.selection, Selection::Part(body.parts()[0].id));
     // Undo is one step.
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket().ids(), before.ids());
     // A node still stacks, and moving to a node leaves the surface mode.
     start(&mut app);
@@ -130,7 +130,7 @@ fn moving_an_existing_tube_onto_a_tubes_side_makes_a_pod_and_back_onto_a_node_st
     // Esc cancels exactly.
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));
     vp(&mut app, Vp::AxialSurface(Some(target(tube, 0.1, 2.0))));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket(), &before);
     // Dropped on a tube's side: a pod of that one part (ids and the fins on it kept), as one undo step.
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));
@@ -140,9 +140,9 @@ fn moving_an_existing_tube_onto_a_tubes_side_makes_a_pod_and_back_onto_a_node_st
     let pod = rocket.pod_of(transition).expect("the transition is a pod's part now");
     assert_eq!((rocket.parts().len(), pod.kind.pod_body().unwrap().parts().len(), pod.angle), (2, 1, 2.0));
     assert_eq!(rocket.parent_of(fins), Some(transition));
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
-    app.update(Message::Redo);
+    let _ = app.update(Message::Redo);
     // Back onto a node: the part stacks into the core again and the pod is gone.
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));
     assert!(app.drag.axial.as_ref().is_some_and(|d| d.origin.is_some()) && app.ctx.doc.rocket().pods().next().is_none());
@@ -160,9 +160,9 @@ fn a_click_add_lands_on_the_selected_pod_tube_and_a_pod_mount_takes_a_motor() {
     let pod = app.ctx.doc.edit("Pod", |r| r.attach_radial(tube, 0.0, 0.0, 2, kind).unwrap());
     let pod_tube = app.ctx.doc.rocket().radial(pod).unwrap().kind.pod_body().unwrap().parts()[1].id;
     app.ctx.selection = Selection::Part(pod_tube);
-    app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
-    app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 0))));
-    app.update(Message::Released);
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 0))));
+    let _ = app.update(Message::Released);
     let fins = app.ctx.doc.rocket().pod_of(pod_tube).and_then(|p| p.kind.pod_body()).unwrap().radials()[0].id;
     assert_eq!(app.ctx.doc.rocket().parent_of(fins), Some(pod_tube));
     // A motor mount in the pod is a mount of the rocket (one motor per copy) and takes a motor from the bin.
@@ -209,9 +209,9 @@ fn a_nose_dragged_onto_a_pod_tubes_fore_node_goes_on_it_and_the_core_keeps_its_o
     let (mut app, [_, tube, _]) = app();
     let (pod, pod_tube) = bare_pod(&mut app, tube);
     let before = app.ctx.doc.rocket().clone();
-    app.update(Message::Cursor(Point::new(100.0, 100.0)));
-    app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, 0))));
-    app.update(Message::Cursor(Point::new(160.0, 100.0)));
+    let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, 0))));
+    let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
     assert!(app.drag.axial.as_ref().is_some_and(|d| matches!(d.kind, PartKind::NoseCone { shape: NoseShape::TangentOgive, .. })), "the nose row drags");
     vp(&mut app, Vp::SnapPodNode(Some((pod, 0))));
     vp(&mut app, Vp::DropAxial);
@@ -222,7 +222,7 @@ fn a_nose_dragged_onto_a_pod_tubes_fore_node_goes_on_it_and_the_core_keeps_its_o
     assert_eq!(app.ctx.doc.rocket().parts(), before.parts());
     assert_eq!(app.ctx.doc.rocket().pod_part_index(pod_tube), Some((pod, 1)));
     // One undo step takes it off again.
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
 
@@ -233,8 +233,8 @@ fn a_clicked_nose_goes_on_the_selected_pod_and_else_on_the_first_pod_with_a_free
     // (Past the double-click window, so the second click is not taken for a double click on the first.)
     let click = |app: &mut App, row: usize| {
         std::thread::sleep(std::time::Duration::from_millis(450));
-        app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
-        app.update(Message::Released);
+        let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
+        let _ = app.update(Message::Released);
     };
     // A pod's tube selected: the nose goes on that pod.
     app.ctx.selection = Selection::Part(pod_tube);
@@ -253,12 +253,12 @@ fn a_clicked_nose_goes_on_the_selected_pod_and_else_on_the_first_pod_with_a_free
 fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() {
     let (mut app, [_, tube, _]) = app();
     let before = app.ctx.doc.rocket().clone();
-    app.update(Message::PartsBin(parts_bin::Message::Symmetry(2)));
-    app.update(Message::Cursor(Point::new(100.0, 100.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Symmetry(2)));
+    let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
     // The pod row is the last of the Airframe list.
     let row = parts_bin::airframe_items().len() - 1;
-    app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
-    app.update(Message::Cursor(Point::new(160.0, 100.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
+    let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
     assert!(app.drag.radial.as_ref().is_some_and(|d| d.kind.is_pod() && d.count == 2));
     vp(&mut app, Vp::Surface(Some(target(tube, 0.05, 0.0)), false));
     vp(&mut app, Vp::DropRadial);
@@ -297,7 +297,7 @@ fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() 
     let snapshot = app.ctx.doc.rocket().clone();
     vp(&mut app, Vp::Grab(Pick::Axial(pod_tube)));
     assert!(app.ctx.doc.rocket().pods().next().is_none() && app.drag.radial.as_ref().is_some_and(|d| d.origin.is_some()));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket(), &snapshot);
     // Dropped elsewhere it moves with every part, ids unchanged.
     vp(&mut app, Vp::Grab(Pick::Axial(pod_tube)));
@@ -308,7 +308,7 @@ fn a_pod_is_dragged_in_filled_with_fins_extended_moved_and_undone_as_one_body() 
     assert!(app.ctx.doc.rocket().radial(fins).is_some() && app.ctx.doc.rocket().part(pod_tube).is_some());
     // Four steps above (the pod, its fins, the tube, the move) undo back to the rocket we started with.
     for _ in 0..4 {
-        app.update(Message::Undo);
+        let _ = app.update(Message::Undo);
     }
     assert_eq!(app.ctx.doc.rocket().ids(), before.ids());
 }
@@ -320,7 +320,7 @@ fn moving_or_deleting_an_axial_part_takes_its_radial_parts_along() {
     // Grab the tube: its radial part rides along (out of the rocket) and returns with it, offset unchanged.
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     assert!(app.ctx.doc.rocket().radials().is_empty());
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket().radial(id).map(|r| (r.parent, r.offset)), Some((tube, 0.3)));
     // Move the transition forward of the tube: the tube's radial part is unaffected.
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));
@@ -335,7 +335,7 @@ fn moving_or_deleting_an_axial_part_takes_its_radial_parts_along() {
     assert!((app.ctx.doc.rocket().radial(id).unwrap().offset - 0.15).abs() < 1e-9);
     // Deleting the tube deletes its radial part.
     vp(&mut app, Vp::Select(Some(Pick::Axial(tube))));
-    app.update(Message::Delete);
+    let _ = app.update(Message::Delete);
     assert!(app.ctx.doc.rocket().radials().is_empty() && app.ctx.doc.rocket().index_of(nose) == Some(0));
 }
 

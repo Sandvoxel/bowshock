@@ -1,20 +1,11 @@
-//! Fin and incidence gates of the 3D engine (DESIGN3D G-F1, G-F4, G-F5, G-L1 and the sector-vs-half gate G-S), written to run the minute the viscous engine is on the
-//! GPU: the same tests run Euler today (`INFO` lines) and RANS later (`GATE` lines). Backend: CPU, or the GPU with `BOWSHOCK_WEDGE_BACKEND=gpu` (as `wedge_gates`);
-//! tier: `BOWSHOCK_FIN_TIER=euler|coarse|fine|lift` (default `euler`); `BOWSHOCK_GATE_MACHS=0.8,2` restricts the Mach list. All `#[ignore]`d: run with
-//!
-//! ```text
-//! cargo test -p bowshock-cfd --test fin_lift_gates -- --ignored --nocapture <name>
-//! BOWSHOCK_WEDGE_BACKEND=gpu BOWSHOCK_FIN_TIER=coarse gpuq/gpuq ... (the same command through the queue)
-//! ```
-//!
-//! Output lines: `GATE|INFO <id> <case> <measured> <reference> <band> [PASS|FAIL]`. The shared plumbing is `fin_gates/common.rs`; where the viscous engine plugs in is
-//! [`common::engine_is_viscous`] and [`common::Solved::fin_friction`].
+//! Fin and incidence gates of the 3D engine (G-F1, G-F4, G-F5, G-L1, G-S): Euler prints `INFO` lines, RANS `GATE` lines `<id> <case> <measured> <reference> <band> [PASS|FAIL]`; all `#[ignore]`d (`--ignored --nocapture <name>`).
+//! Backend: CPU or `BOWSHOCK_WEDGE_BACKEND=gpu`; tier `BOWSHOCK_FIN_TIER=euler|coarse|fine|lift`; `BOWSHOCK_GATE_MACHS=0.8,2` restricts the Mach list. Plumbing in `fin_gates/common.rs` ([`common::engine_is_viscous`]).
 
 #[path = "fin_gates/common.rs"]
 mod common;
 
-use bowshock_cfd::engine::case3::{Case3, WallFlow};
-use bowshock_cfd::engine::grid3::{Domain3, FinPhase, Fins3};
+use bowshock_cfd::engine::three_d::case::{Case3, WallFlow};
+use bowshock_cfd::engine::three_d::grid::{Domain3, FinPhase, Fins3};
 use bowshock_cfd::{AftSpec, BodySpec, FinProfile, FinSpec, NoseShape, NoseSpec};
 use bowshock_gasdynamics::{anf, arcas};
 use common::{is_gate, machs, par_map, tier, tier_kind, Band, Lines, Session, Solved, TierKind};
@@ -80,9 +71,8 @@ fn gate_f1_fin_friction_matches_the_flat_plate() {
         let reference = 2.0 * flat_plate_cf(flow.re_c, m, chord) * (chord * span) * f64::from(n) / FRAC_PI_4;
         let (case_name, band) = (format!("fin-friction-M{m:.1}"), Band::Ratio(0.92, 1.12));
         if m < 1.0 {
-            // the subsonic fin sits at 0.92 of the idealised plate whatever the grid (GPU, cfl 10, sub 2: Coarse 0.9194, Coarse with 64 instead of 32 chordwise cells 0.9191, Fine tier
-            // with the fin sides at y+ ~ 1: 0.9278): the reference is a fully turbulent plate from the leading edge, the fin lives in the body's boundary layer at its root and has a
-            // leading-edge region (DESIGN3D item 41). The band stays; the line is the documented discrepancy
+            // the subsonic fin sits at 0.92 of the idealised plate whatever the grid (Coarse 0.9194, 64 chord cells 0.9191, Fine 0.9278): the fully turbulent plate reference ignores the fin's leading-edge region and
+            // the body's boundary layer at its root. The band stays; the line is the documented discrepancy
             lines.check_known(
                 true,
                 "G-F1",
@@ -109,19 +99,8 @@ fn arcas_body_spec() -> BodySpec {
     }
 }
 
-/// The Arcas fins as the reference crate has them (`bowshock_gasdynamics::arcas`): trapezoidal **double wedge**, sharp leading and trailing edge, one mean thickness.
-///
-/// Source (read in the reports, NTRS 19670020031 and 19670020050): NASA TN D-4014 (Babb & Fuller, 1967) p. 4, "The model consisted of a cylindrical centerbody, a
-/// boattailed afterbody, and **trapezoidal double-wedge fins**. The afterbody boattail ended with a reflexed lip." Fig. 1(b), fin details: section 0.150 in thick at
-/// the root and 0.096 in at the tip (a spanwise taper of 1.47 degrees; the model takes the mean, 0.123 in: the mean of `t^2` is the same to 1 %), wedge half angle
-/// 2.72 degrees "normal to 15 degree line", 30 degree leading-edge sweep; fin anchors (tabs 0.220 x 2.165 x 0.035 in) at the roots. Both reports: carborundum
-/// transition strips on the nose and "1/2 in aft of the leading edge of each fin"; D-4013 p. 4: a 1 in diameter sting 11.5 in aft of the base, axial force not corrected
-/// to free-stream conditions at the base except for the summary data at roll 0, alpha 0 (the data used here); D-4014 Fig. 4: the chamber axial-force coefficient is
-/// 0.02-0.04 at alpha 0 (the sign of the correction is not stated).
-///
-/// **A flat-back (blunt trailing edge) section is not supported by these sources** and is not used: an Euler probe (`tests/arcas_probe.rs`) shows a flat-back fin
-/// would close the supersonic increment (DESIGN3D L item 33), but the reports say double wedge; what the double wedge plus flat-plate friction misses at Mach 1.5-2.3
-/// (0.07 / 0.04 / 0.03 of C_A) is **unexplained**: candidates are the fin anchors and the strips on the fins, the sting, and the sign / fin-dependence of the chamber correction.
+/// The Arcas fins as `bowshock_gasdynamics::arcas` has them: trapezoidal **double wedge**, sharp edges, one mean thickness (NASA TN D-4014, Babb & Fuller 1967, Fig. 1(b): 0.150 in root, 0.096 in tip, 2.72 degree wedge half angle, 30 degree sweep).
+/// A flat-back section is not supported by the reports; what double wedge plus flat-plate friction misses at Mach 1.5-2.3 (0.07 / 0.04 / 0.03 of C_A) is unexplained (fin anchors, strips, sting, chamber correction).
 fn arcas_fin_spec() -> FinSpec {
     FinSpec {
         count: 4,
@@ -172,10 +151,8 @@ fn arcas_axial(mach: f64, fins_on: bool, re_per_m: f64) -> Result<(Solved, f64, 
     Ok((solved, value, is_gate(kind, &case)))
 }
 
-/// G-F4: the Arcas axial force without the base (NASA TN D-4013 / D-4014), fins on and off, through `Case3` (the wedge without fins, the four-fin sector with
-/// them, `tests/validation.rs::arcas_axial_force` through the engine): fins on within 15 %, fins off within 12 % or 0.03, and the increment on minus off within 30 %
-/// or 0.03 at Mach 0.6, 0.8, 1.5, 1.8, 2.3, 2.96; Mach 0.9 to 1.2 are INFO. Euler (today): every line is INFO, and the increment is the fin **pressure** drag
-/// (the data contain friction): how much of the fin drag is pressure.
+/// G-F4: the Arcas axial force without the base (NASA TN D-4013 / D-4014), fins on and off, through `Case3`: fins on within 15 %, off within 12 % or 0.03, increment within 30 % or 0.03 at Mach 0.6, 0.8, 1.5, 1.8, 2.3, 2.96; Mach 0.9 to 1.2 are INFO.
+/// Euler: every line is INFO and the increment is the fin **pressure** drag (the data contain friction).
 #[test]
 #[ignore = "validation: CPU minutes per case (sector on the Arcas, 18 d long), the GPU for the viscous tiers"]
 fn gate_f4_arcas_axial_force_with_and_without_fins() {
@@ -220,7 +197,7 @@ fn gate_f4_arcas_axial_force_with_and_without_fins() {
             ),
         );
         // Mach 1.5 and 1.8: the report's fin increment exceeds wave drag + flat-plate friction + anchors by 0.074 / 0.038 of C_A (the 3D solver reproduces that sum): a documented
-        // discrepancy with the reference, DESIGN3D L item 37 (KNOWN: the failure stays visible, the band is not widened, the test does not fail on it)
+        // discrepancy with the reference (KNOWN: the failure stays visible, the band is not widened, the test does not fail on it)
         let known = [1.5, 1.8].contains(&m);
         let why = "DESIGN3D-L-item-37";
         let check = |lines: &mut Lines, case: &str, v: f64, d: f64, band: Band| {
@@ -241,7 +218,7 @@ fn gate_f4_arcas_axial_force_with_and_without_fins() {
 // G-F5, G-L1: the ANF on the half domain
 
 /// Reynolds number `Re_L` (body length, 10 calibres) of the DRDC wind-tunnel runs (task statement, ~4e6) and the radius of the balance sting over the base radius
-/// (19 mm on the 30 mm base: 0.63). DESIGN3D item 51: the sting-mounted tunnel points are compared on this setup.
+/// (19 mm on the 30 mm base: 0.63). the sting-mounted tunnel points are compared on this setup.
 const TUNNEL_RE_L: f64 = 4.0e6;
 const TUNNEL_STING_OVER_BASE: f64 = 0.63;
 
@@ -271,14 +248,8 @@ fn interp(t: &[(f64, f64)], x: f64) -> f64 {
 
 const PHASES: [(FinPhase, &str); 2] = [(FinPhase::Between, "between"), (FinPhase::InPlane, "inplane")];
 
-/// G-F5: the ANF's zero-incidence drag `C_D0` (base included, `pi d^2 / 4`) on the half domain of the base-wake grid with the lift tier, in both roll phases, against
-/// `bowshock_gasdynamics::anf::CD0`, 8 %: zero fin cant throughout (the solver models uncanted fins; shots of cant 2 and 4 degrees carry roll-induced drag). Supersonic
-/// (M 1.850 / 2.364 / 2.741 / 2.970: 0.567 / 0.478 / 0.400 / 0.3805) the zero-cant free-flight single fits of DREV-TM-9703 Table VIII (`:cd0[TM9703-T8-cant0]`);
-/// subsonic (M 0.766: 0.508, pooled free flight, fin cant 2 degrees, 1 % standard error) the DRDC TM 2002-136 Table 7 point as replotted in ARL-TR-6725 Fig. 5
-/// (`:cd0[TM2002136-T7-ff]`; the cant adds roll-induced drag the uncanted solver does not model). The sting-mounted tunnel points (M 0.5 / 0.7: 0.467 / 0.479, +-0.015,
-/// `anf::CD0_TUNNEL`) are INFO (`:cd0-tunnel`). The pooled Table IX values
-/// (`anf::CD0_POOLED`, cant 0 / 2 / 4 mixed, linearly interpolated to the run's Mach number) are INFO (`:cd0-pooled`). Both the range models (cold wall, about +14 % friction)
-/// and the cant make the zero-cant references a bias source the solver's adiabatic wall does not share.
+/// G-F5: the ANF's zero-incidence `C_D0` (base included, `pi d^2 / 4`) on the Lift half domain in both roll phases against `bowshock_gasdynamics::anf::CD0`, 8 %, zero fin cant (DREV-TM-9703 Table VIII supersonic, DRDC TM 2002-136 Table 7 subsonic);
+/// the sting-mounted tunnel points (`anf::CD0_TUNNEL`) and the pooled Table IX values (`anf::CD0_POOLED`) are INFO; the range models' cold wall and the cant are bias sources the adiabatic uncanted solver does not share.
 #[test]
 #[ignore = "validation: viscous lift tier on the GPU; Euler on the CPU gives INFO (pressure drag only)"]
 fn gate_f5_anf_cd0() {
@@ -328,8 +299,8 @@ fn gate_f5_anf_cd0() {
                         ),
                     );
                 }
-                // supersonic: the sourced section (full-chord wedge, DESIGN3D L item 38) reads 9-12 % below the pooled table; against the zero-cant single fits the discrepancy is
-                // documented as KNOWN (cold-wall friction of the range models, fin trailing-edge base, leading-edge resolution; DESIGN3D L item 44), the band is not widened
+                // supersonic: the sourced section (full-chord wedge) reads 9-12 % below the pooled table; against the zero-cant single fits the discrepancy is
+                // documented as KNOWN (cold-wall friction of the range models, fin trailing-edge base, leading-edge resolution), the band is not widened
                 if tunnel {
                     lines.info(
                         "G-F5",
@@ -355,7 +326,7 @@ fn gate_f5_anf_cd0() {
 }
 
 /// The Mach number the G-L1 grids are sized for: the gate's 3.147 unless `BOWSHOCK_GATE_GRID_MACH` says `own` (the point's own Mach number, a per-point grid), `floorX` (its own, not below
-/// X) or a number (DESIGN3D item 57: which sizing is closer to the data).
+/// X) or a number.
 fn gate_grid_mach(mach: f64) -> f64 {
     match std::env::var("BOWSHOCK_GATE_GRID_MACH").ok().as_deref() {
         None => 3.147,
@@ -365,10 +336,8 @@ fn gate_grid_mach(mach: f64) -> f64 {
     }
 }
 
-/// G-F5s: the ANF's zero-incidence drag on the four-fin **sector** (`Case3::sector`, the product's table path: `BOWSHOCK_FIN_TIER=coarse`, 64 chord cells) against the same
-/// `bowshock_gasdynamics::anf::CD0` references and band (8 %) as G-F5 (which runs the Lift half domain): the free stream is the sea-level one of the 30 mm model, the grid is sized for Mach
-/// 3.147 (as G-F5 and `finned_table --anf`). Total drag on `pi d^2 / 4` of the sector rocket (`DragParts::total`). The three Mach numbers below 2 are the ones the product's drag nodes
-/// need most (peak drag near Mach 1.1); the supersonic ones keep their KNOWN marker (DESIGN3D L item 38) as in G-F5.
+/// G-F5s: the ANF's zero-incidence drag on the four-fin **sector** (`Case3::sector`, the product's table path, 64 chord cells) against the `anf::CD0` references and band (8 %) of G-F5; grid sized for Mach 3.147, total drag on `pi d^2 / 4` (`DragParts::total`).
+/// The three Mach numbers below 2 are the ones the product's drag nodes need most; the supersonic ones keep their KNOWN marker as in G-F5.
 #[test]
 #[ignore = "validation: Coarse sector on the GPU (minutes per point)"]
 fn gate_f5s_anf_cd0_sector() {
@@ -415,18 +384,8 @@ fn gate_f5s_anf_cd0_sector() {
     lines.finish();
 }
 
-/// G-L1: the ANF's `CN_alpha` (`CN / alpha` at 2 degrees, per rad) and `x_cp` (calibers from the tip) at 2 and 6 degrees (6 degrees is warm-started from 2) on the half
-/// domain with the lift tier in both roll phases, against `bowshock_gasdynamics::anf` at the points the Euler gate gates (`out/gate/anf_3d.md`: wind tunnel M 0.69,
-/// 0.79, 1.728, 1.99, 2.48; free flight 1.8, 2.351, 2.665): CN_alpha 13 %, `x_cp` 0.25 cal, no worse than that gate. The 6-degree nonlinearity is INFO. The tunnel (`wt`)
-/// points run on the tunnel setup (`Re_L` 4e6, balance sting of 0.63 base diameters), the free-flight points as before. DESIGN3D item 51: CN_alpha is insensitive to the
-/// slope definition (0-1 degree slope, 2 degree secant, least squares over 0..5 degrees: within 2 %), the Reynolds number and the sting (within 1.5 %), so the 2-degree
-/// secant is kept; on the tunnel setup the subsonic offset is +11 to +13.4 % (one FAIL, Mach 0.79 in-plane), so it is not a like-for-like artefact.
-///
-/// Provenance of the references: they are digitised from Yayla (2021) Fig. 3.10 / 4.4, which replot Dupuis' tunnel (WT) and free-flight points. The roll position of the
-/// WT points is not stated there nor in ARL-TR-6725 Fig. 5 (the public replot, which shows one WT series; its M 0.8 C_Nalpha reads about 16-17, consistent with 16.27), so
-/// they are not verifiably the 0-degree-roll values. DRDC TM 2002-136 Tables 12 and 13 list the tunnel's C_Nalpha, C_malpha and CP at 0 and 45 degrees roll (Mach 0.496
-/// to 4.101); that report does not allow redistribution and no public copy of the 45-degree values was found, so there is no 45-degree INFO line. Which fin cant the replotted
-/// free-flight points belong to is not stated either.
+/// G-L1: the ANF's `CN_alpha` (`CN / alpha` at 2 degrees, per rad) and `x_cp` (calibers from the tip) at 2 and 6 degrees on the Lift half domain in both roll phases against `bowshock_gasdynamics::anf` (wind tunnel and free flight points): `CN_alpha` 13 %, `x_cp` 0.25 cal; the 6-degree nonlinearity is INFO.
+/// References are digitised from Yayla (2021) Fig. 3.10 / 4.4 (Dupuis' tunnel and free flight); the tunnel points run on the tunnel setup (`Re_L` 4e6, sting 0.63 base diameters); the roll position and cant of the references are not stated.
 #[test]
 #[ignore = "validation: lift tier on the GPU (minutes); Euler on the CPU gives INFO"]
 fn gate_l1_anf_cn_alpha_and_cp() {
@@ -488,19 +447,8 @@ fn fins_of(n: u32) -> Fins3 {
     Fins3 { count: n, ..Case3::anf_fins() }
 }
 
-/// G-S: a sector of `n` fins against the half domain of the same body and fins at zero incidence (the half domain is the whole body's mirror half: `Between` for
-/// even `n`, `InPlane` for odd), N = 4 and N = 3 on the stack grids at level 0 (`BOWSHOCK_FIN_TIER=coarse`), Mach 0.8 and 2: total drag within 1 %. On the Euler tier
-/// (the default: uniform azimuthal cells, `nk 6` per sector and the cell count of the half domain that replicates the sector grid) the lines are INFO: the same
-/// numbers as the CPU / GPU Euler stop-gap (`examples/sector_vs_half`).
-///
-/// **Equal resolution** (DESIGN3D item 52): the sector's half fin owns `max(n / 2, 1)` cells across its thickness, a whole fin of the half domain `n`, so with the default 1 the sector
-/// resolves the fin's leading and trailing edge with two cells across (the mirror image) and the half domain with one: the leading-edge face then differs by 4.5 % at 64 chord cells.
-/// The stack tiers take 2 cells across in both, which are the same cells (the sector's grid is the half domain's mirrored, node for node: `gs_diag grid`).
-///
-/// **Mach 0.8 is a documented discrepancy, not a grid difference** (item 52): the half domain's whole fins are free to have an asymmetric, oscillating wake behind their blunt trailing edge (0.08 d),
-/// the sector's fin mid-plane is a symmetry plane and its wake steady. At 64 chord cells (trailing-edge cells 0.0047 d) the half domain's free fins have a trailing-edge drag 6-10 % above the
-/// sector's (the half fin of the in-plane N = 3 half domain, on a symmetry plane, is within 1.2 % of the sector's) and a persistent oscillation of CA of 0.3-1 %; at 32 chord cells (trailing-edge
-/// cells twice as long) the trailing-edge drags agree and the two domains to 0.6 %. The 1 % band stays; the line prints `FAIL KNOWN`.
+/// G-S: a sector of `n` fins against the half domain of the same body at zero incidence (`Between` for even `n`, `InPlane` for odd), N = 4 and 3 on the stack grids at level 0, Mach 0.8 and 2: total drag within 1 %; on the Euler tier the lines are INFO.
+/// Mach 0.8 is a documented discrepancy (`FAIL KNOWN`): the half domain's free fins have an oscillating, asymmetric wake behind the blunt trailing edge, the sector's mid-plane fin a steady one (6-10 % trailing-edge drag at 64 chord cells).
 #[test]
 #[ignore = "validation: stack grids need the GPU (sector 0.5 M cells, half domain 2-3 M); Euler cases run on the CPU in minutes"]
 fn gate_s_sector_vs_half_on_the_stack_grids() {

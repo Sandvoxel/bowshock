@@ -1,11 +1,5 @@
-//! The ThrustCurve.org API (<https://www.thrustcurve.org/info/api.html>): motor search and data download.
-//!
-//! The JSON types and the conversion of a download into a [`Motor`] are always built, so they can be tested against recorded
-//! responses. The blocking HTTP [`Client`] needs the `thrustcurve` feature.
-//!
-//! Every motor taken from here gets the id `tc:<motorId>` and a [`ThrustCurveInfo`], and keeps the data file's attribution
-//! comments. ThrustCurve.org asks clients to stay at about one request per second; the client spaces its requests by
-//! [`MIN_REQUEST_INTERVAL`] and backs off when told `429 Too Many Requests`.
+//! The ThrustCurve.org API (<https://www.thrustcurve.org/info/api.html>): motor search and data download; the JSON types and conversion into a [`Motor`]
+//! are always built, the blocking HTTP [`Client`] needs the `thrustcurve` feature and spaces requests by [`MIN_REQUEST_INTERVAL`], backing off on `429`.
 
 use std::fmt;
 use std::time::Duration;
@@ -95,10 +89,8 @@ fn is_common_name(s: &str) -> bool {
 }
 
 impl SearchQuery {
-    /// Turns what someone typed into criteria, or `None` for blank text. Words are read as an impulse class (`H`), a common
-    /// name (`H128`), a designation (`H128W`, `163H133-14A`: anything else with a digit) or a manufacturer (the rest, matched
-    /// against `manufacturers` — `(name, abbreviation)` pairs, case-insensitive, by name, abbreviation or a prefix of either).
-    /// Every motor of any availability is searched.
+    /// Turns typed text into criteria, or `None` if blank: an impulse class (`H`), common name (`H128`), designation (anything else with a digit) or manufacturer
+    /// (matched case-insensitively against `manufacturers` `(name, abbreviation)` pairs). Every availability is searched.
     pub fn from_text(text: &str, manufacturers: &[(String, String)]) -> Option<SearchQuery> {
         let mut q = SearchQuery { availability: Some("all".into()), max_results: Some(200), ..Default::default() };
         let mut maker_words = Vec::new();
@@ -327,11 +319,8 @@ struct RawSample {
 }
 
 impl RawFile {
-    /// Preference among a motor's data files: RASP before others, certification data before manufacturer before user data, then
-    /// the file whose impulse (as the app flies it, [`RawFile::impulse`]) is nearest the listing's total impulse `listed` (to 0.1 %),
-    /// then more samples (files still tied keep the API's order). Equally ranked files are separate test-stand runs or
-    /// re-digitisations of one motor, and the listing is ThrustCurve's one summary of it, so the file that agrees with it is the
-    /// better pick; agreeing more never lifts a file over one of a better format or source.
+    /// Preference among a motor's data files: RASP first, then certification before manufacturer before user data, then impulse ([`RawFile::impulse`]) nearest `listed` (0.1 %),
+    /// then more samples; agreement with the listing never lifts a file over one of better format or source.
     fn rank(&self, listed: f64) -> (u8, u8, u64, std::cmp::Reverse<usize>) {
         let format = u8::from(!self.format.as_deref().is_some_and(|f| f.eq_ignore_ascii_case("RASP")));
         let source = match self.source.as_deref() {

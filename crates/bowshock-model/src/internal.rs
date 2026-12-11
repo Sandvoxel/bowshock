@@ -111,10 +111,8 @@ impl MassRole {
     }
 }
 
-/// Geometry of an internal component: it lives inside an axial part and is placed by its `offset` from that part's fore face.
-///
-/// Diameters given as `Option` are **auto**: `None` follows the parent (see [`Rocket::resolved`](crate::Rocket::resolved)),
-/// so the UI can show them as `AUTO` and they follow when the parent is resized.
+/// An internal component: it lives inside an axial part, placed by its `offset` from the part's fore face. `Option` diameters are
+/// **auto** (`None` follows the parent, see [`Rocket::resolved`](crate::Rocket::resolved)), shown as `AUTO` in the UI.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum InternalKind {
     /// A tube inside the airframe, typically the motor mount.
@@ -270,14 +268,18 @@ impl InternalKind {
         }
     }
 
+    /// Whether this is a coupler (an avionics bay's included).
+    pub fn is_coupler(&self) -> bool {
+        matches!(self, InternalKind::Coupler { .. })
+    }
+
     /// Whether this is an inner tube a motor goes in.
     pub fn is_motor_mount(&self) -> bool {
         matches!(self, InternalKind::InnerTube { motor_mount: true, .. })
     }
 
-    /// Whether the part may reach out past either end of its parent: a coupler joins two sections, and an inner tube (a motor
-    /// mount) may stick out of the back of its tube, or run up through the front of it into the section ahead. Everything else
-    /// lies wholly within its parent. See [`Rocket::internal_offset`](crate::Rocket::internal_offset).
+    /// Whether the part may reach out past either end of its parent: a coupler joins two sections; an inner tube may stick out of the
+    /// back or run up through the front. See [`Rocket::internal_offset`](crate::Rocket::internal_offset).
     pub fn may_overhang(&self) -> bool {
         matches!(self, InternalKind::Coupler { .. } | InternalKind::InnerTube { .. })
     }
@@ -322,7 +324,7 @@ pub struct InternalPart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<crate::geometry::Anchor>,
     /// A cluster of identical tubes this inner tube is one of (see [`MotorCluster`]); `None` is a lone tube. Only an inner tube has
-    /// one: the field is ignored on any other part ([`cluster_of`](Self::cluster_of)). Added in file format 1.2.
+    /// one: the field is ignored on any other part ([`cluster_of`](Self::cluster_of)).
     #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "crate::cluster::serialize_noted")]
     pub cluster: Option<MotorCluster>,
 }

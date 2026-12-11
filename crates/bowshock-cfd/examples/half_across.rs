@@ -1,13 +1,9 @@
-//! The Lift-tier half domain of the product's incidence points (`Analysis`, `Kind::Half`) with 1 and 2 cells across the fin (DESIGN3D item 53): CN, CA, x_cp, iterations and
-//! wall time per point on the Army-Navy Basic Finner.
-//!
-//! ```text
-//! BOWSHOCK_WEDGE_BACKEND=gpu half_across <alpha_deg> <across,..> <mach,..>
-//! ```
+//! The Lift-tier half domain of the product's incidence points (`Analysis`, `Kind::Half`) with 1 and 2 cells across the fin: CN, CA, x_cp, iterations and wall time per point on the Army-Navy Basic Finner.
+//! `BOWSHOCK_WEDGE_BACKEND=gpu half_across <alpha_deg> <across,..> <mach,..>`
 #[path = "../tests/fin_gates/common.rs"]
 mod common;
 
-use bowshock_cfd::engine::case3::{Case3, WallFlow};
+use bowshock_cfd::engine::three_d::case::{Case3, WallFlow};
 use common::{tier, Session, TierKind};
 
 fn main() -> Result<(), String> {

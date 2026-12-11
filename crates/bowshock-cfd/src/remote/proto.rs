@@ -1,6 +1,5 @@
-//! Wire protocol between the client (the app) and the worker: one CBOR message per frame, a frame being a `u32` little-endian length
-//! followed by the body. The stream starts with [`MAGIC`] from the worker, so output that a login shell prints before the worker
-//! starts is skipped.
+//! Wire protocol between the client and the worker: one CBOR message per frame (a `u32` little-endian length, then the body). The stream starts with [`MAGIC`] from the worker,
+//! so that output a login shell prints before the worker starts is skipped.
 
 use crate::{AnalysisSpec, Condition, Error, Field3, Polar, Progress};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -94,10 +93,8 @@ pub enum WorkerMsg {
     },
     /// Progress of the running job.
     Progress(Progress),
-    /// The final [`Field3`] of the point `point` of the running job's result, in a frame of its own (a half-domain field is tens of
-    /// megabytes and a frame is at most [`MAX_FRAME`]). The [`Polar`] of [`WorkerMsg::Solve`] that ends the job has these points'
-    /// `field3` empty; the client puts them back. Only with [`AnalysisSpec::keep_fields`]; the live snapshots of a solve stay on the
-    /// worker.
+    /// The final [`Field3`] of the point `point` of the running job's result, in a frame of its own (a half-domain field is tens of megabytes; a frame is at most [`MAX_FRAME`]); the [`Polar`] of
+    /// [`WorkerMsg::Solve`] that ends the job has these points' `field3` empty and the client puts them back. Only with [`AnalysisSpec::keep_fields`]; live snapshots stay on the worker.
     PointField {
         /// Index into the result's points (the order of the job's conditions).
         point: usize,

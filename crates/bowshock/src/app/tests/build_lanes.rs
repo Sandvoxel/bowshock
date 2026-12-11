@@ -12,7 +12,7 @@ use bowshock_model::{PartId, System};
 use iced::{Point, Size};
 
 fn lanes(app: &mut App, message: Message) {
-    app.update(App_::Lanes(message));
+    let _ = app.update(App_::Lanes(message));
 }
 
 /// The example with the first ballast / mass component's id.
@@ -60,7 +60,7 @@ fn moving_a_bar_is_one_undo_step_and_stops_at_the_tube_walls() {
     let (parent, extent) = (rocket.internal(ballast).unwrap().parent, rocket.internal(ballast).unwrap().kind.extent());
     assert!((rocket.part_span(ballast).unwrap().1 - rocket.part_span(parent).unwrap().1).abs() < 1e-9 && extent > 0.0);
     lanes(&mut app, Message::EditEnd);
-    app.update(App_::Undo);
+    let _ = app.update(App_::Undo);
     assert_eq!(app.ctx().doc.rocket(), &before);
 }
 
@@ -75,7 +75,7 @@ fn dragging_an_end_changes_the_length_in_one_step() {
     lanes(&mut app, Message::EditEnd);
     let (f, a) = app.ctx().doc.rocket().part_span(ballast).unwrap();
     assert!((f - fore).abs() < 1e-9 && (a - (aft + 0.03)).abs() < 1e-9);
-    app.update(App_::Undo);
+    let _ = app.update(App_::Undo);
     assert_eq!(app.ctx().doc.rocket(), &before);
 }
 
@@ -164,7 +164,7 @@ fn an_airframe_part_picked_up_by_its_bar_reorders_through_the_viewport_drag_path
     let rocket = app.ctx().doc.rocket();
     assert_eq!((rocket.index_of(transition), rocket.index_of(tube)), (Some(1), Some(2)));
     // One undo step puts it back.
-    app.update(App_::Undo);
+    let _ = app.update(App_::Undo);
     assert_eq!(app.ctx().doc.rocket().index_of(transition), Some(2));
 }
 
@@ -178,15 +178,15 @@ fn the_lanes_show_the_whole_rocket_until_zoomed_and_a_reset_returns_to_it() {
     let axis_of = |state: &State| state.framing.axis(700.0, scene.length);
     assert_eq!(axis_of(&state), fit);
     let zoomed = Zoom::between(fit, fit.zoomed(2.0, 300.0, fit.ppm, fit.ppm * 40.0));
-    state.update(Message::SetZoom(zoomed), &mut app.build_ctx());
+    let _ = state.update(Message::SetZoom(zoomed), &mut app.build_ctx());
     assert_eq!(state.framing, Framing::Zoom(zoomed));
     assert!(axis_of(&state).ppm > fit.ppm);
-    state.update(Message::ResetView, &mut app.build_ctx());
+    let _ = state.update(Message::ResetView, &mut app.build_ctx());
     assert_eq!(state.framing, Framing::default());
     assert_eq!(axis_of(&state), fit);
-    state.update(Message::ToggleCollapsed, &mut app.build_ctx());
+    let _ = state.update(Message::ToggleCollapsed, &mut app.build_ctx());
     assert!(state.collapsed);
-    state.update(Message::TogglePinned, &mut app.build_ctx());
+    let _ = state.update(Message::TogglePinned, &mut app.build_ctx());
     assert!(state.pinned);
 }
 
@@ -196,29 +196,29 @@ fn the_lanes_follow_the_viewports_zoom_and_pan_until_they_are_zoomed_themselves(
     use iced::{Rectangle, Vector};
     let mut app = App::with_example();
     let size = Size::new(450.0, 724.0);
-    app.update(App_::Viewport(Vp::Resized(Rectangle::new(Point::ORIGIN, size))));
+    let _ = app.update(App_::Viewport(Vp::Resized(Rectangle::new(Point::ORIGIN, size))));
     let length = app.lanes().scene(app.ctx(), None).length;
     let fit = Axis::fit(size.height, length);
     let axis_of = |app: &App| app.lanes().framing.axis(size.height, length);
     // The fitted viewport shows the whole rocket, and so do the lanes.
     assert_eq!(app.lanes().framing, Framing::default());
     // Zoomed 2× on the middle: the lanes zoom in about as far, on the middle of the rocket.
-    app.update(App_::Viewport(Vp::Zoom { factor: 2.0, offset: Vector::ZERO }));
+    let _ = app.update(App_::Viewport(Vp::Zoom { factor: 2.0, offset: Vector::ZERO }));
     let Framing::Stations { fore, aft } = app.lanes().framing else { panic!("the lanes follow: {:?}", app.lanes().framing) };
     assert!(fore > 0.0 && aft < length && fore < aft, "{fore}..{aft} of {length}");
     let k = axis_of(&app).ppm / fit.ppm;
     assert!((1.6..2.5).contains(&k), "zoomed {k}×");
     // The lanes' own zoom stays while the camera does not move, then the viewport's next move takes over again.
     let own = Zoom { factor: 5.0, offset: -1000.0 };
-    app.update(App_::Lanes(Message::SetZoom(own)));
-    app.update(App_::Lanes(Message::TogglePinned));
+    let _ = app.update(App_::Lanes(Message::SetZoom(own)));
+    let _ = app.update(App_::Lanes(Message::TogglePinned));
     assert_eq!(app.lanes().framing, Framing::Zoom(own));
-    app.update(App_::Viewport(Vp::Pan(Vector::new(0.0, 60.0))));
+    let _ = app.update(App_::Viewport(Vp::Pan(Vector::new(0.0, 60.0))));
     let Framing::Stations { fore: panned, .. } = app.lanes().framing else { panic!("the pan is followed") };
     assert!(panned < fore, "panning the model down shows stations further forward");
     // Fit (the animation landed): the whole rocket again.
-    app.update(App_::Viewport(Vp::Fit(size)));
-    app.update(App_::Frame(std::time::Instant::now() + std::time::Duration::from_secs(5)));
+    let _ = app.update(App_::Viewport(Vp::Fit(size)));
+    let _ = app.update(App_::Frame(std::time::Instant::now() + std::time::Duration::from_secs(5)));
     assert_eq!(app.lanes().framing, Framing::default());
 }
 
@@ -228,15 +228,15 @@ fn the_lanes_own_travel_moves_the_viewport_without_undoing_the_lanes_zoom() {
     use iced::{Rectangle, Vector};
     let mut app = App::with_example();
     let size = Size::new(450.0, 724.0);
-    app.update(App_::Viewport(Vp::Resized(Rectangle::new(Point::ORIGIN, size))));
+    let _ = app.update(App_::Viewport(Vp::Resized(Rectangle::new(Point::ORIGIN, size))));
     let own = Zoom { factor: 4.0, offset: -900.0 };
     // The travel keeps the lanes' zoom and asks the viewport to follow (the task carries `Vp::Travel`, delivered here by hand).
-    app.update(App_::Lanes(Message::Travel(own, 0.05)));
+    let _ = app.update(App_::Lanes(Message::Travel(own, 0.05)));
     assert_eq!(app.lanes().framing, Framing::Zoom(own));
-    app.update(App_::Viewport(Vp::Travel(0.05)));
+    let _ = app.update(App_::Viewport(Vp::Travel(0.05)));
     assert_eq!(app.lanes().framing, Framing::Zoom(own), "the camera move the lanes led is not reframed to");
     // A move of the viewport's own is followed again.
-    app.update(App_::Viewport(Vp::Pan(Vector::new(0.0, 60.0))));
+    let _ = app.update(App_::Viewport(Vp::Pan(Vector::new(0.0, 60.0))));
     assert!(matches!(app.lanes().framing, Framing::Stations { .. }));
 }
 
@@ -273,7 +273,7 @@ fn pod_parts_are_selected_and_edited_from_their_bars_and_a_drag_out_of_the_pod_i
     }
     lanes(&mut app, Message::EditEnd);
     assert!((app.ctx().doc.rocket().part_station(pod).unwrap() - (station + 0.04)).abs() < 1e-9);
-    app.update(App_::Undo);
+    let _ = app.update(App_::Undo);
     assert_eq!(app.ctx().doc.rocket(), &before);
     // A fin of the pod moves along the pod, and the pod's tube cannot be moved along the axis: refused with a notice.
     lanes(&mut app, Message::MoveTo { id: fins, start: station + 0.3 });

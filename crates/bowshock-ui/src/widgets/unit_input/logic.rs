@@ -426,12 +426,8 @@ pub(super) fn make_input<'a>(shown: &str, tone: ValueTone, id: Option<Id>, mixed
 /// Largest speed gain a scrub event can earn.
 const MAX_SCRUB_GAIN: f64 = 32.0;
 
-/// One scrub step: moves the display value `shown` by `dx` pixels of `step` display units each, ×0.1 with Shift and ×10
-/// with Ctrl/⌘, and returns the new unquantised value with the value to publish (quantised to the effective step).
-///
-/// The pointer accelerates the value: an event that moves `|dx|` pixels counts as `|dx|` times as many (capped at
-/// [`MAX_SCRUB_GAIN`]), so a 1 px nudge is one display step and a quick sweep covers a long way. Shift is fine control and
-/// never accelerates.
+/// One scrub step: moves `shown` by `dx` pixels of `step` display units each (×0.1 with Shift, ×10 with Ctrl/⌘) and returns
+/// the unquantised value and the value to publish. A move of `|dx|` px counts `|dx|` times, capped at [`MAX_SCRUB_GAIN`]; Shift never accelerates.
 pub(super) fn scrub(shown: f64, dx: f32, step: f64, mods: keyboard::Modifiers) -> (f64, f64) {
     let fine = mods.shift();
     let scale = if fine {

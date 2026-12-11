@@ -1,13 +1,8 @@
-//! Animate the ogive-cylinder start-up (M = 1.98, medium grid) from uniform free stream.
-//!
-//! `cargo run --release --example animate [-- --schlieren] [--sweep] [--frames N]`
-//!   default      : Mach-number field, `out/anim/ogive_mach.{gif,mp4}`, frames in `out/anim/frames/`
-//!   --schlieren  : grayscale exp(-k |grad rho|), `ogive_schlieren.*`
-//!   --sweep      : warm-started quasi-steady Mach sweep 1.5 -> 4, `sweep_mach.*`
-//! Top half = solution, bottom half = mirror about the axis; body is dark gray.
+//! Animates the ogive-cylinder start-up (M = 1.98, medium grid) from the uniform free stream; top half = solution, bottom half = mirror about the axis, body dark gray.
+//! `cargo run --release --example animate [-- --schlieren | --sweep] [--frames N]`: Mach field (default), `--schlieren` grayscale exp(-k |grad rho|), `--sweep` warm-started Mach sweep 1.5 -> 4; output `out/anim/`.
 use bowshock_cfd::cases::ogive::OgiveCase;
-use bowshock_cfd::solver::gas::{cons_to_prim, freestream, sound_speed};
-use bowshock_cfd::solver::solver::Solver;
+use bowshock_cfd::solver::axisymmetric::gas::{cons_to_prim, freestream, sound_speed};
+use bowshock_cfd::solver::axisymmetric::solver::Solver;
 use image::RgbImage;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};

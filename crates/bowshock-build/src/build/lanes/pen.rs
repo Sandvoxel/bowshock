@@ -1,7 +1,5 @@
-//! The one place lane space meets the screen. The lanes are laid out (and hit-tested) in *lane space*, `x` along the stations
-//! and `y` across the lanes; the panel shows them upright, so a [`Pen`] draws every shape of lane space transposed (`x`
-//! becomes the pixel row, `y` the pixel column). Text is not rotated: [`Pen::text`] takes its anchor in lane space and its
-//! alignment in screen terms, so labels stay horizontal.
+//! Where lane space meets the screen: a [`Pen`] draws lane-space shapes transposed (`x` becomes the pixel row, `y` the pixel column).
+//! Text is not rotated: [`Pen::text`] takes its anchor in lane space and its alignment in screen terms.
 
 use iced::advanced::text::Alignment;
 use iced::widget::canvas::{Fill, Frame, Path, Stroke, Text};
@@ -76,7 +74,6 @@ impl Pen<'_> {
     }
 
     /// Text anchored at `at` (lane space), aligned on the screen: `ax` horizontally, `ay` vertically.
-    #[allow(clippy::too_many_arguments)]
     pub fn text(&mut self, content: &str, at: Point, color: Color, size: f32, font: iced::Font, ax: Alignment, ay: alignment::Vertical) {
         self.0.fill_text(Text {
             content: content.to_string(),

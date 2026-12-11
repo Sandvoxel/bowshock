@@ -1,28 +1,18 @@
-//! GPU vs CPU subsonic Mach sweep, mirroring the CPU `subsonic` bin: nose-cylinder body with and without a flat blunt base on the
-//! large-domain grid with characteristic far field; line-implicit convergence scheme, low-Mach flux correction, base block / wake. Each
-//! case is run by the f64 CPU solver and by the GPU solver (extended precision) with the same procedure and stopping
-//! rules; drag breakdown, base pressure, wall Cp and the cost of both are compared.
-//!
-//! Usage: `cargo run --release -p bowshock-cfd --example subsonic_gpu -- [--body ogive|cone|karman|lvhaack|sqrt|parabola] [--level 0|1|2] [--quick]
-//!   [--mach 0.1,0.2,...] [--base on|off|both] [--warm] [--lowmach on|off] [--limiter vanalbada|minmod] [--scheme implicit|explicit]
-//!   [--max-iter N] [--drop <orders>] [--cyl <diameters>] [--domain <body lengths>] [--tag name] [--no-cpu] [--no-bench] [--bench-only]
-//!   [--validate]`
-//! Defaults are those of the CPU bin (`--quick` = grid level 0, default level 1; M = 0.1 ... 0.8; both base settings; cold start for every
-//! Mach number; implicit scheme, van Albada, low-Mach correction on). `--no-cpu` skips the CPU runs (GPU results only); `--validate` runs the
-//! NASA TM X-2439 (Fox 1971) configurations on the GPU and prints the statistics of the CPU bin. Output: `out/gpu_subsonic/`.
+//! GPU vs CPU subsonic Mach sweep mirroring the CPU `subsonic` example (large-domain grid, line-implicit scheme, low-Mach correction): each case runs on the f64 CPU and the GPU (extended precision) with the same stopping rules and drag, base pressure, wall Cp and cost are compared; output `out/gpu_subsonic/`.
+//! Options and defaults as `subsonic`, plus `--no-cpu`, `--no-bench`, `--bench-only`, `--validate` (the NASA TM X-2439 configurations on the GPU): `cargo run --release -p bowshock-cfd --example subsonic_gpu -- [--quick] [--mach 0.1,...] [--base on|off|both] [--scheme implicit|explicit] ..`
 
 use bowshock_cfd::cases::subsonic::{fox_case, fox_tm_x2439 as fox, subsonic_case};
 use bowshock_cfd::cases::transonic::named_body;
-use bowshock_cfd::engine::body_grid::Body;
-use bowshock_cfd::engine::case::Case;
-use bowshock_cfd::engine::gpu::{GpuRun, GpuRunner, SYNC};
+use bowshock_cfd::engine::axisymmetric::body_grid::Body;
+use bowshock_cfd::engine::axisymmetric::case::Case;
+use bowshock_cfd::engine::axisymmetric::gpu::{GpuRun, GpuRunner, SYNC};
+use bowshock_cfd::engine::axisymmetric::run::run_on;
 use bowshock_cfd::engine::meshing::Wake;
 use bowshock_cfd::engine::result::{wall_cp_at, PointResult, StopReason};
-use bowshock_cfd::engine::run::run_on;
+use bowshock_cfd::solver::axisymmetric::solver::Scheme;
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::solver::implicit_params::ImplicitParams;
 use bowshock_cfd::solver::limiter::Limiter;
-use bowshock_cfd::solver::solver::Scheme;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write;
@@ -147,9 +137,8 @@ fn write_case_files(dir: &Path, name: &str, r: &Row) {
     }
 }
 
-/// Steady per-iteration cost on the case grid at `case.mach`: 1000 iterations from the free stream (MUSCL from the first iteration),
-/// best of 3, GPU with history kernels and a sync every `SYNC` iterations. Returns `(cpu_us, gpu_ext_us, gpu_f32_us)`
-/// (CPU omitted, NaN, with `cpu = false`). The CPU ramps its CFL during the warm-up as the implicit scheme does at the start of a run.
+/// Steady per-iteration cost on the case grid at `case.mach`: 1000 iterations from the free stream, best of 3, GPU with history kernels and a sync every `SYNC` iterations; returns `(cpu_us, gpu_ext_us, gpu_f32_us)`
+/// (CPU omitted, NaN, with `cpu = false`); the CPU ramps its CFL during the warm-up as the implicit scheme does at the start of a run.
 fn perf(case: &Case, cpu: bool) -> (f64, f64, f64) {
     let n = 1000usize;
     let mut case = case.clone();

@@ -1,16 +1,5 @@
-//! Taylor-Maccoll solution for supersonic flow over a sharp circular cone at zero incidence.
-//!
-//! In spherical coordinates (R, theta) with velocities `Vr`, `Vt` made non-dimensional by
-//! `V_max = sqrt(2 h0)` the conical flow obeys (Anderson, *Modern Compressible Flow*, eq. 10.15)
-//!
-//! ```text
-//!   Vr'  = Vt
-//!   Vt'  = ( Vt^2 Vr - k (2 Vr + Vt cot(theta)) ) / ( k - Vt^2 ),   k = (g-1)/2 (1 - Vr^2 - Vt^2)
-//! ```
-//!
-//! Starting just behind an oblique shock of angle `beta` (velocity components from the oblique
-//! shock relations) the ODE is integrated with RK4 towards smaller `theta` until `Vt = 0`, the
-//! cone surface. `beta` is found by bisection such that that angle equals the cone half-angle.
+//! Taylor-Maccoll flow over a sharp circular cone at zero incidence (Anderson, *Modern Compressible Flow*, eq. 10.15): RK4 integration of the
+//! conical-flow ODE from behind an oblique shock; `beta` is bisected until the surface (`Vt = 0`) lies at the cone half-angle.
 
 use crate::GAMMA;
 
@@ -144,12 +133,7 @@ mod tests {
 
     #[test]
     fn cone_mach_2p35_10deg_nasa_wind_validation_case() {
-        // NASA NPARC Alliance validation archive "10 Degree Cone at Mach 2.35"
-        // (https://www.grc.nasa.gov/WWW/wind/valid/cone10/cone10.html). Its Euler CFD results
-        // (WIND/NPARC/Wind-US, Table 4) give cone-surface M3 = 2.1467..2.1469 and
-        // p3/p1 = 1.3740..1.3741, and agree with this solver. (The page's "theory" row,
-        // p3/p1 = 1.4234 and beta = 27.1843 deg, is not consistent with its own CFD nor with the
-        // M=2/15 deg reference below, so it is deliberately not used.)
+        // NASA NPARC validation archive "10 Degree Cone at Mach 2.35" Table 4 Euler results (M3 2.1467..2.1469, p3/p1 1.3740..1.3741); its "theory" row is inconsistent and unused.
         let s = solve_cone(2.35, 10.0 * D).unwrap();
         assert!((s.mach_surface - 2.1468).abs() < 3e-4, "M3 {}", s.mach_surface);
         assert!((s.p_ratio_surface - 1.3740).abs() < 3e-4, "p3/p1 {}", s.p_ratio_surface);
@@ -168,9 +152,7 @@ mod tests {
 
     #[test]
     fn cone_mach_2_10deg() {
-        // M=2, 10 deg: independent cross-check through the oblique-shock relations - the
-        // computed beta must lie between the Mach angle (30 deg) and the wedge angle for the same
-        // deflection (39.31 deg), and the conical shock is weaker than the 10 deg wedge shock.
+        // M=2, 10 deg: beta must lie between the Mach angle (30 deg) and the 10 deg wedge shock angle (39.31 deg).
         let s = solve_cone(2.0, 10.0 * D).unwrap();
         let b = s.beta / D;
         assert!(b > 30.0 && b < 39.31, "beta {b}");

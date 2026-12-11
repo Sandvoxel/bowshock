@@ -42,10 +42,8 @@ pub fn fits(part: (f64, f64), sheet: (f64, f64)) -> bool {
     (part.0 <= sheet.0 + EPS && part.1 <= sheet.1 + EPS) || (part.1 <= sheet.0 + EPS && part.0 <= sheet.1 + EPS)
 }
 
-/// Packs bounding boxes (w, h) onto sheets of size `sheet` with `gap` between parts; one `Vec` per sheet.
-///
-/// Shelf packing, tallest part first: a part goes on the first shelf with room (turned 90° if that is the only way it fits),
-/// else it opens a new shelf, else a new sheet. A part larger than a blank sheet in both orientations gets a sheet of its own.
+/// Packs bounding boxes (w, h) onto sheets of size `sheet` with `gap` between parts; one `Vec` per sheet. Shelf packing,
+/// tallest first, turning a part 90° if needed; a part too big for a sheet gets its own.
 pub fn pack(parts: &[(f64, f64)], sheet: (f64, f64), gap: f64) -> Vec<Vec<Placed>> {
     let mut order: Vec<usize> = (0..parts.len()).collect();
     order.sort_by(|&a, &b| parts[b].1.total_cmp(&parts[a].1).then(parts[b].0.total_cmp(&parts[a].0)));
@@ -126,11 +124,8 @@ pub fn options<'c>(material: Option<&str>, thickness: f64, catalog: &'c Catalog,
         .collect()
 }
 
-/// The sheet option of `rows` (see [`options`]) that holds `parts` for the least money, and its layout and cost.
-///
-/// The cost is whole purchases: `ceil(sheets / pack_qty) × price`. Owned sheets cost 0 but only count when there are enough of
-/// them (their `pack_qty` is the number owned); sheets the store lists out of stock come after those in stock whatever the price.
-/// `None` when no row holds every part.
+/// The sheet option of `rows` (see [`options`]) that holds `parts` for the least money, with its layout and cost: whole
+/// purchases, owned sheets free if enough, out-of-stock after in-stock. `None` when no row holds every part.
 pub fn best_of(rows: &[&CatalogPart], parts: &[(f64, f64)]) -> Option<(SheetOption, Vec<Vec<Placed>>, f64)> {
     let mut best: Option<((bool, f64, usize), SheetOption, Vec<Vec<Placed>>, f64)> = None;
     for row in rows {

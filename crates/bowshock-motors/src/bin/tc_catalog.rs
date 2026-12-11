@@ -1,16 +1,5 @@
-//! Builds the bundled motor catalogue from ThrustCurve.org: every listed motor with a data file, its best curve and its
-//! metadata, written as the raw catalogue directory (see [`bowshock_motors::raw`]; default `data/motors`, in the
-//! `bowshock-data` submodule). Files of motors that are no longer listed are removed, and the shops' offers already in the
-//! directory stay with their motors. Of a motor's data files it keeps the best ranked (RASP, then certification before manufacturer
-//! before user data, then the file nearest the listed impulse); run the `catalogue_audit` example after a run to see what still
-//! disagrees with its listing.
-//!
-//! ```text
-//! cargo run --release -p bowshock-motors --features thrustcurve --bin tc_catalog -- [DIR]
-//! ```
-//!
-//! Requests are spaced by the client's [`MIN_REQUEST_INTERVAL`](bowshock_motors::thrustcurve::MIN_REQUEST_INTERVAL) and
-//! back off on `429`, so a full run takes a few minutes.
+//! Builds the bundled motor catalogue from ThrustCurve.org into the raw directory (default `data/motors`; see [`bowshock_motors::raw`]),
+//! keeping each motor's best-ranked file; run `catalogue_audit` after. Requests are spaced by [`MIN_REQUEST_INTERVAL`](bowshock_motors::thrustcurve::MIN_REQUEST_INTERVAL).
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;

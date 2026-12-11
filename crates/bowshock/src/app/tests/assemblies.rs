@@ -14,7 +14,7 @@ fn press(c: &str, shift: bool) -> Message {
 
 /// Cmd+G.
 fn group(app: &mut App) {
-    app.update(press("g", false));
+    let _ = app.update(press("g", false));
 }
 
 fn rocket(app: &App) -> bowshock_model::Rocket {
@@ -36,7 +36,7 @@ fn grouped() -> (App, [PartId; 3], PartId, InstanceId) {
 }
 
 fn over_bin(app: &mut App, over: bool) {
-    app.update(Message::PartsBin(parts_bin::Message::Hover(over)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Hover(over)));
 }
 
 #[test]
@@ -59,10 +59,10 @@ fn cmd_g_groups_a_finned_tube_into_an_instance_in_one_undo_step() {
     // The Edit menu applies, then does not (an instance is selected: Group is greyed, Ungroup is on).
     assert!(!bowshock_app_core::selection_set::can_group(&app.ctx) && bowshock_app_core::selection_set::can_ungroup(&app.ctx));
 
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before, "one undo step takes the group back out");
     assert!(app.ctx.doc.rocket().instances().is_empty() && app.ctx.doc.rocket().assemblies().is_empty());
-    app.update(Message::Redo);
+    let _ = app.update(Message::Redo);
     assert_eq!(app.ctx.doc.rocket().instances().len(), 1);
 
     // The next group is numbered on from the definitions that exist.
@@ -76,13 +76,13 @@ fn ungroup_keeps_the_definition_on_the_shelf_as_one_undo_step() {
     let (mut app, _, _, instance) = grouped();
     let before = rocket(&app);
     assert!(app.ctx.selected_instance() == Some(instance));
-    app.update(press("g", true));
+    let _ = app.update(press("g", true));
     assert!(app.ctx.doc.rocket().instances().is_empty());
     assert_eq!(app.ctx.doc.rocket().assemblies().len(), 1, "the definition stays");
     assert_eq!(app.ctx.doc.undo_label(), Some("Ungroup"));
     // Parts are ordinary again, so they can be edited: Ungroup is greyed, Group applies.
     assert!(!bowshock_app_core::selection_set::can_ungroup(&app.ctx) && bowshock_app_core::selection_set::can_group(&app.ctx));
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
 
@@ -110,7 +110,7 @@ fn clicking_any_member_selects_the_whole_instance_and_a_double_click_opens_one_p
     let (mut app, [_, tube, _], fins, instance) = grouped();
     let members = app.ctx.doc.rocket().members(instance);
     assert_eq!(members.len(), 2);
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert!(app.ctx.selected_parts().is_empty());
 
     // The viewport: a click on the tube, then (elsewhere) a click on the fins.
@@ -121,14 +121,14 @@ fn clicking_any_member_selects_the_whole_instance_and_a_double_click_opens_one_p
     want.sort_unstable();
     assert_eq!(selected, want);
     assert_eq!(app.ctx.selected_instance(), Some(instance));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     vp(&mut app, Vp::Select(Some(Pick::Radial { id: fins, instance: 0 })));
     assert_eq!(app.ctx.selected_instance(), Some(instance), "the fins stand for their instance too");
     assert_eq!(app.ctx.selected_parts()[0], fins, "the clicked part is the primary");
 
     // The lanes: a click on a member's bar.
-    app.update(Message::Cancel);
-    app.update(Message::Lanes(lanes::Message::Select(Some(BarKey::Part(tube)))));
+    let _ = app.update(Message::Cancel);
+    let _ = app.update(Message::Lanes(lanes::Message::Select(Some(BarKey::Part(tube)))));
     assert_eq!(app.ctx.selected_instance(), Some(instance));
 
     // A second click on the same member in quick succession (a double click) opens that one part on its own.
@@ -138,12 +138,12 @@ fn clicking_any_member_selects_the_whole_instance_and_a_double_click_opens_one_p
     assert_eq!((app.ctx.peeked(), app.ctx.selected_parts()), (Some(tube), vec![tube]));
     assert_eq!(app.ctx.selected_instance(), None, "a single part, not the assembly");
     // A plain click again selects the whole instance.
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     vp(&mut app, Vp::Select(Some(Pick::Radial { id: fins, instance: 0 })));
     assert_eq!(app.ctx.selected_instance(), Some(instance));
 
     // Shift-click adds or removes the whole instance at once.
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     app.ctx.select_one(Some(app.ctx.doc.rocket().parts()[0].id));
     vp(&mut app, Vp::Toggle(Pick::Radial { id: fins, instance: 0 }));
     assert_eq!(app.ctx.selected_parts().len(), 3, "the nose and both members");
@@ -166,19 +166,19 @@ fn a_member_cannot_be_edited_through_the_inspector_the_handles_or_resized_in_the
         }
         app.ctx.notice = None;
         let edit = inspector::Message::Edit(inspector::Field::Dim(Dim::Length), 0.9, false);
-        app.update(Message::Inspector(edit));
-        app.update(Message::Inspector(inspector::Message::Material(bowshock_model::MaterialId::KEVLAR_LINE)));
-        app.update(Message::Inspector(inspector::Message::Count(5)));
-        app.update(Message::Inspector(inspector::Message::Duplicate));
-        app.update(Message::Inspector(inspector::Message::Note("x".to_string())));
+        let _ = app.update(Message::Inspector(edit));
+        let _ = app.update(Message::Inspector(inspector::Message::Material(bowshock_model::MaterialId::KEVLAR_LINE)));
+        let _ = app.update(Message::Inspector(inspector::Message::Count(5)));
+        let _ = app.update(Message::Inspector(inspector::Message::Duplicate));
+        let _ = app.update(Message::Inspector(inspector::Message::Note("x".to_string())));
         assert_eq!(app.ctx.doc.rocket(), &before, "open = {open}");
         assert_eq!(notice(&app), note);
     }
     // F2 renames nothing either (a member alone; the instance renames the assembly, see below).
     app.ctx.peek_one(tube);
-    app.update(Message::Rename);
-    app.update(Message::Inspector(inspector::Message::RenameInput("Booster".into())));
-    app.update(Message::Inspector(inspector::Message::RenameCommit));
+    let _ = app.update(Message::Rename);
+    let _ = app.update(Message::Inspector(inspector::Message::RenameInput("Booster".into())));
+    let _ = app.update(Message::Inspector(inspector::Message::RenameCommit));
     assert_eq!(app.ctx.doc.rocket(), &before);
 
     // The viewport's handles: a stale handle edit is refused.
@@ -189,27 +189,27 @@ fn a_member_cannot_be_edited_through_the_inspector_the_handles_or_resized_in_the
     assert_eq!(app.ctx.doc.rocket(), &before);
 
     // The lanes: neither a move nor a resize of a member's bar.
-    app.update(Message::Lanes(lanes::Message::ResizeTo { id: tube, end: lanes::End::Aft, station: 1.2 }));
-    app.update(Message::Lanes(lanes::Message::MoveTo { id: fins, start: 0.4 }));
+    let _ = app.update(Message::Lanes(lanes::Message::ResizeTo { id: tube, end: lanes::End::Aft, station: 1.2 }));
+    let _ = app.update(Message::Lanes(lanes::Message::MoveTo { id: fins, start: 0.4 }));
     assert_eq!(app.ctx.doc.rocket(), &before);
     assert_eq!(notice(&app), note);
 
     // The parts bin's symmetry footer and angle snap do not reach the fins either.
     app.ctx.select_parts(&[fins, tube]);
-    app.update(Message::PartsBin(parts_bin::Message::Symmetry(6)));
-    app.update(Message::PartsBin(parts_bin::Message::AngleSnap(45)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::Symmetry(6)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::AngleSnap(45)));
     assert_eq!(app.ctx.doc.rocket().radial(fins).map(|r| (r.count, r.angle)), before.radial(fins).map(|r| (r.count, r.angle)));
     assert_eq!(app.ctx.doc.undo_label(), Some("Group"), "no step was recorded");
 
     // Delete on a member opened alone is refused; scaling is too.
     app.ctx.peek_one(tube);
-    app.update(Message::Delete);
+    let _ = app.update(Message::Delete);
     assert_eq!(app.ctx.doc.rocket(), &before);
-    app.update(Message::PartMenu(part_menu::Action::Scale));
+    let _ = app.update(Message::PartMenu(part_menu::Action::Scale));
     app.ctx.select_one(Some(tube));
-    app.update(Message::Scale(scale::Message::OpenParts));
+    let _ = app.update(Message::Scale(scale::Message::OpenParts));
     assert!(app.ctx.scale.is_none());
-    app.update(Message::Scale(scale::Message::OpenWhole));
+    let _ = app.update(Message::Scale(scale::Message::OpenWhole));
     assert!(app.ctx.scale.is_none(), "the whole rocket is not scaled under its instances");
 }
 
@@ -217,20 +217,20 @@ fn a_member_cannot_be_edited_through_the_inspector_the_handles_or_resized_in_the
 fn the_instance_panel_renames_the_definition_as_one_undo_step() {
     let (mut app, _, _, instance) = grouped();
     assert_eq!(app.ctx.selected_instance(), Some(instance));
-    app.update(Message::Rename);
-    app.update(Message::Inspector(inspector::Message::RenameInput("Avionics bay".into())));
-    app.update(Message::Inspector(inspector::Message::RenameCommit));
+    let _ = app.update(Message::Rename);
+    let _ = app.update(Message::Inspector(inspector::Message::RenameInput("Avionics bay".into())));
+    let _ = app.update(Message::Inspector(inspector::Message::RenameCommit));
     assert_eq!(app.ctx.doc.rocket().assemblies()[0].name, "Avionics bay");
     assert_eq!(app.ctx.doc.undo_label(), Some("Rename assembly"));
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket().assemblies()[0].name, "Assembly 1");
     // Ungroup from the panel's button, Delete from the panel's: the same commands as the menu.
     // (The panel's buttons hand the command to the app as a task; the tests have no runtime, so they send what the task would.)
-    app.update(Message::Inspector(inspector::Message::Ungroup));
-    app.update(Message::Ungroup);
+    let _ = app.update(Message::Inspector(inspector::Message::Ungroup));
+    let _ = app.update(Message::Ungroup);
     assert!(app.ctx.doc.rocket().instances().is_empty());
-    app.update(Message::Undo);
-    app.update(Message::Delete);
+    let _ = app.update(Message::Undo);
+    let _ = app.update(Message::Delete);
     assert!(app.ctx.doc.rocket().instances().is_empty() && app.ctx.doc.rocket().parts().len() == 2);
     assert_eq!(app.ctx.doc.undo_label(), Some("Delete assembly"));
     assert_eq!(app.ctx.doc.rocket().assemblies().len(), 1, "the definition stays on the shelf");
@@ -265,9 +265,9 @@ fn dragging_a_member_moves_the_whole_stack_instance_to_another_node_in_one_undo_
     assert_eq!(r.members(instance).len(), 2, "same members, same ids");
     assert_eq!(app.ctx.doc.undo_label(), Some("Move Assembly 1"));
     assert_eq!(app.ctx.selected_instance(), Some(instance), "still one selected instance");
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before, "one step back to exactly where it was");
-    app.update(Message::Redo);
+    let _ = app.update(Message::Redo);
     assert_eq!(app.ctx.doc.rocket().placement(instance), Some(Placement::Stack { pod: None, index: 2 }));
 }
 
@@ -279,7 +279,7 @@ fn escape_puts_a_carried_instance_back_exactly_and_a_drop_on_no_node_does_too() 
 
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     vp(&mut app, Vp::SnapNode(Some(2)));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket(), &before, "Esc restores it exactly: record, ids, order");
     assert!(app.drag.instance.is_none() && !app.drag.in_hand() && !app.ctx.doc.dragging());
     assert_eq!(app.ctx.doc.undo_label().map(str::to_string), steps, "no undo step");
@@ -304,11 +304,11 @@ fn dropping_an_instance_on_the_parts_bin_deletes_it_in_one_undo_step() {
         Some((parts_bin::DROP_TO_DELETE, true)),
         "over the bin an instance is deleted"
     );
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     assert!(app.ctx.doc.rocket().part(tube).is_none() && app.ctx.doc.rocket().radial(fins).is_none());
     assert!(app.ctx.doc.rocket().instances().is_empty() && app.ctx.doc.rocket().assemblies().len() == 1, "the definition stays");
     assert_eq!(app.ctx.doc.undo_label(), Some("Delete assembly"));
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before, "one step brings it all back");
     over_bin(&mut app, false);
 }
@@ -317,10 +317,10 @@ fn dropping_an_instance_on_the_parts_bin_deletes_it_in_one_undo_step() {
 fn delete_on_a_selected_instance_deletes_it_whole() {
     let (mut app, [nose, _, transition], _, _) = grouped();
     let before = rocket(&app);
-    app.update(Message::Delete);
+    let _ = app.update(Message::Delete);
     assert_eq!(app.ctx.doc.rocket().parts().iter().map(|p| p.id).collect::<Vec<_>>(), vec![nose, transition]);
     assert_eq!(app.ctx.doc.undo_label(), Some("Delete assembly"));
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
 
@@ -354,9 +354,9 @@ fn a_shelf_tile_placed_twice_gives_two_instances_with_independent_ids_each_one_u
     assert!(r.instances().iter().map(|i| i.id).collect::<std::collections::BTreeSet<_>>().len() == 3 && r.instance(first).is_some());
     assert_eq!(r.parts().len(), parts_before + 2);
     // Each placement is one undo step.
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket().instances().len(), 2);
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket().instances().len(), 1);
 }
 
@@ -368,7 +368,7 @@ fn click_to_place_puts_a_shelf_tile_down_by_a_click_and_escape_puts_it_back() {
     app.ctx.set_click_to_place(true);
     assert!(drag::start_assembly(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &id));
     // The release of the button that picked it up does nothing: it stays in hand.
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     assert!(app.drag.instance.is_some());
     // A click with no target puts nothing down; with a node under the cursor it lands.
     vp(&mut app, Vp::PlaceHere);
@@ -377,17 +377,17 @@ fn click_to_place_puts_a_shelf_tile_down_by_a_click_and_escape_puts_it_back() {
     vp(&mut app, Vp::PlaceHere);
     assert!(app.drag.instance.is_none());
     assert_eq!(app.ctx.doc.rocket().instances().len(), 2);
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 
     assert!(drag::start_assembly(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &id));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert_eq!(app.ctx.doc.rocket(), &before);
     assert!(app.drag.instance.is_none());
 }
 
 fn over_shelf(app: &mut App, over: bool) {
-    app.update(Message::PartsBin(parts_bin::Message::ShelfHover(over)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::ShelfHover(over)));
 }
 
 #[test]
@@ -401,7 +401,7 @@ fn dropped_on_the_shelf_an_instance_goes_back_and_a_picked_part_is_grouped_in_pl
     over_shelf(&mut app, true);
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_SAVE, false)));
     // An instance released over the shelf is put back where it was, exactly: it is already saved.
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket(), &before);
     assert!(!app.drag.in_hand());
     assert_eq!(notice(&app), "Assembly 1 is already saved");
@@ -409,20 +409,20 @@ fn dropped_on_the_shelf_an_instance_goes_back_and_a_picked_part_is_grouped_in_pl
 
     // Ungrouped parts picked out of a selection and released over the shelf are grouped in place, as Cmd+G does.
     over_shelf(&mut app, false);
-    app.update(Message::Ungroup);
+    let _ = app.update(Message::Ungroup);
     app.ctx.select_parts(&[nose, transition]);
     vp(&mut app, Vp::Grab(Pick::Axial(nose)));
     assert_eq!(app.ctx.selected_parts(), vec![nose, transition], "the selection is kept while one of them is carried");
     over_shelf(&mut app, true);
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_SAVE, false)));
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     // Nose and transition are not one run (the tube is between them): refused, in the error's own words, nothing changes.
     assert_eq!(app.ctx.doc.rocket().instances().len(), 0);
     assert_eq!(notice(&app), AssemblyError::NotContiguous { gap: tube }.to_string());
     app.ctx.select_parts(&[tube]);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
     over_shelf(&mut app, true);
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket().instances().len(), 1);
     assert_eq!(app.ctx.doc.undo_label(), Some("Group"));
     assert_eq!(app.ctx.doc.rocket().assemblies().len(), 2, "grouped again: a new definition");
@@ -433,7 +433,7 @@ fn dropped_on_the_shelf_an_instance_goes_back_and_a_picked_part_is_grouped_in_pl
     let rocket_now = rocket(&app);
     drag::start_axial(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), 5, "Body tube", PartKind::BodyTube { length: 0.3, diameter: 0.1 });
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None);
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket(), &rocket_now);
     over_shelf(&mut app, false);
     over_bin(&mut app, false);
@@ -443,14 +443,14 @@ fn dropped_on_the_shelf_an_instance_goes_back_and_a_picked_part_is_grouped_in_pl
 fn a_tile_is_carried_off_the_shelf_by_a_press_and_a_drag() {
     let (mut app, _, _, _) = grouped();
     let id = identity(&app);
-    app.update(Message::Cursor(Point::new(100.0, 700.0)));
-    app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
+    let _ = app.update(Message::Cursor(Point::new(100.0, 700.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
     assert!(!app.drag.in_hand(), "a press alone is not a carry");
-    app.update(Message::Cursor(Point::new(103.0, 700.0)));
+    let _ = app.update(Message::Cursor(Point::new(103.0, 700.0)));
     assert!(!app.drag.in_hand(), "inside the slop");
-    app.update(Message::Cursor(Point::new(300.0, 400.0)));
+    let _ = app.update(Message::Cursor(Point::new(300.0, 400.0)));
     assert!(app.drag.instance.as_ref().is_some_and(|c| c.assembly == id && c.moving.is_none()), "a new instance is in hand");
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert!(!app.drag.in_hand());
 }
 
@@ -459,21 +459,21 @@ fn a_tile_clicked_in_click_to_place_mode_is_picked_up_and_a_plain_click_places_n
     let (mut app, _, _, _) = grouped();
     let id = identity(&app);
     let before = rocket(&app);
-    app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
-    app.update(Message::Released);
+    let _ = app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
+    let _ = app.update(Message::Released);
     assert!(!app.drag.in_hand() && app.ctx.doc.rocket() == &before, "drag and drop: a click on a tile does nothing");
     app.ctx.set_click_to_place(true);
-    app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
-    app.update(Message::Released);
+    let _ = app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
+    let _ = app.update(Message::Released);
     assert!(app.drag.instance.is_some(), "clicking to place: the click picks the instance up");
     vp(&mut app, Vp::SnapNode(Some(3)));
     vp(&mut app, Vp::PlaceHere);
     assert_eq!(app.ctx.doc.rocket().instances().len(), 2);
     // A click on the shelf with an instance in hand is the shelf drop: the tile goes back to the shelf, nothing placed.
-    app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
-    app.update(Message::Released);
+    let _ = app.update(Message::PartsBin(parts_bin::Message::TilePress(id.clone())));
+    let _ = app.update(Message::Released);
     over_shelf(&mut app, true);
-    app.update(Message::PartsBin(parts_bin::Message::TilePress(id)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::TilePress(id)));
     assert!(!app.drag.in_hand());
     assert_eq!(app.ctx.doc.rocket().instances().len(), 2);
 }
@@ -487,19 +487,19 @@ fn the_tile_menu_renames_duplicates_and_deletes_but_refuses_while_the_assembly_i
     use bowshock_build::build::parts_bin::shelf::MenuAction;
 
     // Rename: the tile's name becomes a field; Enter renames the definition (one undo step).
-    open(&mut app, &id);
+    let _ = open(&mut app, &id);
     assert_eq!(app.parts_bin.shelf().menu_open(), Some(&id));
-    menu(&mut app, MenuAction::Rename);
+    let _ = menu(&mut app, MenuAction::Rename);
     assert_eq!(app.parts_bin.shelf().renaming(), Some(&id));
-    app.update(Message::PartsBin(parts_bin::Message::RenameInput("Booster".into())));
-    app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RenameInput("Booster".into())));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
     assert_eq!(app.ctx.doc.rocket().assemblies()[0].name, "Booster");
     assert_eq!(app.ctx.doc.undo_label(), Some("Rename assembly"));
     assert!(app.parts_bin.shelf().renaming().is_none());
 
     // Duplicate as new assembly: a variant under a new identity, unused.
-    open(&mut app, &id);
-    menu(&mut app, MenuAction::Duplicate);
+    let _ = open(&mut app, &id);
+    let _ = menu(&mut app, MenuAction::Duplicate);
     let r = app.ctx.doc.rocket();
     assert_eq!(r.assemblies().len(), 2);
     let copy = r.assemblies()[1].identity.clone();
@@ -507,23 +507,23 @@ fn the_tile_menu_renames_duplicates_and_deletes_but_refuses_while_the_assembly_i
 
     // Delete is refused while instances use it (the entry is disabled with `Used 1 time`): nothing changes, the menu stays.
     let before = rocket(&app);
-    open(&mut app, &id);
-    menu(&mut app, MenuAction::Delete);
+    let _ = open(&mut app, &id);
+    let _ = menu(&mut app, MenuAction::Delete);
     assert_eq!(app.ctx.doc.rocket(), &before);
     assert_eq!(bowshock_build::assembly::used_hint(1), "Used 1 time");
     assert_eq!(bowshock_build::assembly::used_hint(2), "Used 2 times");
     assert_eq!(app.parts_bin.shelf().menu_open(), Some(&id), "the refused entry leaves the menu open");
     assert_eq!(rocket(&app).remove_assembly(&id), Err(AssemblyError::InUse { instances: 1 }));
     // The unused copy deletes; and the original does too once its instance is gone.
-    app.update(Message::PartsBin(parts_bin::Message::MenuAction(MenuAction::Close)));
-    open(&mut app, &copy);
-    menu(&mut app, MenuAction::Delete);
+    let _ = app.update(Message::PartsBin(parts_bin::Message::MenuAction(MenuAction::Close)));
+    let _ = open(&mut app, &copy);
+    let _ = menu(&mut app, MenuAction::Delete);
     assert_eq!(app.ctx.doc.rocket().assemblies().len(), 1);
     assert_eq!(app.ctx.doc.undo_label(), Some("Delete assembly"));
     app.ctx.select_one(app.ctx.doc.rocket().members(instance).first().copied());
-    app.update(Message::Delete);
-    open(&mut app, &id);
-    menu(&mut app, MenuAction::Delete);
+    let _ = app.update(Message::Delete);
+    let _ = open(&mut app, &id);
+    let _ = menu(&mut app, MenuAction::Delete);
     assert!(app.ctx.doc.rocket().assemblies().is_empty());
 }
 
@@ -553,7 +553,7 @@ fn an_internal_assembly_moves_to_another_tube_and_reports_what_does_not_fit() {
     assert_eq!(app.ctx.doc.rocket().placement(instance), Some(Placement::Internal { host: narrow, offset: 0.05 }));
     assert!(notice(&app).contains("1 part of Assembly 1 does not fit this tube"), "{:?}", notice(&app));
     assert_eq!(app.ctx.doc.undo_label(), Some("Move Assembly 1"));
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
 
@@ -576,7 +576,7 @@ fn a_surface_assembly_moves_to_another_tube_with_its_angle() {
     assert!((moved.angle - 1.0).abs() < 1e-9);
     assert!(matches!(app.ctx.doc.rocket().placement(instance), Some(Placement::Surface { host, .. }) if host == transition));
     assert_eq!(app.ctx.doc.undo_label(), Some("Move Assembly 1"));
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
 
@@ -595,10 +595,10 @@ fn no_part_is_dropped_inside_an_instance_and_the_part_menu_of_a_member_is_the_as
     let kind = PartKind::BodyTube { length: 0.1, diameter: 0.1 };
     assert!(app.ctx.doc.rocket().nodes_for(&kind).iter().all(|&(i, _)| i != 3), "{:?}", app.ctx.doc.rocket().nodes_for(&kind));
     // Right-click on a member: the menu is Ungroup / Focus / Delete assembly; Ungroup selects the instance first.
-    app.update(Message::Cursor(Point::new(300.0, 300.0)));
+    let _ = app.update(Message::Cursor(Point::new(300.0, 300.0)));
     app.ctx.peek_one(last);
-    app.update(Message::OpenPartMenu(last));
-    app.update(Message::PartMenu(part_menu::Action::Ungroup));
+    let _ = app.update(Message::OpenPartMenu(last));
+    let _ = app.update(Message::PartMenu(part_menu::Action::Ungroup));
     assert!(app.ctx.doc.rocket().instances().is_empty(), "the menu's Ungroup worked on the whole instance");
 }
 
@@ -612,27 +612,27 @@ fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_orde
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
 
     // Over the shelf: the save cue. Then over the list rows: the delete cue, whatever stale hover messages say.
-    app.update(Message::Cursor(Point::new(100.0, 650.0)));
+    let _ = app.update(Message::Cursor(Point::new(100.0, 650.0)));
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_SAVE, false)));
-    app.update(Message::Cursor(Point::new(100.0, 300.0)));
-    app.update(Message::PartsBin(parts_bin::Message::ShelfHover(true)));
+    let _ = app.update(Message::Cursor(Point::new(100.0, 300.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::ShelfHover(true)));
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_DELETE, true)));
     // Released there: deleted, not grouped (the same answer the cue gave).
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     assert!(app.ctx.doc.rocket().part(tube).is_none() && app.ctx.doc.rocket().instances().is_empty());
     assert_eq!(app.ctx.doc.undo_label(), Some("Delete part"));
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 
     // Released over the shelf: grouped.
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    app.update(Message::Cursor(Point::new(100.0, 650.0)));
-    app.update(Message::Released);
+    let _ = app.update(Message::Cursor(Point::new(100.0, 650.0)));
+    let _ = app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket().instances().len(), 1);
     // Out of the bin altogether: no cue, and a release puts the part back.
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    app.update(Message::Cursor(Point::new(600.0, 300.0)));
+    let _ = app.update(Message::Cursor(Point::new(600.0, 300.0)));
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None);
     vp(&mut app, Vp::DropAxial);
 }
@@ -643,7 +643,7 @@ fn hovering_a_member_lights_the_whole_instance_in_the_viewport() {
     use bowshock_app_core::render::solids::{LAYER_RADIAL, LAYER_SHELL};
     use bowshock_build::viewport::manipulate::Hover;
     let (mut app, [_, tube, _], _, _) = grouped();
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     let lit = |app: &App, layer: f32| app.viewport.mesh().vertices.iter().any(|v| v.state == HOVERED && v.layer == layer);
     // Hovering the tube lights its fins too (they are one instance).
     vp(&mut app, Vp::Hover(Hover::Part(tube)));

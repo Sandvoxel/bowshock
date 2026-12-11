@@ -4,11 +4,10 @@
 use bowshock_cfd::{Field, Field3, Part, Symmetry, WallFace};
 
 /// Width of the wedge a 2D field is revolved into (radians): 5 degrees, 72 of them fill the circle.
-pub const WEDGE: f32 = std::f32::consts::TAU / 72.0;
+const WEDGE: f32 = std::f32::consts::TAU / 72.0;
 
-/// The one-cell wedge `theta = 0 .. WEDGE` of the axisymmetric field `f`: node `(i, j, k)` is `(x, r sin(theta_k), r cos(theta_k))`, the
-/// state of cell `(i, j)` is that of the 2D cell with its radial velocity turned to the wedge's middle azimuth, the walls are the
-/// body surface faces of the 2D wall list, and the symmetry is [`Symmetry::Axisymmetric`].
+/// The one-cell wedge `theta = 0 .. WEDGE` of the axisymmetric field `f`: node `(i, j, k)` is `(x, r sin(theta_k), r cos(theta_k))`, the cell state is the 2D
+/// cell's with its radial velocity turned to the wedge's middle azimuth, the walls are the body surface faces of the 2D wall list, the symmetry [`Symmetry::Axisymmetric`].
 pub fn field3_from_2d(f: &Field) -> Field3 {
     let (ni, nj) = (f.ni, f.nj);
     let mut nodes = Vec::with_capacity(2 * (ni + 1) * (nj + 1));
@@ -64,7 +63,7 @@ pub fn field3_from_2d(f: &Field) -> Field3 {
         }
         out.walls.push(WallFace { nodes: nodes4, cell: (j * ni + i) as u32, part: Part::Body, cp: w.cp as f32, cf: [0.0; 3] });
     }
-    out.mesh_id = bowshock_cfd::engine::field3::mesh_id(&out);
+    out.mesh_id = bowshock_cfd::engine::three_d::field::mesh_id(&out);
     out
 }
 

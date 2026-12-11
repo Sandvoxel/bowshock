@@ -1,15 +1,13 @@
-//! Euler gates of the fins on the product grid (stage S6, DESIGN3D G-F2 and G-F3): the ANF body with a four-fin sector on the base-wake grid, the wall-resolved
-//! tier's fin stack (`Tier::Coarse`, the grid the viscous runs use) solved with the Euler equations on the CPU. The cases of a gate run in parallel threads and
-//! share their grid through the engine's grid cache. Slow: `#[ignore]`d, run with `--run-ignored only --no-capture`; the output lines are
-//! `GATE <id> <case> <measured> <reference> <band> PASS|FAIL`.
+//! Euler gates of the fins on the product grid (G-F2, G-F3): the ANF body with a four-fin sector on the base-wake grid and the Coarse tier's fin stack, solved with the Euler equations on the CPU; cases run in parallel threads.
+//! Slow, `#[ignore]`d (`--run-ignored only --no-capture`); the output lines are `GATE <id> <case> <measured> <reference> <band> PASS|FAIL`.
 
 #[path = "fin_gates/common.rs"]
 mod common;
 
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow};
-use bowshock_cfd::engine::grid3::Fins3;
-use bowshock_cfd::engine::run3::{drag_parts, run3_on, wall_forces, DragParts, Wall};
-use bowshock_cfd::solver::solver3::Solver3;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow};
+use bowshock_cfd::engine::three_d::grid::Fins3;
+use bowshock_cfd::engine::three_d::run::{drag_parts, run3_on, wall_forces, DragParts, Wall};
+use bowshock_cfd::solver::three_d::solver::Solver3;
 use bowshock_cfd::FinProfile;
 use bowshock_gasdynamics::shock_expansion::{mach_from_pm, prandtl_meyer};
 use std::f64::consts::{FRAC_PI_4, PI};
@@ -108,11 +106,8 @@ fn double_wedge_shock_expansion(m: f64, tau: f64) -> f64 {
     tau * (p2 - p3) / (0.5 * GAMMA * m * m)
 }
 
-/// G-F2: a sharp double-wedge fin (thickness ratio 0.08, chord 0.15 d, exposed span 1 d, the planform of four fins on the ANF body, flush with the base), Euler,
-/// Mach 1.5, 2 and 3 on the fin-stack grid: the fins' pressure drag (sides, edges, tips) against the shock-expansion drag of the section on the planform area. The
-/// fin has tips: the tip Mach cones relieve the pressure on `1 / (2 beta AR)` of the planform (the rectangular wing of linear theory, `AR` = span / chord), so
-/// the reference is the section's drag times `1 - 1 / (2 beta AR)`; the gate is 8 % of that, and the numbers against the section's drag alone and against
-/// Ackeret's wave drag (`bowshock_gasdynamics::fin_wave`) are printed.
+/// G-F2: a sharp double-wedge fin (thickness 0.08, chord 0.15 d, span 1 d, flush with the base), Euler, Mach 1.5, 2, 3: the fins' pressure drag against the section's shock-expansion drag on the planform area times `1 - 1 / (2 beta AR)` (tip relief of linear theory).
+/// The gate is 8 % of that; the numbers against the section's drag alone and against Ackeret's wave drag (`bowshock_gasdynamics::fin_wave`) are printed.
 #[test]
 #[ignore = "validation: CPU, minutes (three 650k-cell Euler runs in parallel threads)"]
 fn gate_f2_double_wedge_fin_pressure_drag_matches_shock_expansion() {
@@ -165,9 +160,8 @@ fn niskanen_stagnation(mach: f64) -> f64 {
     }
 }
 
-/// G-F3: the blunt leading edge of a flat (`Square`) fin, Euler on the fin-stack grid: the drag of the leading-edge faces on their frontal area against Niskanen's
-/// `0.85 q_stag / q` (0.9045, 1.3074, 1.4941 at Mach 0.5, 1.5, 3), 25 % each (reported); and the rounded section's total fin pressure drag below the square one's
-/// at Mach 0.5.
+/// G-F3: the blunt leading edge of a flat (`Square`) fin: the leading-edge faces' drag on their frontal area against Niskanen's `0.85 q_stag / q` (0.9045, 1.3074, 1.4941 at Mach 0.5, 1.5, 3), 25 % each (reported),
+/// and the rounded section's total fin pressure drag below the square one's at Mach 0.5.
 #[test]
 #[ignore = "validation: CPU, minutes (four 650k-cell Euler runs in parallel threads)"]
 fn gate_f3_blunt_leading_edge_drag_matches_niskanen() {
@@ -220,11 +214,8 @@ fn niskanen_stagnation_numbers() {
     }
 }
 
-/// G-F2p (S11): the Euler fin pressure drag of an elliptical planform at Mach 2 against the trapezoid of equal area, span, root chord and thickness (flush trailing
-/// edge, swept leading edge), double wedges of the same thickness (0.012 d, 4 % of the root chord) on the fin-stack grid. Strip theory for a constant thickness
-/// `t` has the wave drag per unit span `4 t^2 / (beta c(h))`, so the ratio of the two fins is `integral(dh / c_ell) / integral(dh / c_trap)`, the ellipse above 1
-/// because its chord falls towards the tip (cut at 4 % of the root chord). The gate is the measured ratio within 20 % of that: the 3D relief at the tips is
-/// larger where the chord is short, which strip theory does not know.
+/// G-F2p: the Euler fin pressure drag of an elliptical planform at Mach 2 against the trapezoid of equal area, span, root chord and thickness; strip theory (wave drag per span `4 t^2 / (beta c(h))`) gives the ratio
+/// `integral(dh / c_ell) / integral(dh / c_trap)`; the gate is the measured ratio within 20 % of it (the 3D tip relief is larger where the chord is short).
 #[test]
 #[ignore = "validation: CPU, minutes (two 650k-cell Euler runs in parallel threads)"]
 fn gate_f2p_elliptical_fin_wave_drag_matches_the_equal_area_trapezoid_in_strip_theory() {
@@ -245,7 +236,7 @@ fn gate_f2p_elliptical_fin_wave_drag_matches_the_equal_area_trapezoid_in_strip_t
         let n = 20_000;
         (0..n).map(|k| 1.0 / pf.chord((k as f64 + 0.5) * h_max / n as f64) * h_max / n as f64).sum::<f64>()
     };
-    let cut = ell.height_with_chord_at_least(bowshock_cfd::engine::grid3::TIP_CHORD_FLOOR * root);
+    let cut = ell.height_with_chord_at_least(bowshock_cfd::engine::three_d::grid::TIP_CHORD_FLOOR * root);
     let r_strip = strip(&ell, cut) / strip(&trap, span);
     let (d_ell, d_trap) = (runs[0].fin_drag(), runs[1].fin_drag());
     println!(

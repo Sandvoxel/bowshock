@@ -1,8 +1,5 @@
-//! Windows: embeds `assets/icons/bowshock.ico` in the executable as its icon (Explorer, task bar, Alt-Tab).
-//!
-//! The icon becomes a compiled resource (`.res`: one `RT_ICON` per image and one `RT_GROUP_ICON`) that is written here and handed
-//! to the linker. Writing the `.res` directly keeps cross builds from a non-Windows host (`cargo xwin`) free of a resource
-//! compiler (`rc.exe`, `llvm-rc`, `windres`); `link.exe` and `lld-link` both take `.res` files as inputs. Other targets: nothing.
+//! Windows: embeds `assets/icons/bowshock.ico` as the executable's icon, as a hand-written `.res` handed to the linker.
+//! Writing the `.res` directly avoids needing `rc.exe`/`llvm-rc`/`windres` in cross builds (`cargo xwin`). Other targets: nothing.
 
 use std::path::PathBuf;
 

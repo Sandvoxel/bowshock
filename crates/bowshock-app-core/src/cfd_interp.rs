@@ -98,10 +98,8 @@ pub(crate) fn below(first: &CfdPoint, ext0_m: &DragBreakdown, ext0_lo: &DragBrea
     }
 }
 
-/// The Mach sweep with the table's zero-lift drag: stability (margin, CP, `CNα`) from `extended` (the Extended method at the set
-/// angle), drag from the table plus Extended's change of drag from zero angle to that angle (`zero`: the same sweep at zero
-/// angle, point for point; `None` at zero angle). Below the table's first node the drag is the first node's scaled part by part
-/// by Extended's zero-angle Mach trend (see [`below`]); above the last node nothing is kept.
+/// The Mach sweep with the table's zero-lift drag: stability from `extended` at the set angle, drag from the table plus Extended's change from zero angle (`zero`, `None` at zero).
+/// Below the first node the drag is that node's scaled part by part by Extended's trend ([`below`]); above the last nothing is kept.
 pub fn mach_points(table: &CfdTable, extended: Vec<MachPoint>, zero: Option<&[MachPoint]>) -> Vec<MachPoint> {
     let (first, hi) = (table.points[0], table.points[table.points.len() - 1].mach);
     let ext0 = zero.unwrap_or(&extended);

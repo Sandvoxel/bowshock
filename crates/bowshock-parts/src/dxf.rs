@@ -47,10 +47,8 @@ pub fn placed(layout: &[Placed], shapes: &[Shape]) -> Vec<Shape> {
     out
 }
 
-/// An ASCII DXF (R12 entities) of `layout`: each placed shape (`Placed::index` into `shapes`) moved so its bounding box starts
-/// at the placement (`x`, `y` in m, turned 90° counter-clockwise when `rotated`). `sheet` (m) sets the drawing extents.
-///
-/// The `HEADER` states millimetres (`$INSUNITS` 4). Outlines are closed `POLYLINE`s, holes are `CIRCLE`s; there is no text.
+/// An ASCII DXF (R12) of `layout`: each placed shape moved to its placement (m, turned 90° when `rotated`); `sheet` (m) sets
+/// the extents. Millimetres (`$INSUNITS` 4); closed `POLYLINE` outlines, `CIRCLE` holes, no text.
 pub fn write(layout: &[Placed], shapes: &[Shape], sheet: (f64, f64)) -> String {
     let mut out = String::new();
     group(&mut out, 0, "SECTION");

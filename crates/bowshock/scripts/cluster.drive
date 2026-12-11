@@ -2,7 +2,7 @@
 # Motor clusters: the Cluster section of an inner tube's inspector (layout, motors, spacing, rotation), the tubes and motors drawn at each centre (seen from the
 # tail), and the configuration named for the count in the status strip.
 #   BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/cluster.bowshock target/debug/bowshock drive crates/bowshock/scripts/cluster.drive /tmp/cluster
-# The fixture is a 4" rocket whose one mount is a ring of three 29 mm tubes (`write_the_cluster_fixture` in app/files.rs writes it). It needs a GPU
+# The fixture is a 4" rocket whose one mount is a ring of three 29 mm tubes (`write_the_cluster_fixture` in app/files/tests.rs writes it). It needs a GPU
 # backend for the 3D shots (the tiny-skia renderer draws the inspector and lanes only).
 viewport 1280x900
 scale 1

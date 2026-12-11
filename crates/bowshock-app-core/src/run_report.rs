@@ -1,6 +1,5 @@
-//! The report of the last background run (the Simulate button, F5, the button's menu): one line per flight launched, the
-//! outcome each gets as it lands, and when the toast under the top bar may go. Mutated through `Ctx::{start_run,
-//! finish_run_line}`; drawn by `chrome::run_toast`.
+//! The report of the last background run (Simulate, F5): one line per flight launched, the outcome each gets, and when the toast may go.
+//! Mutated through `Ctx::{start_run, finish_run_line}`; drawn by `chrome::run_toast`.
 
 use std::time::{Duration, Instant};
 

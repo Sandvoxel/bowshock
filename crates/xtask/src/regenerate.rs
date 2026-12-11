@@ -1,6 +1,5 @@
-//! `cargo xtask regenerate`: the public steps of regenerating the validation outputs after a model change: one scorecard run (which writes
-//! `docs/validation.md` and the regression baseline), then the accuracy tables of `docs/accuracy.md`. The calibration and level 3 steps need
-//! private validation tooling and data and are not part of this command.
+//! `cargo xtask regenerate`: one scorecard run (writes `docs/validation.md` and the baseline), then the accuracy tables.
+//! Calibration and level 3 need private tooling and are not included.
 
 use std::process::Command;
 

@@ -1,6 +1,5 @@
-//! What a flight is flown with: the launch conditions and motor choice of a flight of the Simulate screen ([`Spec`]), and the
-//! simulation input built from it and the document ([`prepare`], [`prepare_rocket`]). The Simulate screen, Analyze's optimiser,
-//! the configuration picker and the print report all fly specs, so they live with the document and not with a screen.
+//! What a flight is flown with: the launch conditions and motor choice ([`Spec`]), and the simulation input built from it
+//! ([`prepare`], [`prepare_rocket`]). Shared by Simulate, Analyze's optimiser, the configuration picker and the print report.
 
 use bowshock_model::{
     AirStart, Carried, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorCopy, MotorMount, MotorRef, Provenance, Rocket, SiteCopy,
@@ -235,12 +234,15 @@ pub fn first_mount_of(rocket: &Rocket) -> Option<MotorMount> {
 /// cloned, never touched: the flight's motor and delay are swapped into the clone.
 pub fn prepare(ctx: &Ctx, spec: &Spec) -> Result<(SimInput, f64), String> {
     let rocket = ctx.doc.rocket().clone();
-    #[cfg_attr(not(feature = "cfd"), allow(unused_mut))]
-    let (mut input, delay) = prepare_rocket(rocket.clone(), ctx.physics.motors(), spec)?;
+    let (input, delay) = prepare_rocket(rocket.clone(), ctx.physics.motors(), spec)?;
     #[cfg(feature = "cfd")]
-    if spec.drag == DragSource::CfdTable && ctx.cfd_enabled() {
-        input.drag_tables = (0..input.vehicle.stages.len()).map(|k| drag_table(&rocket, ctx, k + 1).ok()).collect();
-    }
+    let input = {
+        let mut input = input;
+        if spec.drag == DragSource::CfdTable && ctx.cfd_enabled() {
+            input.drag_tables = (0..input.vehicle.stages.len()).map(|k| drag_table(&rocket, ctx, k + 1).ok()).collect();
+        }
+        input
+    };
     Ok((input, delay))
 }
 
@@ -263,8 +265,7 @@ pub fn carried_for_save(rocket: &Rocket, db: &bowshock_motors::MotorDb) -> Carri
 }
 
 /// The simulation input of `spec` flown by `rocket` with `motors` (no CFD tables: those live with the session), and the ejection
-/// delay it flies: the flight's motor and delay swapped into `rocket`. What [`prepare`] builds on, and what a worker thread
-/// that has no [`Ctx`] calls.
+/// delay it flies. What [`prepare`] builds on and what a worker thread without a [`Ctx`] calls.
 pub fn prepare_rocket(mut rocket: Rocket, motors: &bowshock_motors::MotorDb, spec: &Spec) -> Result<(SimInput, f64), String> {
     let mount = first_mount_of(&rocket);
     match &spec.motor {
@@ -291,9 +292,8 @@ pub fn prepare_rocket(mut rocket: Rocket, motors: &bowshock_motors::MotorDb, spe
 }
 
 #[cfg(feature = "cfd")]
-/// The CFD drag table stack from model stage `stage` (1 is the whole rocket) flies on: the stored one when its geometry is the
-/// rocket's now. `Err` says why the stack flies on the build-up instead (lengths in the session's units). The table's altitude does
-/// not matter, the flight corrects for the Reynolds number.
+/// The CFD drag table stage `stage` (1 is the whole rocket) flies on: the stored one when its geometry is the rocket's now.
+/// `Err` says why it flies on the build-up instead; the flight corrects for the Reynolds number.
 pub fn drag_table(rocket: &Rocket, ctx: &Ctx, stage: usize) -> Result<DragTable, String> {
     ctx.physics.drag_table(rocket, stage)
 }

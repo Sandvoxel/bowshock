@@ -2,20 +2,12 @@ use super::nose::{nose_cd, Profile};
 use crate::vehicle::NoseShape;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
-// ---------------------------------------------------------------------------------------------
 // Tabulated data: zero-lift nose pressure drag of fineness-3 noses, NASA TR R-100 (Stoney 1961), Fig. 12.
-// ---------------------------------------------------------------------------------------------
 
 type Pts = &'static [(f64, f64)];
 
-// **Digitised from the printed figure** (the report gives the nose pressure drag only as curves): `CD,N`, the pressure drag
-// coefficient of the nose on its base area, against Mach number for noses of fineness ratio `l_N/d = 3`. Fig. 12(a) (page 16,
-// Mach 0.8 to 2.0) shows the free-flight models (configurations 56 to 63, the curves) with wind-tunnel and second-order-theory
-// points; Fig. 12(b) (Mach 0.8 to 3.6) shows wind-tunnel data of NACA RM A53 (ref. 30 of the report). The pages were rendered at
-// 600 dpi, the axes calibrated on the printed grid and each curve read at the Mach numbers below against a drawn 0.005 grid.
-// Reading uncertainty: 0.004 in `CD,N` and 0.01 in Mach where the curve is flat, up to 0.02 in `CD,N` on the steep rise between
-// Mach 0.9 and 1.05 (the free-flight total drag minus friction and base drag the report itself calls accurate to 0.01, 0.01).
-// The same readings, with the wind-tunnel and theory points, are in `tests/data/stoney_r100_fig12.csv`.
+// **Digitised from the printed figure** (TR R-100 Fig. 12(a), (b)): nose pressure drag `CD,N` on the base area against Mach number for fineness-3 noses, read
+// at 600 dpi; reading uncertainty 0.004 in `CD,N` (0.02 on the rise at Mach 0.9-1.05); the same readings are in `tests/data/stoney_r100_fig12.csv`.
 
 /// Cone, `r = x tan(9.46 deg)`, Fig. 12(a) top panel, configuration 56.
 const STONEY_CONE: Pts = &[
@@ -87,17 +79,12 @@ const STONEY_VON_KARMAN: Pts = &[
     (3.20, 0.082),
     (3.60, 0.082),
 ];
-/// Mach number up to which an ellipsoid keeps its low-speed pressure drag ([`ellipsoid_subsonic_cd`]), the critical Mach number of a round head being
-/// 0.65-0.7: from there to the first datum of [`STONEY_ELLIPSOID`] (Mach 1.2) the drag rises in a straight line (**own bridge**, like the ramps of the other noses).
+/// Mach number up to which an ellipsoid keeps its low-speed pressure drag ([`ellipsoid_subsonic_cd`]; round-head critical Mach 0.65-0.7); to the first datum
+/// of [`STONEY_ELLIPSOID`] (Mach 1.2) a straight-line rise (**own bridge**).
 const ELLIPSOID_SUBSONIC_TOP: f64 = 0.8;
 
-/// Subsonic forebody pressure drag of an elliptical head of fineness `f` (length over diameter) on its cylinder, on the cylinder's area, friction not included:
-/// S. F. Hoerner, *Fluid-Dynamic Drag* (1965), p. 3-12 and Fig. 20, "evaluated from pressure distribution": a hemisphere 0.01 (Niskanen 2009 p. 47 quotes it), a round head
-/// about one diameter long -0.05, a flat face 0.8 ("the phenomenon of zero or negative forebody drag is also found to some extent in real and viscous fluid flow"). From the hemisphere
-/// (`f = 1/2`) the straight line through 0.01 and -0.05 at `f = 1`, held at 0 where it reaches it (`f = 7/12`; the coefficient is not allowed below 0, as a tangent joint is
-/// charged nothing by Niskanen's eq. 3.86). Blunter than a hemisphere Fig. 20 measures no ellipsoid, and `C0 (0.01/C0)^(ln(f + 1)/ln 1.5)` interpolates, in the form of Niskanen's eq. B.9,
-/// between the flat face's `0.85 q_stag/q` (`C0`, Mach 0) and the hemisphere (**own interpolation**). Hoerner's figure gives no Reynolds number and is low-speed: the value is
-/// held to [`ELLIPSOID_SUBSONIC_TOP`].
+/// Subsonic forebody pressure drag of an elliptical head of fineness `f` on the cylinder's area (Hoerner 1965, p. 3-12, Fig. 20): hemisphere 0.01, `f = 1`
+/// -0.05 (held at 0), flat face 0.8, blunter heads interpolated as Niskanen eq. B.9 (**own interpolation**).
 fn ellipsoid_subsonic_cd(f: f64) -> f64 {
     if f >= 0.5 {
         (0.01 - 0.12 * (f - 0.5)).max(0.0)
@@ -177,31 +164,14 @@ const THEORY_MACH: &[f64] =
 /// shock-expansion method applicable (0.4 to 2).
 const MIN_MACH_OVER_FINENESS: f64 = 0.4;
 
-/// Nose and shoulder pressure-drag table (Cd on the frontal area `|A_aft - A_fore|` vs Mach number).
-///
-/// * Cones and conical transitions: the exact Taylor-Maccoll surface pressure (`nose::cone_cp`, NACA Report 1135, Kopal, Sims
-///   NASA SP-3004) wherever the shock is attached.
-/// * Tangent ogive, von Karman and parabolic noses: the second-order shock-expansion method of Syvertson and Dennis (NACA Report
-///   1328, `nose::nose_cd`) where it applies, that is, above `0.4` Mach per unit fineness (the lower bound the report gives) and
-///   where the vertex cone has supersonic surface flow.
-/// * Below that Mach number, and for the half-ellipse (a blunt tip, no attached vertex cone), the TR R-100 data of fineness-3
-///   noses (Fig. 12, digitised above): for the shapes with a theory the data give the drag rise towards Mach 1 as a *ratio* to
-///   the data at the lowest theory Mach number, applied to the theory value there; the ellipsoid keeps the data and the
-///   extrapolation to the fineness ratio of the nose (an own estimate: `stag (Cd_3 / stag)^(ln(f + 1)/ln 4)`).
-///   The data are for fineness 3; the drag rise of a more slender body of revolution comes later (Nelson & Stoney, NACA RM L53I22c: drag-rise Mach number 0.95-0.98 for
-///   fineness 3.5-5.5 against 0.90 of the fineness-3 curves), so the rise of a noses with a theory is moved up in Mach number by 0.05 times `(fineness - 3)/2`, kept within 0 to 0.05
-///   (own estimate of the shape of the shift; the 0.05 is the published difference of the drag-rise Mach numbers).
-/// * Below the first data point: the subsonic ramp `a M^b + 0.8 sin^2(phi)` joined to the first value (Niskanen 2009 app. B).
-///
-/// `shape = None` is a conical transition; `sinphi` the sine of the cone half angle.
+/// Nose and shoulder pressure-drag table (Cd on `|A_aft - A_fore|` vs Mach): Taylor-Maccoll cones, second-order shock expansion (NACA Rep. 1328,
+/// `nose::nose_cd`) where it applies, else TR R-100 fineness-3 data with an own fineness shift; `sinphi` the cone half-angle sine (`shape = None`).
 pub(super) fn pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64) -> Table {
     memoised_table(shape, fineness, sinphi, false)
 }
 
-/// [`pressure_table`], or with `cap` the table of the cap of a blunted tip ([`hemisphere_table`]), which keeps the power law below Mach 1.2: Hoerner's low-speed
-/// forebody drag of an ellipsoid ([`ellipsoid_subsonic_cd`]) is that of a whole head on a cylinder, whose pressure recovers over the rear of the head, and not of the
-/// cap of a cone that ends at its tangent point (the blunted 22 degree cone of NASA TN D-1958 is flown below Mach 1.03 in the scorecard and its axial force is 4 error
-/// units worse with Hoerner's value in the cap).
+/// [`pressure_table`], or with `cap` the table of the cap of a blunted tip ([`hemisphere_table`]), which keeps the power law below Mach 1.2: Hoerner's
+/// whole-head forebody drag ([`ellipsoid_subsonic_cd`]) does not apply to the cap of a cone that ends at its tangent point.
 fn memoised_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64, cap: bool) -> Table {
     // The table is a pure function of its three inputs and costs a millisecond or so (a few hundred cone flows); a sweep or Monte
     // Carlo run that rebuilds the same nose gets it from the memo.
@@ -299,16 +269,11 @@ fn build_pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64, ca
     table
 }
 
-// ---------------------------------------------------------------------------------------------
-// Spherically blunted nose tips. **Own estimate** (no published correlation was found for a blunt rocket-nose tip; see
-// `docs/aero-references.md`): the nose's pressure drag on its base area is the sharp profile's drag and the drag of a
-// hemispherical cap on its own frontal area, weighted by the areas they act on.
-// ---------------------------------------------------------------------------------------------
+// Spherically blunted nose tips (**own estimate**, see `docs/aero-references.md`): the sharp profile's drag and a hemispherical cap's drag on its own frontal
+// area, weighted by the areas they act on.
 
-/// Stagnation pressure coefficient behind a normal shock, `Cp_max = (2 / (gamma M^2)) (p02/p1 - 1)` with the Rayleigh pitot
-/// ratio `p02/p1 = [(gamma+1)^2 M^2 / (4 gamma M^2 - 2 (gamma-1))]^(gamma/(gamma-1)) (1 - gamma + 2 gamma M^2)/(gamma+1)`
-/// (Anderson, *Hypersonic and High-Temperature Gas Dynamics*, eq. 3.16-3.18; NACA Rep. 1135 eq. 100). Valid for `M >= 1`
-/// (1.2756 at Mach 1, 1.8381 at Mach 25, 1.839 as `M` tends to infinity).
+/// Stagnation pressure coefficient behind a normal shock, `Cp_max = (2 / (gamma M^2)) (p02/p1 - 1)` with the Rayleigh pitot ratio `p02/p1` (Anderson eq.
+/// 3.16-3.18; NACA Rep. 1135 eq. 100). Valid for `M >= 1` (1.2756 at Mach 1, 1.839 as `M` tends to infinity).
 pub(super) fn cp_max(m: f64) -> f64 {
     const G: f64 = 1.4;
     let m2 = m * m;
@@ -325,11 +290,8 @@ pub(super) fn hemisphere_table() -> Table {
     memoised_table(Some(NoseShape::Elliptical), 0.5, sinphi, true)
 }
 
-/// Drag coefficient of a hemispherical cap on its own frontal area at Mach `m`. At `M >= 1` the modified Newtonian value
-/// `Cp_max / 2`: the pressure `Cp = Cp_max cos^2(phi)` (Lees; Anderson eq. 3.15) on the hemisphere, whose axial force on its
-/// frontal area is `2 Cp_max integral of cos^3(phi) sin(phi) d phi = Cp_max / 2` (hemisphere `0..pi/2`). Below Mach 1 the table
-/// of a hemispherical nose (`hemisphere`, see [`hemisphere_table`]) up to Mach 0.95; between 0.95 and 1 the two are joined by
-/// linear interpolation over that 0.05 step, the way [`blunt_cd`] samples the stagnation drag every 0.05 Mach and interpolates.
+/// Drag coefficient of a hemispherical cap on its own frontal area at Mach `m`: modified Newtonian `Cp_max / 2` at `M >= 1` (Lees; Anderson eq. 3.15); below
+/// Mach 0.95 the hemisphere table ([`hemisphere_table`]), linearly joined across 0.95-1.
 pub(super) fn cap_cd(m: f64, hemisphere: &Table) -> f64 {
     const JOIN: f64 = 0.95;
     let newton = |m: f64| 0.5 * cp_max(m);
@@ -350,20 +312,10 @@ pub(super) fn blunt_nose_cd(sharp: f64, cap: f64, tip_ratio: f64) -> f64 {
     sharp * (1.0 - w) + cap * w
 }
 
-// ---------------------------------------------------------------------------------------------
 // Skin friction: Blasius laminar and Prandtl-Schlichting turbulent flat-plate laws (Schlichting; Niskanen 2009 section 3.4.2).
-// ---------------------------------------------------------------------------------------------
 
-/// Flat-plate skin friction coefficient at length-Reynolds number `re` including the
-/// compressibility correction. With `perfect_finish` the laminar-to-turbulent transition is
-/// modelled (laminar below Re 5.39e5, `1/(1.5 ln Re - 5.6)^2 - 1700/Re` above) and the
-/// compressibility factor goes from the laminar one (Re <= 1e6) to the turbulent one (Re >= 3e6) linearly in Re;
-/// otherwise the fully turbulent formula is used with the turbulent factor.
-///
-/// The factors are Barrowman's (1967, section 4.12-4.13) after Hoerner: laminar, unchanged in subsonic flow and `(1 + 0.045 M^2)^-1/4` in supersonic flow (eq. 4-11);
-/// turbulent, `1 - 0.1 M^2` in subsonic flow (4-9, which prints 0.09) and `(1 + 0.15 M^2)^-0.58` in supersonic flow (4-12, no heat transfer); linear in Mach number between 0.9 and 1.1.
-/// (Before the 2026-12 fix the smooth branch applied the *laminar* supersonic factor to the turbulent coefficient above Re 3e6: 21, 34 and 44 %
-/// too little friction at Mach 2, 3 and 4.)
+/// Flat-plate skin friction coefficient at length-Reynolds number `re` with compressibility correction (Barrowman 1967 s. 4.12-4.13 after Hoerner; linear in
+/// Mach 0.9-1.1). `perfect_finish` models transition (laminar below Re 5.39e5, factor blended over Re 1e6-3e6), else fully turbulent.
 #[cfg(test)]
 pub(super) fn skin_cf(re: f64, mach: f64, perfect: bool) -> f64 {
     SkinMach::new(mach, perfect).cf(re)

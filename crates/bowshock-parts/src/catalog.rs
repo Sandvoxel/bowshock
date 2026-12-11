@@ -1,6 +1,5 @@
-//! The parts catalog: one [`CatalogPart`] per vendor product option, as the catalog pipeline's `catalog.json` lists them
-//! (see its `SCHEMA.md`) minus the categories Bowshock does not use (see [`Category`]). Lengths are metres, masses kilograms,
-//! materials [`bowshock_model::MaterialId`] keys.
+//! The parts catalog: one [`CatalogPart`] per vendor product option, minus the categories Bowshock does not use. Lengths are
+//! metres, masses kilograms, materials [`bowshock_model::MaterialId`] keys.
 
 use std::fmt;
 
@@ -99,9 +98,8 @@ impl CatalogPart {
     }
 }
 
-/// What kind of part a catalog row is: `SCHEMA.md`'s category list without the ones the bundled catalog leaves out, which are
-/// kits, tools, fin cans, motor hardware and anything unclassified, and motors (those are the offers of the motor catalogue,
-/// see [`split`](crate::split)).
+/// What kind of part a catalog row is. Kits, tools, fin cans, motor hardware and unclassified rows are left out; motors are
+/// offers of the motor catalogue (see [`split`](crate::split)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Category {

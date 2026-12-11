@@ -1,6 +1,4 @@
-//! Wall time of a realistic sweep: the `polar.rs` body with four rounded fins, viscous (RANS, k-omega SST) at sea level,
-//! `Resolution::Medium`, `Backend::Auto`, Mach 0.3 to 2.5 in steps of 0.1, each Mach number run on its own.
-//!
+//! Wall time of a realistic sweep: the `polar.rs` body with four rounded fins, viscous (RANS, SST) at sea level, `Resolution::Medium`, `Backend::Auto`, Mach 0.3 to 2.5 in steps of 0.1, each run on its own.
 //! `cargo run --release -p bowshock-cfd --example sweep_timing` (GPU when present); `-- --cpu` runs Mach 0.5, 1.0, 2.0 on the CPU.
 
 use bowshock_cfd::{AftSpec, Analysis, Atmosphere, Backend, BodySpec, FinProfile, FinSpec, FlightConditions, NoseShape, NoseSpec, Resolution};

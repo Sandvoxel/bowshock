@@ -1,7 +1,5 @@
-//! Pulls newer catalog snapshots from a user-run server (feature `server`).
-//!
-//! The server serves two static files: `GET <base>/manifest.json` returns `{"generated": "<ISO-8601 UTC>", "file":
-//! "parts.bin", "parts": <count>}` and `GET <base>/<file>` returns the `BSPARTS` binary.
+//! Pulls newer catalog snapshots from a user-run server (feature `server`): `GET <base>/manifest.json` then `GET <base>/<file>`
+//! (a `BSPARTS` binary).
 
 use crate::catalog::{Catalog, CatalogError};
 use crate::store;

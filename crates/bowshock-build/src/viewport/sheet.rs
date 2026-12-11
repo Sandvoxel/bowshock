@@ -1,9 +1,5 @@
-//! The viewport ground: a drawing sheet with a 10 mm minor / 100 mm major grid, the rocket's centreline (the projected `z`
-//! axis, dashed), corner registration marks and a scale bar (design/README.md section 8).
-//!
-//! The grid lies in a real world plane through the rocket axis, so it pans, zooms and orbits with the model: the
-//! coordinate plane (YZ, XZ or XY) that faces the camera most squarely. Side-on it is a flat drawing sheet with lines at
-//! exact stations from the nose tip; orbited it foreshortens like the model does.
+//! The viewport ground: a drawing sheet with a 10 mm minor / 100 mm major grid, the dashed centreline, registration marks and a scale bar.
+//! The grid lies in the world plane through the axis that best faces the camera, so it pans, zooms and orbits with the model.
 
 use glam::Vec3;
 use iced::widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke, Text};
@@ -95,9 +91,8 @@ impl<Message> canvas::Program<Message> for Sheet {
 }
 
 impl Sheet {
-    /// Strokes grid lines at each `(step in metres, colour)` in the world coordinate plane that best faces the camera. Lines are
-    /// cut into short runs whose opacity falls off with distance from the target, so the grid fades out towards the edges (and
-    /// into the distance in perspective).
+    /// Strokes grid lines at each `(step in metres, colour)` in the world plane that best faces the camera, in short runs whose
+    /// opacity falls off with distance from the target.
     fn grid(&self, frame: &mut Frame, size: Size, levels: [(f32, iced::Color); 2]) {
         const RUNS: usize = 16;
         const BUCKETS: usize = 4;

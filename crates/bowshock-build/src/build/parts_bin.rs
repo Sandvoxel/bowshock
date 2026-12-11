@@ -1,43 +1,27 @@
-//! The parts bin: the rail of six categories, a grid of labelled tiles for the parts of each (default size on hover, the reason a
-//! part cannot be added in its tooltip), the search across every category, the "size to rocket" toggle, a one-line `SAVED` shelf and, only
-//! while a radial part is being placed, the copies and angle snap for the next part (design/components/PartsBin, Symmetry).
-//! Presets stay ruled rows: their names are what tells them apart. Motors are chosen in the configuration picker, not here.
-//!
-//! Module contract (see `ARCHITECTURE.md`): [`State`] is this module's state, [`Message`] its messages; the app calls
-//! [`State::update`], [`State::view`] and [`State::on_key`] with the shared [`Ctx`].
-//!
-//! * A press on a row that moves past [`DRAG_SLOP`] starts a drag (axial, radial and internal rows) through `crate::drag`;
-//!   one that does not is a click: it attaches the part aft of the selection or at the best node ([`items`]). A second click on
-//!   the same row within [`DOUBLE_CLICK`] does not add another part: it focuses the inspector's first field
-//!   ([`INSPECTOR_FIRST_FIELD`]).
-//! * Motor rows list the motors that fit the selected (else first) motor mount that ThrustCurve.org still lists, ranked by what
-//!   the search text matches (`bowshock_motors::search`); a click sets the active configuration's motor. Every other filter, the
-//!   other sizes and the motor's curve and numbers are in the motor chooser, which the tab's *Open motor chooser…* button opens.
-//!   Preset rows add a saved assembly ([`presets`]); a right click on a user preset deletes it.
-//! * The copies count and the angle snap are for the next part placed: they never change a part that is already on the rocket (its
-//!   own count is in the Inspector).
-//! * Something picked up off the rocket and carried over the bin is deleted on release (a thin strip at the bin's foot says so, and
-//!   the shelf's head says `Drop to save`); a part from the bin let go there is discarded without a word.
-//! * Keys: `/` focuses search, `X` / `Shift+X` cycle the copies count, and `1` to `6` switch category **only while the cursor is
-//!   over the bin**, so the viewport keeps `1` to `4` for its inside views everywhere else.
+//! The parts bin: category rail, tiles per category, search, the "size to rocket" toggle, the `SAVED` shelf and, while a radial part is
+//! placed, the copies and angle snap. Presses past [`DRAG_SLOP`] start a drag (`crate::drag`); a click adds the part; keys are `/`, `X`, `1`-`6`.
 
+mod chrome;
 pub mod items;
 pub mod presets;
 mod rows;
 pub mod shelf;
 pub mod tiles;
 
+#[cfg(test)]
+mod tests;
+
 use std::time::{Duration, Instant};
 
 use bowshock_model::{AssemblyId, InternalKind, PartKind};
-use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{button, canvas as canvas_widget, column, container, mouse_area, row, scrollable, stack, text, text_input, Space};
-use iced::{keyboard, mouse, Background, Element, Fill, Point, Rectangle, Renderer, Task, Theme, Widget};
+use iced::{keyboard, Background, Element, Fill, Point, Task, Theme, Widget};
 
 // Re-exported for the surfaces that add parts elsewhere (Station Lanes menus).
-use items::Item;
-#[allow(unused_imports)]
 pub use items::{airframe_items, axial_catalogue, internal_catalogue, mass_catalogue, radial_catalogue, recovery_catalogue, sized, structure_catalogue, RowId};
+
+use chrome::{copies_block, internal_size, slim_zone, Magnifier, ZoneTone, DELETE_STRIP_H};
+use items::Item;
 use presets::PresetEntry;
 use rows::{RowState, RowView};
 
@@ -47,9 +31,7 @@ use bowshock_app_core::{Action, Ctx};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui::{label, len, len_unit, radial_size_label, size_label};
-use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
 use bowshock_ui::widgets::icons::{rail_button, RailIcon};
-use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 use bowshock_ui::widgets::target;
 use bowshock_ui::widgets::tip::{self, Tip};
 
@@ -289,8 +271,7 @@ impl State {
                 if *name == items::BAY_NAME && !items::has_body_tube(rocket) {
                     return Some(items::BAY_NEEDS_TUBE.into());
                 }
-                (*name == "Payload bay" && !rocket.internals().iter().any(|i| matches!(i.kind, InternalKind::Coupler { .. })))
-                    .then(|| "Payload bay needs a coupler above it".into())
+                (*name == "Payload bay" && !rocket.internals().iter().any(|i| i.kind.is_coupler())).then(|| "Payload bay needs a coupler above it".into())
             }
             Item::Radial(..) => rocket.parts().is_empty().then(|| "Needs an airframe part to attach to".into()),
             Item::Internal(_, kind) => items::host_for(rocket, ctx.selection, items::zone_of(kind)).is_none().then(|| "Needs a body tube to go in".into()),
@@ -706,10 +687,8 @@ impl State {
         stack![area, shelf::probe(&ctx.core.bin_bounds)].boxed()
     }
 
-    /// What a carried part over the bin is told: `Drop to save` over the shelf for one picked up off the rocket, else `Drop to delete`
-    /// (letting go deletes it), with whether it is the deleting one. `None` while nothing is carried, the cursor is elsewhere, or the
-    /// part came from the bin (letting go on the bin only puts it back, which needs no cue).
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// The cue for a part carried over the bin: `Drop to save` over the shelf, else `Drop to delete`, with whether it deletes. `None`
+    /// while nothing is carried, the cursor is elsewhere or the part came from the bin.
     pub fn cue_words(&self, ctx: BuildRef<'_>) -> Option<(&'static str, bool)> {
         if !ctx.over_bin || !ctx.drag.in_hand() || !Self::picked(ctx) {
             return None;
@@ -731,45 +710,8 @@ impl State {
     }
 }
 
-/// Height of the strip at the bin's foot that says `Drop to delete`, px.
-const DELETE_STRIP_H: f32 = 36.0;
-
-#[derive(Clone, Copy)]
-enum ZoneTone {
-    Delete,
-    Save,
-}
-
-impl ZoneTone {
-    fn color(self, t: &bowshock_ui::tokens::Tokens) -> iced::Color {
-        match self {
-            Self::Delete => t.err,
-            Self::Save => t.accent,
-        }
-    }
-}
-
-/// One slim drop zone: a dashed outline (solid and tinted when `active`) with its words centred, as a layer over what it covers (the
-/// shelf's head) or a strip of its own (the bin's foot).
-fn slim_zone<'a>(words: &'static str, tone: ZoneTone, active: bool) -> Element<'a, Message> {
-    let ground = container(Space::new()).width(Fill).height(Fill).style(move |theme: &Theme| {
-        let t = theme::tokens(theme);
-        let color = if active { tone.color(t).scale_alpha(0.16) } else { t.bg_100 };
-        let border = if active { theme::frame(tone.color(t)) } else { iced::Border::default() };
-        container::Style { background: Some(Background::Color(color)), border, ..container::Style::default() }
-    });
-    let inset = container(if active { Space::new().boxed() } else { bowshock_ui::widgets::dashed::frame(|t| t.line_200) }).padding(2).width(Fill).height(Fill);
-    let words = container(text(words).font(MONO).size(TEXT_LABEL).style(move |theme: &Theme| {
-        let t = theme::tokens(theme);
-        text::Style { color: Some(if active { tone.color(t) } else { t.ink_muted }), ..text::Style::default() }
-    }))
-    .center(Fill);
-    stack![ground, inset, words].boxed()
-}
-
-/// `X` / `Shift+X` / the mouse wheel mid-drag: the next (or previous) copies count. A radial group in the air takes it as its
-/// own count (a group from the bin also sets the count for the next one; a picked-up group keeps its own); otherwise it is the
-/// count of the next part placed.
+/// `X` / `Shift+X` / the mouse wheel mid-drag: the next (or previous) copies count, taken by a radial group in the air, else it is
+/// the count of the next part placed.
 pub fn cycle_symmetry(ctx: &mut BuildCtx<'_>, forward: bool) {
     let step = |n: u8| {
         let at = SYMMETRY.iter().position(|(c, _)| *c == n).unwrap_or(0);
@@ -793,142 +735,5 @@ pub fn cycle_symmetry(ctx: &mut BuildCtx<'_>, forward: bool) {
         }
         // Nothing carried: the count for the next part. A part already on the rocket keeps its own (the Inspector's).
         None => ctx.drag.symmetry = step(ctx.drag.symmetry),
-    }
-}
-
-/// The copies and angle snap for the next radial part, shown only while one is being placed (the Fins tab, or one in hand). They
-/// never change a part already on the rocket: its own count is in the Inspector.
-fn copies_block<'a>(ctx: BuildRef<'a>) -> Element<'a, Message> {
-    let key = button(container(text("X").font(MONO).size(TEXT_LABEL)).padding([0.0, 4.0]).style(theme::keycap))
-        .padding(0)
-        .style(|_, _| button::Style::default())
-        .on_press(Message::CycleSymmetry(true));
-    let help =
-        Tip::new("Copies of the next part").body("Fins, lugs and pods you place next. A part already on the rocket keeps its own count, set in the Inspector.");
-    let head = row![help.over(label("COPIES · NEXT PART"), iced::widget::tooltip::Position::Top), Space::new().width(Fill), key].align_y(iced::Center);
-    // A group picked up off the rocket is shown with its own count; otherwise it is the count the next part gets.
-    let shown = ctx.drag.radial.as_ref().map_or(ctx.drag.symmetry, |d| d.count);
-    let count = row![
-        canvas_widget(SymmetryGlyph { count: shown }).width(22).height(22),
-        segmented_dense(&SYMMETRY, shown, Message::Symmetry, Dense { height: 26.0, pad: 7.0, size: 12.0 }, true)
-    ]
-    .spacing(SPACE_2)
-    .align_y(iced::Center);
-    let snap = row![
-        text("Angle snap").size(TEXT_BODY).style(theme::muted),
-        Space::new().width(Fill),
-        segmented_dense(&ANGLE_SNAP, ctx.drag.angle_snap, Message::AngleSnap, Dense { height: 22.0, pad: 6.0, size: 11.0 }, false)
-    ]
-    .align_y(iced::Center);
-    container(column![head, count, snap].spacing(SPACE_2)).padding(theme::PAD_PANEL).width(Fill).boxed()
-}
-
-/// The size line of an internal part, in the unit set's units. Diameters that follow the part it goes in (`inner`, its bore) are
-/// shown resolved.
-fn internal_size(kind: &InternalKind, inner: Option<f64>, u: UnitSystem) -> String {
-    let dia = |v: Option<f64>| v.or(inner).map_or("Ø auto".to_string(), |d| format!("Ø{}", len(d, u)));
-    match *kind {
-        InternalKind::InnerTube { outer_diameter, length, .. } => format!("Ø{} × {}", len(outer_diameter, u), len(length, u)),
-        InternalKind::Bulkhead(b) => format!("{} × {}", dia(b.outer_diameter), len(b.disc.thickness, u)),
-        InternalKind::Coupler { outer_diameter, length, .. } => format!("{} × {}", dia(outer_diameter), len(length, u)),
-        InternalKind::Parachute { diameter, line_count, .. } => format!("Ø{} · {line_count} lines", len(diameter, u)),
-        InternalKind::Streamer { length, width, .. } => format!("{} × {}", len(width, u), len(length, u)),
-        InternalKind::ShockCord { length, .. } => format!("{} long", len(length, u)),
-        InternalKind::MassComponent { mass, length, .. } => format!("{} · {}", with_unit_scaled(mass, Quantity::Mass, u, 0), len(length, u)),
-        InternalKind::EjectionCharge { ref setup } => {
-            let charge = setup.charge.map_or("auto".to_string(), |c| with_unit_scaled(c, Quantity::Mass, u, 1));
-            format!("{charge} · {}", setup.role.name().to_lowercase())
-        }
-    }
-}
-
-/// The magnifier in the search field.
-struct Magnifier;
-
-impl<M> canvas::Program<M> for Magnifier {
-    type State = ();
-
-    fn draw(&self, _: &(), renderer: &Renderer, theme: &Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let stroke = Stroke::default().with_color(theme::tokens(theme).ink_faint).with_width(1.25);
-        frame.stroke(&Path::circle(Point::new(5.5, 5.5), 4.0), stroke);
-        frame.stroke(&Path::line(Point::new(8.5, 8.5), Point::new(12.5, 12.5)), stroke);
-        vec![frame.into_geometry()]
-    }
-}
-
-/// The symmetry glyph: `count` spokes around a small ring, in `accent`.
-struct SymmetryGlyph {
-    count: u8,
-}
-
-impl<M> canvas::Program<M> for SymmetryGlyph {
-    type State = ();
-
-    fn draw(&self, _: &(), renderer: &Renderer, theme: &Theme, bounds: Rectangle, _: mouse::Cursor) -> Vec<Geometry> {
-        let mut frame = Frame::new(renderer, bounds.size());
-        let stroke = Stroke::default().with_color(theme::tokens(theme).accent).with_width(1.5);
-        let c = Point::new(bounds.width / 2.0, bounds.height / 2.0);
-        let r = bounds.width.min(bounds.height) / 2.0 - 1.0;
-        for k in 0..self.count.max(1) {
-            let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * f32::from(k) / f32::from(self.count.max(1));
-            frame.stroke(&Path::line(Point::new(c.x + a.cos() * r * 0.35, c.y + a.sin() * r * 0.35), Point::new(c.x + a.cos() * r, c.y + a.sin() * r)), stroke);
-        }
-        frame.stroke(&Path::circle(c, r * 0.3), stroke);
-        vec![frame.into_geometry()]
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bowshock_ui::ui::size_label;
-    use bowshock_ui::units::UnitSystem;
-
-    #[test]
-    fn defaults_follow_the_reference_diameter() {
-        let cat = axial_catalogue();
-        let (nose, tube, transition) = (&cat[0].1, &cat[5].1, &cat[6].1);
-        assert_eq!(size_label(tube, UnitSystem::MM_G_S), "Ø76.2 × 600.0");
-        assert_eq!(size_label(transition, UnitSystem::MM_G_S), "Ø76.2 → Ø54.0 × 76.2");
-        assert_eq!(sized(nose, Some(0.1)).fore_diameter().max(sized(nose, Some(0.1)).aft_diameter()), 0.1);
-        // A transition keeps its ratio and its length.
-        let big = sized(transition, Some(0.1524));
-        assert_eq!(size_label(&big, UnitSystem::MM_G_S), "Ø152.4 → Ø108.0 × 76.2");
-        assert_eq!(sized(tube, None), *tube);
-    }
-
-    #[test]
-    fn size_lines_follow_the_kit() {
-        let coupler = &structure_catalogue()[2].1;
-        assert_eq!(internal_size(&structure_catalogue()[1].1, None, UnitSystem::MM_G_S), "Ø auto × 6.3");
-        let u = UnitSystem::MM_G_S;
-        assert_eq!(internal_size(coupler, None, u), "Ø auto × 152.4");
-        assert_eq!(internal_size(&mass_catalogue()[4].1, None, u), "100 g · 30.0");
-        // In a mixed set the lengths are inches and the mass kilograms in the same row.
-        let mixed = u.with(bowshock_ui::units::Family::Length, "in").with(bowshock_ui::units::Family::Mass, "kg");
-        assert_eq!(internal_size(&mass_catalogue()[4].1, None, mixed), "0.100 kg · 1.18");
-        // A charge says its grams (or auto) and its role.
-        let charge = recovery_catalogue().pop().unwrap().1;
-        assert_eq!(internal_size(&charge, None, u), "auto · primary");
-        let set = InternalKind::EjectionCharge { setup: bowshock_model::ChargeSetup { charge: Some(0.0026), ..Default::default() } };
-        assert_eq!(internal_size(&set, None, u), "2.6 g · primary");
-    }
-
-    #[test]
-    fn the_bin_offers_an_ejection_charge_that_goes_at_the_fore_end_of_the_forward_tube() {
-        let (name, kind) = recovery_catalogue().into_iter().last().unwrap();
-        assert_eq!(name, "Ejection charge");
-        assert!(matches!(&kind, InternalKind::EjectionCharge { setup } if *setup == bowshock_model::ChargeSetup::default()));
-        let mut r = bowshock_model::Rocket::default();
-        r.insert(0, axial_catalogue()[0].1.clone()).unwrap();
-        let tube = r.insert(1, PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap();
-        let host = items::host_for(&r, bowshock_app_core::Selection::None, items::zone_of(&kind)).unwrap();
-        assert_eq!(host, tube);
-        let first = items::default_offset(&r, host, &kind);
-        assert_eq!(first, 0.0);
-        let id = r.attach_internal(host, first, kind.clone()).unwrap();
-        assert!(r.charge_setup(id).is_some());
-        assert!((items::default_offset(&r, host, &kind) - (0.6 - bowshock_model::CHARGE_LENGTH)).abs() < 1e-9, "the second goes aft");
     }
 }

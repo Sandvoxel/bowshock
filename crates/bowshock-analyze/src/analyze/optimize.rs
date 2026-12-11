@@ -1,11 +1,5 @@
-//! The design optimiser: moves up to four dimensions of the rocket to reach a goal (apogee, margin, landing distance, mass…)
-//! while keeping constraints (margin band, rail-exit speed, Mach, flutter margin, apogee ceiling).
-//!
-//! Pure and off the UI thread: [`run`] evaluates candidate designs by flying them with the same simulation the Simulate screen
-//! uses and searches with the Nelder–Mead downhill simplex (Nelder & Mead, *Computer Journal* 7, 1965; coefficients
-//! α = 1, γ = 2, ρ = ½, σ = ½) in the unit box of the variables. Constraints enter as an exterior quadratic penalty
-//! (`1e3·Σ violation²`, each violation normalised by its limit), the standard way to give a derivative-free simplex search
-//! constraints (Box, *Computer Journal* 8, 1965). The initial simplex is evaluated in parallel.
+//! The design optimiser: moves up to four dimensions of the rocket toward a goal (apogee, margin, landing distance, mass…) within constraints (margin band, rail-exit speed, Mach, flutter margin, apogee ceiling).
+//! Pure and off the UI thread: [`run`] flies candidates with the Simulate screen's simulation and searches by Nelder–Mead (1965; α=1, γ=2, ρ=σ=½) in the variables' unit box, constraints as an exterior quadratic penalty (Box 1965).
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;

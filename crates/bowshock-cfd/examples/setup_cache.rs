@@ -1,14 +1,8 @@
-//! `setup_cache`: the per-point set-up of a GPU runner when one call follows another (a Mach table: one `Analysis::run` per node), on the tiny ANF sector grid.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example setup_cache -- [--calls 4] [--iters 100] [--precision f32|df32]
-//! ```
-//!
-//! One line per call: the host grid + solver build of `Case3::build_solver` (what `GpuRunner3::new` did) next to `Case3::build_solver_cached` (what it does now:
-//! the grid of `cache3::shared()`), the runner's build / context / upload seconds, and the wall time of `new` + `iters` iterations (the first call compiles the kernels).
+//! `setup_cache`: the per-point set-up of a GPU runner when one call follows another (a Mach table), on the tiny ANF sector grid: host grid + solver build of `Case3::build_solver` next to `build_solver_cached`, the runner's build / context / upload seconds and the wall time of `new` + `iters` iterations.
+//! `cargo run --release -p bowshock-cfd --example setup_cache -- [--calls 4] [--iters 100] [--precision f32|df32]`
 
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::gpu3::GpuRunner3;
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
 use bowshock_cfd::solver::gpu::Precision;
 use std::time::Instant;
 

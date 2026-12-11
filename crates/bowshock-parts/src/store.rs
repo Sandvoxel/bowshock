@@ -1,11 +1,5 @@
-//! The binary catalog container: the bundled snapshot (packed from `data/parts` at build time, see [`raw`](crate::raw)), cached
-//! downloads and server files.
-//!
-//! | bytes  | content |
-//! |--------|---------|
-//! | 0..8   | the magic `BSPARTS\0` ([`MAGIC`]) |
-//! | 8..10  | the format version, `u16` little-endian ([`VERSION`]) |
-//! | 10..   | the [`Catalog`] as CBOR, compressed as a raw deflate stream |
+//! The binary catalog container: the magic `BSPARTS\0` ([`MAGIC`]), a `u16` little-endian version ([`VERSION`]), then the
+//! [`Catalog`] as CBOR in a raw deflate stream.
 
 use crate::catalog::{Catalog, CatalogError};
 use flate2::read::DeflateDecoder;

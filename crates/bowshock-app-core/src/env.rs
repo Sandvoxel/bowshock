@@ -63,9 +63,8 @@ pub struct Env {
     /// Download satellite imagery for the Simulate map and 3D replay: in the windowed app, and in a headless run or a test only
     /// with `BOWSHOCK_IMAGERY=1` (`BOWSHOCK_IMAGERY=0` switches it off in the windowed app too).
     pub fetch_imagery: bool,
-    /// Where downloaded imagery tiles are kept for offline use: `BOWSHOCK_IMAGERY_CACHE`, else the platform cache directory's
-    /// `bowshock/imagery` when [`Env::fetch_imagery`] is on. `None` with fetching off: no imagery at all (a headless drive draws the
-    /// procedural ground, the same on every machine).
+    /// Where downloaded imagery tiles are cached: `BOWSHOCK_IMAGERY_CACHE`, else the platform cache directory's `bowshock/imagery` when
+    /// [`Env::fetch_imagery`] is on. `None` with fetching off (no imagery; a headless drive draws the procedural ground).
     pub imagery_cache: Option<PathBuf>,
     /// `BOWSHOCK_CAPTURE_PNG`: where the 4K capture is written.
     #[cfg(any(test, feature = "test-support"))]

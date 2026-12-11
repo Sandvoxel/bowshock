@@ -1,6 +1,5 @@
-//! The motor chooser's modal: a dimmed backdrop and a card about 80 % of the window (at least 900 × 600 px) with the header (what
-//! it is for, the stage tabs, the mount it fits), the three regions (filters, results, detail) and the footer (the file loader, the
-//! key hints, the name and the buttons).
+//! The motor chooser's modal: a dimmed backdrop and a card (about 80 % of the window, at least 900 × 600 px) with header,
+//! the three regions and the footer.
 
 use iced::widget::{column, container, mouse_area, responsive, row, stack, text, text_input, Space};
 use iced::{Background, Center, Color, Element, Fill, Widget};

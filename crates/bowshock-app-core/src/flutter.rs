@@ -1,7 +1,5 @@
-//! The fin flutter estimate of a rocket as the app shows it: one [`FinStock`] per fin set the simulation flies (its panel and the
-//! shear modulus of its stock, with where that number comes from) flown along the configuration's nominal flight by
-//! `bowshock_sim::flutter`. The Analyze screen and the inspector's health chip both take their numbers from here, so they always
-//! agree on the margin.
+//! The fin flutter estimate as the app shows it: one [`FinStock`] per simulated fin set (panel and stock shear modulus) flown along the nominal flight
+//! by `bowshock_sim::flutter`; the Analyze screen and the inspector chip share it.
 
 use bowshock_model::{PartId, Rocket};
 use bowshock_sim::flutter::{FlutterFin, FlutterGeometry, FlutterInputs, FlutterTrace, FlutterWarning};
@@ -170,9 +168,8 @@ mod tests {
         assert!((own.fin.shear_modulus - 6.0e9).abs() < 1.0 && own.overridden);
     }
 
-    /// The freeform plywood fins of the HYPERLOC L2 `.ork` (fins `Aircraft plywood (LOC)`, 725 kg/m³, nearest to cardboard in the
-    /// table; tubes and fillet cardboard): through the importer and the bridge they fly as plywood, with the tab noted, and the
-    /// estimate at the sea-level start agrees with the hand calculation of Martin's formula (67.9 m/s, see the sim bridge test).
+    /// The HYPERLOC L2 `.ork`'s freeform plywood fins (`Aircraft plywood (LOC)`, 725 kg/m³) fly as plywood; the sea-level estimate agrees with
+    /// the hand calculation of Martin's formula (67.9 m/s, see the sim bridge test).
     #[test]
     fn an_imported_plywood_ttw_fin_set_flies_with_plywood_stiffness_and_the_hand_calculated_flutter_speed() {
         let xml = "<openrocket><rocket><name>t</name><motorconfiguration configid=\"c1\" default=\"true\"/><subcomponents><stage><name>s</name><subcomponents>\

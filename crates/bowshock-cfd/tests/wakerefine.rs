@@ -1,32 +1,21 @@
-//! Wake and boattail grid refinement study (DESIGN3D item 65): which part of the base-wake grid sets the boattail pressure drag and the base pressure of a boattailed body.
-//!
-//! Models: `fox` (default; NASA TM X-2439 configuration 4, tangent ogive 2 d, cylinder 2 d, 10 degree boattail of 1 d, sting 0.13 d; boattail drag and base `Cp` of the data) and
-//! `arcas` (the long Arcas model of G-X4 without fins, `C_A,corr` of the data; the 1 in sting of the test with the token `sting`).
-//! `WR_MACHS` (comma list; default the Fox Mach numbers, `0.6,0.8` for `arcas`), `WR_VARIANTS` (comma list, default `base`), tokens joined by `+`:
-//! - `fox` / `arcas` (`sector`: the four-fin Coarse sector of G-X4 instead of the wedge), `euler` (Euler tier; the Fox default is RANS, Coarse tier at Re_D 0.5e6), `sting` (Arcas only);
-//! - `lvl<N>`, `ref<NN>` (`with_refinement(NN / 10)`), `iters<N>`;
-//! - region refinements of the base-wake grid: `seg<k>` the boattail cells, `cyl<k>` the cylinder cells, `wake<k>` the cells behind the base, `gap<k>` the rows between sting and base
-//!   radius, `njo<k>` the rows above the body, `dx<k>` the end-cell size at the nose tip, shoulder and base corner, `drw<k>` the first cell height (each divided / multiplied by `k`);
-//! - `near<L>_<n>`: the first `n` cells behind the base cover `L` diameters (`BaseGridParams::wake_near`); `rfar<k>`, `xdown<k>`: the outer radius and the outflow distance times `k`;
-//! - `twosided`: the gap rows clustered at both ends (the default on a sting now); `plain`: the end-cell size of the plain grid (without `BOATTAIL_DX_FACTOR`, the default of the Coarse and Fine tiers for a boattailed body).
-//!
-//! Prints `WR <variant> M<mach> ...` lines. Needs `BOWSHOCK_WEDGE_BACKEND=gpu` for the GPU.
+//! Wake and boattail grid refinement study: which part of the base-wake grid sets the boattail pressure drag and base pressure; models `fox` (default, TM X-2439 configuration 4) and `arcas` (long model without fins), variants of `WR_VARIANTS` joined by `+`
+//! (`sector`, `euler`, `sting`, `lvl<N>`, `ref<NN>`, `iters<N>`, region refinements `seg|cyl|wake|gap|njo|dx|drw<k>`, `near<L>_<n>`, `rfar<k>`, `xdown<k>`, `twosided`, `plain`); `WR_MACHS`; prints `WR <variant> M<mach> ...` lines.
 #[path = "fin_gates/common.rs"]
 mod common;
 #[path = "fin_gates/rockets.rs"]
 mod rockets;
 
 use bowshock_cfd::cases::subsonic::fox_tm_x2439 as fox;
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
-use bowshock_cfd::engine::run3::{wall_samples, Wall};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
+use bowshock_cfd::engine::three_d::run::{wall_samples, Wall};
 use bowshock_gasdynamics::{arcas, arcas_stab};
 use common::{tier, Session, Solved, TierKind};
 use rockets::arcas_rocket;
 
 const STING_ARCAS: f64 = 0.5 / 2.25;
 
-fn host(s: &Session) -> &bowshock_cfd::solver::solver3::Solver3 {
+fn host(s: &Session) -> &bowshock_cfd::solver::three_d::solver::Solver3 {
     match s {
         Session::Cpu(sol) => sol,
         #[cfg(feature = "gpu")]

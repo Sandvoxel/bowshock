@@ -1,6 +1,5 @@
-//! Preferences > Editor: how a part is put down in the Build screen. Drag and drop (the default) ends a carry when the button is
-//! released; click to place keeps the part in hand after you let go and puts it down on the next click (the Kerbal Space Program
-//! editor's way). Either applies to every part, from the parts bin or picked up off the rocket, in the viewport and Station Lanes.
+//! Preferences > Editor: how a part is put down in Build: drag and drop (default) or click to place, which keeps the part in
+//! hand until the next click.
 
 use iced::Element;
 

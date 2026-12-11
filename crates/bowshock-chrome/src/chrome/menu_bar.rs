@@ -1,8 +1,5 @@
-//! The File / Edit / View menu bar: the three labels in the top bar and the dropdown that hangs under the open one.
-//!
-//! The dropdown is an overlay over the whole window: a scrim that closes it, the panel under its label, and the label row drawn
-//! again above the scrim at exactly the place it has in the top bar, so the pointer can move onto another label (which switches
-//! menus) or click the open one (which closes it). Every x position comes from the constants below, which the top bar uses too.
+//! The File / Edit / View menu bar: the labels in the top bar and the dropdown under the open one, an overlay with a scrim.
+//! The label row is drawn again above the scrim at the same place; x positions come from the constants below, shared with the top bar.
 
 use iced::widget::{button, column, container, mouse_area, row, text, Space, Stack};
 use iced::{Background, Center, Element, Fill, Padding, Theme, Widget};

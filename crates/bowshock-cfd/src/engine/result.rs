@@ -16,7 +16,7 @@ pub enum StopReason {
     /// crosses that mean.
     MeanStationary,
     /// The monitored forces converge geometrically and the extrapolated remaining change is below the tolerance (the 3D runners' drift rule,
-    /// [`bowshock_cfd::engine::case3::Numerics3::drift_block`]).
+    /// [`bowshock_cfd::engine::three_d::case::Numerics3::drift_block`]).
     Settled,
     /// The residual stopped decreasing.
     ResidualPlateau,
@@ -24,7 +24,7 @@ pub enum StopReason {
     MaxIterations,
     /// The state became non-finite or non-physical.
     NonFinite,
-    /// The 3D runners' fail-fast rule ended a run that shows the signs of one that will not settle ([`bowshock_cfd::engine::run3::StopRule3`], DESIGN3D item 71); the state is not a solution.
+    /// The 3D runners' fail-fast rule ended a run that shows the signs of one that will not settle ([`bowshock_cfd::engine::three_d::run::StopRule3`], DESIGN3D item 71); the state is not a solution.
     GaveUp,
     /// The progress callback asked the run to stop ([`bowshock_cfd::progress::ProgressSink`]); the state is not a solution.
     Cancelled,

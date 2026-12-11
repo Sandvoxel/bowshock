@@ -1,0 +1,255 @@
+//! The centre: the bar of the plots' tools, the linked plots, the landing map and the table.
+
+use std::time::Instant;
+
+use iced::widget::{column, container, responsive, row, scrollable, text, tooltip, Space};
+use iced::{alignment, Element, Fill, Length, Theme, Widget};
+
+use super::left::export_menu;
+use super::muted;
+use crate::analyze::plots::Built;
+use crate::analyze::{Message, State};
+use bowshock_app_core::aero::{Analysis, Output};
+use bowshock_app_core::Ctx;
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::ui;
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::empty::empty;
+use bowshock_ui::widgets::field::rule;
+use bowshock_ui::widgets::glyph::Tone;
+use bowshock_ui::widgets::ground_track::GroundTrackView;
+use bowshock_ui::widgets::plot::{self, PlotView, Readout};
+use bowshock_ui::widgets::tip::Tip;
+
+const NO_PARTS: &str = "the rocket has no parts";
+
+/// What the Flutter analysis is, said once behind its `i`.
+const FLUTTER_ABOUT: &str = "Martin (NACA TN 4197) bending–torsion estimate, preliminary-design accuracy. The flutter speed of each fin set comes from its planform, thickness and the shear modulus of its stock, in the air at every moment of the flight up to apogee, and is set against the rocket's speed; the lowest ratio decides. The fin root is taken as clamped, as for a glued or through-the-wall fin; a tab earns no credit.";
+/// What the Altitude analysis is, said once behind its `i`.
+const ALTITUDE_ABOUT: &str = "The same rocket at 0, 3, 6, 9 and 12 km above sea level in the standard atmosphere, and at the launch site of the selected flight when its air differs (dashed). Only the Reynolds number changes between the curves: thinner air has a lower Reynolds number at the same Mach number, so on a smooth finish skin friction, and with it Cd, is higher aloft (a rough finish is limited by its roughness, not by the Reynolds number, and stays nearly flat), while the wave drag, the normal force slope and the centre of pressure are Mach effects and barely move. Power-on Cd has the first stage's motor burning at its average thrust (Moore and Hymer's jet base-drag correlation) and is drawn when that motor is known. Export > CSV writes the Mach × altitude table: Cd power-off and power-on, CNα and the CP station, a column per altitude.";
+/// What the Monte Carlo varies, said once behind its `i`.
+const DISPERSION_ABOUT: &str =
+    "Each run flies the rocket with its inputs varied at random by one-sigma spreads: wind 1 m/s and 10°, rail tilt 1°, thrust 3 %, dry mass 2 %, plus the aerodynamic model-form uncertainty (drag, normal force and centre of pressure, measured against wind-tunnel and flight data). The thrust is varied about 2.7 % less than the certified impulse, what repeat tests of production motors delivered, so the runs centre a little below the single flight, which flies the certified impulse.";
+
+/// `just now`, `12 s ago`, `3 min ago`.
+fn ago(at: Instant) -> String {
+    let s = at.elapsed().as_secs();
+    match s {
+        0..=4 => "just now".to_string(),
+        5..=59 => format!("{s} s ago"),
+        _ => format!("{} min ago", s / 60),
+    }
+}
+
+fn framed<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
+    container(content).width(Fill).height(Fill).style(theme::ground).boxed()
+}
+
+fn centred<'a>(message: &'static str) -> Element<'a, Message> {
+    container(text(message).size(TEXT_BODY).style(theme::muted)).center(Fill).boxed()
+}
+
+pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
+    if state.analysis == Analysis::Optimize {
+        return state.optimize.centre(ctx);
+    }
+    // Nothing to analyse: one message and the one way out. The method, conditions and exports have nothing to act on.
+    if let Some(why) = &state.error {
+        let message = format!("Cannot analyse: {why}");
+        let block = empty(message).action("Go to Build", Message::GoToBuild);
+        return if why == NO_PARTS { block.into() } else { block.tone(Tone::Err).into() };
+    }
+    #[cfg(feature = "cfd")]
+    if let Some(solving) = crate::analyze::solve_view::centre(state, ctx) {
+        return solving;
+    }
+    #[cfg(feature = "cfd")]
+    if let Some(flow) = crate::analyze::flow_view::centre(state, ctx) {
+        return flow;
+    }
+    let (Some(out), Some(built)) = (state.output(), state.built.as_ref()) else {
+        return centred("Solving…");
+    };
+    let body: Element<'a, Message> = if state.show_table {
+        container(framed(table(state))).padding([0.0, SPACE_3]).height(Fill).boxed()
+    } else if out.analysis == Analysis::Dispersion {
+        dispersion(state, built)
+    } else {
+        container(
+            PlotView::new(&built.group, &state.plot)
+                .selection_chip(true)
+                .readout(Readout::Off)
+                .names_on_hover(true)
+                .last_x_labels_only(true)
+                .element()
+                .map(Message::Plot),
+        )
+        .width(Fill)
+        .height(Fill)
+        .boxed()
+    };
+    column![
+        bar(
+            state,
+            #[cfg(feature = "cfd")]
+            ctx,
+            out,
+            built
+        ),
+        body
+    ]
+    .height(Fill)
+    .boxed()
+}
+
+/// The bar over the plots, the tools of the plots and the only words about them: what the analysis is (behind an `i`), the zoom
+/// breadcrumb while zoomed, what the shading is, the CP and CG overlay, `Export` and the `?` with what the keys do.
+fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output, built: &'a Built) -> Element<'a, Message> {
+    let mut cells: Vec<Element<'a, Message>> = Vec::new();
+    let about = match out.analysis {
+        Analysis::Flutter => Some(("how this is estimated", "flutter_about", FLUTTER_ABOUT)),
+        Analysis::Dispersion => Some(("what varies", "dispersion_about", DISPERSION_ABOUT)),
+        Analysis::Altitude => Some(("what changes with altitude", "altitude_about", ALTITUDE_ABOUT)),
+        _ => None,
+    };
+    if let Some((label, key, paragraph)) = about {
+        cells.push(muted(label, TEXT_LABEL));
+        cells.push(state.infos.view(key, paragraph, Message::Info));
+    }
+    // The zoom breadcrumb is there only while zoomed: the full range is what the axis already says.
+    if !state.show_table && state.plot.is_zoomed() {
+        cells.push(plot::header_parts(&built.group, &state.plot, true).0.map(Message::Plot).boxed());
+    }
+    cells.push(Space::new().width(Fill).boxed());
+    if !state.show_table {
+        if let Some(beyond) = &built.beyond {
+            cells.push(text(beyond.as_str()).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed());
+        }
+    }
+    if state.omitted > 0 {
+        cells.push(chip(Severity::Info, format!("Showing {} of {} configurations", out.runs.len(), out.runs.len() + state.omitted)).into());
+    }
+    if let Some(note) = &state.skipped_note {
+        cells.push(chip(Severity::Warn, note.as_str()).into());
+    }
+    if !state.show_table && matches!(out.analysis, Analysis::Aerodynamics | Analysis::Stability) {
+        let on = state.show_cpcg;
+        let toggle = push("CP · CG", if on { Weight::Secondary } else { Weight::Ghost })
+            .small()
+            .tooltip(if on { "Hide the CP and CG curves" } else { "Draw the CP and CG curves under the margin plot" })
+            .on_press(Message::CpCg(!on));
+        cells.push(toggle.into());
+    }
+    cells.push(export_menu(
+        state,
+        #[cfg(feature = "cfd")]
+        ctx,
+    ));
+    if !state.show_table {
+        cells.push(help_mark(state, out, built));
+    }
+    container(row(cells).spacing(SPACE_3).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
+}
+
+/// The `?`: what the keys and the pointer do on the plots, what the lines are that the panel does not list, and how the numbers
+/// were made.
+fn help_mark<'a>(state: &State, out: &Output, built: &Built) -> Element<'a, Message> {
+    let mut tip = Tip::new("Reading the plots");
+    if out.analysis != Analysis::Dispersion {
+        tip = tip.body("Move over a plot: the guide line follows, and the values at that point are in the right panel.");
+    }
+    tip = tip.body("Drag along the x axis to select a range, Enter zooms to it, Esc steps back, a double-click returns to the full range.");
+    for line in &built.help {
+        tip = tip.body(line.clone());
+    }
+    let busy = if state.pending { "solving…".to_string() } else { state.computed_at.map_or_else(String::new, ago) };
+    let took = if out.elapsed.as_millis() < 1000 { format!("{} ms", out.elapsed.as_millis().max(1)) } else { format!("{:.1} s", out.elapsed.as_secs_f64()) };
+    tip = tip.line(format!("{} · computed on CPU in {took} · {busy}", out.points_text()));
+    let mark: Element<'a, Message> =
+        container(text("?").font(MONO).size(TEXT_LABEL).style(theme::muted)).padding([2.0, SPACE_2]).style(theme::outlined(|t| t.line_200)).boxed();
+    tip.over(mark, tooltip::Position::Bottom)
+}
+
+fn dispersion<'a>(state: &'a State, built: &'a Built) -> Element<'a, Message> {
+    let map: Element<'a, Message> = match &built.ground {
+        Some(ground) => {
+            framed(GroundTrackView::new(ground, None).ring_labels(false).scale_bar(true).names_on_hover(true).element().map(|_| Message::Ignore).boxed())
+        }
+        None => Space::new().boxed(),
+    };
+    let caption = |s: &'static str| -> Element<'a, Message> { container(ui::label(s)).padding([SPACE_2, SPACE_3]).boxed() };
+    column![
+        caption("LANDING SCATTER · 95 % ELLIPSE · PAD AT CENTRE"),
+        container(map).padding([0.0, SPACE_3]).height(Length::FillPortion(3)),
+        container(
+            PlotView::new(&built.group, &state.plot)
+                .selection_chip(true)
+                .readout(Readout::Off)
+                .names_on_hover(true)
+                .last_x_labels_only(true)
+                .element()
+                .map(Message::Plot)
+        )
+        .padding([SPACE_2, 0.0])
+        .width(Fill)
+        .height(Length::FillPortion(2)),
+    ]
+    .height(Fill)
+    .boxed()
+}
+
+/// Width in px of a character of the table's 12 px mono text, and the padding each side of a column: roomy while the table fits
+/// the centre, tight when it would not (it then scrolls sideways for the rest).
+const CHAR_W: f32 = 7.4;
+const CELL_PAD: f32 = 8.0;
+const CELL_PAD_TIGHT: f32 = 4.0;
+/// Room kept at the right of the table for the vertical scroll bar, so the last column is never under it.
+const SCROLL_GUTTER: f32 = 12.0;
+
+fn table<'a>(state: &'a State) -> Element<'a, Message> {
+    let Some(table) = &state.table else { return Space::new().boxed() };
+    // Each column is as wide as its widest cell or heading, padded, so neighbours never touch; numbers are right-aligned under
+    // right-aligned headings, the configuration's name on the left.
+    let content = move |pad: f32| -> Vec<f32> {
+        (0..table.headers.len())
+            .map(|c| {
+                let longest =
+                    table.rows.iter().filter_map(|r| r.get(c)).map(|s| s.chars().count()).chain([table.headers[c].chars().count()]).max().unwrap_or(1);
+                longest as f32 * CHAR_W + 2.0 * pad
+            })
+            .collect()
+    };
+    responsive(move |size: iced::Size| -> Element<'a, Message> {
+        let roomy = content(CELL_PAD);
+        let pad = if roomy.iter().sum::<f32>() + SCROLL_GUTTER <= size.width { CELL_PAD } else { CELL_PAD_TIGHT };
+        let widths = content(pad);
+        let cell = |s: &str, c: usize, header: bool| -> Element<'a, Message> {
+            let t = text(s.to_string())
+                .font(MONO)
+                .size(if header { TEXT_LABEL } else { 12.0 })
+                .width(Length::Fixed(widths[c] - 2.0 * pad))
+                .wrapping(text::Wrapping::None)
+                .align_x(if c == 0 { alignment::Horizontal::Left } else { alignment::Horizontal::Right });
+            let t = container(t).padding([0.0, pad]);
+            (if header {
+                t.style(|theme: &Theme| container::Style { text_color: Some(theme::tokens(theme).ink_faint), ..container::Style::default() })
+            } else {
+                t
+            })
+            .boxed()
+        };
+        let head = row(table.headers.iter().enumerate().map(|(c, h)| cell(h, c, true)).collect::<Vec<_>>()).padding([SPACE_2, 0.0]);
+        let rows = column(table.rows.iter().map(|r| row(r.iter().enumerate().map(|(c, s)| cell(s, c, false)).collect::<Vec<_>>()).boxed()).collect::<Vec<_>>())
+            .spacing(2)
+            .padding(iced::Padding { top: 0.0, right: 0.0, bottom: SPACE_3, left: 0.0 });
+        let both = scrollable::Direction::Both {
+            vertical: scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1),
+            horizontal: scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1),
+        };
+        let grid = container(column![head, rule(), rows]).padding(iced::Padding { right: SCROLL_GUTTER, ..iced::Padding::ZERO });
+        scrollable(grid).direction(both).style(theme::scroll).width(Fill).height(Fill).boxed()
+    })
+    .boxed()
+}

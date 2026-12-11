@@ -1,54 +1,5 @@
-//! Fin flutter: the bending–torsion flutter boundary of a thin flat fin panel by Martin, *Summary of Flutter Experiences as a
-//! Guide to the Preliminary Design of Lifting Surfaces on Missiles* (NACA TN 4197, 1958), in the form Bennett gives in *Fin
-//! Flutter Analysis Revisited (Again)* (2023). It is a preliminary-design estimate: an empirical fit to flutter tests of thin
-//! panels, not a structural model of the fin.
-//!
-//! # The method
-//!
-//! ```text
-//! V_f = a sqrt( G / ( D_N AR³ / ((t/c)³ (AR + 2)) · (λ + 1)/2 · p/p0 ) )        D_N = 24 ε κ p0 / π
-//! ```
-//!
-//! * `a` and `p` are the speed of sound and static pressure where the rocket is, `p0 = 101 325 Pa`, `κ = 1.4`.
-//! * `AR = b²/S` is the aspect ratio of one panel (exposed span `b`, panel area `S`), `λ = c_t/c_r` its taper ratio and
-//!   `t/c = t/c_r` its thickness ratio at the root.
-//! * `ε = C_x/c_r − 1/4` is how far the panel's area centroid lies behind the quarter chord of the root, as a fraction of the
-//!   root chord (`C_x` measured from the root leading edge). For a trapezoid with tip chord `c_t` and sweep length `m` (the tip
-//!   leading edge's distance behind the root's) `C_x = (m (c_r + 2c_t) + c_r² + c_r c_t + c_t²) / (3 (c_r + c_t))`. A
-//!   rectangle has `ε = 1/4` (`D_N = 270.9 kPa`, 39.29 psi); Bennett's swept example (`c_r` 7.5, `c_t` 2.5, `m` 4.285, span 3
-//!   in) has `ε = 0.349` and `D_N = 54.9 psi`.
-//! * `G` is the shear modulus of the fin stock.
-//!
-//! The often-quoted hobby form `V_f = a sqrt(G / (1.337 AR³ p (λ+1) / (2 (AR+2) (t/c)³)))` takes `1.337 = D_N / (2 p0)` at
-//! `ε = 1/4` (the `(λ+1)/2` halving already folded in) and then halves the denominator again, which over-states `V_f` by
-//! `√2`; it also ignores the sweep through `ε`. This module uses the full form above.
-//!
-//! # How a fin becomes the inputs ([`FlutterGeometry::of`])
-//!
-//! * A trapezoid is taken as drawn. A free-form fin reaches the simulation as the trapezoid with its root chord, span, area
-//!   and centroid (see [`crate::from_model`]), so its `AR`, `ε` and taper come from the real outline's area and centroid.
-//! * An elliptical fin has `ε = 1/4` and the pseudo tip chord that gives the trapezoid with its root and span the same area
-//!   (`c_t = (π/2 − 1) c_r`).
-//! * The thickness is the section's mean: `t` for a square edge, `t (1 − (1 − π/4) t/c̄)` for rounded edges (`c̄` the mean
-//!   chord), `0.685 t` for a symmetric four-digit NACA airfoil (its area is `0.685 t c`). The method is for a flat plate; the
-//!   mean thickness is the plate of the same material volume, never more than the torsion-equivalent (cube-mean) thickness, so
-//!   it errs on the low, conservative side. Fins of tapering thickness are not modelled (the document has one thickness).
-//! * Tube fins are not panels and have no estimate here.
-//! * The root is taken as clamped: Martin's panels were fixed at the root, which is how a fin that is glued along its root, filleted
-//!   or through-the-wall (a tab to the motor mount) is built. The estimate does not change with a tab and takes no credit for one.
-//!
-//! # Along a flight ([`FlutterTrace`])
-//!
-//! `V_f` scales with `a/√p`, so it rises as the air thins, while the rocket's speed peaks near burnout. The margin `V_f / V` is
-//! therefore evaluated at every sample of the flight up to apogee, with the air of the launch site's atmosphere at the sample's
-//! altitude; the minimum is the flight's flutter margin, wherever it falls (often the fast, low-altitude transonic part of the
-//! boost rather than the point of maximum speed higher up).
-//!
-//! # Limits ([`FlutterWarning`])
-//!
-//! Martin's data do not support the estimate above Mach 1.5. Planforms with an extreme aspect or thickness ratio, or a
-//! centroid ahead of the quarter chord (`ε` ≤ 0, where the formula has no finite answer; `ε` is held at [`MIN_EPSILON`]),
-//! are flagged.
+//! Fin flutter: the bending-torsion boundary of a thin flat fin panel (Martin, NACA TN 4197, 1958; Bennett 2023): a preliminary-design empirical estimate,
+//! `V_f = a sqrt(G / (D_N AR^3 / ((t/c)^3 (AR + 2)) (lambda + 1)/2 p/p0))`, `D_N = 24 eps kappa p0 / pi`; valid to Mach 1.5; no tube fins.
 
 use std::fmt;
 

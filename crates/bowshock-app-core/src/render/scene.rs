@@ -1,10 +1,5 @@
-//! The shader widget program: input handling (camera navigation) and the per-frame primitive handed to the GPU pipeline.
-//!
-//! Navigation (design/components/Navigation): right-drag orbits, middle-drag pans, `Alt` + right-drag rolls, the wheel zooms about
-//! the cursor, a trackpad's two-finger scroll orbits (pan in Profile), with `Shift` it pans and with `Cmd`/`Ctrl` it zooms.
-//! A pinch zooms about the cursor (the vendored iced forwards winit's `PinchGesture`; `widgets::pinch`). Rotate gestures are not
-//! forwarded, so `Alt` + right-drag is the roll, and `Cmd`/`Ctrl` + scroll is the zoom for machines the gesture does not reach.
-//! The left button belongs to the selection and manipulation overlays above.
+//! The shader widget program: camera navigation (right-drag orbits, middle-drag pans, `Alt` + right-drag rolls, wheel and pinch
+//! zoom) and the per-frame primitive handed to the GPU pipeline. The left button belongs to the overlays above.
 
 use std::fmt;
 use std::sync::Arc;
@@ -71,22 +66,19 @@ impl Instance {
     }
 }
 
-/// The procedural daytime surroundings drawn behind the mesh (the Simulate replay's launch site): a textured ground plane with a
-/// metric grid, the pad and haze, a sky with a sun and a cloud deck. World `-Z` is up (the replay's frame), the ground is the plane
-/// `z = ground` of the environment's frame. Everything is computed per pixel in `environment.wgsl`.
+/// The procedural daytime surroundings behind the mesh (the replay's launch site): ground with a metric grid, pad, haze, sky, sun and
+/// clouds, computed per pixel in `environment.wgsl`. World `-Z` is up; the ground is the plane `z = ground`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Environment {
     /// `z` of the ground plane in the environment's frame (m).
     pub ground: f32,
-    /// Where the scene's coordinates (camera, instances, dynamic geometry) are measured from in the environment's frame. The
-    /// replay measures them from the rocket it follows: kilometres up, single-precision coordinates are half a millimetre apart,
-    /// coarser than the gaps that keep the mesh's nested surfaces apart, and they would fight in the depth buffer.
+    /// Where the scene's coordinates are measured from in the environment's frame: the replay uses the rocket it follows, since
+    /// kilometres up single-precision coordinates are coarser than the gaps between nested surfaces.
     pub origin: glam::Vec3,
 }
 
 /// Satellite imagery draped over the [`Environment`]'s ground: square levels centred on the pad, each [`GroundImagery::ratio`] times
-/// wider than the one inside it, sampled by ground position in `environment.wgsl` (the finest level that has imagery on top, the
-/// procedural ground wherever none has arrived).
+/// wider than the one inside it; the finest level with imagery shows, else the procedural ground.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GroundImagery {
     /// Identifies the set of levels (the site and the extent covered): the pipeline makes a new texture when it changes.
@@ -97,12 +89,10 @@ pub struct GroundImagery {
     pub half: f32,
     /// How many times wider each level is than the one inside it.
     pub ratio: f32,
-    /// One layer per level, finest first: `size × size` RGBA8 texels in rows from the north-west corner (east along a row, south
-    /// down the rows), the sRGB colour premultiplied by its coverage in alpha (0 where no imagery has arrived yet). Each carries a
-    /// revision that changes with its texels, so only changed layers are uploaded.
+    /// One layer per level, finest first: `size × size` premultiplied sRGB RGBA8 texels from the north-west corner (alpha 0: no imagery
+    /// yet), each with a revision that changes with its texels.
     pub layers: Vec<(u64, Arc<Vec<u8>>)>,
-    /// Where one more level, the last layer, is centred (m east and north of the pad), `half` either side: the finest imagery laid
-    /// over the concentric levels there. `None`: the layers are all concentric.
+    /// Where one more level, the last layer, is centred (m east and north of the pad), `half` either side. `None`: all concentric.
     pub focus: Option<[f32; 2]>,
 }
 
@@ -112,12 +102,10 @@ pub struct Scene {
     pub camera: Camera,
     pub tokens: Tokens,
     pub mesh: Arc<Mesh>,
-    /// Each drawing of the mesh: `[Instance::whole(Mat4::IDENTITY)]` in Build; one per body of each shown flight in the Simulate
-    /// replay.
+    /// Each drawing of the mesh: one identity instance in Build; one per body of each shown flight in the replay.
     pub instances: Vec<Instance>,
-    /// The cursor to show over the model (a grab hand over a part, a resize arrow over a handle). Reported here rather than by
-    /// the overlay above because a stack hides the cursor from the layers below any layer that reports a cursor of its own,
-    /// which would stop middle-button navigation working over a part.
+    /// The cursor to show over the model. Reported here, not by the overlay above, since a stack hides the cursor from lower layers
+    /// and middle-button navigation would stop working over a part.
     pub interaction: mouse::Interaction,
     /// Whether orbiting is allowed (a 3D view rather than a locked side view).
     pub orbit: bool,

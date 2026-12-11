@@ -1,14 +1,5 @@
-//! The quick look: what the rocket does with each candidate motor, flown in the background at summary fidelity
-//! ([`bowshock_sim::simulate_summary`]: no samples, no dropped stages, a few milliseconds a motor).
-//!
-//! A [`Batch`] is everything a worker thread needs (a copy of the rocket with the picks made so far, the few motors the rest of
-//! the configuration flies, the launch conditions and the candidates), so nothing is borrowed across threads and typing never
-//! waits. Every flight is **ballistic**: the candidate is flown plugged (no ejection charge), so its apogee is what the motor can
-//! reach and does not depend on the delay chosen for it; the *optimum delay* comes from the same flight (apogee minus burnout).
-//!
-//! Answers are kept in a [`Cache`] keyed by [`Key`]: the document revision, the mount, the motor and what the other stages hold,
-//! so a rocket that changed (another revision) or other picks above or below never reuse a stale number, and reopening the chooser
-//! on an unchanged rocket shows every number at once.
+//! The quick look: what the rocket does with each candidate motor, flown in the background at summary fidelity (ballistic, so
+//! apogee is what the motor can reach). A [`Batch`] is a worker's input; answers are cached in a [`Cache`] keyed by [`Key`].
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};

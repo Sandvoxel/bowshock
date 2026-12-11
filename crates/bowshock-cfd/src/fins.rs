@@ -1,11 +1,5 @@
-//! Empirical drag of a set of trapezoidal fins, the same model as `Aero::each_drag` of `bowshock-sim` (`aero/fin.rs`): skin friction on
-//! the fin's own mean-chord Reynolds number (Hoerner, *Fluid-Dynamic Drag*, ch. II, a fin as a flat plate of its chord; thickness factor
-//! `1 + 2 t/c` and compressibility after S. Niskanen, *Development of an Open Source model rocket simulation software*, M.Sc. thesis,
-//! 2009, eqs. 3.78-3.85), leading-edge pressure drag at the Mach number normal to the leading edge (Niskanen eqs. 3.85, 3.89-3.93 and B.1-B.2
-//! after Hoerner), trailing-edge base drag of blunt edges (Hoerner ch. III eq. 39 subsonic, Love NACA TN 3819 fig. 5 supersonic,
-//! `bowshock_gasdynamics::blunt_trailing_edge`) and the Ackeret wave drag of the sharp sections and the round-nosed airfoil above Mach 1
-//! (`bowshock_gasdynamics::fin_wave`). Fin-body junction drag is not charged: the only published relation (Hoerner ch. VIII eqs. 11-12) is
-//! non-positive for `t/c` below about 8 %, and incompressible.
+//! Empirical drag of trapezoidal fins, the same model as `Aero::each_drag` of `bowshock-sim`: flat-plate friction on the mean chord, leading-edge and blunt trailing-edge pressure drag, Ackeret wave drag
+//! (Hoerner, *Fluid-Dynamic Drag*, ch. II-III; Niskanen, M.Sc. thesis 2009, eqs. 3.78-3.93; Love NACA TN 3819). Fin-body junction drag is not charged (the published relation is non-positive for `t/c` below 8 %).
 
 use crate::analysis::FinDrag;
 use crate::atmosphere::AirState;
@@ -55,9 +49,8 @@ fn roughness_correction(mach: f64) -> f64 {
     }
 }
 
-/// Drag of the fin set `f` at Mach `mach` in air `air`, referenced to the area of a circle of diameter `d_ref` [m].
-/// The skin friction is that of the fin's mean aerodynamic chord: Reynolds number `rho V MAC / mu` and roughness limit
-/// `0.032 (eps / MAC)^0.2` (Schlichting, as `Aero::each_drag` of `bowshock-sim`).
+/// Drag of the fin set `f` at Mach `mach` in air `air`, referenced to the area of a circle of diameter `d_ref` [m]. Skin friction is that of the mean aerodynamic chord
+/// (Reynolds number `rho V MAC / mu`, roughness limit `0.032 (eps / MAC)^0.2`, Schlichting).
 pub(crate) fn fin_drag(f: &FinSpec, mach: f64, air: &AirState, d_ref: f64) -> FinDrag {
     let n = f64::from(f.count);
     let (cr, ct, t) = (f.root_chord, f.tip_chord, f.thickness);
@@ -117,10 +110,8 @@ pub(crate) fn normalised(section: &[[f64; 2]]) -> impl Iterator<Item = [f64; 2]>
     section.iter().map(move |p| [p[0], p[1] / zmax])
 }
 
-/// Blunt leading-edge fraction `zeta(0)`, trailing-edge fraction `zeta(1)` and the leading-edge class of a custom section.
-/// The edge is `rounded` when the slope of the first segment is at least 1.5 times that of the second (a sqrt-like nose;
-/// a wedge gives 1), or when the second slope is zero while the first is positive. A negative second slope (thickness peaking at
-/// the first interior point, as for a double wedge) is a sharp edge. Heuristic.
+/// Blunt leading-edge fraction `zeta(0)`, trailing-edge fraction `zeta(1)` and the leading-edge class of a custom section: `rounded` when the first slope is at least 1.5 times
+/// the second (a sqrt-like nose) or the second is zero while the first is positive; a negative second slope (a double wedge) is sharp. Heuristic.
 fn section_edges(section: &[[f64; 2]]) -> (f64, f64, bool) {
     let z: Vec<[f64; 2]> = normalised(section).collect();
     let slope = |k: usize| (z[k][1] - z[k - 1][1]) / (z[k][0] - z[k - 1][0]);

@@ -10,19 +10,21 @@ use crate::geometry::{Part, PartKind, RadialKind, RadialPart, MAX_COUNT};
 use crate::internal::InternalPart;
 use crate::PartId;
 
-/// Which kind of assembly a [`Fragment`] is (see the [module docs](super)), derived from its contents.
+/// Which kind of assembly a [`Fragment`] is, derived from its contents; anything else is refused with an [`AssemblyError`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FragmentKind {
-    /// A run of airframe parts with what they carry.
+    /// A contiguous run of airframe parts of one stack (the core's or one pod's) with their radial and internal parts; origin: the fore face of
+    /// the first part. Goes at a stack index (a nose cone only first) without matching neighbour diameters.
     Stack,
-    /// Internal parts of one host tube.
+    /// Internal parts sharing one host tube; origin: the fore end of the fore-most member. A member with an `AUTO` diameter follows the host, one that
+    /// touched the host's wall follows the new wall, the others keep their size and are reported as unfit.
     Internal,
-    /// Radial parts on one host body.
+    /// Radial parts (fins, lugs, buttons, pods) on one host body; origin: the fore-most member's fore edge, angle: that of the first radial part.
     Surface,
 }
 
-/// The host a non-stack fragment was made in: what a stand-in host tube in the editor ([`AssemblyDef::to_rocket`](super::AssemblyDef::to_rocket))
-/// is built from, and what members that touch the wall measure the new host against.
+/// The host a non-stack fragment was made in: builds the stand-in tube of [`AssemblyDef::to_rocket`](super::AssemblyDef::to_rocket) and is what
+/// wall-touching members measure the new host against.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Host {
     /// Outer diameter of the host where the fragment sits, metres.
@@ -40,12 +42,8 @@ impl Host {
     }
 }
 
-/// The contents of an assembly: parts, radial parts and internal parts with ids local to the definition, the formulas whose
-/// references all lie inside, and for internal and surface assemblies the [`Host`] they were made in.
-///
-/// Positions are as they were in the host the fragment was made in; [`origin`](Self::origin) is where the fragment starts and
-/// every placement works from the distance to it. A radial or internal part of a non-stack fragment has the parent
-/// [`Fragment::HOST`].
+/// The contents of an assembly: parts, radial and internal parts with definition-local ids, formulas wholly inside, and the [`Host`] of a non-stack one.
+/// Positions stay as in the host it was made in; placements work from [`origin`](Self::origin). Non-stack members have the parent [`Fragment::HOST`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Fragment {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -167,11 +165,8 @@ impl Fragment {
         }
     }
 
-    /// Checks that the fragment is a well-formed definition: not empty, ids unique and below [`next_id`](Self::next_id), one
-    /// kind, parents inside it (or the host), sizes finite, formulas inside, the stack rules for a nose cone.
-    ///
-    /// # Errors
-    /// [`AssemblyError::Invalid`] with what is wrong, [`AssemblyError::Empty`] or [`AssemblyError::MixedClasses`].
+    /// Checks the fragment is a well-formed definition (non-empty, unique ids below `next_id`, one kind, parents inside, finite sizes, nose-cone rules).
+    /// Fails with [`AssemblyError::Invalid`], `Empty` or `MixedClasses`.
     pub fn check(&self) -> Result<(), AssemblyError> {
         let kind = classify(&self.parts, &self.radials, &self.internals)?;
         let bad = |why: String| Err(AssemblyError::Invalid(why));

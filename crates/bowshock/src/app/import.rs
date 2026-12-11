@@ -1,9 +1,5 @@
-//! File > Import assemblies…: copies assemblies out of another `.bowshock` (or a single `.bowasm`) into this rocket or into the library.
-//!
-//! The file is read, its assemblies are listed in a small modal (name, kind and parts, a checkbox each) and `Add to this rocket` /
-//! `Add to my library` carry out the ticked ones. An assembly this computer already has is told by identity: `already here` (the same
-//! version), `newer here` (the copy here is the newer one) or `older here` (the file's is newer, so adding it updates the copy here).
-//! Adding an older version over a newer one is refused, in the status strip, and nothing of it is written.
+//! File > Import assemblies…: copies assemblies out of another `.bowshock` (or a `.bowasm`) into this rocket or the library via a modal list.
+//! Each row says `already here`, `newer here` or `older here`; adding an older version over a newer one is refused.
 
 use std::path::{Path, PathBuf};
 

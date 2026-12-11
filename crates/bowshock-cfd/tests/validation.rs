@@ -114,7 +114,7 @@ fn tp2005_base_pressure_with_jet() {
         nose: NoseSpec { shape: NoseShape::TangentOgive, length: tp2005::NOSE_LENGTH, diameter: tp2005::BODY_DIAMETER },
         aft: vec![AftSpec::Tube { length: tp2005::BASE_STATION - tp2005::NOSE_LENGTH }],
     };
-    // BOWSHOCK_TP_RES=coarse runs the resolution the app's drag nodes use (with BOWSHOCK_ENGINE=3d: the product path, DESIGN3D item 58); the default is Medium
+    // BOWSHOCK_TP_RES=coarse runs the resolution the app's drag nodes use (with BOWSHOCK_ENGINE=3d: the product path); the default is Medium
     let resolution = if std::env::var("BOWSHOCK_TP_RES").is_ok_and(|r| r == "coarse") { Resolution::Coarse } else { Resolution::Medium };
     println!("engine {:?}, resolution {resolution:?}", bowshock_cfd::Engine::from_env());
     println!("{:>5} {:>5} {:>9} {:>9} {:>8} {:>10} {:>5} {:<20} {:>6}  gate", "Minf", "Me", "data", "bowshock", "delta", "quality", "iters", "stop", "sec");

@@ -1,18 +1,10 @@
-//! `finned_table`: one point of the finned example rocket's zero-incidence table on the GPU: the four-fin sector (`Case3::sector`) of the example body at `mach`, on the
-//! Coarse tier, the Draft tier (`--tier draft`) or the Draft tier's safe subsonic variant (`--tier draft-safe`: `Case3::draft_subsonic`), `GpuRunner3` in f32, to the case's stop rule.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example finned_table -- --tier coarse|fine|draft|draft-safe --mach 2.0 [--anf] [--wedge] [--tw RATIO] [--gf1] [--fin-cells N] [--chord N] [--refine S] [--mach-max M] [--grid-only] [--drift-tol X] [--x-tr X] [--fin-tr F] [--comp off|sarkar|wilcox|zeman|wilcox-shear] [--te-to-base X (with --anf)] [--sub N] [--max-iter N] [--ddadi OMEGA] [--dis-boost DELTA] [--history-every N] [--dt-mode sum|min]
-//! ```
-//!
-//! One `TABLE` line: tier, Mach number, grid, cells, iterations, stop reason, wall seconds (the whole run, set-up included), ms per iteration, CD total and its parts (coefficients on pi/4
-//! of the sector, the 4-fin rocket): body friction (nose + afterbody), fin friction, forebody pressure (nose), afterbody pressure, base, fin pressure (sides + edges + tips). The device
-//! memory peak is `gpuq/gpumem`'s (`--label`), not printed here.
+//! `finned_table`: one point of the finned example rocket's zero-incidence table on the GPU: the four-fin sector (`Case3::sector`) at `mach` on the Coarse or Draft tier (`draft-safe`: `Case3::draft_subsonic`), `GpuRunner3` in f32, to the stop rule; prints one `TABLE` line (grid, iterations, wall time, CD and its parts on pi/4).
+//! `cargo run --release -p bowshock-cfd --example finned_table -- --tier coarse|fine|draft|draft-safe --mach 2.0 [--anf] [--wedge] [--tw RATIO] [--gf1] [--fin-cells N] [--chord N] [--refine S] [--mach-max M] [--grid-only] [--drift-tol X] [--x-tr X] [--fin-tr F] [--comp off|sarkar|wilcox|zeman|wilcox-shear] [--te-to-base X] [--sub N] [--max-iter N] [--ddadi OMEGA] [--dis-boost DELTA] [--history-every N] [--dt-mode sum|min]`
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::grid3::Fins3;
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::grid::Fins3;
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::solver::implicit_params::DtMode;
 use bowshock_cfd::solver::sst::{Compressibility, WallThermal};
@@ -44,7 +36,7 @@ fn dt_diag(run: &GpuRunner3, cfl: f64, label: &str) -> Result<(), String> {
     let g = &run.host.grid;
     let l = run.gpu.dt_rates().map_err(|e| e.to_string())?;
     let u = run.gpu.state_f64().map_err(|e| e.to_string())?;
-    let fluid = |c: usize| g.part[c] == bowshock_cfd::solver::grid3::PART_FLUID;
+    let fluid = |c: usize| g.part[c] == bowshock_cfd::solver::three_d::grid::PART_FLUID;
     let x_base = (0..g.xc.len()).filter(|&c| !fluid(c)).map(|c| g.xc[c][0]).fold(f64::MIN, f64::max);
     println!("DTDIAG {label}: base plane x = {x_base:.3}, cfl {cfl}");
     let edges = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 64.0];
@@ -152,7 +144,7 @@ fn main() -> Result<(), String> {
     let ks_body: f64 = value("--ks-body").map_or(Ok(0.0), |v| v.parse()).map_err(|e| format!("--ks-body: {e}"))?;
     let ks_fin: f64 = value("--ks-fin").map_or(Ok(0.0), |v| v.parse()).map_err(|e| format!("--ks-fin: {e}"))?;
     // the table's grid is sized for its highest Mach number (3) at the example rocket's Reynolds number (120 m)
-    // `--mach-max M`: the Mach number the walls are sized for (default 3: the app's shared grid; the node's own Mach number is the per-point grid, DESIGN3D item 57)
+    // `--mach-max M`: the Mach number the walls are sized for (default 3: the app's shared grid; the node's own Mach number is the per-point grid)
     let mach_max: f64 = value("--mach-max").map_or(Ok(3.0), |v| v.parse()).map_err(|e| format!("--mach-max: {e}"))?;
     let flow = WallFlow { re_c: 1.7e6, mach_max, ks_body, ks_fin, sutherland: SUTHERLAND_SEA_LEVEL };
     let tier = match tier_name.as_str() {
@@ -195,13 +187,12 @@ fn main() -> Result<(), String> {
         };
     }
     if args.iter().any(|a| a == "--rabia") {
-        // the Rabia short-fin-can rocket of the flight-validation fixtures (`assets/validation/flights/rabia-short-fin-can.json`, inches; DESIGN3D item 56), straightened: 13.25 in cone behind a
-        // 0.031 in blunt tip (`--blunt-in X` overrides, 0 sharp), a 3.126 in cylinder to the 97.25 in length (the 1 in shoulder and the 3.19 in fin can left out), three rounded fins (root
-        // chord 10.5 in, tip 0, span 4.25 in, sweep 9.625 in, 0.1875 in thick) 1 in ahead of the base; Re_c of the Mach 0.8 flight at 1 036 m, the grid sized for Mach 3
+        // the Rabia short-fin-can rocket of the flight-validation fixtures (`assets/validation/flights/rabia-short-fin-can.json`, inches), straightened: 13.25 in cone behind a 0.031 in blunt tip (`--blunt-in X`, 0 sharp), a 3.126 in cylinder to 97.25 in,
+        // three rounded fins (root chord 10.5 in, tip 0, span 4.25 in, sweep 9.625 in, 0.1875 in thick) 1 in ahead of the base; Re_c of the Mach 0.8 flight at 1 036 m, grid sized for Mach 3
         let d = 3.126;
         let blunt: f64 = value("--blunt-in").map_or(Ok(0.031), |v| v.parse()).map_err(|e| format!("--blunt-in: {e}"))?;
         let nose = if blunt > 0.0 {
-            bowshock_cfd::engine::body_grid::Family::Cone.blunted(13.25 / d, blunt / d).ok_or("no blunt cone")?
+            bowshock_cfd::engine::axisymmetric::body_grid::Family::Cone.blunted(13.25 / d, blunt / d).ok_or("no blunt cone")?
         } else {
             Nose::cone_fineness(13.25 / d)
         };
@@ -224,25 +215,25 @@ fn main() -> Result<(), String> {
     if tier_name == "draft-safe" {
         case = case.draft_subsonic();
     }
-    // `--fin-y1-scale X`: the first cell of the fin stack times X (the fin y+ of the tier times X; DESIGN3D item 57: a per-point grid at low Mach with the fin y+ brought down)
+    // `--fin-y1-scale X`: the first cell of the fin stack times X (the fin y+ of the tier times X; a per-point grid at low Mach with the fin y+ brought down)
     if let Some(x) = value("--fin-y1-scale") {
         let x: f64 = x.parse().map_err(|e| format!("--fin-y1-scale: {e}"))?;
         case.grid.fin_stack.as_mut().ok_or("--fin-y1-scale needs a fin stack")?.y1 *= x;
     }
     // `--refine S`: every cell count of the meridian grids and of the fin (chord, span) x S, the wall spacings and the fin stack's first cell / S, the stack's growth `1 + (g - 1) / S`
-    // (`Case3::with_refinement`; the grid-convergence family of DESIGN3D item 47: S = 1 is the production grid, the default)
+    // (`Case3::with_refinement`; the grid-convergence family of S = 1 is the production grid, the default)
     let refine: f64 = value("--refine").map_or(Ok(1.0), |v| v.parse()).map_err(|e| format!("--refine: {e}"))?;
     if refine != 1.0 {
         case = case.with_refinement(refine);
     }
-    // `--x-tr X` / `--fin-tr F`: prescribed transition (`Case3::with_transition`, DESIGN3D item 50): the body laminar upstream of X calibers from the nose tip, the fins laminar over the
+    // `--x-tr X` / `--fin-tr F`: prescribed transition (`Case3::with_transition`): the body laminar upstream of X calibers from the nose tip, the fins laminar over the
     // fraction F of their local chord from the leading edge (F 1: all laminar); either one given switches the feature on, the other defaults to 0 (turbulent); none: fully turbulent from the tip
     let x_tr = value("--x-tr").map(|v| v.parse::<f64>().map_err(|e| format!("--x-tr: {e}"))).transpose()?;
     let fin_tr = value("--fin-tr").map(|v| v.parse::<f64>().map_err(|e| format!("--fin-tr: {e}"))).transpose()?;
     if x_tr.is_some() || fin_tr.is_some() {
         case = case.with_transition(x_tr.unwrap_or(0.0), fin_tr.unwrap_or(0.0));
     }
-    // `--comp off|sarkar|wilcox|zeman|wilcox-shear`: dilatation-dissipation compressibility correction of the SST model (`Case3::with_compressibility`, DESIGN3D item 54; default off)
+    // `--comp off|sarkar|wilcox|zeman|wilcox-shear`: dilatation-dissipation compressibility correction of the SST model (`Case3::with_compressibility`; default off)
     if let Some(c) = value("--comp") {
         case = case.with_compressibility(
             Compressibility::parse(&c).ok_or_else(|| format!("--comp: unknown correction `{c}` (off|sarkar|wilcox|zeman|wilcox-shear)"))?,
@@ -280,7 +271,7 @@ fn main() -> Result<(), String> {
         Some(other) => return Err(format!("--dt-mode sum|min, not {other}")),
     }
     // `--dt-k-cap X [--dt-k-from N] [--dt-k-cfl C]`: the `k` rate of the `Sum` step counts at most X (L_i + L_j) from iteration N (default 0) on, with `cfl_max` at most C from then on
-    // (`ImplicitParams::dt_k_cap`, `KCap`, DESIGN3D item 60; `inf` or no flag: the plain sum)
+    // (`ImplicitParams::dt_k_cap`, `KCap`; `inf` or no flag: the plain sum)
     if let Some(x) = value("--dt-k-cap").map(|x| x.parse::<f64>().map_err(|e| format!("--dt-k-cap: {e}"))).transpose()?.filter(|x| x.is_finite()) {
         let num = |name: &str, default: f64| value(name).map_or(Ok(default), |v| v.parse::<f64>().map_err(|e| format!("{name}: {e}")));
         case.numerics.implicit.dt_k_cap = Some(bowshock_cfd::solver::implicit_params::KCap {
@@ -311,7 +302,7 @@ fn main() -> Result<(), String> {
         case.numerics.cfl_control = false;
     }
     // `--grid-only`: build the mesh, print the `GRID` line and stop (no solve)
-    if let Some(g) = args.iter().any(|a| a == "--grid-only").then(|| bowshock_cfd::engine::grid3::body_grid3(&case.grid)) {
+    if let Some(g) = args.iter().any(|a| a == "--grid-only").then(|| bowshock_cfd::engine::three_d::grid::body_grid3(&case.grid)) {
         let g = g.map_err(|e| e.to_string())?;
         let b = case.grid.base.as_ref().ok_or("--grid-only needs the base-wake grid")?;
         println!(
@@ -342,8 +333,8 @@ fn main() -> Result<(), String> {
         let t = Instant::now();
         let mut s = case.build_solver().map_err(|e| e.to_string())?;
         let (ni, nj, nk) = (s.grid.ni, s.grid.nj, s.grid.nk);
-        let p = bowshock_cfd::engine::run3::run3_on(&case, &mut s, false);
-        let d = bowshock_cfd::engine::run3::drag_parts_on(&case, &s);
+        let p = bowshock_cfd::engine::three_d::run::run3_on(&case, &mut s, false);
+        let d = bowshock_cfd::engine::three_d::run::drag_parts_on(&case, &s);
         println!(
             "TABLE-CPU {tier_name} M{mach}: {ni}x{nj}x{nk} cells, {} iterations ({:?}), {:.1} s; CD {:.5} (body friction {:.5}, fin friction {:.5}, base {:.5}, forebody pressure {:.5}, fin pressure {:.5})",
             p.iterations,
@@ -390,7 +381,7 @@ fn main() -> Result<(), String> {
         // the fin's leading / trailing edge faces: their projected area (sector units) and the area-mean pressure coefficient, cells across the fin
         let g = &run.host.grid;
         let (mut a_le, mut a_te, mut cells, mut across) = (0.0, 0.0, 0usize, 0usize);
-        for b in g.solid.iter().filter(|b| matches!(g.part_of(b.i.start, b.j.start, b.k.start), Some(bowshock_cfd::solver::grid3::Part::Fin(_)))) {
+        for b in g.solid.iter().filter(|b| matches!(g.part_of(b.i.start, b.j.start, b.k.start), Some(bowshock_cfd::solver::three_d::grid::Part::Fin(_)))) {
             across += b.k.len();
             for k in b.k.clone() {
                 for j in b.j.clone() {
@@ -419,13 +410,13 @@ fn main() -> Result<(), String> {
         let reference = if mach < 1.0 { 0.014593 } else { 0.008477 };
         println!("GF1-RATIO {tier_name} M{mach}: fin friction {:.6} / reference {reference} = {:.4}", d.fin_friction(), d.fin_friction() / reference);
     }
-    // the turbulent Mach number `M_t^2 = 2 k / a^2` of the fluid cells (DESIGN3D item 54): the largest value and the number of cells above the Wilcox threshold 1/16
+    // the turbulent Mach number `M_t^2 = 2 k / a^2` of the fluid cells: the largest value and the number of cells above the Wilcox threshold 1/16
     if let (Ok(u), Ok(Some((turb, _)))) = (run.gpu.state_f64(), run.gpu.turb_state()) {
         let g = &run.host.grid;
         let (mut max, mut above, mut fluid) = (0.0f64, 0usize, 0usize);
-        for c in (0..u.len().min(turb.len())).filter(|&c| g.part[c] == bowshock_cfd::solver::grid3::PART_FLUID) {
-            let w = bowshock_cfd::solver::gas3::cons_to_prim3(&u[c]);
-            let mt2 = 2.0 * turb[c][0] / (bowshock_cfd::solver::gas3::GAMMA * w[4] / w[0]);
+        for c in (0..u.len().min(turb.len())).filter(|&c| g.part[c] == bowshock_cfd::solver::three_d::grid::PART_FLUID) {
+            let w = bowshock_cfd::solver::three_d::gas::cons_to_prim3(&u[c]);
+            let mt2 = 2.0 * turb[c][0] / (bowshock_cfd::solver::three_d::gas::GAMMA * w[4] / w[0]);
             (max, above, fluid) = (max.max(mt2), above + usize::from(mt2 > 0.0625), fluid + 1);
         }
         println!("MT2 {tier_name} M{mach}: max M_t^2 {max:.4}, {above} of {fluid} fluid cells above 1/16");
@@ -462,7 +453,7 @@ fn main() -> Result<(), String> {
             list.join("; ")
         );
     }
-    // `--dt-diag`: the pseudo-time step's directional rates at the final state (DESIGN3D item 60): histograms of `L_k / (L_i + L_j)` and the convective CFL `dt |u| / h` of the fluid cells,
+    // `--dt-diag`: the pseudo-time step's directional rates at the final state: histograms of `L_k / (L_i + L_j)` and the convective CFL `dt |u| / h` of the fluid cells,
     // of the wake (`x` behind the base plane, `r < 1` caliber) and of the base wake (2 calibers behind the base, `r < 0.5`)
     if args.iter().any(|a| a == "--dt-diag") {
         dt_diag(&run, case.numerics.implicit.cfl_max, &format!("{tier_name} M{mach}"))?;
@@ -473,10 +464,10 @@ fn main() -> Result<(), String> {
         let g = &run.host.grid;
         let fs = run.host.cfg.freestream;
         let mut cells: Vec<(f64, f64, usize)> = (0..u.len())
-            .filter(|&c| g.part[c] == bowshock_cfd::solver::grid3::PART_FLUID)
+            .filter(|&c| g.part[c] == bowshock_cfd::solver::three_d::grid::PART_FLUID)
             .map(|c| {
                 let q = u[c];
-                let p = (bowshock_cfd::solver::gas3::GAMMA - 1.0) * (q[4] - 0.5 * (q[1] * q[1] + q[2] * q[2] + q[3] * q[3]) / q[0]);
+                let p = (bowshock_cfd::solver::three_d::gas::GAMMA - 1.0) * (q[4] - 0.5 * (q[1] * q[1] + q[2] * q[2] + q[3] * q[3]) / q[0]);
                 (p / fs[4], q[0] / fs[0], c)
             })
             .collect();

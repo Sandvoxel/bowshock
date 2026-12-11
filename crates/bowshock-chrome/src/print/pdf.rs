@@ -1,10 +1,5 @@
-//! A small PDF 1.4 writer: pages of vector paths, circles, rectangles and text, with the standard-14 fonts Helvetica and
-//! Helvetica-Bold (so nothing is embedded) in WinAnsi encoding. Content streams are written uncompressed.
-//!
-//! Positions and sizes are millimetres measured from the page's top-left corner (the writer converts to points from the
-//! bottom-left); font sizes are in points. Text metrics are the Helvetica and Helvetica-Bold advance widths of the Adobe core-14
-//! AFM files (Adobe Font Metrics, "Core 14 AFM files"), for the printable ASCII characters; any other character is measured as
-//! 556 units (the width of a digit).
+//! A small PDF 1.4 writer: vector paths, circles, rectangles and text in Helvetica and Helvetica-Bold (WinAnsi, not embedded).
+//! Positions are mm from the top-left, font sizes in points. Widths: Adobe "Core 14 AFM files"; other characters measure 556 units.
 
 use std::fmt::Write;
 

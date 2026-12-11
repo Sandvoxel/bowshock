@@ -1,10 +1,5 @@
-//! Which status-strip readouts are changing under a drag (design/components/StatusStrip: *While dragging, values that are
-//! changing briefly use `ink` at weight 600 so the eye can track them*).
-//!
-//! A drag, a handle edit, a lane move or a field scrub is *live* from its first change until the mouse is released (the
-//! document's merged run or its drag is open). The balance the strip showed before the first change is kept as the baseline;
-//! each frame a readout whose value differs from it is [`Changed`] and the strip draws it semibold. On release the baseline is
-//! dropped and every readout is regular again.
+//! Which status-strip readouts are changing under a drag: from the first change until release the balance before it is the baseline,
+//! and a readout that differs from it is [`Changed`] and drawn semibold.
 
 use std::time::{Duration, Instant};
 
@@ -89,12 +84,7 @@ pub struct Shown {
 }
 
 /// The preview of a carried part's landing: the balance of the rocket as it would be if the drag ended now.
-///
-/// It is worked out when the landing changes (the part snaps to another node, slides along a tube) and never otherwise, from
-/// the latest state only: the app syncs it once per message, so a burst of cursor moves that lands in the
-/// same place costs nothing and one that lands in many costs one clone, one balance and one health check each. The health list
-/// follows the carry too: of the landed rocket, or of the rocket as it was before the drag while the part has no target (never
-/// of the rocket with the part out of it).
+/// Worked out only when the landing changes, from the latest state; the health list follows the landed rocket, or the pre-drag one while the part has no target.
 #[derive(Debug, Clone, Default)]
 pub struct Preview {
     /// Whether a part was carried when the preview was last worked out.

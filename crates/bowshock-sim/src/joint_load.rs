@@ -1,64 +1,5 @@
-//! The load a flight puts on a joint that has to hold until a recovery device opens it, for sizing its shear pins (see
-//! `bowshock_model::pins_for`): the force that tries to pull the two sides apart, and when it peaks.
-//!
-//! # Drag separation
-//!
-//! Take the whole stack with thrust `Th`, drag `D` and mass `m`, and the part forward of the joint (the nose side) with mass
-//! `m_F` and the drag `D_F` that acts on its own exposed surfaces (the nose, the tube skin, its fins; not the base, which is
-//! covered by whatever is aft of it). Along the axis the stack accelerates at `a = (Th - D) / m + g_axial`, and the forward part
-//! at the same `a`, because the joint holds them together:
-//!
-//! ```text
-//! m_F a = J - D_F + m_F g_axial          J: what the aft part pushes the forward part forward with (compression is positive)
-//! J = m_F (Th - D) / m + D_F
-//! tension = -J = m_F (D - Th) / m - D_F
-//! ```
-//!
-//! Gravity drops out: it acts on every part in proportion to its mass. `m_F (D - Th) / m` is the share of the stack's deceleration
-//! the forward part would not have on its own, and `D_F` the drag it would have: a forward part that is heavy for its drag
-//! (a payload bay, a heavy nose) wants to coast on past the draggier tail and is pulled back by it, which is what drag
-//! separation is. `tension` positive is separating, negative is the joint squeezed. It is the same as
-//! `m_F (a_free - a_stack)` with both accelerations signed along the nose, `a_free = -D_F / m_F`, `a_stack = (Th - D) / m` less
-//! gravity. The load is evaluated at every sample up to the first deployment (after it the pieces fly separately and the stack's
-//! `D` and `m` are no longer theirs).
-//!
-//! `D_F` comes from the aero build-up of the vehicle cut at the joint ([`ForwardDrag`]): friction, pressure (wave) drag, fins and
-//! protuberances forward of it, at the flight's Mach number and Reynolds number, on the reference area, with the base drag left
-//! out. The drag is taken along the axis (the angle of attack is small before apogee).
-//!
-//! # Trapped air
-//!
-//! The air in the compartment behind a joint's charge keeps the pressure of the ground while the air outside thins with
-//! altitude, unless something lets it out. Its bulkhead feels `(P_bay - P_ambient(h)) A`, pushing the joint open (Northwest
-//! Rocketry and the Rocket to the Edge of Space shear pin notes describe nose cones popping this way). Vent holes bleed it, and
-//! so does the joint itself: no fit is airtight, so the equivalent leak area of its fit (`bowshock_model::Ejection::leak_area`,
-//! an estimate by how snug the fit is) is added to the area of the holes. [`crate::bay_pressure`] integrates the bay's pressure
-//! along the flight through that area (orifice flow), so a bay with a leak and no holes still climbs slowly, an undersized one
-//! leaves a part of the over-pressure and big holes leave almost none. It adds to the drag separation.
-//!
-//! # Burnout and staging
-//!
-//! When a motor stops pushing, the stack's acceleration drops at once and the part forward of the joint is jerked by the change.
-//! The Imperial College Rocketry shear pin notes (wiki.imperialrocketry.com, *Shear pin calculations*) estimate it for a booster
-//! as the drop in acceleration times the mass "with a 0.5 factor to account for net force" (their example: 100 to 15 m/s^2).
-//! Here, at each burnout or separation at `tb` while the joint is still whole, `da = (Th_before - Th_after) / m` with `Th_before`
-//! the largest thrust in the 0.1 s up to `tb` and `Th_after` the thrust of the first sample after it, and the transient is
-//! `0.5 m_F da`. It is added to the static tension of that instant as a candidate for the peak.
-//!
-//! # Hanging and opening shock
-//!
-//! Once a canopy is out on one side of a joint, the whole tied body decelerates under its drag `D(t)` and the joint holds the far
-//! side (the pieces on the side away from the canopy) of mass `m_far`: `tension = m_far D(t) / m(t)`, the aft sections' own drag
-//! neglected, which is conservative. The flight's samples carry the canopy's inflation (its drag area grows as `Cd A tau^2` over
-//! a few tenths of a second, Knacke 1992), so the shock is read off them: its peak over the inflation window, the first
-//! [`INFLATION_WINDOW`] seconds after the canopy opens (the longest the flight model inflates for) or until the joint opens,
-//! whichever is first. A canopy fore of the joint has the aft sections hang (`m_far = m - m_F`, motors are aft), a canopy aft of
-//! it has the forward sections (`m_far = m_F`). At terminal speed the tension settles to the weight `m_far g`, which is the
-//! steady hanging load; the cause is the opening shock when it exceeds that by more than 5 %.
-//!
-//! Hobby references for sizing against drag separation: B. Fetter, *Using Black Powder for Parachute Deployment* (2025, shear
-//! pins "to prevent drag separation"), HARA's "How To Size Ejection Charge" (pin your recovery joints against drag and inertial
-//! separation), the NASA Student Launch recovery notes (drag separation by "fin drag, or the base drag effects").
+//! The load a flight puts on a joint that must hold until a recovery device opens it, for sizing shear pins (`bowshock_model::pins_for`).
+//! Terms: drag separation, trapped bay air ([`crate::bay_pressure`]), burnout/staging transient, hanging and opening shock.
 
 use crate::aero::Aero;
 use crate::atmosphere::Atmosphere;
@@ -149,11 +90,8 @@ impl ForwardDrag {
     }
 }
 
-/// The load on a joint over `samples` up to time `until` (the first deployment, after which the stack is no longer whole), with
-/// `forward_mass` the dry mass of everything forward of it (kg, motors are aft), `forward_drag` the drag of that part on its own
-/// ([`ForwardDrag::at`]), `trapped` the bulkhead area (m^2) of the compartment and its over-pressure at each sample (Pa,
-/// [`crate::bay_pressure::overpressure`]; `None` for a joint with no compartment), `hang` what hangs from it under a canopy and
-/// `burnouts` the times of the burnouts and separations of the flight (s). See the [module](self).
+/// The load on a joint over `samples` up to time `until` (the first deployment): `forward_mass` (kg), `forward_drag` ([`ForwardDrag::at`]), `trapped` bulkhead
+/// area (m^2) and over-pressure (Pa) per sample, `hang` what hangs from it under a canopy, `burnouts` the burnout and separation times (s).
 pub fn joint_load(
     samples: &[Sample],
     until: f64,
@@ -264,13 +202,8 @@ pub struct BayReport {
     pub holes_for_limit: Option<u32>,
 }
 
-/// The load on every joint of `rocket`'s recovery plan that opens during `result`, which `vehicle` flew (the whole stack: the
-/// vehicle of [`crate::from_model::Phase::Full`]); joints whose device never deployed in the flight have no entry. The forward
-/// mass is the plan's dry mass of the sections forward of the joint (of its own stage, for a stage that has dropped: that stage's
-/// branch is the trajectory), the compartment's air is bled by the vent holes of the tube it lies in
-/// ([`bowshock_model::Rocket::vent_report`], [`crate::bay_pressure`]), a canopy that opened on either side of the joint earlier on its trajectory has the far side hang from it
-/// (with its opening shock), and the burnouts and separations before it are checked for the thrust-stop transient. See the
-/// [module](self).
+/// The load on every joint of `rocket`'s recovery plan that opens during `result`, which `vehicle` flew (the whole stack, [`crate::from_model::Phase::Full`]);
+/// joints whose device never deployed have no entry.
 pub fn joint_loads(rocket: &bowshock_model::Rocket, vehicle: &Vehicle, result: &crate::flight::FlightResult) -> Vec<JointReport> {
     use crate::flight::{BranchKind, EventKind, Trajectory};
     let plan = rocket.recovery_plan();

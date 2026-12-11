@@ -380,7 +380,7 @@ fn a_pod_set_becomes_a_pod_with_its_parts() {
     let r = &imp.rocket;
     let pod = r.pods().next().expect("a pod set");
     assert_eq!(pod.count, 2);
-    assert_eq!(pod.kind.pod_gap(), Some(0.003));
+    assert!(matches!(pod.kind, RadialKind::Pod { gap, .. } if gap == 0.003));
     assert_eq!(pod.kind.pod_body().map(|b| b.parts().len()), Some(2));
     close(pod.angle, std::f64::consts::FRAC_PI_2, 1e-12);
     close(pod.offset, 0.1, 1e-12);
@@ -448,9 +448,8 @@ fn containers_zip_gzip_and_plain_xml_all_import() {
     }
 }
 
-/// The freeform plywood fin of a 4 in L2 rocket (HYPERLOC) with a through-the-wall tab onto its 54 mm motor mount: `Aircraft plywood
-/// (LOC)` is 725 kg/m^3, nearest in density to cardboard (680) in the table, but the fin is plywood and must keep a plywood's shear
-/// modulus.
+/// A freeform plywood fin with a through-the-wall tab on a 54 mm mount: `Aircraft plywood (LOC)` (725 kg/m^3) is nearest in density to
+/// cardboard (680) but must keep a plywood's shear modulus.
 #[test]
 fn a_ttw_plywood_fin_keeps_its_plywood_stiffness_and_its_tab() {
     let xml = format!(

@@ -1,6 +1,5 @@
-//! The assemblies library in the app: grouping saves to the library folder, the shelf's `Library` section, placing from it, Update,
-//! `Edit` (an assembly opened as a document and saved back), Import from file. Every test owns a scratch folder (the app's
-//! `Env::for_tests` has no library at all, so no test touches `~/.config/bowshock`).
+//! The assemblies library in the app: grouping saves, the shelf's `Library` section, placing, Update, Edit and Import from file.
+//! Every test owns a scratch folder (`Env::for_tests` has no library), so none touches `~/.config/bowshock`.
 
 use super::*;
 use crate::app::{import, library, Mode};
@@ -46,7 +45,7 @@ fn lib_app(dir: &Path) -> (App, [PartId; 3]) {
 /// Cmd+G on `ids`.
 fn group_of(app: &mut App, ids: &[PartId]) {
     app.ctx.select_parts(ids);
-    app.update(Message::Key(KeyPress { key: keyboard::Key::Character("g".into()), modifiers: keyboard::Modifiers::COMMAND, captured: false }));
+    let _ = app.update(Message::Key(KeyPress { key: keyboard::Key::Character("g".into()), modifiers: keyboard::Modifiers::COMMAND, captured: false }));
 }
 
 /// The tube with fins on it, grouped as `Assembly 1`: saved to the library by the grouping.
@@ -97,11 +96,11 @@ fn library_menu(app: &mut App, id: &AssemblyId, action: MenuAction) {
 fn edit_elsewhere(dir: &Path, id: &AssemblyId) {
     let mut other = App::with_library(dir.to_path_buf());
     let path = other.ctx.library.get(id).expect("the library has it").path.clone();
-    other.update(Message::OpenPath(Some(path)));
+    let _ = other.update(Message::OpenPath(Some(path)));
     assert!(other.ctx.assembly_doc.is_some());
     let first = other.ctx.doc.rocket().parts()[0].id;
     other.ctx.doc.edit("Longer", |r| r.set_dim(first, Dim::Length, 0.9));
-    other.update(Message::Save);
+    let _ = other.update(Message::Save);
     assert!(!other.ctx.doc.is_dirty(), "saved: {}", notice(&other));
 }
 
@@ -142,7 +141,7 @@ fn grouping_writes_one_library_file_and_a_rescan_lists_it() {
     std::fs::write(dir.join(library::file_name(&other)), other.to_bytes()).unwrap();
     std::fs::write(dir.join("notes.txt"), "not an assembly").unwrap();
     assert_eq!(app.ctx.library.entries().len(), 1, "nothing watches the folder");
-    app.update(Message::Focused);
+    let _ = app.update(Message::Focused);
     assert_eq!(app.ctx.library.entries().len(), 2);
     assert_eq!(app.ctx.library.skipped(), 0);
     // Cheap: with nothing changed a refresh reads nothing and says so.
@@ -159,7 +158,7 @@ fn a_file_that_cannot_be_read_is_skipped_and_counted_never_fatal() {
     truncated.truncate(truncated.len() / 2);
     std::fs::write(dir.join("half.bowasm"), truncated).unwrap();
     std::fs::write(dir.join("rocket.bowasm"), rocket(&app).to_bytes()).unwrap();
-    app.update(Message::Focused);
+    let _ = app.update(Message::Focused);
     assert_eq!(app.ctx.library.skipped(), 3);
     assert_eq!(app.ctx.library.entries().len(), 1, "the good one is listed");
     assert!(app.ctx.library.def(&id).is_some());
@@ -182,7 +181,7 @@ fn a_second_app_on_the_same_folder_places_the_library_assembly_into_an_empty_roc
     assert!(drag::start_assembly(&mut BuildCtx::new(&mut second.ctx, &mut second.drag), &id));
     assert!(second.ctx.doc.rocket().assembly(&id).is_some());
     // ... and a drag that does not land leaves the rocket exactly as it was.
-    second.update(Message::Cancel);
+    let _ = second.update(Message::Cancel);
     assert_eq!(second.ctx.doc.rocket(), &empty);
 
     place_aft(&mut second, &id);
@@ -190,9 +189,9 @@ fn a_second_app_on_the_same_folder_places_the_library_assembly_into_an_empty_roc
     assert_eq!((r.assemblies().len(), r.instances().len()), (1, 1), "the definition came with the placement");
     assert_eq!(r.assemblies()[0].identity, id);
     assert_eq!(second.ctx.doc.undo_label(), Some("Place Assembly 1"));
-    second.update(Message::Undo);
+    let _ = second.update(Message::Undo);
     assert_eq!(second.ctx.doc.rocket(), &empty, "one undo step takes the placement and the definition out");
-    second.update(Message::Redo);
+    let _ = second.update(Message::Redo);
     assert_eq!(second.ctx.doc.rocket().instances().len(), 1);
     // The library is as it was (placing writes nothing to it).
     assert_eq!(assembly_files(&dir).len(), 1);
@@ -205,14 +204,14 @@ fn clicking_a_library_tile_to_place_picks_it_up_and_the_rockets_own_version_is_w
     let (mut app, _, id) = grouped_in(&dir);
     // The library moves on to version 2 while this rocket keeps version 1.
     edit_elsewhere(&dir, &id);
-    app.update(Message::Focused);
+    let _ = app.update(Message::Focused);
     assert_eq!(app.ctx.library.def(&id).unwrap().version, 2);
     let mine = app.ctx.doc.rocket().assembly(&id).unwrap().clone();
     assert_eq!(mine.version, 1);
 
     app.ctx.set_click_to_place(true);
     bin(&mut app, parts_bin::Message::TilePress(id.clone()));
-    app.update(Message::Released);
+    let _ = app.update(Message::Released);
     let carry = app.drag.instance.as_ref().expect("clicking to place picks the instance up");
     assert!(carry.library.is_none(), "the rocket has the assembly: its own version is placed, updating is Update's business");
     let at = app.ctx.doc.rocket().parts().len();
@@ -263,7 +262,7 @@ fn a_newer_library_version_marks_the_tile_and_update_changes_every_instance_in_o
     // Another window saves a longer tube; this one picks it up when it is focused.
     edit_elsewhere(&dir, &id);
     assert!(assembly::update_for(&app.ctx, &id).is_none(), "nothing happens until the folder is looked at");
-    app.update(Message::Focused);
+    let _ = app.update(Message::Focused);
     let newer = assembly::update_for(&app.ctx, &id).expect("the tile shows the update mark").clone();
     assert_eq!(newer.version, 2);
     assert_eq!(assembly::outdated(&app.ctx), std::slice::from_ref(&id));
@@ -280,7 +279,7 @@ fn a_newer_library_version_marks_the_tile_and_update_changes_every_instance_in_o
     assert!(assembly::update_for(&app.ctx, &id).is_none(), "up to date: the mark is gone");
     let _ = tube;
     // One undo step puts all of it back.
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
     assert!(assembly::update_for(&app.ctx, &id).is_some(), "and the mark is back");
     let _ = std::fs::remove_dir_all(&dir);
@@ -308,8 +307,8 @@ fn renaming_a_rocket_copy_that_came_from_the_library_updates_the_library_copy_an
 
     // This rocket's tile: the library's copy follows (same identity, newer version), so there is no update mark.
     rocket_menu(&mut app, &id, MenuAction::Rename);
-    app.update(Message::PartsBin(parts_bin::Message::RenameInput("Avionics bay".into())));
-    app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RenameInput("Avionics bay".into())));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
     let (mine, lib) = (app.ctx.doc.rocket().assembly(&id).unwrap().clone(), app.ctx.library.def(&id).unwrap().clone());
     assert_eq!((mine.name.as_str(), mine.version), ("Avionics bay", 2));
     assert_eq!(lib, mine);
@@ -319,8 +318,8 @@ fn renaming_a_rocket_copy_that_came_from_the_library_updates_the_library_copy_an
     // The Library tile: only the library's copy is renamed; the rocket shows the update mark.
     library_menu(&mut app, &id, MenuAction::Rename);
     assert_eq!(app.parts_bin.shelf().renaming(), Some(&id));
-    app.update(Message::PartsBin(parts_bin::Message::RenameInput("Payload bay".into())));
-    app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RenameInput("Payload bay".into())));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
     assert_eq!(app.ctx.library.def(&id).unwrap().name, "Payload bay");
     assert_eq!(app.ctx.doc.rocket().assembly(&id).unwrap().name, "Avionics bay");
     assert!(assembly::update_for(&app.ctx, &id).is_some());
@@ -374,8 +373,8 @@ fn update_all_brings_every_out_of_date_assembly_up_in_one_undo_step() {
     // The library's copies are renamed (a newer version each).
     for (id, name) in [(&first, "Booster"), (&second, "Boat tail")] {
         library_menu(&mut app, id, MenuAction::Rename);
-        app.update(Message::PartsBin(parts_bin::Message::RenameInput(name.into())));
-        app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
+        let _ = app.update(Message::PartsBin(parts_bin::Message::RenameInput(name.into())));
+        let _ = app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
     }
     assert_eq!(assembly::outdated(&app.ctx).len(), 2);
     bin(&mut app, parts_bin::Message::UpdateAll);
@@ -384,7 +383,7 @@ fn update_all_brings_every_out_of_date_assembly_up_in_one_undo_step() {
     assert!(assembly::outdated(&app.ctx).is_empty());
     assert_eq!(app.ctx.doc.undo_label(), Some("Update all"));
     assert_eq!(notice(&app), "2 assemblies updated in 3 places");
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before, "one step undoes both");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -410,11 +409,11 @@ fn a_stack_assembly_opens_as_a_document_of_just_its_parts_and_saving_bumps_the_v
     let _ = tube;
 
     // Simulate and Analyze are refused (the top bar greys them); Build stays.
-    app.update(Message::Mode(Mode::Simulate));
-    app.update(Message::Mode(Mode::Analyze));
+    let _ = app.update(Message::Mode(Mode::Simulate));
+    let _ = app.update(Message::Mode(Mode::Analyze));
     assert_eq!(app.ctx.mode, Mode::Build);
     assert_eq!(notice(&app), crate::app::document::NO_FLIGHTS);
-    app.update(Message::Run);
+    let _ = app.update(Message::Run);
     assert_eq!(notice(&app), "An assembly has no flights");
     // Group is not offered, and nothing can be placed into an assembly.
     app.ctx.select_one(Some(app.ctx.doc.rocket().parts()[0].id));
@@ -425,7 +424,7 @@ fn a_stack_assembly_opens_as_a_document_of_just_its_parts_and_saving_bumps_the_v
     let first = app.ctx.doc.rocket().parts()[0].id;
     app.ctx.doc.edit("Longer", |r| r.set_dim(first, Dim::Length, 0.9));
     assert!(app.ctx.doc.is_dirty());
-    app.update(Message::Save);
+    let _ = app.update(Message::Save);
     assert!(!app.ctx.doc.is_dirty());
     assert_eq!(notice(&app), "Saved Assembly 1 · version 2");
     let saved = AssemblyDef::from_bytes(&std::fs::read(&open.path).unwrap()).unwrap();
@@ -437,7 +436,7 @@ fn a_stack_assembly_opens_as_a_document_of_just_its_parts_and_saving_bumps_the_v
     assert_eq!(saved.to_rocket().parts(), app.ctx.doc.rocket().parts());
     assert_eq!(app.ctx.assembly_doc.as_ref().unwrap().version, 2);
     // Saving again with nothing changed writes nothing.
-    app.update(Message::Save);
+    let _ = app.update(Message::Save);
     assert_eq!(notice(&app), "No changes to save");
     assert_eq!(AssemblyDef::from_bytes(&std::fs::read(&open.path).unwrap()).unwrap().version, 2);
     let _ = std::fs::remove_dir_all(&dir);
@@ -451,7 +450,7 @@ fn an_edit_in_the_first_window_picks_up_what_the_second_saved_through_the_librar
     let before = rocket(&first);
     edit_elsewhere(&dir, &id);
     assert_eq!(first.ctx.doc.rocket(), &before);
-    first.update(Message::Focused);
+    let _ = first.update(Message::Focused);
     assert!(assembly::update_for(&first.ctx, &id).is_some());
     rocket_menu(&mut first, &id, MenuAction::Update);
     assert_eq!(first.ctx.doc.rocket().assembly(&id).unwrap().version, 2);
@@ -485,17 +484,17 @@ fn a_surface_assembly_opens_with_a_locked_stand_in_host_and_an_invalid_edit_is_r
     vp(&mut app, Vp::Grab(Pick::Axial(host)));
     assert!(!app.drag.in_hand() && !app.ctx.doc.dragging());
     assert_eq!(notice(&app), "The host tube only shows where this assembly goes. It cannot be edited.");
-    app.update(Message::Lanes(lanes::Message::MoveTo { id: host, start: 0.3 }));
-    app.update(Message::Lanes(lanes::Message::ResizeTo { id: host, end: lanes::End::Aft, station: 1.0 }));
-    app.update(Message::Delete);
-    app.update(Message::OpenPartMenu(host));
+    let _ = app.update(Message::Lanes(lanes::Message::MoveTo { id: host, start: 0.3 }));
+    let _ = app.update(Message::Lanes(lanes::Message::ResizeTo { id: host, end: lanes::End::Aft, station: 1.0 }));
+    let _ = app.update(Message::Delete);
+    let _ = app.update(Message::OpenPartMenu(host));
     assert!(app.ctx.part_menu.is_none());
     assert_eq!(app.ctx.doc.rocket(), &before);
 
     // Opening the fins' own edits is fine: lengthen the fins' root chord is a document edit; Save writes version 2.
     let fins_id = app.ctx.doc.rocket().radials()[0].id;
     app.ctx.doc.edit("Edit fins", |r| r.set_dim(fins_id, Dim::RootChord, 0.1));
-    app.update(Message::Save);
+    let _ = app.update(Message::Save);
     let saved = app.ctx.library.def(&id).unwrap().clone();
     assert_eq!(saved.version, 2);
     assert!(saved.fragment.host().is_some(), "the stand-in became the recorded host again");
@@ -505,9 +504,9 @@ fn a_surface_assembly_opens_with_a_locked_stand_in_host_and_an_invalid_edit_is_r
     let file = app.ctx.library.get(&id).unwrap().path.clone();
     let bytes = std::fs::read(&file).unwrap();
     app.ctx.select_one(Some(fins_id));
-    app.update(Message::Delete);
+    let _ = app.update(Message::Delete);
     assert!(app.ctx.doc.rocket().radials().is_empty() && app.ctx.doc.is_dirty());
-    app.update(Message::Save);
+    let _ = app.update(Message::Save);
     let error = AssemblyDef::from_rocket(id.clone(), 3, "Assembly 1", app.ctx.doc.rocket()).unwrap_err().to_string();
     assert_eq!(notice(&app), format!("Not saved: {error}"));
     assert_eq!(std::fs::read(&file).unwrap(), bytes, "the file is unchanged");
@@ -521,7 +520,7 @@ fn save_as_in_an_assembly_document_makes_a_new_assembly_in_the_library() {
     let (mut app, _, id) = grouped_in(&dir);
     app.ctx.doc.mark_saved();
     library_menu(&mut app, &id, MenuAction::Edit);
-    app.update(Message::SaveAs);
+    let _ = app.update(Message::SaveAs);
     let open = app.ctx.assembly_doc.clone().unwrap();
     assert!(open.identity != id && open.version == 1);
     assert_eq!(notice(&app), "Saved as Assembly 1 copy in your library");
@@ -542,7 +541,7 @@ fn editing_a_rocket_assembly_the_library_lacks_adds_it_first_and_asks_before_rep
     rocket_menu(&mut app, &id, MenuAction::Edit);
     assert_eq!(assembly_files(&dir).len(), 1, "it was added to the library first");
     assert!(app.ctx.unsaved.is_some() && app.ctx.assembly_doc.is_none());
-    app.update(Message::UnsavedDiscard);
+    let _ = app.update(Message::UnsavedDiscard);
     assert_eq!(app.ctx.assembly_doc.as_ref().map(|d| d.identity.clone()), Some(id));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -564,37 +563,37 @@ fn import_lists_the_assemblies_of_a_file_and_adds_the_ticked_ones_to_the_rocket_
     let dir = scratch("import_lib");
     let mut app = App::with_library(dir.clone());
 
-    app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
     let rows = app.ctx.import.as_ref().expect("the window is open").rows.clone();
     assert_eq!(rows.iter().map(|r| r.def.identity.clone()).collect::<Vec<_>>(), [first.clone(), second.clone()]);
     assert!(rows.iter().all(|r| r.checked), "new ones are ticked to begin with");
     assert!(rows.iter().all(|r| import::here(&app.ctx, &r.def).is_none()));
     // Untick the second; Add to this rocket adds the first only, as one undo step.
-    app.update(Message::Import(import::Message::Toggle(1, false)));
-    app.update(Message::Import(import::Message::AddToRocket));
+    let _ = app.update(Message::Import(import::Message::Toggle(1, false)));
+    let _ = app.update(Message::Import(import::Message::AddToRocket));
     assert!(app.ctx.import.is_none());
     assert_eq!(app.ctx.doc.rocket().assemblies().iter().map(|d| d.identity.clone()).collect::<Vec<_>>(), std::slice::from_ref(&first));
     assert_eq!(app.ctx.doc.undo_label(), Some("Import assemblies"));
     assert_eq!(notice(&app), "Added 1 to this rocket");
     assert!(app.ctx.library.entries().is_empty(), "adding to the rocket does not touch the library");
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert!(app.ctx.doc.rocket().assemblies().is_empty());
 
     // Add to my library writes both files.
-    app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    app.update(Message::Import(import::Message::AddToLibrary));
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
+    let _ = app.update(Message::Import(import::Message::AddToLibrary));
     assert_eq!(app.ctx.library.entries().len(), 2);
     assert_eq!(notice(&app), "Added 2 to your library");
 
     // Opened again, both are `already here` (the library has them): not ticked, and adding them again says so and keeps the window.
-    app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
     let dialog = app.ctx.import.clone().unwrap();
     assert!(dialog.rows.iter().all(|r| !r.checked && import::here(&app.ctx, &r.def) == Some(import::Here::Already)));
-    app.update(Message::Import(import::Message::Toggle(0, true)));
-    app.update(Message::Import(import::Message::AddToLibrary));
+    let _ = app.update(Message::Import(import::Message::Toggle(0, true)));
+    let _ = app.update(Message::Import(import::Message::AddToLibrary));
     assert!(app.ctx.import.is_some());
     assert!(notice(&app).contains("already here"), "{}", notice(&app));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert!(app.ctx.import.is_none(), "Esc closes the window");
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&source);
@@ -606,29 +605,29 @@ fn import_refuses_an_older_version_over_a_newer_one_and_updates_an_older_copy() 
     let dir = scratch("importver_lib");
     let mut app = App::with_library(dir.clone());
     // The library holds version 2 of the first assembly (renamed there); the file has version 1.
-    app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    app.update(Message::Import(import::Message::AddToLibrary));
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
+    let _ = app.update(Message::Import(import::Message::AddToLibrary));
     library_menu(&mut app, &first, MenuAction::Rename);
-    app.update(Message::PartsBin(parts_bin::Message::RenameInput("Booster".into())));
-    app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RenameInput("Booster".into())));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RenameCommit));
     assert_eq!(app.ctx.library.def(&first).unwrap().version, 2);
 
-    app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
     let dialog = app.ctx.import.clone().unwrap();
     assert_eq!(import::here(&app.ctx, &dialog.rows[0].def), Some(import::Here::Newer));
     assert_eq!(import::Here::Newer.label(), "newer here");
     assert!(!dialog.rows[0].checked);
-    app.update(Message::Import(import::Message::Toggle(0, true)));
-    app.update(Message::Import(import::Message::AddToLibrary));
+    let _ = app.update(Message::Import(import::Message::Toggle(0, true)));
+    let _ = app.update(Message::Import(import::Message::AddToLibrary));
     assert_eq!(app.ctx.library.def(&first).unwrap().name, "Booster", "refused: the newer copy stays");
     assert_eq!(app.ctx.library.def(&first).unwrap().version, 2);
     assert!(notice(&app).contains("Assembly 1: a newer version is already here, not replaced"), "{}", notice(&app));
     assert!(app.ctx.import.is_some(), "a refused import leaves the window open");
     // The rocket has none: adding is fine whatever the library holds (the library's newer copy then shows as an update).
-    app.update(Message::Import(import::Message::Close));
-    app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    app.update(Message::Import(import::Message::Toggle(0, true)));
-    app.update(Message::Import(import::Message::AddToRocket));
+    let _ = app.update(Message::Import(import::Message::Close));
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
+    let _ = app.update(Message::Import(import::Message::Toggle(0, true)));
+    let _ = app.update(Message::Import(import::Message::AddToRocket));
     assert_eq!(app.ctx.doc.rocket().assembly(&first).unwrap().version, 1);
     assert!(assembly::update_for(&app.ctx, &first).is_some());
     // A file whose copy is newer than the rocket's updates it: the rocket's own Update, instances and all, one undo step.
@@ -637,11 +636,11 @@ fn import_refuses_an_older_version_over_a_newer_one_and_updates_an_older_copy() 
     newer_rocket.rename_assembly(&first, "Booster v3b").unwrap();
     let newer_file = source.join("newer.bowshock");
     std::fs::write(&newer_file, newer_rocket.to_bytes()).unwrap();
-    app.update(Message::Import(import::Message::Picked(Some(newer_file))));
+    let _ = app.update(Message::Import(import::Message::Picked(Some(newer_file))));
     let rows = app.ctx.import.clone().unwrap().rows;
     assert_eq!(import::here(&app.ctx, &rows[0].def), Some(import::Here::Older), "the copy here (version 2 in the library) is older than the file's 3");
     assert!(rows[0].checked);
-    app.update(Message::Import(import::Message::AddToRocket));
+    let _ = app.update(Message::Import(import::Message::AddToRocket));
     assert_eq!(app.ctx.doc.rocket().assembly(&first).unwrap().version, 3);
     assert_eq!(app.ctx.doc.rocket().assembly(&first).unwrap().name, "Booster v3b");
     assert_eq!(app.ctx.doc.undo_label(), Some("Import assemblies"));
@@ -656,19 +655,19 @@ fn import_reads_a_single_assembly_file_and_says_so_when_a_file_has_none() {
     let (app, _, id) = grouped_in(&dir);
     let mut other = App::new();
     let file = dir.join(library::file_name(app.ctx.library.def(&id).unwrap()));
-    other.update(Message::Import(import::Message::Picked(Some(file))));
+    let _ = other.update(Message::Import(import::Message::Picked(Some(file))));
     assert_eq!(other.ctx.import.as_ref().map(|d| d.rows.len()), Some(1));
     // Without a library folder `Add to my library` says why it cannot.
-    other.update(Message::Import(import::Message::AddToLibrary));
+    let _ = other.update(Message::Import(import::Message::AddToLibrary));
     assert_eq!(notice(&other), "There is no library folder on this computer");
-    other.update(Message::Import(import::Message::Close));
+    let _ = other.update(Message::Import(import::Message::Close));
     // A rocket with no assemblies: said in the status strip, no window.
     let empty = dir.join("empty.bowshock");
     std::fs::write(&empty, Rocket::default().to_bytes()).unwrap();
-    other.update(Message::Import(import::Message::Picked(Some(empty))));
+    let _ = other.update(Message::Import(import::Message::Picked(Some(empty))));
     assert!(other.ctx.import.is_none());
     assert_eq!(notice(&other), "empty.bowshock holds no assemblies");
-    other.update(Message::Import(import::Message::Picked(Some(dir.join("missing.bowshock")))));
+    let _ = other.update(Message::Import(import::Message::Picked(Some(dir.join("missing.bowshock")))));
     assert!(notice(&other).starts_with("Could not read"), "{}", notice(&other));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -678,13 +677,13 @@ fn the_import_window_takes_over_the_keyboard_and_file_menu_asks_the_picker() {
     let (source, file, _) = two_assemblies("importmodal");
     let mut app = App::new();
     app.ctx.env.import_file = Some(file.clone());
-    app.update(Message::Import(import::Message::Picked(Some(file))));
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file))));
     // While it is open a click on the page behind does nothing (the window intercepts), Esc closes it.
     let before = rocket(&app);
-    app.update(Message::New);
+    let _ = app.update(Message::New);
     assert_eq!(app.ctx.doc.rocket(), &before);
     assert!(app.ctx.import.is_some());
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Cancel);
     assert!(app.ctx.import.is_none());
     let _ = std::fs::remove_dir_all(&source);
 }
@@ -712,7 +711,7 @@ fn two_files_of_one_identity_count_once_and_the_newer_version_wins() {
     newer.version = 5;
     newer.name = "Renamed elsewhere".into();
     std::fs::write(dir.join("stray-copy.bowasm"), newer.to_bytes()).unwrap();
-    app.update(Message::Focused);
+    let _ = app.update(Message::Focused);
     assert_eq!(app.ctx.library.entries().len(), 1);
     assert_eq!(app.ctx.library.def(&id).unwrap().version, 5);
     assert_eq!(app.ctx.library.skipped(), 0);

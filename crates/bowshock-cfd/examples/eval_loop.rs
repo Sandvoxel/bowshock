@@ -1,7 +1,4 @@
-//! Where the time of the `eval` loop form goes (`LazySolver::run_eval`: the step is built in Rust and `eval_all`ed every
-//! iteration, no replay): host time to build one step's expression, host time per iteration of the whole loop, GPU time and
-//! kernel count per iteration, and whether any kernel is compiled after the first iteration.
-//!
+//! Where the time of the `eval` loop form goes (`LazySolver::run_eval`): host time to build one step's expression and of the whole loop per iteration, GPU time and kernel count per iteration, and whether a kernel compiles after the first iteration.
 //! `cargo run --release --example eval_loop [-- --n 300]`
 
 use bowshock_cfd::cases::cone::{build_solver, ConeCase};

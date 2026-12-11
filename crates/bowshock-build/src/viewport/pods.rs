@@ -1,11 +1,5 @@
-//! Pods in the viewport: a camera that looks at a copy of a pod in the pod's own frame.
-//!
-//! A pod copy is its [`PodBody`](bowshock_model::PodBody) moved rigidly: turned about the core axis by the copy's angle, out by
-//! the axis distance and along by the pod's station ([`Pose`], in `bowshock_app_core::render::pods`). The model edits and describes a pod as a small rocket of its own
-//! ([`Rocket::pod_rocket`]), and every viewport routine already works from a rocket and a [`Camera`], so a pod is seen by running
-//! the same routine on that small rocket with [`in_frame`], a camera that projects the pod's own coordinates to the
-//! screen exactly where the world camera would put the moved copy. Picking, handles, brackets and the surface a fin lands on
-//! all use it; the mesh carries the pod's own mesh by the same pose (`bowshock_app_core::render::pods::append`).
+//! Pods in the viewport: a camera that looks at a pod copy in the pod's own frame.
+//! [`in_frame`] lets picking, handles and brackets run on the small [`Rocket::pod_rocket`] where the world camera puts the copy.
 
 use bowshock_model::{PartId, RadialPart, Rocket};
 use glam::Vec3;

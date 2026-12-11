@@ -1,6 +1,5 @@
-//! Fin outlines for the 3D mesher: one chordwise interval per height above the body, tabulated (S11). The trapezoid of [`bowshock_cfd::engine::grid3::Fins3`]'s four
-//! numbers is the special case with straight edges; an ellipse and a freeform polygon (the model's `EllipticalFin` and `FreeformFin`) are the others. Lengths are in
-//! nose diameters, `x` is measured from the fore end of the root, `h` is the height above the body surface under the root.
+//! Fin outlines for the 3D mesher: one chordwise interval per height above the body, tabulated (the trapezoid of [`bowshock_cfd::engine::three_d::grid::Fins3`], ellipse, freeform polygon).
+//! Lengths in nose diameters, `x` from the fore end of the root, `h` the height above the body surface under the root.
 
 use crate::error::Error;
 

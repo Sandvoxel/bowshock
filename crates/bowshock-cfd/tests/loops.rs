@@ -1,6 +1,5 @@
-//! The three ways of running the same step (`iterate_until_all` with a recorded residual, `iterate_all` replay, an `eval_all`
-//! loop) compute the same states and residual histories: the benchmark compares their speed, this checks that they are the
-//! same computation. 20 iterations on the 40x20 cone grid, the first 5 first order (two traced phases).
+//! The three ways of running the same step (`iterate_until_all` with a recorded residual, `iterate_all` replay, an `eval_all` loop) compute the same states and residual histories;
+//! 20 iterations on the 40x20 cone grid, the first 5 first order (two traced phases).
 
 use bowshock_cfd::cases::cone::{build_solver, ConeCase};
 use bowshock_gasdynamics::taylor_maccoll::solve_cone;

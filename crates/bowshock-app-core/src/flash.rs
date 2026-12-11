@@ -1,10 +1,5 @@
-//! The one-time confirmation after an edit lands (design/components/ViewportOverlay, README §7): the part that was just
-//! dropped or edited settles into place over 120 ms and gets an accent outline that fades over 400 ms; Station Lanes flashes
-//! its bar the same way.
-//!
-//! The app keeps `flash: Option<(PartId, Instant)>`; this module turns the age into the numbers the views draw with. In a
-//! headless `bowshock drive` run nothing animates, so the flash is only taken when `BOWSHOCK_FREEZE_FLASH` is set, and then
-//! it is held at its first frame (full outline, part still lifted) so a screenshot can show it.
+//! The one-time confirmation after an edit lands: the part settles over 120 ms with an accent outline fading over 400 ms (Station Lanes flashes its bar).
+//! Headless runs animate nothing: with `BOWSHOCK_FREEZE_FLASH` the flash is held at its first frame for screenshots.
 
 use std::time::{Duration, Instant};
 

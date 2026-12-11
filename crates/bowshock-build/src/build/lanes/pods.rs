@@ -1,12 +1,9 @@
-//! The `Pod ×N` brackets of Station Lanes: every part standing in a pod is bracketed with the others of its pod in its own lane,
-//! and the bracket carries a tag (a chip with the link glyph; hovering it says `Pod ×2`). The tag is never dropped: when
-//! something is in the way beside the bracket's ends it slides along the bracket into the first free gap, then to the first free
-//! row of the lane, and failing that opens a row of its own at the end of the lane ([`PodLayout::lanes`] is the scene's lanes
-//! with those rows added). Pure (pixels in, pixels out, in lane space: see `geometry`), so the layout is unit-tested.
+//! The `Pod ×N` brackets of Station Lanes: each pod's parts in a lane are bracketed, and the bracket carries a tag (a chip with the link
+//! glyph). Pure (pixels in, pixels out, in lane space: see `geometry`), so the layout is unit-tested.
 
 use bowshock_model::{PartId, System};
 
-use super::geometry::{Axis, LaneBox, LABEL_W};
+use super::geometry::{lane_of, Axis, LaneBox, LABEL_W};
 use super::scene::{Lane, Scene};
 
 /// Breadth of a tag across its lane (and, a chip being square, its extent along it), px.
@@ -58,7 +55,7 @@ impl PodLayout<'_> {
     /// selects the pod set, as its `POD ×2` chip in the viewport does.
     pub fn hit(&self, rows: &[LaneBox], p: iced::Point) -> Option<PartId> {
         self.pods.iter().find_map(|(s, tag)| {
-            let lane = rows.iter().find(|l| l.lane.system == s.system)?;
+            let lane = lane_of(rows, s.system)?;
             let (y, h) = lane.row(tag.row);
             let mid = y + h / 2.0;
             let on_tag = p.x >= tag.x && p.x <= tag.x + tag.w && (p.y - mid).abs() <= TAG_H / 2.0;
@@ -105,7 +102,8 @@ fn clear(taken: &[(f32, f32)], x: f32, w: f32) -> bool {
     taken.iter().all(|&(a, b)| x + w + 1.0 <= a || b <= x - 1.0)
 }
 
-/// Places the tag of every pod bracket in a panel `width` px long (see the module docs for the order of tries).
+/// Places the tag of every pod bracket in a panel `width` px long, never dropping one: beside the bracket's ends, then in gaps along it,
+/// then in the lane's other rows, last in a row of its own at the lane's end (so [`PodLayout::lanes`] may have more rows than the scene).
 pub fn layout<'a>(scene: &'a Scene, axis: &Axis, width: f32) -> PodLayout<'a> {
     let mut lanes = scene.lanes.clone();
     let mut spans = spans(scene, axis);
@@ -193,7 +191,7 @@ mod tests {
     fn assert_clear(scene: &Scene, layout: &PodLayout, axis: &Axis, width: f32) {
         let rows = geometry::rows(&layout.lanes, 800.0, 28.0);
         let rect = |system: System, t: &PodTag| {
-            let lane = rows.iter().find(|l| l.lane.system == system).expect("the tag's lane");
+            let lane = lane_of(&rows, system).expect("the tag's lane");
             assert!(t.row < lane.lane.subs, "the lane has the tag's row");
             let (y, h) = lane.row(t.row);
             Rectangle { x: t.x, y: y + h / 2.0 - TAG_H / 2.0, width: t.w, height: TAG_H }
@@ -302,7 +300,7 @@ mod tests {
         let layout = layout(&scene, &axis, 1100.0);
         let rows = geometry::rows(&layout.lanes, 800.0, 28.0);
         let (span, tag) = layout.pods.iter().find(|(s, _)| s.system == System::Avionics).unwrap();
-        let lane = rows.iter().find(|l| l.lane.system == System::Avionics).unwrap();
+        let lane = lane_of(&rows, System::Avionics).unwrap();
         let (y, h) = lane.row(tag.row);
         assert_eq!(layout.hit(&rows, iced::Point::new(tag.x + tag.w / 2.0, y + h / 2.0)), Some(pod), "the tag");
         let line = lane.row(span.row).0 - 2.0;

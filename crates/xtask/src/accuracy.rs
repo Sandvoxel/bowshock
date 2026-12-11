@@ -1,6 +1,5 @@
-//! `cargo xtask accuracy-tables [--check]`: rewrites the generated tables of `docs/accuracy.md`, the blocks between `<!-- table:ID -->` and
-//! `<!-- /table -->`, from the scorecard page `docs/validation.md` (`cargo run --release -p bowshock-sim --example scorecard`). The prose of
-//! `docs/accuracy.md` quotes numbers from these tables and is not rewritten: read it after a regeneration.
+//! `cargo xtask accuracy-tables [--check]`: rewrites the `<!-- table:ID -->` blocks of `docs/accuracy.md` from the scorecard
+//! page `docs/validation.md`; the prose around them is not rewritten.
 
 type Res<T> = Result<T, String>;
 

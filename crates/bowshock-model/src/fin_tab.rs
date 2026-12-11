@@ -1,9 +1,5 @@
-//! Through-the-wall fin tabs: where a fin's tab can reach, what it can be set to by default, and what is wrong with a tab as set.
-//!
-//! A fin glued to the outside of the tube only (fillets) and a fin whose root plate goes through a slot in the wall to be glued to
-//! the motor mount inside (*through-the-wall*, TTW) have the same outside shape, so a tab changes the fin's mass and CG
-//! ([`crate::mass`]) and nothing in the aerodynamics. For flutter, Martin's estimate (NACA TN 4197) already assumes a clamped root,
-//! so a tab earns no bonus there either.
+//! Through-the-wall (TTW) fin tabs: where a tab can reach, its default, and what is wrong with one as set. A tab changes the fin's
+//! mass and CG only: the outside is the same, and Martin's flutter estimate (NACA TN 4197) already assumes a clamped root.
 
 use crate::geometry::FinTab;
 use crate::internal::InternalKind;
@@ -56,11 +52,8 @@ impl TabIssue {
 }
 
 impl Rocket {
-    /// The tube under fin group `id` that a through-the-wall tab is glued to, and the tab that reaches it: the first tube a tab meets
-    /// going in from the wall. That is the widest inner tube of the fin's body tube that is at least as wide as the motor mount under
-    /// the root (the one overlapping the root most) and covers at least as much of the root, which is the mount itself or a motor tube
-    /// it sits in (as in HYPERLOC's `.ork`). `None` for a part that is not a fin, a fin with no mount under its root, or a tube as wide as
-    /// the body.
+    /// The inner tube a through-the-wall tab of fin group `id` is glued to, and the tab reaching it: the widest tube under the root at
+    /// least as wide as the motor mount there and covering as much of the root. `None` for a non-fin or a fin with no mount under it.
     pub fn fin_tab_target(&self, id: PartId) -> Option<TabTarget> {
         if let Some((_, sub)) = self.scratch_of(id) {
             return sub.fin_tab_target(id);
@@ -111,8 +104,7 @@ impl Rocket {
     }
 
     /// Reaches fin group `id`'s tab to the motor mount under it ([`fin_tab_target`](Self::fin_tab_target)): an existing tab keeps its
-    /// length and position and gets the height that just meets the mount; a fin without one gets the whole of the root that lies over
-    /// the mount. Returns whether a mount was found.
+    /// length and position and gets the height that meets the mount; a fin without one gets the root over the mount. Returns whether a mount was found.
     pub fn set_fin_tab_to_motor_mount(&mut self, id: PartId) -> bool {
         let Some(target) = self.fin_tab_target(id) else {
             return false;
@@ -124,9 +116,8 @@ impl Rocket {
         self.set_fin_tab(id, Some(tab))
     }
 
-    /// Gives fin group `id` a through-the-wall tab if it has none: onto the motor mount under it when there is one
-    /// ([`TabTarget::tab`]), else a quarter of the body radius deep and half the root long, centred on it. Returns whether the fin has
-    /// a tab afterwards.
+    /// Gives fin group `id` a tab if it has none: onto the motor mount under it ([`TabTarget::tab`]), else a quarter of the body
+    /// radius deep and half the root long, centred. Returns whether the fin has a tab afterwards.
     pub fn add_fin_tab(&mut self, id: PartId) -> bool {
         if self.radial(id).is_some_and(|r| r.kind.is_fin() && r.tab.is_some()) {
             return true;

@@ -1,11 +1,5 @@
 //! Carrying an internal part along the rocket: where it lands for the cursor's place on the axis.
-//!
-//! The part keeps its station relative to where it was grabbed (`fore + cursor - grab`), so it follows the cursor like a part
-//! held by the point under the press. Whichever body part the cursor is over is the part's parent: dragging past the end of one
-//! body part carries the internal part into the next (the nearest end part beyond the ends of the rocket). The offset is
-//! always from the new parent's fore face, limited so the part lies wholly within it (a coupler or a motor mount may hang out
-//! past either end, see `Rocket::internal_offset`); a body part whose bore the part does not
-//! fit refuses it ([`Landing::fits`] is false) and the part stays where it last was.
+//! The part keeps its grab offset; the body part under the cursor is its parent and the offset is limited to keep it inside.
 
 use crate::build::parts_bin::items::end_landing;
 use bowshock_model::{InternalKind, PartId, Rocket};
@@ -57,9 +51,8 @@ impl Carry {
 }
 
 impl Carry {
-    /// Shift held: a motor mount whose fore edge is within `tolerance` metres of going flush with either end of the tube it lands in
-    /// goes there, before anything else; otherwise a coupler near one of its snap points in that tube (straddling either end 50/50,
-    /// or centred on it) goes there. Anything else is left as it is.
+    /// Shift held: a motor mount whose fore edge is within `tolerance` m of flush with either end of its tube goes there; else a coupler
+    /// near a snap point (straddling an end 50/50, or centred on it) goes there. Anything else is left.
     pub fn snap_shift(&self, rocket: &Rocket, landing: Landing, tolerance: f64) -> Landing {
         let nearest =
             |snaps: Vec<f64>| snaps.into_iter().map(|s| (s, (s - landing.offset).abs())).filter(|(_, d)| *d <= tolerance).min_by(|a, b| a.1.total_cmp(&b.1));
@@ -73,10 +66,8 @@ impl Carry {
     }
 }
 
-/// Where a new internal part of `kind` (dragged in from the parts bin) lands with the cursor at station `z` of the axis: in the
-/// body part under the cursor, centred on the cursor, its fore edge snapped to a multiple of `step` metres (any if `None`); a bulkhead
-/// near the end of a coupler goes flush inside it instead, and one near the fore end of a motor mount caps it as a cup (see
-/// [`end_landing`]).
+/// Where a new internal part of `kind` lands with the cursor at station `z`: in the body part under it, centred, fore edge snapped to
+/// `step` m (any if `None`); a bulkhead near a coupler's end goes flush inside it, near a motor mount's fore end caps it ([`end_landing`]).
 pub fn centred_landing(rocket: &Rocket, kind: &InternalKind, z: f64, step: Option<f64>) -> Option<Landing> {
     // A bulkhead near the end of a coupler lands flush inside it, one near a motor mount's fore end on it.
     if let Some((parent, offset)) = end_landing(rocket, kind, z) {

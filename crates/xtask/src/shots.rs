@@ -1,8 +1,5 @@
-//! `cargo xtask docs-shots [name…]`: regenerates the guide's screenshots. Runs every `crates/bowshock/scripts/docs/*.drive` (or the named ones)
-//! headless with the wgpu renderer (which draws the 3D viewport, unlike tiny-skia) and writes the PNGs into `guide/src/images/`, scaled to
-//! 1600 px wide. A script's `# env: VAR=value ...` line sets its environment (an example: `BOWSHOCK_EXAMPLE=<id>`). Settings, the assemblies
-//! library, crash recovery and the undo history go to a scratch folder, so the run never reads or writes yours and every run starts from the
-//! defaults.
+//! `cargo xtask docs-shots [name…]`: renders `crates/bowshock/scripts/docs/*.drive` headless with wgpu into
+//! `guide/src/images/` at 1600 px wide; settings and history go to a scratch folder.
 
 use std::fs;
 use std::path::Path;

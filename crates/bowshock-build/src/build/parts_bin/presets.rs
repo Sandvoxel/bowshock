@@ -1,8 +1,5 @@
-//! Presets: saved assemblies (a fin can, a mount with its rings) that the bin adds in one click.
-//!
-//! A preset is a small JSON document. Built-in ones are `data/presets/*.json` in the `bowshock-data` submodule, all embedded
-//! (`build.rs` lists them, in file-name order); the user's are files in the user's presets directory (`Env::presets_dir`). A preset with no axial parts is a set of radial
-//! and internal parts for whatever tube it is added to; one with axial parts adds them at the aft end of the stack.
+//! Presets: saved assemblies the bin adds in one click, as JSON. Built-in ones are embedded from `bowshock-data`; the user's live in
+//! `Env::presets_dir`. One with axial parts adds them at the aft end of the stack; otherwise it is radial/internal parts for a tube.
 
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -228,10 +225,7 @@ impl Preset {
 
 include!(concat!(env!("OUT_DIR"), "/presets.rs"));
 
-/// The presets shipped with the app.
-///
-/// # Panics
-/// Never in practice: the files are checked by this module's tests.
+/// The presets shipped with the app; panics only if one is invalid JSON, which this module's tests rule out.
 pub fn builtin() -> Vec<Preset> {
     FILES.iter().map(|text| serde_json::from_str(text).expect("a built-in preset is valid JSON")).collect()
 }

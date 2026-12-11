@@ -1,8 +1,5 @@
-//! Triangle emitters for the viewport mesh: surfaces of revolution, tubes, discs, boxes, thin segments and extruded fin plates.
-//!
-//! Every emitter appends [`GpuVertex`]es carrying the part's [`Tag`] (state, system, layer, exploded-view offset, owning airframe
-//! part) so the shader can colour by system and the view modes can treat the layers differently. Winding is counter-clockwise
-//! seen from the side the normals point to.
+//! Triangle emitters for the viewport mesh: surfaces of revolution, tubes, discs, boxes, wires and fin plates.
+//! Each appends [`GpuVertex`]es carrying the part's [`Tag`]; winding is counter-clockwise seen from the side the normals point to.
 
 use std::f32::consts::TAU;
 
@@ -31,10 +28,8 @@ pub struct GpuVertex {
     pub system: f32,
     /// One of the `LAYER_*` constants.
     pub layer: f32,
-    /// Index in the drawn stack (the rocket's airframe parts, fore to aft) of the airframe part the vertex's part belongs to: its
-    /// own for an airframe part (shoulders included), the one it stands on or sits in for a radial, internal or pod part, the
-    /// mount's for a loaded motor. A drawing of the mesh draws a run of them (the Simulate replay's bodies, each its own sections'
-    /// parts with everything mounted in them).
+    /// Index in the drawn stack (airframe parts, fore to aft) of the airframe part this vertex's part belongs to: its own, or the one a
+    /// radial, internal or pod part stands on, or a motor's mount's. A drawing of the mesh draws a run of them.
     pub owner: f32,
 }
 
@@ -128,9 +123,8 @@ impl Sink {
         }
     }
 
-    /// Revolves a fore-to-aft profile of `(z, r)` points about Z with `sides` facets. Normals follow the profile's slope, so a
-    /// smooth profile shades smoothly. Vertices carry their distance to `faces` (the part's fore and aft stations) for the edge
-    /// lines between stacked parts.
+    /// Revolves a fore-to-aft profile of `(z, r)` points about Z with `sides` facets, normals following the profile's slope.
+    /// Vertices carry their distance to `faces` (the part's fore and aft stations) for the edge lines between stacked parts.
     pub fn revolve(&mut self, profile: &[(f32, f32)], sides: usize, faces: Option<(f32, f32)>) {
         if profile.len() < 2 {
             return;
@@ -259,9 +253,8 @@ impl Sink {
         }
     }
 
-    /// A round wire of `radius` swept along `path` (points along a curve), `sides` round, with smooth normals: a torus or a bent rod
-    /// shades as one surface instead of a chain of facets. The cross-section is carried along the path without twisting. An open
-    /// path gets flat caps at both ends; a `closed` one joins its last point back to its first.
+    /// A round wire of `radius` swept along `path`, `sides` round, with smooth normals and no twist. An open path gets flat caps at
+    /// both ends; a `closed` one joins its last point back to its first.
     pub fn wire(&mut self, path: &[Vec3], radius: f32, sides: usize, closed: bool) {
         let n = path.len();
         if n < 2 || sides < 3 {
@@ -304,9 +297,8 @@ impl Sink {
         }
     }
 
-    /// A fin plate: the polygon `outline` of `(z, height)` points (root edge at height 0) standing on a surface of radius `base`
-    /// at `angle` (0 is +Y, increasing towards +X), `thickness` thick, its root sunk slightly into the parent, canted by `cant`
-    /// radians about its span line through the root's leading edge (see [`tilt_point`]). Any simple polygon, convex or not.
+    /// A fin plate: the simple polygon `outline` of `(z, height)` points (root edge at height 0) on a surface of radius `base` at
+    /// `angle` (0 is +Y, towards +X), `thickness` thick, sunk slightly into the parent, canted by `cant` radians (see [`tilt_point`]).
     pub fn plate(&mut self, outline: &[(f32, f32)], z0: f32, base: f32, angle: f32, cant: f32, thickness: f32) {
         const SINK: f32 = 0.0005;
         if outline.len() < 3 {
@@ -334,13 +326,8 @@ impl Sink {
         }
     }
 
-    /// A fin's fillet: a bead along each side of the root, from `z0` for `length`, one each side of a plate `thickness` thick,
-    /// on a tube of radius `base` at `angle` and canted like the plate (see [`plate`](Self::plate)). `curved` makes the section a
-    /// concave quarter circle of `radius`, otherwise a straight 45 degree chamfer with legs of `radius`.
-    ///
-    /// The foot follows the tube's curved surface (each section point's radial height is measured from the tube at its own
-    /// sideways offset) and sinks slightly into it, and the section shrinks to nothing over a short run at each end so the bead
-    /// runs out into the plate's leading and trailing root edges instead of ending in a flat cut.
+    /// A fin's fillet: a bead each side of a plate `thickness` thick (see [`plate`](Self::plate)), from `z0` for `length`. `curved`
+    /// is a concave quarter circle of `radius`, else a 45 degree chamfer with legs of `radius`; it follows the tube and runs out at the ends.
     pub fn fillet(&mut self, z0: f32, length: f32, base: f32, angle: f32, cant: f32, thickness: f32, radius: f32, curved: bool) {
         const SINK: f32 = 0.0005;
         const ARC: usize = 12;
@@ -424,9 +411,8 @@ impl Sink {
     }
 }
 
-/// One polygon (counter-clockwise) that traces `outer` and each of `holes` (clockwise) joined to it by a pair of coincident edges, so that
-/// [`triangulate`] fills the outer shape less the holes. Each hole is joined at its rightmost vertex to the nearest vertex of the shape so far
-/// that it sees (no edge of the shape or of any hole between them). Holes must lie inside `outer` and not overlap.
+/// One polygon that traces `outer` (counter-clockwise) and each of `holes` (clockwise) joined to it by coincident edges, so [`triangulate`]
+/// fills the shape less the holes. Each hole joins at its rightmost vertex to the nearest vertex it sees; holes lie inside `outer`, apart.
 fn bridged(outer: &[Vec2], holes: &[Vec<Vec2>]) -> Vec<Vec2> {
     let area = |p: &[Vec2]| (0..p.len()).map(|i| p[i].perp_dot(p[(i + 1) % p.len()])).sum::<f32>();
     let mut poly: Vec<Vec2> = outer.to_vec();

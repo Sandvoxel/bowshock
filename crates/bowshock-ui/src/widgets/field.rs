@@ -1,13 +1,5 @@
 //! Inspector building blocks (design/components/Inspector): numbered section heads with a hairline, the 96 px label
-//! column, selects and checkboxes. Fields sit `space-2` apart inside a section; sections are split by a hairline plus
-//! `space-3`.
-//!
-//! ```ignore
-//! section(1, "Geometry", true, vec![
-//!     labeled("Fin count", segmented(..)),
-//!     labeled("Root chord", unit_input(..).into()),
-//! ])
-//! ```
+//! column, selects and checkboxes.
 
 use std::borrow::Borrow;
 

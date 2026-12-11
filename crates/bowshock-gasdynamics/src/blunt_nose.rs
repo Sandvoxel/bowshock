@@ -1,19 +1,5 @@
-//! Spherically blunted nose tips: the geometry of a sharp nose profile whose tip is replaced by a sphere tangent to the profile
-//! (G. M. Crowell, *The Descriptive Geometry of Nose Cones*, 1996, the spherically blunted cone and ogive).
-//!
-//! Take a sharp nose of length `L` (apex at `x = 0`, base radius `R`) with profile `r(x)`. A sphere of radius `r_n` centred on the
-//! axis at `x_c` is tangent to the profile at `x_t` when the profile's normal there passes through the centre, that is
-//!
-//! * `r(x_t) r'(x_t) = x_c - x_t` (the normal meets the axis at `x_c`), and
-//! * `r(x_t)^2 + (x_t - x_c)^2 = r_n^2` (the point is on the sphere).
-//!
-//! Eliminating `x_c`, the tangent point solves `g(x_t) = r_n` with `g(x) = r(x) sqrt(1 + r'(x)^2)` (the distance from a profile
-//! point to the axis along the normal), and then `x_c = x_t + r r'`. Ahead of `x_t` the nose is the sphere, behind it the original
-//! profile; the value and the slope are continuous at `x_t` by construction. The new apex is the sphere's front, `x_c - r_n`, so
-//! the blunted nose is shorter than the sharp one by `x_c - r_n`.
-//!
-//! A nose is specified by the length it is *built* to (sphere apex to base): [`solve`] finds the sharp length `L` whose blunting
-//! has exactly that length. For a cone everything is closed form ([`cone`]); every other family is solved numerically.
+//! Spherically blunted nose tips: a sharp profile `r(x)` with its tip replaced by a sphere of radius `r_n` tangent to it (Crowell, *The Descriptive Geometry of Nose Cones*, 1996).
+//! Tangency at `x_t` solves `r sqrt(1 + r'^2) = r_n`, centre `x_c = x_t + r r'`; [`solve`] finds the sharp length whose blunted nose has the built length ([`cone`] is closed form).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -98,9 +84,8 @@ fn reach(profile: &dyn Fn(f64) -> f64, x: f64) -> f64 {
     r * (1.0 + s * s).sqrt()
 }
 
-/// The tangent sphere of radius `tip_radius` on the sharp `profile` of length `length`: its tangent station and centre, solved
-/// by bisection on `g(x_t) = r_n`. `None` when there is none: the first sample of `g` (at the tip) is already beyond `r_n`
-/// (profiles with an infinite or too steep tip slope), `g` never reaches `r_n`, or the sphere would stand ahead of the tip.
+/// The tangent sphere of radius `tip_radius` on the sharp `profile` of length `length` (bisection on `g(x_t) = r_n`); `None` when there is none
+/// (tip already beyond `r_n`, `g` never reaches it, or the sphere would stand ahead of the tip).
 pub fn tangency(profile: &dyn Fn(f64) -> f64, length: f64, tip_radius: f64) -> Option<BluntNose> {
     if !(length > 0.0 && tip_radius > 0.0) {
         return None;
@@ -129,12 +114,8 @@ pub fn tangency(profile: &dyn Fn(f64) -> f64, length: f64, tip_radius: f64) -> O
     (x_c - tip_radius >= 0.0).then_some(BluntNose { sharp_length: length, tip_radius, x_t, x_c })
 }
 
-/// The blunted cone built to `built_length` (sphere apex to base) with base radius `base_radius`, in closed form.
-///
-/// A cone of half-angle `a` (`sin a = R / sqrt(R^2 + L^2)`) is touched by a sphere at `x_c = r_n / sin a`, `x_t = x_c - r_n sin a`
-/// (the tangent point's radius is `r_n cos a`), and the apex is cut by `x_c - r_n = r_n (1/sin a - 1)`. The built length
-/// `L_b = L - r_n (sqrt(R^2 + L^2)/R - 1)` solves for the sharp length as
-/// `L = (c + k sqrt(c^2 + R^2 (1 - k^2))) / (1 - k^2)` with `c = L_b - r_n` and `k = r_n / R < 1`.
+/// The blunted cone built to `built_length` (sphere apex to base) with base radius `base_radius`, in closed form
+/// (`x_c = r_n / sin a`, `x_t = x_c - r_n sin a`, apex cut `r_n (1/sin a - 1)`, half-angle `a`).
 pub fn cone(built_length: f64, base_radius: f64, tip_radius: f64) -> Option<BluntNose> {
     let k = tip_radius / base_radius;
     if !(built_length > 0.0 && base_radius > 0.0 && tip_radius > 0.0 && k < 1.0) {
@@ -147,9 +128,8 @@ pub fn cone(built_length: f64, base_radius: f64, tip_radius: f64) -> Option<Blun
     Some(BluntNose { sharp_length: sharp, tip_radius, x_t: x_c - tip_radius * sin_a, x_c })
 }
 
-/// The blunted nose built to `built_length` for the sharp family `sharp(l, x)` (radius at station `x` of a sharp nose of length
-/// `l`): the sharp length `l` whose tangent sphere of radius `tip_radius` leaves exactly `built_length` (`l - apex`), found by
-/// bisection on `l` (a length at which no tangent sphere exists counts as too short). `None` when there is no such nose.
+/// The blunted nose built to `built_length` for the sharp family `sharp(l, x)`: bisection on the sharp length `l` so that `l - apex` equals it
+/// (no tangent sphere counts as too short). `None` when no such nose exists.
 pub fn solve(sharp: &dyn Fn(f64, f64) -> f64, built_length: f64, tip_radius: f64) -> Option<BluntNose> {
     if !(built_length > 0.0 && tip_radius > 0.0) {
         return None;
@@ -213,10 +193,8 @@ pub fn solve_cached(key: Key, sharp: &dyn Fn(f64, f64) -> f64, built_length: f64
     })
 }
 
-/// The tip radii a nose of base radius `base_radius` accepts, `(smallest, largest)`: the largest is `MAX_TIP_FRACTION *
-/// base_radius`; the smallest is 0 for a profile that comes to a point (any sphere is tangent somewhere) and the least tangent
-/// sphere for one whose tip is already blunt (an ellipse has none smaller than its tip's radius of curvature). `None` when no
-/// positive tip radius has a tangent sphere. `blunted(r_n)` is the solve for tip radius `r_n`; the result is remembered per `key`.
+/// The tip radii a nose of base radius `base_radius` accepts, `(smallest, largest)`: the largest is `MAX_TIP_FRACTION * base_radius`; the smallest is 0
+/// for a pointed profile, else the least tangent sphere; `None` when none exists. `blunted(r_n)` is the solve for `r_n`; remembered per `key`.
 pub fn tip_range(key: Key, base_radius: f64, blunted: impl Fn(f64) -> Option<BluntNose>) -> Option<(f64, f64)> {
     memo(&RANGE, key, || {
         let max = MAX_TIP_FRACTION * base_radius;

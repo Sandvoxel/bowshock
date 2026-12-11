@@ -23,7 +23,7 @@ bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"]
 default = []
 cfd = ["bowshock-app-core/cfd"]
 # The top bar's Source segment. Off by default; the app turns it on.
-parts = []
+parts = ["bowshock-app-core/parts"]
 # Accessors the app's own tests use; the app enables it for its tests only.
 test-support = []
 

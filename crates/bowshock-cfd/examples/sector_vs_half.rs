@@ -1,18 +1,10 @@
-//! `sector_vs_half`: a fin sector against the half domain of the same body at zero incidence, on the GPU (stage S2, G-W3; the CPU twin is
-//! `bowshock-cfd/tests/wedge.rs::sector_vs_half`, on the tiny ANF grid).
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example sector_vs_half -- [--n 4,3] [--mach 0.8,2.0] [--nk-sector 6] [--precision f32|df32]
-//! ```
-//!
-//! Level 0 of the Army-Navy Basic Finner (`Case3::anf_body`, `Case3::anf_fins` with `N` fins), the sector `[0, pi/N]` with `nk-sector` azimuthal cells against
-//! the half domain `[0, pi]` with the cell count that replicates the sector grid (`N` sectors, minus the layers shared on the symmetry planes: `N nk - 2` for
-//! four fins "x", `N nk - 1` for three fins with one in the pitch plane). One line per (N, Mach) with the drag split by surface and the cell widths.
+//! `sector_vs_half`: a fin sector against the half domain of the same body at zero incidence on the GPU (G-W3; the CPU twin is `tests/wedge/sectors.rs::sector_vs_half`) on level 0 of the Basic Finner; one line per (N, Mach) with the drag by surface and the cell widths.
+//! `cargo run --release -p bowshock-cfd --example sector_vs_half -- [--n 4,3] [--mach 0.8,2.0] [--nk-sector 6] [--precision f32|df32]`; the half domain has the sector grid's cell count (`N nk - 2` for 4 fins, `N nk - 1` for 3).
 
-use bowshock_cfd::engine::case3::{Case3, Tier};
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::grid3::{Domain3, FinPhase};
-use bowshock_cfd::engine::run3::DragParts;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier};
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::grid::{Domain3, FinPhase};
+use bowshock_cfd::engine::three_d::run::DragParts;
 use bowshock_cfd::solver::gpu::Precision;
 
 fn list<T: std::str::FromStr>(v: Option<String>, default: &str) -> Vec<T> {

@@ -1,15 +1,5 @@
-//! The overlay for dragging a radial part (fin set, lug, rail button) over the rocket. These have no attach nodes: they snap to
-//! the surface under the cursor, at an offset along the part and an angle round it. This canvas works out that target from the
-//! cursor, reports it when it changes and the drop on release (or on a click, when parts are placed by clicking), and marks the
-//! target with a ring, a leader and a tag. The ghost copies themselves are drawn in 3D by the model mesh: on the surface, or
-//! held in the air at the cursor when there is no surface under it.
-//!
-//! A group picked up off the rocket slides along the rocket by default, keeping its angle and following the cursor along the
-//! axis wherever the cursor is (onto other parts as it passes them). Pulled [`DETACH_PX`] clear of the rocket's surface it comes
-//! off: it follows the cursor as a free ghost and lands on the surface of any tube under it (the core's or a pod's); released
-//! over empty space it is removed (one undo step, with a notice), and back within reach it slides again. Holding Alt makes it
-//! follow the surface under the cursor (angle included) like a new part from the bin. The station of the part snaps to the view
-//! toolbar's grid step, or 5 mm with Ctrl/Cmd.
+//! The overlay for dragging a radial part over the rocket: it snaps to the surface under the cursor (offset along, angle round),
+//! reports the target and the drop, and marks it. A group picked up off the rocket slides keeping its angle until pulled [`DETACH_PX`] clear.
 
 use bowshock_model::{PartId, RadialKind, RadialPart, Rocket};
 use glam::Vec3;
@@ -83,12 +73,8 @@ pub struct State {
 }
 
 impl Overlay<'_> {
-    /// Where the part would land with the cursor at `at` (viewport px), and whether it has been pulled free of the rocket it
-    /// was picked up from. `free` (Alt) follows the surface under the cursor.
-    ///
-    /// A group picked up off the rocket slides along it until the cursor is [`DETACH_PX`] away from the rocket's surface; then
-    /// it is free: it follows the surface under the cursor (any tube, the core's or a pod's), and over empty space it has no
-    /// target (releasing there removes it). Back within reach of the rocket with no surface under the cursor, it slides again.
+    /// Where the part would land with the cursor at `at`, and whether it has been pulled free of its rocket. `free` (Alt) follows the
+    /// surface under the cursor; otherwise a picked-up group slides until [`DETACH_PX`] away, then follows any tube or has no target.
     fn choose(&self, state: &mut State, at: Point, size: Size) -> (Option<SurfaceTarget>, bool) {
         let (target, detached) = self.choose_free(state, at, size);
         // Shift snaps to the part's ends: the group's fore edge flush with the tube's fore end, or its aft edge flush with the aft
@@ -121,9 +107,8 @@ impl Overlay<'_> {
             }
             state.freed = false;
         }
-        // Picked up off the rocket: in 3D, over its own tube, it follows the cursor round and along the surface (so a placed group
-        // can be rotated about the tube as well as slid; side-on in 2D the angle is ambiguous, so there it only slides).
-        // Elsewhere it slides along the tube keeping the angle (the one it had, or the last target's).
+        // Picked up off the rocket: in 3D over its own tube it follows the cursor round and along the surface; side-on in 2D the angle
+        // is ambiguous, so it only slides, keeping the angle (the one it had, or the last target's).
         if let Some(target) = (!camera.is_ortho()).then(surface).flatten().filter(|t| t.parent == origin.parent) {
             return (Some(target), false);
         }
@@ -132,9 +117,8 @@ impl Overlay<'_> {
         (if free { surface().or_else(slide) } else { slide() }, false)
     }
 
-    /// The rail-button guidance while a button is held over a tube of the core: faint rings on the surface at the stations to aim
-    /// for (the aft station, the CG) and, under the cursor's tag, the verdict for where the button would land (`centre`, the
-    /// station of its middle; `u` the direction it points round the tube, `radius` the tube's there).
+    /// Rail-button guidance over a core tube: faint rings at the stations to aim for (aft, CG) and, under the cursor's tag, the verdict
+    /// for the landing (`centre` station, `u` direction round the tube, `radius` of the tube there).
     fn rail_guidance(&self, frame: &mut Frame, t: &bowshock_ui::tokens::Tokens, cursor: Point, centre: f64, u: Vec3, radius: f64) {
         let Some(site) = Site::of(self.rocket, self.cg, None) else { return };
         let size = frame.size();

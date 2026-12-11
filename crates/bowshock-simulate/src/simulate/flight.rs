@@ -1,12 +1,5 @@
-//! A flight of the Simulate screen: a named set of launch conditions plus a motor choice, and the result of its last run.
-//!
-//! The definition of a flight (name, [`Spec`]) is stored in the document ([`bowshock_model::FlightDef`], so it saves, loads and
-//! undoes with the rocket); the screen's [`State`](super::State) mirrors it and adds what is never saved: the last run, the compare
-//! slot, a dispersion study. A flight never owns a copy of the rocket: [`prepare`] builds the simulation input from the document
-//! *at run time*, with the flight's motor and delay swapped into a clone, so a flight always flies the rocket as it is now. A run
-//! remembers the [`Spec`] and the document revision it flew; when either differs from the flight's current one the result is
-//! *stale* (the screen draws its values in `ink-faint` until it is run again). The conditions and the building of the input are
-//! [`bowshock_app_core::flight`].
+//! A Simulate flight: launch conditions plus a motor choice, and the result of its last run.
+//! The definition is stored in the document ([`bowshock_model::FlightDef`]); [`prepare`] builds the input at run time, so a run is *stale* when its [`Spec`] or document revision differs.
 
 use std::sync::Arc;
 use std::time::Duration;

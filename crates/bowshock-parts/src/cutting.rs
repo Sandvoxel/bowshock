@@ -48,11 +48,8 @@ struct Bin {
     pieces: Vec<f64>,
 }
 
-/// The cheapest way to cut `pieces` (m) from stock lengths `stocks` (length m, price). A stock piece holds pieces whose sum
-/// plus `kerf` between adjacent pieces is at most its length. `None` when a piece is longer than every stock length.
-///
-/// Up to [`EXACT_LIMIT`] pieces the plan is the exact minimum of price, then waste. More pieces use first-fit decreasing and
-/// the plan is marked [`CutPlan::approximate`].
+/// The cheapest way to cut `pieces` (m) from stock lengths `stocks` (length m, price), with `kerf` between adjacent pieces.
+/// `None` when a piece exceeds every stock length. Exact up to [`EXACT_LIMIT`] pieces, else first-fit decreasing ([`CutPlan::approximate`]).
 pub fn cut(pieces: &[f64], stocks: &[(f64, f64)], kerf: f64) -> Option<CutPlan> {
     let mut sorted: Vec<f64> = pieces.iter().copied().filter(|p| *p > 0.0).collect();
     sorted.sort_by(|a, b| b.total_cmp(a));

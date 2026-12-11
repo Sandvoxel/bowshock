@@ -1,8 +1,5 @@
-//! The parts bin's tiles: `builder/items.toml` in the `bowshock-data` submodule, compiled in and read once on first use.
-//!
-//! The file lists every tile by category (`[[airframe]]`, `[[fins]]`, `[[internal]]`, `[[recovery]]`, `[[mass]]`), in the bin's
-//! order. A tile has a `name`, optional search `aliases`, and the default part it adds as `axial`, `radial` or `internal` in the
-//! model's serde form (the form presets use). [`items`](super::items) turns them into the bin's rows.
+//! The parts bin's tiles: `builder/items.toml` from `bowshock-data`, compiled in and parsed once, listed by category in bin order.
+//! A tile has a `name`, search `aliases` and the default part (`axial`, `radial` or `internal`, in the model's serde form).
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -126,10 +123,7 @@ impl Tiles {
     }
 }
 
-/// The bin's tiles, parsed from the compiled-in file on first use.
-///
-/// # Panics
-/// Never in practice: the file is checked by this module's tests.
+/// The bin's tiles, parsed from the compiled-in file on first use; panics only if it is invalid, which this module's tests rule out.
 pub fn bundled() -> &'static Tiles {
     static TILES: LazyLock<Tiles> = LazyLock::new(|| parse(SOURCE).unwrap_or_else(|e| panic!("builder/items.toml is invalid: {e}")));
     &TILES

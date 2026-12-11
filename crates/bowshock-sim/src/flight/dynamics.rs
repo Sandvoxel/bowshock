@@ -22,10 +22,7 @@ impl Ctx<'_> {
 
 impl Ctx<'_> {
     /// Mass, CG station, inertias, thrust and jet damping of the stages still flying at time `t` with `nsep` stages dropped.
-    ///
-    /// Dry parts carry the inertias of the model (about their own CG). A motor is a thin-walled casing plus the propellant still
-    /// in it as a solid cylinder, both as long as the motor and as wide as its diameter, so the propellant's inertia falls
-    /// as it burns. Everything is moved to the common CG with the parallel-axis theorem.
+    /// Parts carry their own inertias; a motor is a thin casing plus a solid propellant cylinder; all moved to the common CG by the parallel-axis theorem.
     pub(super) fn mass_props(&self, t: f64, nsep: usize) -> Props {
         let (mut m, mut mx, mut mx2, mut i_long, mut i_rot) = (0.0, 0.0, 0.0, 0.0, 0.0);
         let (mut thrust, mut burning, mut left) = (0.0, false, 0.0);
@@ -103,8 +100,8 @@ impl Ctx<'_> {
         }
     }
 
-    /// What the ambient pressure `ambient` (Pa) adds to the thrust of the burning motors at time `t` (N): [`crate::vehicle::ThrustCurve::pressure_thrust`] of each lit motor
-    /// (every thrust curve is taken as a sea-level one). The Monte Carlo thrust scale applies to the curve, not to this.
+    /// What the ambient pressure `ambient` (Pa) adds to the thrust of the burning motors at time `t` (N): [`crate::vehicle::ThrustCurve::pressure_thrust`] of
+    /// each lit motor (every thrust curve is taken as a sea-level one). The Monte Carlo thrust scale applies to the curve, not to this.
     pub(super) fn pressure_thrust(&self, t: f64, nsep: usize, ambient: f64) -> f64 {
         let mut extra = 0.0;
         for (k, st) in self.input.vehicle.stages.iter().enumerate().skip(nsep) {
@@ -244,13 +241,8 @@ impl Ctx<'_> {
         }
     }
 
-    /// Rigid body: forces and moments in the body frame (x along the nose, y and z transverse).
-    ///
-    /// With the lateral air velocity `v_l` and the axial one `u` the angle of attack is `alpha = atan2(|v_l|, u)`; flying tail
-    /// first (`alpha > pi/2`) the coefficients are those of the mirror angle `pi - alpha`. The axial force is
-    /// `-sign(u) q A_ref Cd k(alpha)` and the normal force `q A_ref CNalpha alpha` opposes `v_l`, acting at the centre of pressure
-    /// `x_cp`, which is `x_cg - x_cp` ahead of the centre of gravity (aft when negative): the moment is that lever arm times the
-    /// normal force, stabilising when the CP is aft of the CG.
+    /// Rigid body: forces and moments in the body frame (x along the nose); tail first (`alpha > pi/2`) uses the mirror angle `pi - alpha`.
+    /// The moment is the normal force times the lever arm `x_cg - x_cp`, stabilising when the CP is aft of the CG.
     pub(super) fn rigid_eval(&self, st: &State, f: &Flow, nsep: usize) -> Diag {
         let aero = &self.aeros[nsep.min(self.aeros.len() - 1)];
         let (p, s) = (&f.p, f.s);

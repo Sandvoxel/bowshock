@@ -1,13 +1,5 @@
-//! The work queue that shares a solve's Mach numbers over the machines that are on.
-//!
-//! A solve is a list of *nodes* (one Mach number: one `run` for the drag table, one `run` at both angles for the 3D solve, so
-//! a node keeps its warm-start sequence on one machine). There is one thread per machine. Each connects (in parallel with the
-//! others), then takes the next node of the queue whenever it is free, so a faster machine does more of them. A machine that cannot
-//! connect is skipped; a machine that fails in the middle of a node is dropped for the rest of the solve and the node goes back to
-//! the queue for the others; the solve fails only when no machine is left. Cancel ends the solve at once: threads still in a call
-//! (a remote's set-up can take minutes) wind down on their own and their results are dropped.
-//!
-//! The queue knows nothing about solving: what a machine is and how it runs a node are the two closures.
+//! The work queue that shares a solve's nodes over its machines, one thread each: a machine that cannot connect is skipped, one that fails mid-node is dropped and
+//! the node goes back to the queue; the solve fails only when no machine is left. It knows nothing about solving: what a machine is and how it runs a node are two closures.
 
 use super::remote::Failed;
 use std::collections::VecDeque;

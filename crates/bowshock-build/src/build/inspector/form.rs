@@ -1,6 +1,5 @@
-//! Field builders of the inspector: a [`Form`] knows the unit system and the limit message to show, and turns a [`Field`] and
-//! its value into a `UnitInput` wired to [`Message::Edit`] (live while scrubbing, final on commit). Selects, read-only rows and
-//! the value rows of the mass section live here too.
+//! Field builders of the inspector: a [`Form`] turns a [`Field`] and its value into a `UnitInput` wired to [`Message::Edit`],
+//! plus selects and read-only rows.
 
 use std::fmt;
 
@@ -43,6 +42,11 @@ where
     let choices: Vec<Choice<T>> = options.into_iter().map(|(value, label)| Choice { value, label }).collect();
     let current = choices.iter().find(|c| c.value == *selected).cloned();
     select(choices, current, move |c: Choice<T>| on(c.value))
+}
+
+/// A ghost button that sends `message`.
+pub fn ghost_button<'a>(label: &'static str, message: Message) -> Element<'a, Message> {
+    button(label, Weight::Ghost).on_press(message).into()
 }
 
 /// `element` with a plain-words tooltip over it (260 px wide, wrapping): for a field whose meaning the label alone does not carry.
@@ -176,7 +180,7 @@ impl<'a> Form<'a> {
                 "Replace formula with a value?".into(),
                 vec![
                     button("Replace", Weight::Secondary).on_press(Message::ReplaceFormula(r, true)).into(),
-                    button("Cancel", Weight::Ghost).on_press(Message::ReplaceFormula(r, false)).into(),
+                    ghost_button("Cancel", Message::ReplaceFormula(r, false)),
                 ],
             ));
         }
@@ -184,7 +188,7 @@ impl<'a> Form<'a> {
             let actions: Vec<Element<'a, Message>> = vec![
                 indent(),
                 button("Re-pick", Weight::Secondary).on_press(Message::Focus(r.dim)).into(),
-                button("Convert", Weight::Ghost).on_press(Message::ConvertFormula(r)).into(),
+                ghost_button("Convert", Message::ConvertFormula(r)),
             ];
             cells.push(row(actions).spacing(SPACE_2).boxed());
         }

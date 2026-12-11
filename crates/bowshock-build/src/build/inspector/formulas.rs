@@ -1,7 +1,5 @@
-//! What the inspector does with references between fields (design/components/UnitInput, *References*): pick mode, committing a
-//! formula, the *Replace formula with a value?* question, converting a broken formula, and the `→ N` dependants list. The
-//! formulas themselves are the document's (`bowshock_model::Formula`); the transient state (pick mode, the pending insert, the
-//! error under a field) is `ctx.refs`.
+//! What the inspector does with references between fields: pick mode, committing a formula, replacing or converting it, and the
+//! `→ N` dependants list. The formulas are the document's; the transient state is `ctx.refs`.
 
 use crate::build::BuildCtx;
 use bowshock_model::{FieldRef, FormulaError};

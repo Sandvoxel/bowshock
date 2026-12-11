@@ -156,10 +156,8 @@ impl Remote {
         &self.device
     }
 
-    /// Runs [`Analysis::run`](bowshock_cfd::Analysis::run) of `spec` over `conditions` on the remote. `progress` sees every progress
-    /// report; `Break` cancels the job and the call returns `Solver(Cancelled)`. The final fields of the points (with
-    /// [`AnalysisSpec::keep_fields`]) arrive in frames of their own and are in the result's `field3`; the live snapshots of a solve
-    /// stay on the worker.
+    /// Runs [`Analysis::run`](bowshock_cfd::Analysis::run) of `spec` over `conditions` on the remote; `Break` from `progress` cancels the job and the call returns `Solver(Cancelled)`.
+    /// With [`AnalysisSpec::keep_fields`] the final fields arrive in frames of their own and land in the result's `field3`; live snapshots stay on the worker.
     pub fn solve(&mut self, spec: &AnalysisSpec, conditions: &[Condition], progress: &dyn Fn(&Progress) -> ControlFlow<()>) -> Result<Polar, RemoteError> {
         let mut fields: Vec<(usize, Field3)> = Vec::new();
         let result = self.run_job(Job::Solve { spec: spec.clone(), conditions: conditions.to_vec() }, progress, &mut fields)?;

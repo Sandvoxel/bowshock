@@ -1,8 +1,5 @@
-//! RASP `.eng` parser.
-//!
-//! Format: `;` starts a comment. Each motor is a header line
-//! `name diameter_mm length_mm delays propellant_kg total_kg manufacturer` followed by `time_s thrust_N` pairs. Delays are
-//! `-` (or `,`) separated seconds such as `4-7-10`, or `P` for a plugged motor. A file may hold several motors back to back.
+//! RASP `.eng` parser: `;` comments, a header `name dia_mm len_mm delays prop_kg total_kg maker`, then `time_s thrust_N` pairs;
+//! delays are `-`/`,` separated seconds or `P` (plugged); a file may hold several motors.
 
 use crate::motor::{common_name, Motor};
 use std::fmt;
@@ -28,11 +25,8 @@ fn err<T>(line: usize, message: impl Into<String>) -> Result<T, ParseError> {
     Err(ParseError { line, message: message.into() })
 }
 
-/// Parses every motor in an `.eng` source string.
-///
-/// Comment lines preceding a motor are kept in [`Motor::comments`]; a comment containing `APPROXIMATED` sets
-/// [`Motor::approximated`]. Each motor's [`Motor::id`] is [`Motor::file_id`] (a hash of its curve). The file must contain at
-/// least one motor and every motor at least one thrust point with non-negative, non-decreasing time and non-negative thrust.
+/// Parses every motor in an `.eng` string; comment lines before a motor go to [`Motor::comments`] (`APPROXIMATED` sets [`Motor::approximated`]).
+/// Each needs at least one point with non-negative, non-decreasing time and non-negative thrust.
 pub fn parse_eng(src: &str) -> Result<Vec<Motor>, ParseError> {
     let mut motors = Vec::new();
     let mut current: Option<(usize, Motor)> = None;

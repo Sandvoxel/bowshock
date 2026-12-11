@@ -1,7 +1,5 @@
-//! Independent estimates of the parts of the zero-incidence drag of the Army-Navy Finner (DESIGN3D item 40), against which the 3D parts of `tests/arcas_study.rs` are read:
-//! Taylor-Maccoll for the nose, an Eckert reference-temperature flat plate (Schlichting's `0.455 / log10(Re)^2.58`) for the friction of the body and of the fins, the
-//! Fleeman / Niskanen base drag `0.25 / M` for the body base and for the blunt trailing edges of the fins, an exact oblique shock for the wedge faces of the fins and
-//! the Rayleigh pitot pressure for the leading-edge faces. Run: `cargo test -p bowshock-cfd --test part_estimates -- --nocapture`.
+//! Independent estimates of the parts of the zero-incidence drag of the Army-Navy Finner, against which the 3D parts of `tests/arcas_study.rs` are read: Taylor-Maccoll nose, Eckert flat-plate friction, Fleeman / Niskanen base drag `0.25 / M`,
+//! an exact oblique shock for the fin wedge faces and the Rayleigh pitot pressure for the leading-edge faces. Run: `cargo test -p bowshock-cfd --test part_estimates -- --nocapture`.
 
 use bowshock_gasdynamics::{anf, base_drag, taylor_maccoll};
 use std::f64::consts::FRAC_PI_4;

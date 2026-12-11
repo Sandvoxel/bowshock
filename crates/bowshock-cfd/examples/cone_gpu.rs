@@ -1,12 +1,5 @@
-//! GPU vs CPU cone validation: M=2 flow over 10 and 15 degree cones, three grids, both limiters. The GPU solver runs in
-//! extended precision (default, double-float) and, for the comparison with the f32 residual floor, in f32 precision.
-//!
-//! Usage: `cargo run --release -p bowshock-cfd --example cone_gpu [-- --quick] [--limiter minmod|vanalbada|both]
-//!         [--mach M] [--chunk K] [--bench [--no-cpu]]`
-//! `--quick` skips the 400x200 grid, `--chunk` is the number of iterations recorded between two
-//! synchronisations (default 50, max 256), `--bench` runs only the timing studies (steady
-//! per-iteration benchmark, launch overhead, sync-interval sweep) and skips the validation runs.
-//! CSV output: `out/gpu/`.
+//! GPU vs CPU cone validation: M=2 flow over 10 and 15 degree cones, three grids, both limiters, the GPU in double-float and (for the f32 residual floor) f32; CSV output in `out/gpu/`; `--bench` runs only the timing studies.
+//! `cargo run --release --example cone_gpu [-- --quick] [--limiter minmod|vanalbada|both] [--mach M] [--chunk K (iterations between syncs, default 50, max 256)] [--bench [--no-cpu]]`
 
 use bowshock_cfd::cases::cone::{build_solver, ConeCase};
 use bowshock_cfd::gpu_cases::cone::{compare, residual_on_state, run_cpu, run_gpu, Compare, RunResult};
@@ -119,9 +112,8 @@ fn bench() {
     }
 }
 
-/// Steady per-iteration cost: 2000 iterations of the 15 deg / minmod case (MUSCL from the first
-/// iteration), best of 3 repeats (the machine is shared; the minimum is the least disturbed run).
-/// CPU: all rayon threads. GPU: history kernels on, sync every `chunk` iterations.
+/// Steady per-iteration cost: 2000 iterations of the 15 deg / minmod case (MUSCL from the first iteration), best of 3 (the machine is shared: the minimum is the least disturbed run);
+/// CPU on all rayon threads, GPU with history kernels on and a sync every `chunk` iterations.
 struct Perf {
     cpu_us: f64,
     /// Extended (default) and f32 precision.
@@ -230,7 +222,7 @@ fn main() {
                 let cpu = run_cpu(&case, &tm);
                 let gpu = run_gpu(&case, &tm, chunk, Precision::Extended).expect("GPU run (extended)");
                 let f32run = run_gpu(&case, &tm, chunk, Precision::F32).expect("GPU run (f32)");
-                let fs = bowshock_cfd::solver::gas::freestream(mach);
+                let fs = bowshock_cfd::solver::axisymmetric::gas::freestream(mach);
                 let cmp = compare(&case, &fs, &gpu, &cpu);
                 let cmp_f32 = compare(&case, &fs, &f32run, &cpu);
                 let on_state = |prec| {

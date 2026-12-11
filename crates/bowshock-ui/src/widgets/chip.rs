@@ -1,9 +1,5 @@
-//! WarningChip (design/components/WarningChip): a compact outlined status label, always icon + words, 22 px high, square,
-//! a 1 px border and text in the state colour on a transparent fill. Messages read "what · by how much (limit)".
-//!
-//! ```ignore
-//! chip(Severity::Err, "Unstable · 0.31 cal (min 1.0)").on_press(Message::SelectOffender)
-//! ```
+//! WarningChip (design/components/WarningChip): a compact outlined status label, icon plus words, 22 px high, in the
+//! state colour. Messages read "what · by how much (limit)".
 
 use iced::widget::{container, mouse_area, row, text};
 use iced::{mouse, Element, Widget};

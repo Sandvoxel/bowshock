@@ -1,9 +1,8 @@
-//! The validation scorecard: Bowshock's `Aero` and flight simulation against every dataset of the registry (`tests/data/validation/`).
-//!
-//! Shared by the `scorecard` example (`cargo run --release -p bowshock-sim --example scorecard`, writes `docs/validation.md` and `target/scorecard.json`) and
-//! the regression test `tests/scorecard_regression.rs`, each through `#[path = ".../scorecard/mod.rs"] mod scorecard;`.
+//! The validation scorecard: `Aero` and the flight simulation against every dataset of the registry (`tests/data/validation/`).
+//! Shared by the `scorecard` example and `tests/scorecard_regression.rs` via `#[path]`.
 
-#![allow(dead_code)]
+// Two crates include this module and each uses a subset of it.
+#![allow(dead_code, unused_imports)]
 
 pub mod calibrate;
 pub mod descent;
@@ -48,8 +47,7 @@ impl Run {
         Ok(Run { configs, card, flights, skipped })
     }
 
-    /// The coverage rule of the split: the holdout must keep at least one finned configuration with scored data below Mach 1.2 and one with scored data from
-    /// Mach 1.2 up. Returns the rules that fail.
+    /// The coverage rule of the split: the holdout must keep a finned configuration with scored data below Mach 1.2 and one from Mach 1.2 up; returns the failing rules.
     /// The plausibility check of every vehicle of the registry.
     pub fn geometry(&self) -> Vec<stats::GeometryRow> {
         self.configs.iter().flat_map(stats::check_geometry).collect()

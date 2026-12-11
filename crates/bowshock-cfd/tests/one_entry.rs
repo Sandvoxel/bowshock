@@ -1,12 +1,7 @@
-//! `Analysis::run`, the one solve entry: conditions at zero incidence go to the drag solver and those at an angle of attack to the 3D
-//! solver. The numbers it gives are those of the two entries it replaced (`run` over Mach numbers and `run_lift`), to rounding on the CPU
-//! (compared to a relative `1e-9`, see `near`: on one machine they agree to the last bit, but the mesher's trigonometry and the solver's
-//! `pow`/`exp` are the platform's libm, whose last bit differs between glibc versions, and the iterations carry that to about `1e-13`):
-//! the constants below were taken from those two functions at the commit before they were merged (the drag numbers are the same at the
-//! commit before and after the 3D topology of `cfd-3d` S1, 65c1d78, whose force integration moved the 3D numbers by a few last bits; the
-//! angle-of-attack constants are those of `Analysis::run_lift` at the `cfd-3d` tip 272fc30, whose area-preserving revolve and fin stacks moved them again).
+//! `Analysis::run`, the one solve entry: conditions at zero incidence go to the drag solver, those at an angle of attack to the 3D solver, with the numbers of the two entries it replaced (`run` and `run_lift`).
+//! Compared to a relative `1e-9` (`near`): the platform's libm differs in the last bit between glibc versions and the iterations carry that to about `1e-13`.
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
 use bowshock_cfd::{
     AftSpec, Analysis, Atmosphere, Backend, BodySpec, Condition, FinProfile, FinSpec, FlightConditions, NoseShape, NoseSpec, Quality, Resolution,
 };

@@ -1,7 +1,7 @@
-// What the 2D and 3D array-op solvers share: `include!`d by `gpu/mod.rs` before `body.rs` and `body3.rs`, once per precision, into a module that defines `S`,
-// `c(f64) -> S`, `up(..)` and `to_f64(..)` (and the imports every array-op file of the module uses): the array type `A`, `G1`, the limiter and the shock weight on arrays, the residual history and the missing-state error.
+// What the 2D and 3D array-op solvers share, `include!`d first by `gpu/mod.rs` into each precision module that defines `S`, `c`, `up` and `to_f64`:
+// the array type `A`, `G1`, the limiter and shock weight on arrays, the residual history and the missing-state error, plus the imports every array-op file uses.
 
-use crate::solver::gas3::GAMMA;
+use crate::solver::three_d::gas::GAMMA;
 use crate::solver::gpu::Staging;
 use crate::solver::sst::{Turbulence, Viscous, PRANDTL, PRANDTL_T};
 use crate::solver::limiter::{Limiter, LOW_MACH_FLOOR, SHOCK_SENSOR_HI, SHOCK_SENSOR_LO};
@@ -10,6 +10,9 @@ use luma::{concat, select, Array, Context, Fields, PadMode, Result};
 /// Array of one field (`rho`, `u`, ...) over a block of cells or faces.
 pub type A = Array<S>;
 const G1: f64 = GAMMA - 1.0;
+
+/// Measured fastest (README, speed table): `Fluxes` is 14 launches per step, `Fusion` (no `cache()`) 67-91.
+const DEFAULT_STAGING: Staging = Staging::Fluxes;
 
 /// Limited slope `phi(a, b)`, `a = q_i - q_{i-1}`, `b = q_{i+1} - q_i`; zero unless `a b > 0`.
 /// minmod: the smaller of `a`, `b` in modulus. van Albada: `(a (b^2 + e) + b (a^2 + e)) / (a^2 + b^2 + 2 e)`, `e = 1e-14`.

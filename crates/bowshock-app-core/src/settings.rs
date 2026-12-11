@@ -1,11 +1,5 @@
-//! App settings kept per user, not per document: they live in the user config directory next to the recent-files list and the
-//! user motors (`~/.config/bowshock/settings.json`, or `$BOWSHOCK_SETTINGS_FILE`), so they follow the person to every rocket.
-//!
-//! Today that is the display unit set (Preferences > Units), the theme, where CFD solves run ([`Compute`]), which
-//! device the local ones use ([`LocalSolver`]) and how parts are placed (drag and drop or click to place); Preferences
-//! (`crate::prefs`) edits all of them. A missing, unreadable or malformed
-//! file is the defaults; unknown keys and unit symbols are ignored, so a newer or older build never refuses to start over a settings
-//! file.
+//! App settings kept per user in `~/.config/bowshock/settings.json` (or `$BOWSHOCK_SETTINGS_FILE`): units, theme, where CFD solves run ([`Compute`]),
+//! the local device ([`LocalSolver`]) and part placement. A missing, unreadable or malformed file is the defaults; unknown keys are ignored.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -504,11 +498,6 @@ impl crate::Ctx {
         let mut over = self.doc.rocket().check_override(id.key()).unwrap_or_default();
         over.threshold = id.threshold().zip(value.filter(|v| v.is_finite())).map(|(t, v)| v.max(t.min));
         self.override_check(id, Some(over));
-    }
-
-    /// Puts every check of the open document back to following the settings (one undo step).
-    pub fn restore_all_checks(&mut self) {
-        self.doc.edit("Restore checks", bowshock_model::Rocket::clear_check_overrides);
     }
 
     fn set_checks_unsaved(&mut self, checks: crate::checks::Checks) {

@@ -1,4 +1,5 @@
-//! The bin's parts as icon tiles (name, size and the reason a part is unavailable in the hover tip) and, for motors and presets, ruled rows: silhouette, name, size line in mono (design/components/PartsBin), and the silhouettes themselves.
+//! The bin's parts as icon tiles (name, size, the reason a part is unavailable in the hover tip) and ruled rows for motors and presets,
+//! with the silhouettes themselves.
 
 use bowshock_model::{AssemblyDef, FragmentKind, InternalKind, MassRole, PartKind, RadialKind};
 use iced::widget::canvas::{self, Frame, Geometry, LineDash, Path, Stroke};

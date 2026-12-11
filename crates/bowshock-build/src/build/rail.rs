@@ -1,42 +1,12 @@
-//! Where to put rail buttons: the common high-power guidance as a pure recommendation, and the short wording the Build screen
-//! shows while a button is placed or moved (a tag at the cursor, a line in the inspector).
-//!
-//! The rules, as the high-power community gives them (stations are measured from the nose tip, buttons by their centre):
-//!
-//! * **Aft button: as far aft as practical.** It keeps the rocket on the rail longest, and it is placed 1/2 to 1 in (2 to 3 cm)
-//!   in from the aft end of the airframe (on the booster tube, between the fins, or on the fin can). [`AFT_AIM`] is that
-//!   distance, [`AFT_LIMIT`] the most before the verdict is to move it aft.
-//! * **Forward button: at or near the CG** (loaded, at launch), so the rocket is guided by both buttons until it has speed;
-//!   some builders put it up to a calibre ahead. [`CG_BEHIND`] and [`CG_AHEAD`] are the bands the verdict allows.
-//! * **Spacing: not close together.** About three body diameters (plus or minus one) between the two, and never less than four
-//!   inches, or the button-to-rail clearance lets the rocket wobble on the rail ([`MIN_SPACING`], [`MIN_SPACING_CAL`]).
-//! * **A third button** is a pad-stability extra: it sits anywhere between the two and only has to keep its distance.
-//!
-//! The sizes (1010 for most rockets and motors, 1515 for the heaviest or the longest-burn motors), the standoff (the head clears
-//! the rail's slot and the fins) and keeping every button in line along one rail are the builder's to check on the airframe;
-//! they are not stations, so this module does not judge them.
-//!
-//! The flight simulation does not model where the buttons are: [`bowshock_sim`] ends the rail when the rocket has travelled the
-//! launch rail length along the launch axis, so moving the aft button does not change the rail exit velocity, and the tag does
-//! not claim it does.
-//!
-//! Sources (read 2026-12): Rocketry Forum, "rail button placement and fixation"
-//! <https://rocketryforum.com/threads/rail-button-placement-and-fixation.128557/> (aft button 1/2 to 1 in from the aft end, forward
-//! button at the CG, both low so they are on the rail until the speed is safe); "where to put rail buttons"
-//! <https://www.rocketryforum.com/threads/where-to-put-rail-buttons.180754/> (aft button 2 to 3 cm in from the end between the
-//! fins, forward near the CG); "Rail Button Locations" <https://www.rocketryforum.com/threads/rail-button-locations.17317/>
-//! (forward button 3 +/- 1 airframe diameters ahead of the aft one); "Rocketry Warehouse's Adventurer 3 Rail Button Placement"
-//! <https://www.rocketryforum.com/threads/rocketry-warehouses-adventurer-3-rail-button-placement.130808/> (not less than 4 in
-//! apart); "Another rail button placement question" <https://www.rocketryforum.com/threads/another-rail-button-placement-question-specific-example.162279/>
-//! (the aft button as far back as you can put it); "Rail Button Placement on HPR"
-//! <https://www.rocketryforum.com/threads/rail-button-placement-on-hpr.84692/> (three buttons, two near the aft end and one
-//! near the CG); Apogee Peak of Flight 489 <https://apogeerockets.com/Peak-of-Flight/Newsletter489> (the aft button near the back
-//! end of the tube); Rocketry Forum, "1515 rail buttons... at what point do we need them"
-//! <https://www.rocketryforum.com/threads/1515-rail-buttons-at-what-point-do-we-need-them.169151> (1010 versus 1515 by motor).
+//! Where to put rail buttons: the common high-power guidance as a pure recommendation, and the short wording the Build screen shows for it.
+//! Stations are from the nose tip, buttons by their centre; the simulation does not model button positions, so no wording claims a launch-rail effect.
 
 use bowshock_model::{PartId, RadialKind, Rocket};
 
 use bowshock_ui::units::{len, len_unit, UnitSystem};
+
+// Aim after Rocketry Forum threads on rail button placement and Apogee Peak of Flight 489: aft button 1/2 to 1 in from the aft end, forward button
+// at or near the CG, buttons 3 ± 1 diameters (never under 4 in) apart.
 
 /// Where the aft button should sit: this far in from the aft end of the airframe (1 in), metres.
 pub const AFT_AIM: f64 = 0.025;
@@ -144,12 +114,8 @@ impl Site {
     }
 }
 
-/// Judges a button whose centre is at station `centre` against the guidance for `site`.
-///
-/// Its role comes from the others: aft of all of them it is the aft button, forward of all of them the forward one, between
-/// two a middle one. Alone, it is whichever of the two aims (the aft one, the CG) it is nearer to. The aft button is judged on
-/// its distance from the aft end, the forward one on its distance from the CG, and every button on its distance to the nearest
-/// other.
+/// Judges a button at station `centre` against `site`'s guidance. Role: aft of all others is aft, forward of all forward, else middle (alone: the
+/// nearer aim). The aft button is judged on its distance from the aft end, the forward one from the CG, every one on its spacing to the nearest.
 pub fn advise(site: &Site, centre: f64) -> Advice {
     let others: Vec<f64> = site.others.iter().copied().filter(|o| (o - centre).abs() >= SAME).collect();
     let role = if others.is_empty() {

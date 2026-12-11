@@ -1,9 +1,5 @@
-//! `bowshock gallery <script> [out-dir]`: every kit widget in dark and light with live state, so the widgets can be
-//! looked at and compared with `design/components/*/<Name>-{dark,light}.png`:
-//!
-//! ```text
-//! cargo run -q -p bowshock -- gallery crates/bowshock/scripts/gallery.drive out/gallery
-//! ```
+//! `bowshock gallery <script> [out-dir]`: every kit widget in dark and light with live state, to compare with `design/components/*/<Name>-{dark,light}.png`.
+//! Example: `cargo run -q -p bowshock -- gallery crates/bowshock/scripts/gallery.drive out/gallery`.
 
 use std::time::Instant;
 

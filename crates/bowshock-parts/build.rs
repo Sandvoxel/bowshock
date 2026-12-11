@@ -1,6 +1,5 @@
-//! Packs the bundled catalog, `data/parts` in the `bowshock-data` submodule, into `$OUT_DIR/parts.bin` for `src/bundled.rs` to
-//! embed. The reading and packing code is the library's own (`src/raw.rs` and what it uses, included as modules), so the file
-//! format exists once. Cargo reruns this when anything under `data/parts` changes.
+//! Packs `data/parts` into `$OUT_DIR/parts.bin` for `src/bundled.rs`, with the library's own reading and packing modules
+//! included as source.
 
 // The library's modules are included whole; this build script uses a part of each.
 #![allow(dead_code)]

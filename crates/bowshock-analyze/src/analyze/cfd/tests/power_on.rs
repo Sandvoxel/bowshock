@@ -75,17 +75,7 @@ fn the_example_flies_higher_on_a_jet_that_lowers_the_base_drag() {
 pub(super) fn solve_ratios(label: &str, plan: &Plan, table: &CfdTable, grid: CfdGrid) -> Vec<CfdPowerPoint> {
     use std::sync::atomic::AtomicBool;
     let machs = power_on_nodes(&table.points.iter().map(|p| p.mach).collect::<Vec<_>>());
-    let job = Job {
-        plan: plan.clone(),
-        altitude: table.altitude,
-        nodes: table.points.iter().map(|p| p.mach).collect(),
-        stage: 1,
-        grid,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: machs.clone(),
-    };
+    let job = Job { power_on: machs.clone(), ..job_for(plan.clone(), table.altitude, table.points.iter().map(|p| p.mach).collect(), grid) };
     let grid_mach = job.nodes.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let mut session = Session::Local { backend: solver::Backend::Gpu };
     let cancel = Arc::new(AtomicBool::new(false));

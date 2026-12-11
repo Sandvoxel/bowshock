@@ -1,38 +1,9 @@
-//! The 3D Euler stability solver on the GPU: benchmark (and, in the G2 package, the Mach / incidence sweep).
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example lift3d -- --case anf|ogive --level 0|1 --precision f32|df32 --bench N
-//! ```
-//!
-//! `--bench N`: the `Case3::new(2.0, 2 degrees, ..)` case on the GPU (`GpuSolver3` from the host `Solver3` of `Case3::build_solver`, implicit
-//! scheme), `--case anf`: the Army-Navy Basic Finner (10 d cone-cylinder, four square fins, [`Case3::anf_body`] / [`Case3::anf_fins`]),
-//! `--case ogive`: a fin-less tangent ogive (fineness 3) cylinder of the same length. 20 warm-up iterations (compile, trace), then `N` timed
-//! iterations of the `iterate_all` replay from the free stream (best of 3), all with second-order reconstruction (`first_order_iters` = 0:
-//! the timed step is the MUSCL one). Then the per-kernel profile of one step as the `eval` loop launches it, and one line
-//!
-//! ```text
-//! PERF {"case":"3d-anf-L0-implicit","precision":"df32","cells":..,"iters":N,"us_per_iter":..,"launches_per_iter":..,"gpu_us_per_iter":..,"wall_s":null}
-//! ```
-//!
-//! for the perf ledger and `perfcheck`. `--precision` may be repeated as a comma list (`f32,df32`; default `df32`).
-//!
-//! `--no-perf` suppresses the PERF line (experiments with `LUMA_TRIDIAGONAL` set must not enter the ledger).
-//!
-//! `--sweep --mach <list> --alpha 2,6 [--level L]`: one `RESULT {json}` line per (Mach, alpha) point (cold first alpha, warm later ones).
-//! Refinement knobs (defaults reproduce the level grid): `--nk N` (azimuthal cells), `--fin-chord N` (cells over the fin root chord),
-//! `--span-cells N` (radial cells from the wall to the fin tip), `--max-iter N`, `--cfl-max X`, `--line-solve block|diag` (default: the product's, `diag` =
-//! `LineSolve3::DiagonalCorrected`; `block` selects the block scheme, `sub_iters` 2, of the A/B); `--history` appends the CN samples
-//! `[[iteration, cn], ..]` to the RESULT line. RESULT lines carry the grid (`nk`, `ni`, `nj`, `cells`, `fin_chord_cells`, `span_cells`).
-//! `--fin-profile square|rounded|double-wedge|airfoil` replaces the fin section; `--breakdown` adds CN, CA and x_cp (calibers) of the
-//! nose, afterbody and fins (`fin`, and its parts `fin_sides`, `fin_edges`, `fin_tips`) to the RESULT line (`*_cn`, `*_ca`, `*_xcp`).
-//! Stop-rule and warm-start knobs (defaults = `Numerics3::auto`): `--window N` (stationary window, a multiple of 50), `--stat-min N` (cold stationary floor, iterations), `--warm-min N` (the
-//! floor of a warm run).
-//! `sharp-le` is a wedge leading edge (ramp over 0.1 chord) with a full-thickness blunt trailing edge. `--limiter minmod|vanalbada|venkat`
-//! overrides the reconstruction limiter. `--geometry` prints the fin geometry actually meshed (no GPU).
+//! The 3D Euler stability solver on the GPU: benchmark (`--bench N`: `Case3::new(2.0, 2 degrees, ..)`, implicit, `--case anf|ogive`, `PERF {json}` line unless `--no-perf`) and the Mach / incidence sweep (`--sweep --mach <list> --alpha 2,6`: one `RESULT {json}` line per point).
+//! `cargo run --release -p bowshock-cfd --example lift3d -- --case anf|ogive --level 0|1 --precision f32,df32 --bench N [--nk N] [--fin-chord N] [--span-cells N] [--max-iter N] [--cfl-max X] [--line-solve block|diag] [--window N] [--stat-min N] [--warm-min N] [--fin-profile square|rounded|double-wedge|airfoil] [--breakdown] [--history] [--limiter minmod|vanalbada|venkat] [--geometry]`
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::run3::{breakdown_on, PartForces};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::run::{breakdown_on, PartForces};
 use bowshock_cfd::solver::gpu::{GpuSolver3, Precision};
 use bowshock_cfd::solver::implicit_params::LineSolve3;
 use bowshock_cfd::solver::limiter::Limiter;
@@ -40,7 +11,7 @@ use bowshock_cfd::spec::FinProfile;
 use std::time::Instant;
 
 /// The body of `--case`: `(body, fins)` of `Case3::new`.
-fn body_of(case: &str) -> Result<(BaseBody, Option<bowshock_cfd::engine::grid3::Fins3>), String> {
+fn body_of(case: &str) -> Result<(BaseBody, Option<bowshock_cfd::engine::three_d::grid::Fins3>), String> {
     match case {
         "anf" => Ok((Case3::anf_body(), Some(Case3::anf_fins()))),
         "ogive" => {
@@ -237,7 +208,7 @@ fn bench(args: &Args, n: usize) -> Result<(), String> {
 }
 
 /// The case of a sweep point with the command-line knobs applied.
-fn build_case(args: &Args, body: &BaseBody, fins: &Option<bowshock_cfd::engine::grid3::Fins3>, mach: f64, alpha: f64) -> Case3 {
+fn build_case(args: &Args, body: &BaseBody, fins: &Option<bowshock_cfd::engine::three_d::grid::Fins3>, mach: f64, alpha: f64) -> Case3 {
     let mut fins = fins.clone();
     if let (Some(f), Some(name)) = (fins.as_mut(), args.fin_profile.as_deref()) {
         f.profile = match name {
@@ -284,11 +255,11 @@ fn build_case(args: &Args, body: &BaseBody, fins: &Option<bowshock_cfd::engine::
 /// G2: per Mach a cold first incidence, warm later ones (a warm point ending Failed/Stalled is re-run cold, a diverged cold run
 /// once more with `cfl_max` halved, as `Analysis::run` does at an angle of attack); one `RESULT {json}` line per point.
 fn sweep(args: &Args, machs: &[f64], alphas_deg: &[f64]) -> Result<(), String> {
-    use bowshock_cfd::engine::gpu3::GpuRunner3;
     use bowshock_cfd::engine::result::StopReason;
+    use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
     let (body, fins) = body_of(&args.case)?;
     let (prec, pname) = args.precisions[0];
-    let ok = |r: &bowshock_cfd::engine::run3::PointResult3| {
+    let ok = |r: &bowshock_cfd::engine::three_d::run::PointResult3| {
         r.stop_reason != StopReason::NonFinite
             && r.cn.is_finite()
             && r.ca.is_finite()
@@ -378,7 +349,7 @@ fn sweep(args: &Args, machs: &[f64], alphas_deg: &[f64]) -> Result<(), String> {
 /// `--geometry`: the fin geometry the default (knob-adjusted) case meshes: LE/TE x, root and tip radius, thickness, from the node
 /// coordinates of every solid box.
 fn geometry(args: &Args) -> Result<(), String> {
-    use bowshock_cfd::engine::grid3::body_grid3;
+    use bowshock_cfd::engine::three_d::grid::body_grid3;
     let (body, fins) = body_of(&args.case)?;
     let case = build_case(args, &body, &fins, 2.0, 2f64.to_radians());
     let g = body_grid3(&case.grid).map_err(|e| e.to_string())?;

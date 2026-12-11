@@ -1,23 +1,5 @@
-//! The binary motor file: the bundled catalogue (packed from `data/motors` at build time, see [`raw`](crate::raw)) and each cached
-//! download are a [`MotorFile`].
-//!
-//! # Layout
-//!
-//! | bytes  | content |
-//! |--------|---------|
-//! | 0..8   | the magic `BSMOTORS` |
-//! | 8..10  | the format version, `u16` little-endian ([`MOTOR_FILE_VERSION`]) |
-//! | 10..   | the file body as CBOR (RFC 8949), then compressed as a raw deflate stream |
-//!
-//! The body is a map `{ s: source, a: attribution, d: snapshot date, m: [record, ...] }`. Each motor record holds its id,
-//! designation, manufacturer and ThrustCurve metadata as text, and every number as packed little-endian `f32` in CBOR byte
-//! strings: `g` = diameter m, length m, propellant kg, total kg; `y` = delays s; `t` / `f` = the curve's times s and thrusts
-//! N (parallel arrays). No data-file text is stored, and loading parses no text: it inflates, walks the CBOR and copies the
-//! byte strings into numbers. Values come back as the `f32` nearest the original (about 7 significant digits). A motor's shop
-//! listings (`o`, see [`Offer`]) are CBOR maps and are left out when it has none.
-//!
-//! The same container style as the `.bowshock` document. A file with another magic or version, or a damaged stream, is
-//! refused with a [`StoreError`].
+//! The binary motor file ([`MotorFile`]): magic `BSMOTORS`, `u16` LE version ([`MOTOR_FILE_VERSION`]), then a raw-deflate CBOR body
+//! `{ s, a, d, m: [record] }` with numbers as packed little-endian `f32` byte strings (`g` dims/masses, `y` delays, `t`/`f` curve) and optional shop offers `o` ([`Offer`]); bad files give a [`StoreError`].
 
 use std::fmt;
 use std::io::{Read, Write};

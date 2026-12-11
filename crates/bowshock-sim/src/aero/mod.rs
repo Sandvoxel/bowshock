@@ -1,26 +1,5 @@
-//! Barrowman aerodynamics: normal force, centre of pressure and drag build-up.
-//!
-//! * Normal force slope and CP follow Barrowman (1967) for noses, transitions and fins, with
-//!   the extensions of Niskanen (2009, *Development of an Open Source model rocket simulation
-//!   software*, ch. 3): viscous crossflow body lift `eta Cd_n A_plan/A_ref sin^2(alpha)/alpha` (Jorgensen, NASA TN D-7228 and TR R-474: crossflow
-//!   drag coefficient against crossflow Mach and Reynolds number, finite-length factor; see [`crossflow`]) acting at the
-//!   planform centroid (so the CP moves with angle of attack), the fin lift of [`fin_lift`] (Diederich with
-//!   compressibility correction and the body-fin interference factor `K_fb = 1 + r/(s + r)` up to Mach 0.9; finite-span supersonic
-//!   linear lifting-surface theory, [`wing_theory`], with its own centre of pressure and the slender-body wing-body interference
-//!   `(1 + r/(s + r))^2` from Mach 1.2; a quartic and a smoothstep between), each
-//!   fin's lift scaled by `sin^2` of its roll angle from the crossflow ([`CROSSFLOW_ROLL`]), and
-//!   the fin-fin interference loss of 5 or more fins on one body ([`fin_fin_factor`]).
-//! * Drag follows Niskanen (2009, section 3.4; after Hoerner, *Fluid-Dynamic Drag*, 1965): flat-plate
-//!   skin friction (Schlichting) with the laminar/turbulent transition rule, roughness limit and
-//!   compressibility corrections; nose/shoulder pressure drag: the exact Taylor-Maccoll cone, second-order
-//!   shock expansion (Syvertson and Dennis, NACA Rep. 1328) for the ogive, von Karman and parabolic noses, and the NASA TR R-100
-//!   (Stoney) transonic nose data below the Mach number where the theory applies ([`nose`], `tables`);
-//!   stagnation and base drag (Fleeman); fin leading/trailing-edge drag per cross-section;
-//!   launch lug drag (Darcy-Weisbach pipe flow, Swamee & Jain 1976) and rail button drag
-//!   (Gaudet & Winter, RAE TM Aero 1538); and an angle-of-attack multiplier on axial drag that is our
-//!   own engineering fit (see [`axial_drag_multiplier`]).
-//!
-//! Coefficients are referenced to the vehicle reference area; stations are from the nose tip.
+//! Barrowman aerodynamics: normal force, centre of pressure and drag build-up (Barrowman 1967 with Niskanen 2009 extensions; Jorgensen crossflow body lift,
+//! [`fin_lift`] fin lift, Hoerner/Niskanen/Fleeman drag terms). Coefficients are on the vehicle reference area; stations are from the nose tip.
 
 mod base;
 pub mod calibration;
@@ -77,20 +56,14 @@ pub struct NormalForce {
 }
 
 impl NormalForce {
-    /// `sum CN_alpha_i (x_i - cg)^2` (m^2): each lifting component, at its own CP station `x_i`, sees the angle of attack
-    /// `w (x_i - cg)/V` from a pitch or yaw rate `w` about the centre of gravity at station `cg`, so the damping moment
-    /// is `-1/2 rho V A_ref (sum CN_alpha_i (x_i - cg)^2) w` (strip theory: Barrowman 1967; Mandell, Caporaso & Bengen,
-    /// *Topics in Advanced Model Rocketry*, 1973, the fin pitch damping term). The slender-body sum rule `CN_alpha (x_end - cg)^2` of Bryson (1953) and
-    /// Sacks (NACA TN 3283, 1954) was scored against it: with the subsonic fin carry-over of [`FinCalc`] it over-predicts the Basic Finner CFD
-    /// and free-flight pitch damping, with the strip sum it is within the scatter of the training data (`docs/aero-changelog.md`).
+    /// `sum CN_alpha_i (x_i - cg)^2` (m^2): each lifting component at its CP station `x_i` sees `w (x_i - cg)/V` from a pitch or yaw rate `w`, so the damping
+    /// moment is `-1/2 rho V A_ref (sum ...) w` (strip theory, Barrowman 1967; see `docs/aero-changelog.md`).
     pub fn damping_sum(&self, cg: f64) -> f64 {
         (self.s2 - 2.0 * cg * self.s1 + cg * cg * self.cn_alpha).max(0.0)
     }
 
-    /// The normal force with every lifting component's slope scaled by `cn_scale` and the whole lift moved `cp_shift` metres aft
-    /// (negative: forward), the model-form perturbation of [`AeroDraw`]. The centre of pressure moves by `cp_shift`; the sums of the
-    /// damping follow as if each component had moved with it: `sum k CN_i (x_i + d) = k (s1 + d CN)` and
-    /// `sum k CN_i (x_i + d)^2 = k (s2 + 2 d s1 + d^2 CN)`.
+    /// The normal force with every lifting component's slope scaled by `cn_scale` and the whole lift moved `cp_shift` metres aft (negative: forward), the
+    /// model-form perturbation of [`AeroDraw`]; the damping sums follow as if each component had moved: `k (s1 + d CN)`, `k (s2 + 2 d s1 + d^2 CN)`.
     #[must_use]
     pub fn perturbed(&self, cn_scale: f64, cp_shift: f64) -> NormalForce {
         NormalForce {
@@ -102,9 +75,8 @@ impl NormalForce {
     }
 }
 
-/// Roll moment coefficients of the fins at one Mach number (see [`Aero::roll`]): the moment about the nose axis, right-handed
-/// about the nose direction (clockwise seen from behind, the sense in which a fin's roll angle increases), is
-/// `q (forcing + damping w / V)` for a roll rate `w` in the same sense and air speed `V`.
+/// Roll moment coefficients of the fins at one Mach number (see [`Aero::roll`]): the moment about the nose axis (right-handed about the nose direction)
+/// is `q (forcing + damping w / V)` for a roll rate `w` in the same sense and air speed `V`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RollAero {
     /// Cant forcing `sum N K CN_alpha_1 A_ref cant arm` (m^3, `q` times it is the moment in N m).
@@ -177,9 +149,7 @@ enum Comp {
     Prot(usize),
 }
 
-// ---------------------------------------------------------------------------------------------
 // Geometry preprocessing.
-// ---------------------------------------------------------------------------------------------
 
 /// Nose/shoulder pressure-drag model of one body segment.
 #[derive(Clone, Debug)]
@@ -194,9 +164,8 @@ enum Pressure {
         area: f64,
         scale: f64,
     },
-    /// A converging frustum of at most 15 degrees: from Mach 1.2 its own pressure drag from the method-of-characteristics solution of the afterbody (`supersonic`,
-    /// [`nose::afterbody_pressure_cd`]; Stoney's afterbody equation, TR R-100 eq. 1, where that does not apply), Niskanen's rule (`fallback`, a
-    /// [`Pressure::Base`] without its Mach dependence) below Mach 0.8, a smootherstep between (see [`drag::boat_tail_cd`]).
+    /// A converging frustum of at most 15 degrees: from Mach 1.2 its method-of-characteristics pressure drag (`supersonic`, `nose::afterbody_pressure_cd`;
+    /// Stoney's equation where that does not apply), below Mach 0.8 Niskanen's rule (`fallback`), a smootherstep between (see [`drag::boat_tail_cd`]).
     BoatTail {
         /// Fore cross-section area (the maximum section of the afterbody), m^2.
         area_max: f64,
@@ -207,10 +176,11 @@ enum Pressure {
         /// Niskanen's annulus area and scale.
         annulus: f64,
         scale: f64,
-        /// This segment's part of the afterbody's drag: 1 for a frustum alone, its annulus area over that of the whole run of frusta ([`drag::merge_afterbodies`]).
+        /// This segment's part of the afterbody's drag: 1 for a frustum alone, its annulus area over that of the whole run of frusta
+        /// ([`drag::merge_afterbodies`]).
         share: f64,
-        /// This frustum's own supersonic pressure drag on `area_max` against Mach number ([`nose::afterbody_pressure_cd`] at [`nose::AFTERBODY_MACH`]); `None` where
-        /// the method never applies.
+        /// This frustum's own supersonic pressure drag on `area_max` against Mach number (`nose::afterbody_pressure_cd` at `nose::AFTERBODY_MACH`);
+        /// `None` where the method never applies.
         supersonic: Option<Table>,
     },
     /// `table(M) * area / A_ref`.
@@ -218,9 +188,8 @@ enum Pressure {
         table: Table,
         area: f64,
     },
-    /// A spherically blunted nose (**own estimate**, see `tables::blunt_nose_cd`):
-    /// `(table(M) (1 - k^2) + cap_cd(M) k^2) * area / A_ref` with `k = r_n / R`, `area` the nose base area, `table` the pressure
-    /// drag of the sharp profile the tip sits on and `hemisphere` the nose table of a hemisphere (the cap's subsonic drag).
+    /// A spherically blunted nose (**own estimate**, see `tables::blunt_nose_cd`): `(table(M) (1 - k^2) + cap_cd(M) k^2) * area / A_ref`, `k = r_n / R`,
+    /// `area` the nose base area, `table` the sharp profile's pressure drag, `hemisphere` the hemispherical nose table.
     BluntTable {
         table: Table,
         hemisphere: Table,
@@ -252,9 +221,8 @@ struct BodyCalc {
     strips: Vec<(f64, f64)>,
     /// Normal force induced on a cylinder behind a nose (supersonic), see [`CarryOver`].
     carry: Option<CarryOver>,
-    /// Blunted nose: `(share of the base area the tip sphere covers seen along the axis, station of the middle of the sphere)`; supersonically the
-    /// sphere carries no normal force (its pressure acts through its centre: Newtonian), so the slender-body nose lift of that share is removed,
-    /// blended in with the carry-over's weight from Mach 1.0 to 1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
+    /// Blunted nose: `(share of the base area the tip sphere covers, station of the sphere's middle)`; supersonically the sphere carries no normal force
+    /// (Newtonian), so the slender-body nose lift of that share is removed, blended in from Mach 1.0 to 1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
     cap: Option<(f64, f64)>,
     /// A conical nose: the normal-force slope of the yawing cone over the slender-body 2 (`nose::cone_cna`, the value the carry-over behind it is
     /// built on, NACA Rep. 1328 Fig. 4), taken in supersonically with the carry-over's weight; 1 for every other segment.
@@ -279,19 +247,14 @@ struct CarryOver {
 }
 
 impl CarryOver {
-    /// Weight of the supersonic closed form against Moore's subsonic increment at `mach`: a smootherstep over Mach 1.0 to 1.4, moved up for
-    /// slender noses so that it is fully on from `M/f_n = 0.4` (`f_n` the fineness ratio, nose length over base diameter): the closed form is
-    /// derived and compared with measurements for `M/f_n` of 0.4 to 2 (Syvertson and Dennis, NACA Rep. 1328, whose theory only reduces to the
-    /// slender-body result as `M/f_n` tends to 0), so it comes in from `M/f_n = 0.2` and not before Mach 1.0 (**own ramp**).
+    /// Weight of the supersonic closed form against Moore's subsonic increment: a smootherstep over Mach 1.0-1.4, moved up for slender noses so it is fully
+    /// on from `M/f_n = 0.4` (the closed form is validated for `M/f_n` 0.4-2, Syvertson & Dennis NACA Rep. 1328; **own ramp**).
     fn closed_form_weight(&self, mach: f64) -> f64 {
         nose::smootherstep((CARRY_BLEND_LO).max(0.2 * self.fineness), (CARRY_BLEND_TOP).max(0.4 * self.fineness), mach)
     }
 
-    /// `(CN_alpha on the reference area, CP station)` of the lift the cylinder behind the nose carries at `mach`. Supersonic: the closed form
-    /// of NACA Rep. 1328 Appendix C (`table`, held at its first value below its lowest Mach number). Below Mach 1.2: Moore's empirical
-    /// afterbody increment ([`afterbody_increment`], AP09 Fig. 3) loaded like the closed form with one caliber of decay length (Moore's
-    /// Fig. 4: the load acts 0.35 caliber behind the shoulder for a one-caliber afterbody and 0.245 of the afterbody length behind it for a
-    /// long one; own fit of that figure). The two are blended by a smootherstep over Mach 1.0 to 1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
+    /// `(CN_alpha on the reference area, CP station)` of the lift of the cylinder behind the nose: NACA Rep. 1328 App. C closed form supersonically, Moore's
+    /// afterbody increment ([`afterbody_increment`]) below Mach 1.2, blended over Mach 1.0-1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
     fn lift(&self, mach: f64) -> (f64, f64) {
         let w = self.closed_form_weight(mach);
         let (e0, e1) = self.e;
@@ -329,10 +292,8 @@ impl CarryOver {
     }
 }
 
-/// Moore's empirical increment of the normal-force slope of a long cylinder behind a nose at subsonic and transonic speeds (per radian on the
-/// nose base area; F. G. Moore, *Approximate Methods for Weapon Aerodynamics*, AIAA 2000, and Moore and Moore, AP09, API Report 3, 2008,
-/// Fig. 3, read off the figure to +-0.02): none up to Mach 0.4, 0.055 at 0.6, 0.145 at 0.7, 0.25 at 0.8, 0.335 at 1.0 and 0.19 at 1.2 (AP09
-/// revised value), the saturation value for an afterbody of three calibers or more.
+/// Moore's empirical increment of the normal-force slope of a long cylinder behind a nose (per radian on the nose base area; Moore 2000, AP09 API Report 3
+/// Fig. 3, +-0.02): 0 to Mach 0.4, 0.055 at 0.6, 0.145 at 0.7, 0.25 at 0.8, 0.335 at 1.0, 0.19 at 1.2; the saturation value for three calibers or more.
 fn afterbody_increment(mach: f64) -> f64 {
     const NODES: [(f64, f64); 6] = [(0.4, 0.0), (0.6, 0.055), (0.7, 0.145), (0.8, 0.25), (1.0, 0.335), (1.2, 0.19)];
     if mach <= NODES[0].0 {
@@ -385,7 +346,8 @@ struct FinCalc {
     /// The coefficients of the quartic of the transonic band of the lift slope, with the `A_ref` they were made for, solved on first use
     /// ([`FinCalc::cna1_linear`]).
     quartic: std::sync::OnceLock<(u64, [f64; 4])>,
-    /// The plateau of the wave drag of a wedge section (`bowshock_gasdynamics::fin_wave::exact_wedge_wave_drag`) against Mach number, solved on first use ([`FinCalc::wedge_wave`]).
+    /// The plateau of the wave drag of a wedge section (`bowshock_gasdynamics::fin_wave::exact_wedge_wave_drag`) against Mach number, solved on first use
+    /// ([`FinCalc::wedge_wave`]).
     wedge_wave: std::sync::OnceLock<Vec<f64>>,
     /// Root chord (m) and the station of its leading edge (m from the tip), for the centre of pressure of the lifting-surface theory.
     root_chord: f64,
@@ -445,9 +407,8 @@ pub struct Aero {
     fins: Vec<FinCalc>,
     tube_fins: Vec<TubeFinCalc>,
     prots: Vec<ProtCalc>,
-    /// The roughness-limited skin friction `0.032 (eps/L)^0.2` of each body segment, fin set and tube fin set, in that order (`L` the
-    /// rocket length; for a fin set its mean aerodynamic chord), before its Mach correction: it depends on the geometry alone, so it is
-    /// worked out once rather than at every drag evaluation.
+    /// The roughness-limited skin friction `0.032 (eps/L)^0.2` of each body segment, fin set and tube fin set, in that order (`L` the rocket length, or a fin
+    /// set's MAC), before its Mach correction; geometry-only, so computed once.
     rough_limits: Vec<f64>,
     /// Names, source parts and drag overrides of the components (see [`Labels`]).
     labels: Labels,

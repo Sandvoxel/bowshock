@@ -1,22 +1,5 @@
-//! Incompressible potential flow past a closed body of revolution at zero incidence: an independent reference for the
-//! low-Mach Euler results (no CFD code involved).
-//!
-//! Method (method of fundamental solutions / axial source distribution): the flow is `U e_x` plus the field of `n_s` point
-//! sources of unknown strength `q_k` placed on the axis inside the body,
-//!
-//! ```text
-//!   V(P) = U e_x + sum_k q_k (P - P_k) / (4 pi |P - P_k|^3),
-//! ```
-//!
-//! and the strengths solve the no-penetration condition `V.n = 0` at `n_c > n_s` collocation points on the surface (regularised
-//! least squares through the normal equations; the net source `sum q_k = 0` is added as a soft constraint). The surface speed gives
-//! `Cp = 1 - |V|^2 / U^2`. Axisymmetric potential flows are represented by axial singularity distributions, so the solution
-//! converges to the exact one as the point sets are refined; it is verified against the exact sphere solution
-//! (`Cp = 1 - 9/4 sin^2 theta`) in the unit tests.
-//!
-//! Compressibility (linearised, thin body): Goethert's rule for bodies of revolution, `Cp_M[R](x) = Cp_inc[beta R](x) / beta^2`,
-//! `beta = sqrt(1 - M^2)` (the Prandtl-Glauert transformation of the axisymmetric small-perturbation equation
-//! `beta^2 phi_xx + phi_rr + phi_r / r = 0`), i.e. the incompressible solution for the body with radius scaled by `beta`.
+//! Incompressible potential flow past a closed body of revolution at zero incidence (axial point-source distribution fitted to `V.n = 0`;
+//! `Cp = 1 - |V|^2 / U^2`), with Goethert's compressibility rule `Cp_M[R](x) = Cp_inc[beta R](x) / beta^2`, `beta = sqrt(1 - M^2)`.
 
 use std::f64::consts::PI;
 
@@ -89,9 +72,8 @@ fn solve_dense(a: &mut [f64], b: &mut [f64], n: usize) {
     }
 }
 
-/// Solve the potential flow past `body` with `n_src` axial sources (Chebyshev-clustered over the interior of the body's axial
-/// extent, `margin` = fraction of the length kept free at both ends) and one collocation point per polyline segment (refine the
-/// polyline for more). Free stream `U = 1` along `+x`.
+/// Solve the potential flow past `body` (free stream `U = 1` along `+x`) with `n_src` Chebyshev-clustered axial sources (`margin` = fraction of
+/// the length kept free at both ends) and one collocation point per polyline segment.
 pub fn solve(body: &Meridian, n_src: usize, margin: f64) -> PotentialSolution {
     let n_c = body.pts.len() - 1;
     let (x0, x1) = (body.pts[0].0, body.pts.last().unwrap().0);

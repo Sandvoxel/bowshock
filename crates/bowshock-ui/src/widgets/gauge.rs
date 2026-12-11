@@ -1,17 +1,5 @@
-//! StabilityGauge (design/components/StabilityGauge): the static margin in calibers, read at a glance. [`full`] is the
-//! Analyze header card; [`compact`] is the status strip's band-and-tick. Both draw `err` below the marginal threshold,
-//! `warn` up to the stable threshold and `ok` above it (the thresholds are user settings, see [`Bands`]), with a 2 px `ink`
-//! needle that springs to each new value in about 120 ms ([`GaugeState`]). Above the scale's end the needle pins right and
-//! the state word becomes "Over-stable".
-//!
-//! The app owns one [`GaugeState`], calls [`GaugeState::set`] whenever the margin changes and, while
-//! [`GaugeState::moving`] is true, subscribes to `iced::window::frames()` and calls [`GaugeState::tick`]:
-//!
-//! ```ignore
-//! // update: Message::Frame(now) => self.gauge.tick(now),
-//! // subscription: self.gauge.moving().then(|| iced::window::frames().map(Message::Frame))
-//! // view: gauge::full(&self.gauge, &Bands::default(), Some("146.3 mm".into()))
-//! ```
+//! StabilityGauge (design/components/StabilityGauge): the static margin in calibers. [`full`] is the Analyze card, [`compact`]
+//! the status strip's band-and-tick; the needle springs to new values ([`GaugeState`], drive it with `window::frames()`).
 
 use std::time::Instant;
 

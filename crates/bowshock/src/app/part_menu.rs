@@ -1,9 +1,5 @@
-//! The part context menu: right-click a part in the viewport or a Station Lanes bar and a dropdown opens at the cursor with the
-//! commands that apply to it. Every entry is routed to the action that already exists (the Inspector's rename, duplicate,
-//! delete, symmetry, detach and motor-mount messages; the viewport's focus), so the menu adds no behaviour of its own.
-//!
-//! The right-click selects the part first (unless it is already part of the selection). The menu is app-level state in
-//! [`Ctx::part_menu`]; Escape, a click anywhere else, or any command closes it.
+//! The part context menu: right-click a part in the viewport or a Station Lanes bar for a dropdown of commands routed to existing actions.
+//! State lives in [`Ctx::part_menu`]; the right-click selects the part first; Escape, another click or any command closes it.
 
 use bowshock_model::{InternalKind, PartId, PartRef, Rocket};
 use iced::widget::{button, column, container, mouse_area, row, text, Space};

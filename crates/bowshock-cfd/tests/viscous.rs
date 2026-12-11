@@ -5,9 +5,8 @@ use bowshock_cfd::{
 };
 use std::time::Instant;
 
-/// Tangent ogive 0.30 x 0.10 m and a 0.60 m tube at Mach 0.5 in the ISA at sea level: the friction drag is within 15 % of the
-/// flat-plate estimate over the wetted area, the first cell has `y+ < 3`, the base pressure is a plausible subsonic suction and
-/// the run ends converged or stationary.
+/// Tangent ogive 0.30 x 0.10 m and a 0.60 m tube at Mach 0.5 in the ISA at sea level: friction drag within 15 % of the flat-plate estimate over the wetted area, first cell `y+ < 3`,
+/// a plausible subsonic base suction, and the run ends converged or stationary.
 #[test]
 #[ignore]
 fn g3_ogive_cylinder_friction_and_base_pressure() {
@@ -62,8 +61,8 @@ fn flight() -> FlightConditions {
 
 #[test]
 fn viscous_analysis_needs_a_dimensional_spec() {
-    let body = bowshock_cfd::engine::body_grid::BaseBody::cylinder(
-        bowshock_cfd::engine::body_grid::Body { nose: bowshock_cfd::engine::body_grid::Nose::TangentOgive { fineness: 3.0 } },
+    let body = bowshock_cfd::engine::axisymmetric::body_grid::BaseBody::cylinder(
+        bowshock_cfd::engine::axisymmetric::body_grid::Body { nose: bowshock_cfd::engine::axisymmetric::body_grid::Nose::TangentOgive { fineness: 3.0 } },
         6.0,
     );
     let err = Analysis::from_internal(body).backend(Backend::Cpu).viscous(flight()).run(&[0.5]).unwrap_err();

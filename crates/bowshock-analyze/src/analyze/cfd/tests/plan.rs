@@ -315,9 +315,8 @@ fn a_blunted_nose_is_solved_as_the_blunted_profile() {
     }
 }
 
-/// The 3D engine meshes a diameter step as a chamfer of one cell (DESIGN3D item 29): a shoulder behind the nose and a booster stepping down map to
-/// `AftSpec::Step`, keep the rocket's length and reference diameter; one too tall for the mesher, and a fin root across a step, are refused with a reason.
-/// The legacy engine (the test's default) refuses every step.
+/// The 3D engine meshes a diameter step as a chamfer of one cell: a shoulder behind the nose and a booster stepping down map to `AftSpec::Step` and keep the rocket's length and reference diameter;
+/// one too tall for the mesher, and a fin root across a step, are refused with a reason. The legacy engine (the test's default) refuses every step.
 #[test]
 fn a_step_in_diameter_is_solved_by_the_3d_engine() {
     let (rocket, vehicle) = example();

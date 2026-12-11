@@ -1,39 +1,23 @@
-//! The envelope of the measured data: where a flight goes that the model has little or no measured data for (it says nothing is
-//! "validated" inside it: the held-out apogee error there is 11 % mean, `docs/accuracy.md`), said as a notice (never an
-//! error: the flight still flies and the number is still the model's best).
-//!
-//! **Every limit of the app is in this file.** Each is a constant whose doc comment names the measurement or document it rests
-//! on; a limit changes only when that source changes (`docs/accuracy.md` is regenerated from the scorecard, so re-read the cited
-//! sections when it is). A notice is raised for what the flight *did* (the peak Mach of its result, the thrust coefficient it
-//! flew at) and for what the vehicle *is* (its fin sections, tube fins, pods), never for a guess about what it might do.
-//!
-//! [`notices`] judges one flown result; the Simulate screen shows them under the results of each flight and the Health section of
-//! the Rocket inspector shows those of the default launch. Neither counts them as issues in the status strip.
+//! The envelope of the measured data: where a flight goes that the model has little or no measured data for, said as a notice (never an error).
+//! Every limit of the app is a constant here whose doc names its source; [`notices`] judges one flown result, shown by Simulate and the Health inspector.
 
 use bowshock_sim::aero::calibration::unvalidated;
 use bowshock_sim::{FinCrossSection, FlightResult, Vehicle};
 
-/// Peak Mach above which the flights are the model's weakest: `docs/accuracy.md` §3 ("Apogee error", band `high (> 2.5)`) has
-/// 2 holdout flights there with 19.6 % mean error, all of it high (+19.6 %), and 2 training flights (+0.1 % bias); no other holdout band
-/// reads above 14.3 %. The two holdout flights are Proteus 6 (an accelerometer integral with no second source)
-/// and the Altus ARCAS (a barometric apogee on a motor the fixture calls "our estimate"; §3 limit 4, §7 "Proteus 6"). The model-form band of `docs/aero-calibration.md` carries only a prior above Mach 2.5
-/// (1 configuration of data in the 2.5-4 band for drag, none above Mach 4).
+/// Peak Mach above which flights are the model's weakest: `docs/accuracy.md` §3 has 2 holdout flights there with 19.6 % mean error (both high)
+/// and no other holdout band reads above 14.3 %; the model-form band of `docs/aero-calibration.md` has only a prior above Mach 2.5.
 pub const HIGH_MACH: f64 = 2.5;
 
-/// Peak Mach above which an airfoil fin section is outside its data: the model's rounding of an airfoil's leading edge (changelog
-/// entry 21) rests above Mach 1 on one unswept 3 % wing measured to Mach 1.9 (NACA RM A54A04, a training configuration), and
-/// `docs/accuracy.md` §7 ("An airfoil fin's leading edge above Mach 2, and on swept fins") says what is under-charged beyond it.
+/// Peak Mach above which an airfoil fin section is outside its data: the leading-edge rounding rests above Mach 1 on one unswept 3 % wing
+/// measured to Mach 1.9 (NACA RM A54A04); `docs/accuracy.md` §7 says what is under-charged beyond it.
 pub const AIRFOIL_FIN_MACH: f64 = 1.9;
 
-/// Free-stream Mach from which the power-on base-drag model is used instead of the no-engine-data rule (it is blended in from 0.9;
-/// `bowshock_sim::aero::jet`: "the model is used from Mach 1.2"). Below it the credit is half the power-off base drag, a published
-/// rule for a rocket without jet data, so nothing is claimed there.
+/// Free-stream Mach from which the power-on base-drag model is used (`bowshock_sim::aero::jet`: from Mach 1.2). Below it the credit is half the
+/// power-off base drag, a published rule for a rocket without jet data, so nothing is claimed there.
 pub const JET_MACH: f64 = 1.2;
 
-/// Smallest thrust coefficient `C_T = T / (q A_ref)` the power-on base-drag correlation is checked against: NASA TP-2005 (Covell
-/// 1982) Table II, eleven strut-mounted cold-jet base pressures at Mach 1.65-2.5 with `C_T` 5.5 to 34 (the smallest row computes to
-/// 5.48, the Mach 2.5 / exit Mach 1.69 one; `docs/accuracy.md` §5 "Exhaust credit": "cold jets, thrust coefficient >= 5.5"; §6
-/// "Power-on base drag": "cold jets start at thrust coefficient 5.5"). Moore and Hymer's tables themselves run to `C_T` 70.
+/// Smallest thrust coefficient `C_T = T / (q A_ref)` the power-on base-drag correlation is checked against: NASA TP-2005 (Covell 1982) Table II,
+/// eleven cold-jet base pressures at Mach 1.65-2.5 with `C_T` 5.5 to 34 (`docs/accuracy.md` §5, §6).
 pub const JET_THRUST_COEFFICIENT: f64 = 5.5;
 
 /// Which limit a notice is about.
@@ -112,11 +96,8 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
     out
 }
 
-/// The thrust coefficient `C_T = T / (q A_ref)` the burn flew at above Mach [`JET_MACH`], as `(Mach, C_T)`: the impulse-weighted
-/// median over the powered samples at or above that Mach, with the Mach of that sample; `None` when the motor never burns that
-/// fast. `C_T` is the value the power-on base-drag model was given (`bowshock_sim::aero::jet`: `C_T = 2 T / (gamma p M^2 A_ref)`).
-/// The burn is judged as a whole: at its fastest instant the thrust has fallen to about drag plus weight, so `C_T` there is about
-/// the drag coefficient whatever the motor did, and the tail-off adds tiny values of no weight in the median.
+/// The thrust coefficient `C_T = T / (q A_ref)` the burn flew at above Mach [`JET_MACH`], as `(Mach, C_T)`: the impulse-weighted median over powered samples
+/// at or above that Mach; `None` when the motor never burns that fast. It is the value the power-on model was given (`bowshock_sim::aero::jet`).
 fn powered_supersonic_coefficient(vehicle: &Vehicle, result: &FlightResult) -> Option<(f64, f64)> {
     let a_ref = vehicle.reference_area();
     if a_ref <= 0.0 {

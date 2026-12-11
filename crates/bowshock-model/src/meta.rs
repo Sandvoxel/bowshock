@@ -1,6 +1,5 @@
-//! What a `.bowshock` or `.bowasm` file says about itself, readable without loading the document (see [`crate::peek`]): who
-//! wrote it and when, its permanent id, its description and tags, a summary of the design, and for an assembly sold as a part,
-//! who publishes it. Timestamps are RFC 3339 UTC (`2026-12-06T18:21:34Z`); lengths and masses SI.
+//! What a `.bowshock` or `.bowasm` file says about itself, readable without loading the document ([`crate::peek`]): writer, times, id, description,
+//! tags, summary and vendor. Timestamps are RFC 3339 UTC (`2026-12-06T18:21:34Z`); lengths and masses SI.
 
 use serde::{Deserialize, Serialize};
 

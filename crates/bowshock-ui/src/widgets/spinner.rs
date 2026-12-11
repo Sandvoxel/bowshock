@@ -1,6 +1,5 @@
-//! A small busy indicator: an `accent` arc turning over a faint ring, for a row that waits on the network. It reads the clock
-//! when drawn, so whoever shows it keeps `iced::window::frames()` coming meanwhile (the app does while the motor picker is
-//! busy).
+//! A small busy indicator: an `accent` arc turning over a faint ring. It reads the clock when drawn, so whoever shows it
+//! keeps `iced::window::frames()` coming.
 
 use std::sync::LazyLock;
 use std::time::Instant;

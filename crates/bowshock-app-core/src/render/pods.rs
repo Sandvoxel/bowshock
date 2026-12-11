@@ -62,12 +62,8 @@ pub fn poses(frame: &PodFrame) -> Vec<Pose> {
     frame.angles.iter().map(|&angle| Pose { z0: frame.station as f32, axis: frame.axis_radius as f32, angle: angle as f32 }).collect()
 }
 
-/// Appends the meshes of the rocket's pods (and the ghost of a pod being dragged in, or of a part being dragged into one) to
-/// `outer`, each copy carried to its place. `parent_z` gives a core part's station, exploded-view shift and index in the drawn
-/// stack as drawn: the pod's vertices belong to the core part it stands on ([`super::solids::GpuVertex::owner`]).
-///
-/// A pod is drawn as the radial layer: whole in every view (not cut with the core's wedge), its own cut faces and internals
-/// left out.
+/// Appends the meshes of the rocket's pods (and ghost pods) to `vertices`, each copy carried to its place. `parent_z` gives a core
+/// part's station, explode shift and owner ([`super::solids::GpuVertex::owner`]); pods draw whole in every view, as the radial layer.
 pub fn append(vertices: &mut Vec<GpuVertex>, parts: &mut Vec<PartBox>, rocket: &Rocket, marks: &Marks, parent_z: &dyn Fn(PartId) -> Option<(f64, f32, f32)>) {
     let mut carry = |pod: &RadialPart, body: Option<&bowshock_model::PodBody>, ghost: bool| {
         let Some((parent_z, parent_dz, owner)) = parent_z(pod.parent) else {

@@ -1,26 +1,13 @@
-//! Subsonic drag diagnosis (DESIGN3D item 62): the Arcas long model without fins at Mach 0.6 / 0.8 (NASA TN D-4013 Fig. 12, `C_A,corr` 0.250 / 0.2525) on the axisymmetric wedge of the
-//! Coarse tier, the parts, the local skin friction and pressure along the body, and the variants of the setup that could explain the +16 % of `gate_x4`.
-//!
-//! `SD_MACHS` (comma list, default `0.6,0.8`), `SD_VARIANTS` (comma list, default `base`):
-//! - `base`: the gate's case (fully turbulent, no sting, tangent ogive nose);
-//! - `trip`: laminar upstream of the carborundum band of the test, 1.25 in aft of the nose tip;
-//! - `sting`: the 1 in sting of the test behind the 1.47 in base (the sting is part of the wall; its wetted area is not counted in the force);
-//! - `ref15`, `ref20`: the grid refined by 1.5 / 2 (cell counts, wall spacing);
-//! - `xtr<N>`: laminar to N calibres from the tip (a trip that does not work: natural transition), turbulent behind;
-//! - `short`: the short model (data `arcas::TRANSONIC`); `euler`: the Euler tier (pressure only);
-//! - `lip`: the base as drawn in D-4014 Fig. 1(a) detail A: a 15 degree tail cone to a 1.308 in diameter (1.757 in long) and the reflexed lip, a 0.053 in step back out to the 1.470 in base
-//!   (the gate's boattail is the straight 12.2 degree cone to the 1.470 in base), the lip a one-cell `BaseBody::with_step`;
-//! - tokens combine with `+` (`ref15+trip+sting`).
-//!
-//! Prints `SD <variant> M<mach> ...` lines (`parts`, `y+`, `cfx` / `cpx` binned along the body) for `subdrag_post.py`. Needs `BOWSHOCK_WEDGE_BACKEND=gpu`, `BOWSHOCK_FIN_TIER=coarse`.
+//! Subsonic drag diagnosis: the Arcas long model without fins at Mach 0.6 / 0.8 (NASA TN D-4013 Fig. 12) on the Coarse-tier wedge: parts, local skin friction and pressure along the body, and the setup variants of `SD_VARIANTS` (tokens joined by `+`: `base`, `trip`, `sting`, `ref15`, `ref20`, `xtr<N>`, `short`, `euler`, `lip`).
+//! `SD_MACHS` (default `0.6,0.8`); prints `SD <variant> M<mach> ...` lines for `subdrag_post.py`; needs `BOWSHOCK_WEDGE_BACKEND=gpu`, `BOWSHOCK_FIN_TIER=coarse`.
 #[path = "fin_gates/common.rs"]
 mod common;
 #[path = "fin_gates/rockets.rs"]
 mod rockets;
 
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::run3::{wall_samples, Wall};
-use bowshock_cfd::solver::viscous3::WallTraction;
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::run::{wall_samples, Wall};
+use bowshock_cfd::solver::three_d::viscous::WallTraction;
 use bowshock_cfd::AftSpec;
 use bowshock_gasdynamics::{arcas, arcas_stab};
 use common::{machs, tier, tier_kind, Session, TierKind};
@@ -72,7 +59,7 @@ fn case_of(r: &Rocket, mach: f64, variant: &str) -> Case3 {
 }
 
 /// Face centre of a wall traction's face.
-fn face_x(g: &bowshock_cfd::solver::grid3::Grid3, t: &WallTraction) -> f64 {
+fn face_x(g: &bowshock_cfd::solver::three_d::grid::Grid3, t: &WallTraction) -> f64 {
     let [i, j, k] = t.idx;
     match t.dir {
         0 => g.iface[(k * g.nj + j) * (g.ni + 1) + i].c[0],
@@ -87,13 +74,13 @@ fn tractions(s: &Session) -> Vec<WallTraction> {
         Session::Gpu(r) => {
             let g = &r.host.grid;
             let Some(f) = r.gpu.viscous_flux().expect("flux") else { return Vec::new() };
-            let solid: Vec<bool> = g.part.iter().map(|&p| p != bowshock_cfd::solver::grid3::PART_FLUID).collect();
-            bowshock_cfd::solver::viscous3::wall_tractions(g, &solid, &r.host.rans().expect("rans").dirs, &f[0], &f[1], &f[2])
+            let solid: Vec<bool> = g.part.iter().map(|&p| p != bowshock_cfd::solver::three_d::grid::PART_FLUID).collect();
+            bowshock_cfd::solver::three_d::viscous::wall_tractions(g, &solid, &r.host.rans().expect("rans").dirs, &f[0], &f[1], &f[2])
         }
     }
 }
 
-fn host(s: &Session) -> &bowshock_cfd::solver::solver3::Solver3 {
+fn host(s: &Session) -> &bowshock_cfd::solver::three_d::solver::Solver3 {
     match s {
         Session::Cpu(sol) => sol,
         Session::Gpu(r) => &r.host,
@@ -225,9 +212,8 @@ fn variants_build() {
     }
 }
 
-/// The solver's boattail pressure drag against the data of NASA TM X-2439 (`bowshock_cfd::cases::subsonic::fox_tm_x2439`, tangent ogive configuration 4, a 10 degree boattail of 0.647 d base
-/// diameter on a 0.13 d sting, Mach 0.404 / 0.608 / 0.831; the Arcas has a 0.65 d base): Euler wedge at levels 0 and 1, the boattail drag `-int Cp dA/S` and the base annulus
-/// `Cp` printed for `subdrag_post.py fox` to put beside the integral of the tabulated Cp.
+/// The solver's boattail pressure drag against NASA TM X-2439 (`cases::subsonic::fox_tm_x2439`, configuration 4, Mach 0.404 / 0.608 / 0.831): Euler wedge at levels 0 and 1,
+/// the boattail drag `-int Cp dA/S` and the base annulus `Cp` printed for `subdrag_post.py fox`.
 #[test]
 #[ignore = "diagnosis: Euler wedge on the GPU"]
 fn sd2_fox_boattail() {

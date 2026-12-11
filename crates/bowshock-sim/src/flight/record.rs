@@ -2,9 +2,8 @@ use super::{Raw, Sample};
 use crate::aero::Aero;
 use crate::attitude::dot;
 
-/// The recorded samples of a flight: `raws` decimated to about 2000 (always the first, the last and the instants `event_idx`
-/// indexes), each turned into a [`Sample`]. The aerodynamic model of a raw state is `aeros[nsep]`, `a_ref` is the reference
-/// area the recovery drag is quoted against and `site_altitude` turns altitudes above ground into altitudes above sea level.
+/// The recorded samples of a flight: `raws` decimated to about 2000 (always the first, the last and the `event_idx` instants), each turned into a [`Sample`].
+/// `aeros[nsep]` is the aero model of a raw state, `a_ref` the recovery drag's reference area, `site_altitude` converts to altitude above sea level.
 pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], a_ref: f64, site_altitude: f64) -> Vec<Sample> {
     let len = raws.len();
     let stride = len.div_ceil(2000).max(1);

@@ -1,8 +1,5 @@
-//! Repository chores, run as `cargo xtask <command>` (the alias is in `.cargo/config.toml`).
-//!
-//! `changelog`: the changelog is kept as fragments, one Markdown file per change in `changelog.d/` (front matter between `+++` lines, then the
-//! entry), so that branches never edit the same lines of `CHANGELOG.md`. A release folds the fragments into `CHANGELOG.md` and deletes them.
-//! The format and the categories are described in `changelog.d/README.md`.
+//! Repository chores, run as `cargo xtask <command>`. The changelog is kept as fragments in `changelog.d/`, folded into
+//! `CHANGELOG.md` at release (format in `changelog.d/README.md`).
 
 use std::collections::BTreeMap;
 use std::fs;

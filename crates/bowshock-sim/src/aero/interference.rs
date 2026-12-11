@@ -1,10 +1,5 @@
-//! Wing-body interference charts of NACA Rep. 1307 (Pitts, Nielsen and Kaattari, 1957): the lift the wing carries onto the body `K_B(W)` of the
-//! supersonic planar model (Charts 4(a) and 4(b)) and where the carried lift acts (Chart 14).
-//!
-//! The values are read from the report's charts (scans of NTRS 19930091008, digitised at 300 dpi; +-2 %, +-5 % for `X <= 0.3`), not computed.
-//! Chart 4 plots `Y = K_B(W) beta (C_L,alpha)_W (1 + lambda)(s/r - 1)` against `X = 2 beta r/c_r` for the curves of `beta m`, `m = cot(Lambda_LE)`
-//! (`beta m` infinite is an unswept leading edge). The report charts only the two limits, no afterbody (4(b): the body ends at the wing trailing edge) and a
-//! long afterbody (4(a)); the interpolation in between is [`afterbody_weight`], an own estimate.
+//! Wing-body interference charts of NACA Rep. 1307 (Pitts, Nielsen and Kaattari, 1957): `K_B(W)` of the supersonic planar model (Charts 4(a), 4(b)) and its
+//! centre (Chart 14), read from scans (+-2 %); the afterbody mixture is [`afterbody_weight`] (own estimate).
 
 // Chart 4(b), no afterbody, and 4(a), long afterbody: `Y` for the curves of `beta m` (columns, ascending) at the `X` of the rows.
 const NO_AFTERBODY_BM: [f64; 8] = [0.2, 0.4, 0.6, 0.8, 1.0, 2.0, 4.0, f64::INFINITY];
@@ -73,11 +68,8 @@ fn locate(n: usize, node: impl Fn(usize) -> f64, x: f64) -> (usize, f64) {
     (i, f)
 }
 
-/// Bilinear value of a chart at `x` and `beta_m`, in the curve variable `beta m/(1 + beta m)` (0 to 1, so the unswept edge is a finite
-/// node); below the lowest curve proportional to `beta m` (the curves are, at the left edge). Beyond the last `X` of the chart (**own extrapolation**; the
-/// value was held constant, 54 % above the asymptote at `X = 6`) it falls as `(X_last/X)^p`: `p = 1` where given (Chart 4(b): the product `X Y` of its unswept curve is 2.57,
-/// 2.52, 2.51 at `X` = 2, 3, 3.9, the planar model's carried lift tending to a constant), else the power the chart's own last two rows fall with (Chart 4(a), whose
-/// product keeps rising: its ordinate falls like `X^-0.35` over the last rows).
+/// Bilinear value of a chart at `x` and `beta_m`, in the curve variable `beta m/(1 + beta m)`; proportional to `beta m` below the lowest curve. Beyond the
+/// last `X` (**own extrapolation**) it falls as `(X_last/X)^p`: `p = 1` for Chart 4(b), else the power of the chart's own last two rows (Chart 4(a)).
 fn chart<const N: usize, const C: usize>(xs: &[f64; N], bms: &[f64; C], y: &[[f64; C]; N], x: f64, beta_m: f64, power: Option<f64>) -> f64 {
     let u = |b: f64| if b.is_finite() { b / (1.0 + b) } else { 1.0 };
     let (i, fx) = locate(N, |k| xs[k], x);
@@ -120,9 +112,8 @@ fn table(nodes: &[(f64, f64)], x: f64) -> f64 {
     nodes[i].1 + (nodes[i + 1].1 - nodes[i].1) * f
 }
 
-/// Centre `(x/c_r)_B(W)` of the carried-over lift at supersonic speeds, in root chords behind the root leading edge, against `X = beta d/c_r`
-/// (Chart 14(b) without and 14(a) with afterbody; the curves of `beta m` lie within 0.01-0.03 of each other and are averaged). Chart 14(b) is 0.5 at `X = 0`,
-/// rises to 0.667 by `X = 1` and stays; 14(a) keeps rising behind the trailing edge (1.43 at `X = 2`).
+/// Centre `(x/c_r)_B(W)` of the carried-over lift at supersonic speeds in root chords behind the root leading edge against `X = beta d/c_r` (Chart 14(b)
+/// without, 14(a) with afterbody; `beta m` curves averaged): 14(b) is 0.5 at `X = 0`, 0.667 from `X = 1`; 14(a) keeps rising.
 pub(super) fn carry_centre_supersonic(afterbody: bool, x: f64) -> f64 {
     const NO_AFTERBODY: [(f64, f64); 11] = [
         (0.0, 0.497),
@@ -170,11 +161,8 @@ pub(super) fn carry_centre_supersonic(afterbody: bool, x: f64) -> f64 {
     }
 }
 
-/// Centre `(x/c_r)_B(W)` of the lift the wing carries onto the body at subsonic speeds, from the leading-edge root juncture in root chords
-/// (Chart 16, lifting-line image vortices; read from the chart, +-0.005), against `beta A` of the exposed wing alone, the taper ratio `lambda` and
-/// `tau = r/s`. A rectangular wing (`lambda = 1`) has one curve for every `tau`; for a taper of 0 and 1/2 only the plateau for `beta A >= 4` is read, 0.25 at
-/// `tau = 0` and 0.195/0.173/0.163 (`lambda = 0`) and 0.222/0.211/0.204 (`lambda = 1/2`) at `tau = 0.2/0.4/0.6`; below `beta A = 4` those curves are taken
-/// to fall like the rectangular one (own assumption, the chart is not read there).
+/// Centre `(x/c_r)_B(W)` of the subsonic carried-over lift from the root leading edge in root chords (Chart 16, +-0.005) against `beta A`, taper `lambda` and
+/// `tau = r/s`; tapered wings only read for `beta A >= 4`, below taken like the rectangular one (own assumption).
 pub(super) fn carry_centre_subsonic(beta_a: f64, plateau: f64) -> f64 {
     const RECT: [(f64, f64); 8] = [(0.0, 0.04), (0.5, 0.100), (1.0, 0.158), (1.5, 0.192), (2.0, 0.212), (3.0, 0.232), (4.0, 0.244), (5.0, 0.249)];
     let rect = table(&RECT, beta_a.max(0.0));
@@ -193,11 +181,8 @@ pub(super) fn carry_plateau(taper: f64, tau: f64) -> f64 {
     }
 }
 
-/// Share of the extra lift of a long afterbody (Chart 4(a) over 4(b)) that an afterbody of `length` behind the wing trailing edge gives, for a body of
-/// radius `r` at `beta`: the planar model's afterbody reaches the Mach line from the trailing-edge root juncture, `beta r` behind the trailing edge at the
-/// body-wing junction, so a longer afterbody changes nothing more. Behind the trailing edge the first stretch is the most effective (Lagerstrom and Graham,
-/// Douglas SM-13743, 1950, as summarised by Nielsen and Kaattari, NACA RM A51J04: "the first few body diameters of afterbody length are the most
-/// effective"): the share is `l (2 - l)` of `l = length/(beta r)`. **Own estimate**: Rep. 1307 charts only the two limits.
+/// Share of a long afterbody's extra lift (Chart 4(a) over 4(b)) that an afterbody of `length` behind the trailing edge gives, for body radius `r` at `beta`:
+/// `l (2 - l)` of `l = length/(beta r)` (first stretch most effective, Nielsen & Kaattari NACA RM A51J04; **own estimate**).
 pub(super) fn afterbody_weight(length: f64, beta: f64, r: f64) -> f64 {
     let l = (length / (beta * r).max(1e-12)).clamp(0.0, 1.0);
     l * (2.0 - l)

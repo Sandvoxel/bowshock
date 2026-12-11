@@ -1,7 +1,5 @@
-//! What a flight says about the document: the fin flutter margin along it, each device's descent rate and the ejection delay's
-//! optimum ([`Flight`]), flown with the default launch by [`fly`]. [`Physics`](crate::physics::Physics) keeps it for the document
-//! revision it was flown for and reflies only when the document changes; the status strip counts its [`issues`] and the
-//! inspector's health chips judge by it.
+//! What a flight says about the document: fin flutter margin, each device's descent rate and the ejection delay's optimum ([`Flight`]), flown by [`fly`].
+//! [`Physics`](crate::physics::Physics) caches it per revision; the status strip counts its [`issues`].
 
 use bowshock_model::Rocket;
 use bowshock_motors::MotorDb;
@@ -69,10 +67,8 @@ pub fn delay_tip(optimum: f64, set: f64, delays: Option<&[f64]>, checks: &Checks
     DelayTip { optimum, chip, nearest, plugged_only: delays.is_some_and(<[f64]>::is_empty) }
 }
 
-/// What the flight says is wrong with the document, as health-list lines the status strip counts: a fin set whose flutter margin
-/// is below the flutter minimum and an ejection delay more than the tolerance off the optimum (the last stage's, the one that
-/// fires at apogee), each only while its check is on in `checks`. Each names the part to select. Numbers are in seconds and
-/// multiples so the text needs no units.
+/// What the flight says is wrong with the document, as health-list lines: a fin set below the flutter minimum and an ejection delay off the optimum
+/// (the last stage's), each only while its check is on in `checks`. Each names the part; numbers are in seconds and multiples.
 pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight, checks: &Checks) -> Vec<Warning> {
     let mut out = Vec::new();
     let mut seen = Vec::new();

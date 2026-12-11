@@ -1,22 +1,5 @@
-//! The descent of the pieces of the airframe (see [`Descent`]). When a recovery device deploys, a joint may open and the rocket
-//! splits into bodies: sets of sections tied together. The body holding the motor mount is the primary track and goes on in
-//! `run.rs`; every other body is flown on its own from the state at the split to the ground, like a dropped stage
-//! (`branch.rs`), and reported as a [`Branch`] of kind [`BranchKind::Body`]. A body that splits again (a device of its own
-//! opening another joint) hands the pieces on the same way, the heaviest continuing.
-//!
-//! * **Mass.** The dry mass of the body's sections, plus the motor (its burnt-out casing, or what is left of the propellant
-//!   when the split comes early) for the body holding the mount. Before anything opens the rocket keeps the mass of the
-//!   whole-stack model; the sections add up to the same dry mass (the bridge checks it).
-//! * **Drag.** A point mass; the drag is `1/2 rho v^2` times the drag area:
-//!   * the canopies' `Cd A` (growing over the inflation time as before), plus
-//!   * the airframe: with no canopy open on the body, it tumbles, `Cd A = 0.56 A_profile + 1.42 A_fin` summed over its
-//!     sections (measured values for a tumbling body, Niskanen 2013: drop tests of tubes
-//!     and fins, predicted terminal velocities 3-14 % from measured); with a canopy open the sections hang in line below it
-//!     and present `HANGING_CD = 0.5` on their end-on cross-section instead (the tumbling drag fades into it as the canopy
-//!     fills), except under drogue-class canopies alone (at apogee or ejection, before any main opens), where they keep the
-//!     tumbling drag area (H1, `docs/research/descent-preregistration.md`; see `Deploy::drogue_class`). Each body is decided by
-//!     the canopies open on it. A body that is still the whole rocket keeps the old fading of the zero-lift build-up, which the hanging drag
-//!     replaces as the canopy fills.
+//! Descent of the pieces of the airframe (see [`Descent`]): bodies split off by a deploying device are flown alone to the ground as [`BranchKind::Body`]
+//! [`Branch`]es. Drag is a point mass: canopy `Cd A` plus the airframe (tumbling `0.56 A_profile + 1.42 A_fin`, Niskanen 2013; `HANGING_CD` under a canopy).
 
 use super::branch::push;
 use super::run::{pointing, tilt};

@@ -1,13 +1,5 @@
-//! Turntable camera with a perspective projection that blends into an orthographic one.
-//!
-//! World axes: `+Z` is the rocket's long axis (station increases from the nose tip at `z = 0`). The editor's camera is
-//! *upright* ([`Camera::upright`]): the turntable turns about the rocket's axis with the nose up, so the default side-on view
-//! stands the rocket on end with the nose at the top and stations running down the screen. (The flow view keeps the older
-//! horizontal turntable, `+Y` up, the [`Default`].) The 3D view is
-//! perspective; Profile (2D) and a focused part are orthographic so a side-on view has one scale everywhere and lines up with
-//! Station Lanes. [`Camera::ortho_blend`] runs from 0 (perspective) to 1 (orthographic) and is animated like the rest of the
-//! pose, so the projection changes smoothly (a dolly-zoom: the eye backs away while the field of view narrows, and the picture
-//! at the target plane never changes scale).
+//! Turntable camera whose perspective projection blends into an orthographic one.
+//! `+Z` is the rocket's long axis (station grows from the nose tip at `z = 0`); the upright camera stands it nose up.
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -167,9 +159,8 @@ impl Camera {
         Point::new(size.width / 2.0 + x * k, size.height / 2.0 - y * k)
     }
 
-    /// Logical pixels a metre across the view measures at the world point `p` for a viewport of `size`: [`Camera::scale`] on
-    /// the target plane, more nearer the eye in perspective. The replay floors its rope widths with it so a cord never thins
-    /// below a pixel or so.
+    /// Logical pixels one metre across the view measures at world point `p` for a viewport of `size`: [`Camera::scale`] on the
+    /// target plane, more nearer the eye in perspective.
     pub fn pixels_per_metre(&self, p: Vec3, size: Size) -> f32 {
         if self.is_ortho() {
             return self.scale;
@@ -202,10 +193,8 @@ impl Camera {
         }
     }
 
-    /// The stretch of the rocket's axis (the line `(0, 0, s)`, `s` the station in metres) a viewport of `size` shows, fore end
-    /// first: the stations at the viewport's two edges along the projected axis, through the point of it nearest the middle of
-    /// the view. Exact for an orthographic view, near enough in perspective. `None` when the view looks nearly along the axis
-    /// (it keeps less than [`MIN_FORESHORTENING`] of its length on screen) or the axis runs out of sight towards a vanishing point.
+    /// The stretch of the rocket's axis (`(0, 0, s)`, `s` in metres) a viewport of `size` shows, fore end first. Exact for an
+    /// orthographic view. `None` when the axis keeps less than [`MIN_FORESHORTENING`] of its length on screen or runs out of sight.
     pub fn axis_stations(&self, size: Size) -> Option<(f64, f64)> {
         // Two points of the axis half a view height either side of the target's station, projected.
         let half = size.height / 2.0 / self.scale;
@@ -263,9 +252,8 @@ impl Camera {
         self.scale = new_scale;
     }
 
-    /// Centres `bounds` (world min/max) and scales it to fill `size` with a margin of a fifth on each axis. The rocket stands
-    /// on end and fills the height, so the margin above and below is at least `FIT_FREE_Y` px: clear of the view toolbar at the
-    /// top and the legend at the bottom.
+    /// Centres `bounds` (world min/max) and scales it to fill `size` with a fifth of margin on each axis; the margin above and
+    /// below is at least `FIT_FREE_Y` px, clear of the view toolbar and the legend.
     pub fn fit(&mut self, min: Vec3, max: Vec3, size: Size) {
         self.fit_in(min, max, size, Vector::new(size.width * 0.1, fit_margin_y(size.height)));
     }

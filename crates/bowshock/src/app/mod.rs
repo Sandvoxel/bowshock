@@ -109,9 +109,8 @@ impl App {
         App::launch(true, true)
     }
 
-    /// The app as the binary starts it: empty, or with the built-in example when `example`. `BOWSHOCK_OPEN=<file>` opens that
-    /// document (a `.bowshock`, or an OpenRocket `.ork` that is imported) instead of either; a drive script cannot press Ctrl+O,
-    /// so this is how one starts from a given rocket (from a rocket whose CFD table is already solved and stored, say).
+    /// The app as the binary starts it: empty, or with the built-in example when `example`. `BOWSHOCK_OPEN=<file>` opens that document (a `.bowshock`
+    /// or an imported `.ork`) instead, so a drive script can start from a given rocket.
     pub fn launch(example: bool, animate: bool) -> Self {
         let env = if cfg!(test) { env::Env { animate, ..env::Env::for_tests() } } else { env::Env::from_process(animate) };
         App::launch_in(env, example)
@@ -144,9 +143,8 @@ impl App {
         app
     }
 
-    /// Brings back, silently, the unsaved work of windows that ended without quitting (a crash, a kill): the first into this window
-    /// when it starts with nothing to open, each other one in a window of its own. A window started on a recovery file is one of
-    /// those and leaves the rest to the window that started it.
+    /// Silently restores the unsaved work of windows that ended without quitting: the first into this window when it has nothing to open, the
+    /// others in windows of their own. A window started on a recovery file leaves the rest to the window that started it.
     fn recover(&mut self, example: bool) {
         let Some(dir) = self.ctx.env.recovery_dir.clone() else { return };
         let opening = self.ctx.env.open_path.clone();
@@ -166,10 +164,8 @@ impl App {
         }
     }
 
-    /// [`launch`](Self::launch), the lookup of the motors a start-up document is missing (see [`motor_fetch`]), and the check for a
-    /// newer release while Preferences > About asks for it at start-up and the environment allows the network ([`Env::update_url`]).
-    ///
-    /// [`Env::update_url`]: bowshock_app_core::env::Env::update_url
+    /// [`launch`](Self::launch), the lookup of motors a start-up document lacks (see [`motor_fetch`]) and the check for a newer release when
+    /// Preferences > About asks for it and the environment allows the network ([`Env::update_url`](bowshock_app_core::env::Env::update_url)).
     pub fn boot(example: bool, animate: bool) -> (Self, Task<Message>) {
         let mut app = App::launch(example, animate);
         let fetch = motor_fetch::start(&mut app.ctx);
@@ -265,9 +261,8 @@ impl App {
         (self.ctx.load_ticket, rocket.parts().iter().zip(stations).map(|(p, z)| (p.id, z)).collect())
     }
 
-    /// Stations are measured from the tip, so a part added at (or taken from) the front moves every other part along the axis. The
-    /// camera follows the first part of `pinned` that is still there, so the rest of the rocket stays where it is on screen and the
-    /// change shows at the front, as it does at the back. Not across a new document.
+    /// Stations run from the tip, so a part added at the front moves every other part along the axis: the camera follows the first part of
+    /// `pinned` still present, keeping the rest of the rocket in place on screen. Not across a new document.
     fn hold_still(&mut self, (ticket, pinned): (u64, Vec<(PartId, f64)>)) {
         if ticket != self.ctx.load_ticket {
             return;
@@ -302,9 +297,8 @@ impl App {
         }
     }
 
-    /// Recomputes what depends on the document (physics, the viewport mesh), applies requests made during the update, has
-    /// Station Lanes follow the viewport's camera, and keeps the crash recovery file in step with the document (written while it
-    /// has unsaved changes, removed when it has none; not mid-drag, whose state is not a document yet).
+    /// Recomputes what depends on the document (physics, viewport mesh), applies requests made during the update, makes Station Lanes follow
+    /// the camera and syncs the crash recovery file (written while unsaved changes exist, removed otherwise; not mid-drag).
     fn after_update(&mut self) {
         let ctx = &mut self.ctx;
         let live = ctx.doc.editing_live();

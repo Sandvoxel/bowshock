@@ -1,8 +1,5 @@
-//! The status strip (design/components/StatusStrip, ConfigPicker, Staging): CONFIG cell (opens the configuration menu), the PHASE
-//! switch right after it on a staged rocket, MASS and the compact stability gauge, then the error and warning chips and a short
-//! transient message pinned right. Three values, one home each: CG and CP are the markers on the rocket and in the lanes, their
-//! numbers show on hover of the stability cell. Every value comes from the physics cache and is formatted in the app's unit
-//! system. An empty rocket shows the CONFIG cell only, and no chip until it has a part.
+//! The status strip (design/components/StatusStrip): CONFIG cell, PHASE switch on a staged rocket, MASS, the compact
+//! stability gauge, error and warning chips and a transient message. Values come from the physics cache in the app's unit system.
 
 use std::time::Instant;
 
@@ -132,9 +129,8 @@ fn stability_tip(ctx: &Ctx, b: &Balance) -> Tip {
     tip
 }
 
-/// The error and warning chips with the width each needs (they never wrap), then the neutral chip of an OpenRocket import's notes.
-/// Hovering a chip lists its issues; pressing it selects the first cause that has a part (the screen goes to Build for it). A
-/// rocket with no parts has no issue to show: the empty screens say what to do, and the strip does not call a new rocket an error.
+/// The error and warning chips with the width each needs, then the neutral chip of an OpenRocket import's notes. Hovering lists
+/// issues; pressing selects the first cause that has a part. A rocket with no parts shows none.
 pub fn chips<'a>(ctx: &'a Ctx) -> Vec<(f32, Element<'a, Message>)> {
     let width_of = |label: &str| 36.0 + label.chars().count() as f32 * 6.8;
     let mut out: Vec<(f32, Element<'a, Message>)> = Vec::new();

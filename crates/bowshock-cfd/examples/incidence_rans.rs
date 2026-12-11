@@ -1,27 +1,13 @@
-//! The viscous finned half domain at incidence on the GPU to the engine's stop rule (`GpuRunner3::run_on`: residual drop, CN stationary, or the mean-stationary rule): CN,
-//! `x_cp`, CA, iterations and the oscillation of the last averaging window, for the Lift tier (wall functions, `y+` 60) or the wall-resolved tiers.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example incidence_rans -- [--mach 2.0] [--alpha 2.0] [--body short|anf|example] [--tier lift|coarse|fine|draft] [--fins 1|0]
-//!     [--chord-cells N] [--fin-section anf|thin] [--span-cells N] [--cfl-max X] [--sub-iters N] [--max-iter N] [--precision f32|df32] [--phase between|inplane] [--first-order N] [--fin-yp Y]
-//!     [--domain half|sector] [--sector-fins gf1|anf|example|example3] [--mach-max M] [--refine S] [--roe 0|1] [--eps-fix X] [--dt-mode sum|min] [--growth G] [--dt-mode sum|min] [--history-every N]
-//! ```
-//!
-//! The grid is `Case3::base_half` as the G-L1 gate builds it (ANF fins, the sea-level `Re_c` of the 0.03 m ANF, the grid sized for Mach 3.147); `short` is the ANF nose on a
-//! tube of 1.5 calibres. Prints one `INCIDENCE {json}` line; `--history` also prints the CN samples (every 50 iterations). `--domain sector` is the finned sector at zero incidence
-//! as the G-F1 gate builds it (four thin fins, t/c 2 %, chord and span 0.5 d, `Re_c` 1e6, the grid sized for Mach 2; `--sector-fins anf` takes the ANF fins and flow;
-//! `--sector-fins example --body example` the application's example rocket: ogive, four swept square-section fins, `Re_c` 1.7e6, sized for Mach 3). `--roe 0` is the scalar
-//! (Rusanov) dissipation in the implicit operator, `--eps-fix` the entropy-fix level of the Roe one: the left-hand side only, the converged state is the same.
-//! `--history-every N` (a multiple of 50) replaces the stop rule: a cold run to `--max-iter` printing, every N iterations, `H it residual CA CN nose afterbody fin_sides fin_edges
-//! fin_tips base base_friction_nose+aft fin_friction` (the parts with pressure and shear as `LiftBreakdown`, base and the friction of `DragParts`).
+//! The viscous finned half domain at incidence on the GPU to the engine's stop rule (`GpuRunner3::run_on`): CN, `x_cp`, CA, iterations and the last averaging window's oscillation for the Lift tier or the wall-resolved tiers; prints one `INCIDENCE {json}` line; `--domain sector` is the zero-incidence finned sector of the G-F1 gate.
+//! `cargo run --release -p bowshock-cfd --example incidence_rans -- [--mach 2.0] [--alpha 2.0] [--body short|anf|example] [--tier lift|coarse|fine|draft] [--fins 1|0] [--chord-cells N] [--fin-section anf|thin] [--span-cells N] [--cfl-max X] [--sub-iters N] [--max-iter N] [--precision f32|df32] [--phase between|inplane] [--first-order N] [--fin-yp Y] [--domain half|sector] [--sector-fins gf1|anf|example|example3] [--mach-max M] [--refine S] [--roe 0|1] [--eps-fix X] [--dt-mode sum|min] [--growth G] [--history-every N]`
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
-use bowshock_cfd::engine::gpu3::{GpuRunner3, SYNC};
-use bowshock_cfd::engine::grid3::{Domain3, FinPhase, Fins3};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
+use bowshock_cfd::engine::three_d::gpu::{GpuRunner3, SYNC};
+use bowshock_cfd::engine::three_d::grid::{Domain3, FinPhase, Fins3};
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::solver::implicit_params::{DtMode, ImplicitParams, LineSolve3};
-use bowshock_cfd::solver::solver3::{Config3, Scheme3};
+use bowshock_cfd::solver::three_d::solver::{Config3, Scheme3};
 use bowshock_cfd::FinProfile;
 use std::time::Instant;
 
@@ -39,7 +25,7 @@ fn main() -> Result<(), String> {
     let sector = value("--domain").as_deref() == Some("sector");
     let sector_fins = value("--sector-fins");
     let thin = sector && sector_fins.as_deref().is_none_or(|f| f == "gf1");
-    // `--sector-fins example3` (also with the half domain): the application's example rocket with its THREE fins and its 60 um roughness (DESIGN3D item 57); `example`: the older four-fin helper
+    // `--sector-fins example3` (also with the half domain): the application's example rocket with its THREE fins and its 60 um roughness; `example`: the older four-fin helper
     let example3 = sector_fins.as_deref() == Some("example3");
     let example = example3 || (sector && sector_fins.as_deref() == Some("example"));
     let mut flow = if thin {
@@ -120,7 +106,7 @@ fn main() -> Result<(), String> {
         c.grid.domain = Domain3::Half { phase };
         c
     };
-    // `--refine S`: every cell count x S, the wall spacings / S (`Case3::with_refinement`, DESIGN3D item 47)
+    // `--refine S`: every cell count x S, the wall spacings / S (`Case3::with_refinement`)
     if let Some(v) = value("--refine") {
         case = case.with_refinement(v.parse().map_err(|e| format!("--refine: {e}"))?);
     }
@@ -133,7 +119,7 @@ fn main() -> Result<(), String> {
     // the fin stack at another `y+` than the tier's (the tier sets the body `y+` and the stack: Coarse 1 / 15, Lift 60 / 60, Fine 1 / 1)
     if let (Some(v), Some(f)) = (value("--fin-yp"), case.grid.fins.as_ref()) {
         let yp: f64 = v.parse().map_err(|e| format!("--fin-yp: {e}"))?;
-        case.grid.fin_stack = Some(bowshock_cfd::engine::grid3::FinStack::from_flow(flow.re_c, flow.mach_max, f.root_chord, yp));
+        case.grid.fin_stack = Some(bowshock_cfd::engine::three_d::grid::FinStack::from_flow(flow.re_c, flow.mach_max, f.root_chord, yp));
     }
     if let Some(v) = value("--cfl-max") {
         case.numerics.implicit.cfl_max = v.parse().map_err(|e| format!("--cfl-max: {e}"))?;

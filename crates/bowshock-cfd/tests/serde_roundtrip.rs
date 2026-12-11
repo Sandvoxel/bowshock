@@ -101,8 +101,8 @@ fn an_analysis_spec_round_trips_through_json_and_rebuilds_the_analysis() {
     let back: bowshock_cfd::AnalysisSpec = roundtrip(&s);
     assert_eq!(back, s);
     assert_eq!(Analysis::from_spec(&back).unwrap().spec().unwrap(), s);
-    assert!(Analysis::from_internal(bowshock_cfd::engine::body_grid::BaseBody::cylinder(
-        bowshock_cfd::engine::body_grid::Body { nose: bowshock_cfd::engine::body_grid::Nose::Cone { half_angle: 0.2 } },
+    assert!(Analysis::from_internal(bowshock_cfd::engine::axisymmetric::body_grid::BaseBody::cylinder(
+        bowshock_cfd::engine::axisymmetric::body_grid::Body { nose: bowshock_cfd::engine::axisymmetric::body_grid::Nose::Cone { half_angle: 0.2 } },
         3.0
     ))
     .spec()

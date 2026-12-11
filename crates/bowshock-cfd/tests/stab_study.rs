@@ -1,19 +1,13 @@
-//! Study of the incidence response of the gate articles (DESIGN3D item 67): CN, the pitching moment and `x_cp` at a list of incidences in the order given (the first cold, the others warm
-//! from the previous), both roll phases, fins on or off, with the nose / afterbody / fin split of CN. Not a gate: prints `STAB` lines.
-//!
-//! ```text
-//! BOWSHOCK_WEDGE_BACKEND=gpu STUDY_ROCKET=arcas STUDY_MACH=0.8 STUDY_ALPHAS=4,2,1,0 [STUDY_PHASE=inplane|between] [STUDY_FINS=1|0] [STUDY_TIER=lift|coarse] [STUDY_MACH_MAX=2.96]
-//!   cargo test --release -p bowshock-cfd --test stab_study -- --ignored --nocapture
-//! ```
-//! `STUDY_ROCKET`: `arcas`, `yuskaA`, `yuskaB`, `yuskaC`, `grm`. `STUDY_RE_FT` overrides the Yuska Reynolds number per foot (default: the Table II row of the Mach number).
+//! Incidence response of the gate articles: CN, pitching moment and `x_cp` at a list of incidences (the first cold, the others warm), both roll phases, fins on or off, with the nose / afterbody / fin split of CN; prints `STAB` lines, not a gate.
+//! `BOWSHOCK_WEDGE_BACKEND=gpu STUDY_ROCKET=arcas|yuskaA|yuskaB|yuskaC|grm STUDY_MACH=0.8 STUDY_ALPHAS=4,2,1,0 [STUDY_PHASE=inplane|between] [STUDY_FINS=1|0] [STUDY_TIER=lift|coarse] [STUDY_MACH_MAX=2.96] [STUDY_RE_FT=..] cargo test --release -p bowshock-cfd --test stab_study -- --ignored --nocapture`
 
 #[path = "fin_gates/common.rs"]
 mod common;
 #[path = "fin_gates/rockets.rs"]
 mod rockets;
 
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::grid3::{Domain3, FinPhase};
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::grid::{Domain3, FinPhase};
 use bowshock_gasdynamics::{arcas, yuska};
 use common::{Session, TierKind};
 use rockets::{arcas_rocket, grm_rocket, yuska_rocket, Rocket};
@@ -75,7 +69,7 @@ fn stab_study() {
         let o = s.run(c, k > 0).expect("run");
         let cn = q * o.lift.cn;
         let x = o.lift.x_cp; // nose diameters from the tip
-        let part = |p: &bowshock_cfd::engine::run3::PartForces| q * p.cn;
+        let part = |p: &bowshock_cfd::engine::three_d::run::PartForces| q * p.cn;
         let b = &o.breakdown;
         println!(
             "STAB {name} M{mach:.3} {:?} fins {} alpha {a:.2} CN {cn:.4} CNa {:.3} /rad x_cp {x:.3} cal CM(nose) {:.4} | nose {:.4} aft {:.4} fins {:.4} | CA {:.4} | {} | {:.0} s",

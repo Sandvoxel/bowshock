@@ -1,20 +1,12 @@
-//! Cross-validation gates (DESIGN3D item 55): the 3D engine on the public wind-tunnel data of rockets other than the Basic Finner, so that the Finner's error pattern (CD0 +3-7 % fully
-//! turbulent, subsonic `CN_alpha` +11 %) is not mistaken for the solver's. The articles are in `fin_gates/rockets.rs`, the data in `bowshock_gasdynamics::{arcas_stab, yuska, grm}`.
-//!
-//! - G-X1 `arcas`: the Arcas short model (NASA TN D-4013 / D-4014): `CN_alpha` (secant 0-4 degrees, per rad) and `x_cp` on the Lift half domain, Mach 0.6 to 2.96.
-//! - G-X2 `yuska`: the Lewis 1/5-scale sounding-rocket second stage (NASA TN D-3182, thick swept wedge fins): `CN_alpha` and `x_cp`, Mach 1.79-3.47, models A (roll 0 and 45), B, C.
-//! - G-X3 `grm`: the Martin generalized research model B4 + F13 (AEDC-TR-75-125 Test 1, tabulated): `CN_alpha` and `x_cp`, Mach 0.8-1.3.
-//! - G-X4 `arcas_long`, G-X5 `yuska_drag`, G-X6 `grm_drag`: the axial force without the base on the four-fin sector of the Coarse tier (`BOWSHOCK_FIN_TIER=coarse`, the product's table path).
-//!
-//! Backend, tier and Mach list as `fin_lift_gates` (`BOWSHOCK_WEDGE_BACKEND=gpu`, `BOWSHOCK_FIN_TIER=lift` for G-X1..3 and `coarse` for G-X4..6, `BOWSHOCK_GATE_MACHS=a,b`).
-//! All `#[ignore]`d: `cargo test --release -p bowshock-cfd --test rocket_gates -- --ignored --nocapture <name>`.
+//! Cross-validation gates: the 3D engine on public wind-tunnel data of rockets other than the Basic Finner (articles in `fin_gates/rockets.rs`): G-X1 `arcas`, G-X2 `yuska`, G-X3 `grm` (`CN_alpha`, `x_cp` on the Lift half domain), G-X4 `arcas_long`, G-X5 `yuska_drag`, G-X6 `grm_drag` (axial force without the base on the Coarse sector).
+//! Backend, tier and Mach list as `fin_lift_gates`; all `#[ignore]`d: `cargo test --release -p bowshock-cfd --test rocket_gates -- --ignored --nocapture <name>`.
 
 #[path = "fin_gates/common.rs"]
 mod common;
 #[path = "fin_gates/rockets.rs"]
 mod rockets;
 
-use bowshock_cfd::engine::grid3::FinPhase;
+use bowshock_cfd::engine::three_d::grid::FinPhase;
 use bowshock_gasdynamics::{arcas, arcas_stab, grm, yuska};
 use common::{is_gate, machs, par_map, tier_kind, Band, Lines, Session, Solved, TierKind};
 use rockets::{arcas_rocket, grm_rocket, yuska_rocket, Rocket};
@@ -102,11 +94,11 @@ struct StabGate<'a> {
     xcp_abs: f64,
     /// INFO only (a documented offset of the data, not a solver gate).
     info: bool,
-    /// Mach numbers whose `CN_alpha` / `x_cp` lines are documented discrepancies (`FAIL KNOWN DESIGN3D-X-item-55`, the band is not widened).
+    /// Mach numbers whose `CN_alpha` / `x_cp` lines are documented discrepancies (`FAIL KNOWN`, the band is not widened).
     known_cn: &'static [f64],
     known_xcp: &'static [f64],
     /// Every incidence from the free stream instead of warm-started from the previous one: the Arcas short model at Mach 0.6 has two steady states at 4 degrees (CN 1.004 from a cold start,
-    /// 0.849 after 2 degrees; DESIGN3D item 67), and the data's angles are independent runs.
+    /// 0.849 after 2 degrees), and the data's angles are independent runs.
     cold: bool,
 }
 
@@ -178,12 +170,8 @@ fn arcas_points() -> Vec<StabPoint> {
     v
 }
 
-/// G-X1: the Arcas short model (l/d 18.2, tangent ogive, boattail with the reflex lip modelled as a plain boattail, double-wedge fins as G-F4) `CN_alpha` (secant 0 to 4 degrees, fins
-/// on, roll 0, `arcas_stab::SHORT_*`: figure readings, +-0.9 per rad) and `x_cp`, Lift half domain, fins in the pitch plane, free wake behind the base (the 1 in sting of the transonic tests is
-/// not modelled). Every incidence runs cold (`StabGate::cold`: the model has two steady states at 4 degrees at Mach 0.6 / 0.8, DESIGN3D item 67). Bands: `CN_alpha` 15 %, `x_cp` 0.35 cal (2 % of the
-/// length; the reading uncertainty is 0.09 to 0.27 cal). `FAIL KNOWN` (DESIGN3D item 67): `x_cp` at Mach 0.6-1.2. At Mach 0.6 / 0.8 the solver's CN is strongly non-linear at 0-4 degrees (its
-/// `CN(2)` is 0.283 / 0.170 against the data's 0.44 / 0.40, a model weakness of the fin lift at small incidence); at Mach 0.9-1.2 the response is linear and the `x_cp` error (+0.9 / -0.7 / -0.6 cal)
-/// is the model's own: the data's steep transonic rise of `x_cp` is not reproduced.
+/// G-X1: the Arcas short model (l/d 18.2, boattail with the reflex lip as a plain boattail, double-wedge fins as G-F4) `CN_alpha` (secant 0 to 4 degrees, `arcas_stab::SHORT_*`) and `x_cp` on the Lift half domain, fins in the pitch plane, every incidence cold (`StabGate::cold`: two steady states at 4 degrees, Mach 0.6 / 0.8).
+/// Bands: `CN_alpha` 15 %, `x_cp` 0.35 cal. `FAIL KNOWN`: `x_cp` at Mach 0.6-1.2 (the solver's CN is strongly non-linear at 0-4 degrees at Mach 0.6 / 0.8; the data's steep transonic `x_cp` rise is not reproduced).
 #[test]
 #[ignore = "validation: lift tier on the GPU"]
 fn gate_x1_arcas_cn_alpha_and_xcp() {
@@ -213,11 +201,8 @@ fn yuska_points(t: &[(f64, f64, f64, f64)]) -> Vec<StabPoint> {
     t.iter().filter(|r| r.1.is_finite()).map(|r| (r.0, r.1, r.2)).collect()
 }
 
-/// G-X2: the Lewis 1/5-scale sounding-rocket second stage (NASA TN D-3182; `yuska::*`), `CN_alpha` at zero normal force (2 degree secant) and `x_cp/d` at Mach 2.00-3.47 of the 10 x 10 ft
-/// tunnel: model A roll 0 (fins in the pitch plane) and roll 45 (between), the shortened model B and the trimmed-fin model C. The 8 x 6 ft tunnel's A points (Mach 1.79-2.08) are INFO: the
-/// report's own Fig. 4 puts them 10 % above the 10 x 10 ft ones and blames flow angularity or the fin cant. Bands: `CN_alpha` 13 %, `x_cp` 0.25 cal (the report quotes +9 / -7 % and 1.5 % of
-/// the body length, 0.16 cal, for its own theory against these data). `FAIL KNOWN` (DESIGN3D item 55): model A's `x_cp` at Mach 3.47 (-0.32 / -0.30 cal; the error grows with Mach
-/// from -0.05 cal at Mach 2: the planform substitution of `yuska_rocket`) and model C's `CN_alpha` at Mach 2.38 (+13.0 %, the data point is off its own Mach trend: 10.30 / 9.21 / 9.00).
+/// G-X2: the Lewis 1/5-scale sounding-rocket second stage (NASA TN D-3182): `CN_alpha` (2 degree secant) and `x_cp/d` at Mach 2.00-3.47 of the 10 x 10 ft tunnel, model A roll 0 and 45, B and C; the 8 x 6 ft points of A (Mach 1.79-2.08) are INFO. Bands: `CN_alpha` 13 %, `x_cp` 0.25 cal.
+/// `FAIL KNOWN`: model A's `x_cp` at Mach 3.47 (planform substitution of `yuska_rocket`) and model C's `CN_alpha` at Mach 2.38 (the data point is off its own Mach trend).
 #[test]
 #[ignore = "validation: lift tier on the GPU"]
 fn gate_x2_yuska_cn_alpha_and_xcp() {
@@ -237,7 +222,7 @@ fn gate_x2_yuska_cn_alpha_and_xcp() {
         cn_band: Band::Rel(0.13),
         xcp_abs: 0.25,
         info,
-        // the fit of the report (-3..4 degrees) reads 0.5 to 1 % above the 2 degree secant: C Mach 2.00 / 2.38 / 3.17 and B Mach 2.38 sit at +13.5 % against the 13 % band (DESIGN3D item 67)
+        // the fit of the report (-3..4 degrees) reads 0.5 to 1 % above the 2 degree secant: C Mach 2.00 / 2.38 / 3.17 and B Mach 2.38 sit at +13.5 % against the 13 % band
         known_cn: match tag {
             "yuska-C-roll0" => &[2.0, 2.38, 3.17],
             "yuska-B-roll0" => &[2.38],
@@ -297,8 +282,7 @@ fn gate_x3_grm_cn_alpha_and_xcp() {
 // Axial force on the Coarse sector
 
 /// The axial force without the base of the four-fin sector, `C_A,corr` of the data: pressure and friction of the body and the fins on the data's reference area.
-///
-/// `sting` is the radius of the support behind the base over the nose diameter (`0`: free wake): the tunnel models of NASA TN D-4013 hang on a 1 in sting behind the 1.47 in base.
+/// `sting` is the support radius behind the base over the nose diameter (`0`: free wake); the NASA TN D-4013 models hang on a 1 in sting behind the 1.47 in base.
 fn sector_axial(r: &Rocket, mach: f64, mach_max: f64, fins: bool, sting: f64) -> Result<(Solved, f64, bool), String> {
     let kind = tier_kind();
     let case = if fins { r.sector_on_sting(mach, mach_max, kind, sting) } else { r.finless_on_sting(mach, mach_max, kind, sting) };
@@ -332,10 +316,8 @@ fn print_axial(lines: &mut Lines, id: &str, case: &str, (gated, viscous, known):
 /// Radius of the 1 in sting of the Arcas tunnel models (NASA TN D-4013 p. 4) over the 2.25 in nose diameter.
 const ARCAS_STING: f64 = 0.5 / 2.25;
 
-/// G-X4: the Arcas **long** model (l/d 23.77: the short model's cylinder 12.55 in longer, NASA TN D-4013 Fig. 12) `C_A,corr` fins on and off, zero incidence, on the test's 1 in sting
-/// ([`ARCAS_STING`]), Mach 0.6 / 0.8 gated (fins on 15 %, fins off 12 % or 0.03, the increment 30 % or 0.03) and Mach 0.7-1.2 INFO (reading uncertainty 0.02 at Mach 0.9-1.0), as G-F4 for the
-/// short model. The fins-off lines read +10.2 / +9.0 % with the sting and the boattail end-cell refinement (DESIGN3D item 65; free wake: +16.8 / +16.0 %, item 62, which found the friction right,
-/// within 2 % of a flat-plate estimate, and the grid, the transition band and the reference area not the cause; item 65: the free-wake excess is grid-converged), all six lines PASS.
+/// G-X4: the Arcas **long** model (l/d 23.77, NASA TN D-4013 Fig. 12) `C_A,corr` fins on and off, zero incidence, on the test's 1 in sting ([`ARCAS_STING`]): Mach 0.6 / 0.8 gated (on 15 %, off 12 % or 0.03, increment 30 % or 0.03), Mach 0.7-1.2 INFO, as G-F4.
+/// The fins-off lines read +10.2 / +9.0 % with the sting and the boattail end-cell refinement (free wake +16.8 / +16.0 %, grid-converged); all six lines PASS.
 #[test]
 #[ignore = "validation: Coarse sector on the GPU"]
 fn gate_x4_arcas_long_axial_force() {
@@ -351,7 +333,7 @@ fn gate_x4_arcas_long_axial_force() {
         match (a, b) {
             (Ok((so, vo, go)), Ok((sn, vn, gn))) => {
                 let (gated, viscous) = ([0.6, 0.8].contains(&m), go && gn);
-                // fins off at Mach 0.6 / 0.8: +10.2 / +9.0 % on the sting (+16 % on a free wake, DESIGN3D items 62, 65), inside the band: no longer KNOWN
+                // fins off at Mach 0.6 / 0.8: +10.2 / +9.0 % on the sting (+16 % on a free wake), inside the band: no longer KNOWN
                 print_axial(&mut lines, "G-X4", &format!("arcas-long-M{m:.2}:ca_fins_off"), (gated, viscous, false), vo, off, Band::RelAbs(0.12, 0.03), &so);
                 print_axial(&mut lines, "G-X4", &format!("arcas-long-M{m:.2}:ca_fins_on"), (gated, viscous, false), vn, on, Band::Rel(0.15), &sn);
                 compare(&mut lines, gated, viscous, false, "G-X4", &format!("arcas-long-M{m:.2}:increment"), vn - vo, on - off, Band::RelAbs(0.30, 0.03));
@@ -365,10 +347,8 @@ fn gate_x4_arcas_long_axial_force() {
     lines.finish();
 }
 
-/// G-X5: the Lewis sounding-rocket stage's axial force at zero incidence without the base (`yuska` Fig. 5, "adjusted to free-stream static pressure at the base"), the four-fin sector of the
-/// Coarse tier, models A, B and C at the 10 x 10 ft Mach numbers (the 8 x 6 ft ones of model A INFO, and three of the four do not converge: DESIGN3D item 55): 12 %, every line
-/// `FAIL KNOWN` (+19 to +34 %; [INFERENCE] causes, not separated by a run): the fin is the planform the mesher takes in place of the drawing's (area as drawn, leading-edge sweep 28 instead of 45 degrees), and the report's base
-/// correction does not say whether it covers the fins' trailing-edge faces (0.9 of the body area, flush with the base): the `ca0-without-fin-te` lines take them out too.
+/// G-X5: the Lewis stage's axial force at zero incidence without the base (`yuska` Fig. 5), Coarse sector, models A, B, C at the 10 x 10 ft Mach numbers (8 x 6 ft INFO): 12 %, every line `FAIL KNOWN` (+19 to +34 %).
+/// [INFERENCE] causes: the substituted fin planform (area as drawn, sweep 28 instead of 45 degrees) and the report's base correction, which may not cover the fins' trailing-edge faces (`ca0-without-fin-te` lines take them out).
 #[test]
 #[ignore = "validation: Coarse sector on the GPU"]
 fn gate_x5_yuska_axial_force() {
@@ -404,9 +384,8 @@ fn gate_x5_yuska_axial_force() {
     lines.finish();
 }
 
-/// G-X6: the generalized research model B4 + F13's forebody axial force at zero incidence (`grm::FINS_ON` `CAF`: the total with the base pressure force removed; `CA - CAB`), the sector of
-/// the Coarse tier, Mach 0.80-1.30. 12 % (the report's `dCA` is 0.014, the repeats of the transonic points scatter by 0.02-0.05): Mach 0.92 / 0.94 INFO (scatter), Mach 0.80 / 0.85
-/// `FAIL KNOWN` (+13.6 / +20.4 %; [INFERENCE] the friction of a fully turbulent solve against a tunnel run whose transition the report does not give, DESIGN3D item 55).
+/// G-X6: the generalized research model B4 + F13 forebody axial force at zero incidence (`grm::FINS_ON` `CAF`, `CA - CAB`), Coarse sector, Mach 0.80-1.30: 12 %; Mach 0.92 / 0.94 INFO (scatter), Mach 0.80 / 0.85 `FAIL KNOWN` (+13.6 / +20.4 %).
+/// [INFERENCE] the friction of a fully turbulent solve against a tunnel run whose transition the report does not give.
 #[test]
 #[ignore = "validation: Coarse sector on the GPU"]
 fn gate_x6_grm_axial_force() {

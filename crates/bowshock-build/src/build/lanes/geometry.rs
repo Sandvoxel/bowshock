@@ -1,11 +1,7 @@
-//! Stations to pixels: the [`Axis`] (fit, user zoom/pan), the rows the lanes occupy for a given breadth, the ruler's ticks and
-//! hit-testing. Pure, so it is unit-tested.
-//!
-//! The lanes are drawn upright (nose at the top, stations running down, one column per lane), but everything here works in
-//! *lane space*: `x` runs along the stations and `y` across the lanes, as if the panel were laid on its side. The canvas
-//! transposes (`x` becomes the pixel row, `y` the pixel column) on the way in (the cursor) and on the way out (the
-//! [`Pen`](super::pen::Pen)), so "width" below is the panel's physical height and "height" its physical width.
+//! Stations to pixels: the [`Axis`] (fit, zoom/pan), lane rows, ruler ticks and hit-testing; pure, so unit-tested. Works in lane space:
+//! `x` along the stations, `y` across the lanes (the panel on its side); the canvas transposes through [`Pen`](super::pen::Pen).
 
+use bowshock_model::System;
 use iced::{Point, Rectangle};
 
 use super::scene::{Bar, BarKey, Lane, Scene};
@@ -79,9 +75,8 @@ impl Axis {
         Axis { x0: self.x0 + dx, ..self }
     }
 
-    /// The axis that shows stations `fore..aft` across `width` px, `fore` at the top edge (as the viewport beside the lanes, the
-    /// same height, shows them), centred, but never further out than `fit` (a longer stretch shows the whole rocket's fit) nor
-    /// further in than [`MAX_ZOOM`] times it.
+    /// The axis showing stations `fore..aft` across `width` px, centred, as the viewport beside the lanes shows them; never wider than
+    /// `fit` nor tighter than [`MAX_ZOOM`] times it.
     pub fn showing(fore: f64, aft: f64, width: f32, fit: Axis) -> Axis {
         let ppm = width / (aft - fore) as f32;
         if !(ppm.is_finite() && ppm > fit.ppm.abs()) {
@@ -180,9 +175,8 @@ impl LaneBox {
     }
 }
 
-/// The lanes' layout across a panel `height` broad: natural lane breadths ([`TRACK_H`] + [`SUB_PITCH`] per extra sub-row) scaled uniformly to fill
-/// the room between the ruler and the foot (squeezed when they would not fit, grown up to [`MAX_GROW`] times when there is
-/// more).
+/// The lanes' layout across a panel `height` broad: natural breadths ([`TRACK_H`] + [`SUB_PITCH`] per extra sub-row) scaled uniformly to
+/// fit between the ruler and the foot (squeezed if they do not fit, grown at most [`MAX_GROW`] times).
 pub fn rows(lanes: &[Lane], height: f32, lane_h: f32) -> Vec<LaneBox> {
     let natural = |l: &Lane| lane_h + SUB_PITCH * (l.subs as f32 - 1.0);
     let total: f32 = lanes.iter().map(natural).sum();
@@ -207,7 +201,7 @@ pub fn tracks_end(lanes: &[LaneBox]) -> f32 {
 
 /// The rectangle of `bar` in the panel.
 pub fn bar_rect(bar: &Bar, lanes: &[LaneBox], axis: &Axis) -> Option<Rectangle> {
-    let lane = lanes.iter().find(|l| l.lane.system == bar.system)?;
+    let lane = lane_of(lanes, bar.system)?;
     let (y, h) = lane.row(bar.sub);
     let (x0, x1) = axis.span(bar.start, bar.end);
     // A shock cord is a thin dashed block, not a full bar.
@@ -235,7 +229,7 @@ pub struct Hit {
     pub zone: Zone,
 }
 
-/// Indices of the scene's bars in the order they are painted: other configurations' motors, short bars, then (as dashed outlines) other configurations' motors on top.
+/// Indices of the scene's bars in paint order: regular bars, then other configurations' motors (dashed), then short bars on top.
 pub fn paint_order(scene: &Scene) -> Vec<usize> {
     let mut order: Vec<usize> = (0..scene.bars.len()).collect();
     order.sort_by_key(|&i| {
@@ -281,6 +275,11 @@ pub fn hit(scene: &Scene, lanes: &[LaneBox], axis: &Axis, p: Point) -> Option<Hi
         zone
     };
     Some(Hit { key: bar.key, zone })
+}
+
+/// The box of `system`'s lane.
+pub fn lane_of(lanes: &[LaneBox], system: System) -> Option<&LaneBox> {
+    lanes.iter().find(|l| l.lane.system == system)
 }
 
 /// The lane under `y`.
@@ -344,7 +343,6 @@ fn nice_step(at_least: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_model::System;
     use bowshock_ui::units::{Quantity, UnitSystem};
 
     fn mm() -> Unit {

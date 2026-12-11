@@ -97,7 +97,7 @@ fn a_part_added_at_the_front_leaves_the_rest_of_the_rocket_where_it_was() {
     assert!(matches!(app.ctx.doc.rocket().parts()[0].kind, PartKind::NoseCone { .. }));
     assert!((app.viewport.camera().target.z - before - 0.2).abs() < 1e-5, "{} -> {}", before, app.viewport.camera().target.z);
     // Undo takes it off the front again and the camera comes back with the tube.
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert!((app.viewport.camera().target.z - before).abs() < 1e-5);
 }
 

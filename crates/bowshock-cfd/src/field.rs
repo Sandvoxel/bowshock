@@ -1,46 +1,23 @@
-//! The flow field of a point: the state the solver iterates, on the grid the drag is computed on.
-//!
-//! [`Analysis::keep_fields`](bowshock_cfd::Analysis::keep_fields) keeps the final field of every point in [`PolarPoint::field`](bowshock_cfd::PolarPoint::field);
-//! [`Analysis::on_field`](bowshock_cfd::Analysis::on_field) hands out a snapshot of the run in flight every few hundred iterations, so a
-//! caller can draw the shock and the wake as they form. Both are off unless asked for: on the 1.1 m example body a field of the coarse
-//! viscous grid (21 216 cells) is about 0.5 MB and one of the medium grid (42 432 cells) about 1.1 MB.
-//!
-//! # The grid
-//!
-//! The grid is structured and body-fitted in the meridian plane `(x, r)`: `x` runs downstream from the nose tip, `r` away from the
-//! axis, both in metres (in nose diameters for an analysis built with `Analysis::from_internal`). There are `ni` cells along `i`
-//! (downstream) and `nj` along `j` (outwards). Node `(i, j)`, `0 <= i <= ni`, `0 <= j <= nj`, is stored at `j * (ni + 1) + i`; cell
-//! `(i, j)` is the quad of the nodes `(i, j)`, `(i + 1, j)`, `(i + 1, j + 1)`, `(i, j + 1)` and is stored at `j * ni + i`.
-//!
-//! An analysis solves each point on one grid, the one of its wake treatment ([`Field::wake`]): the sting grid, whose row `j = 0`
-//! follows the axis, the body surface and the sting, or the base-wake grid, whose rows below the body surface are blocked beside
-//! the body (and inside a sting) and carry the wake behind the base. Blocked cells are flagged in [`Field::solid`]; they are not
-//! part of the flow (their nodes lie inside the body) and hold the free stream. With
-//! [`Analysis::estimate_uncertainty`](bowshock_cfd::Analysis::estimate_uncertainty) the point is also solved one grid level away: the kept
-//! field is the one of the requested resolution, which the reported drag comes from.
-//!
-//! # The state
-//!
-//! Per cell, the primitive state in the solver's units: density over the free-stream density, the axial and radial velocity over
-//! the free-stream speed of sound, and the pressure over `rho_inf c_inf^2`. The free stream is therefore
-//! `[1, Mach, 0, 1 / GAMMA]` ([`Field::freestream`]), which is all that is needed to form the Mach number, the pressure
-//! coefficient and the density gradient ([`Field::mach_numbers`], [`Field::pressure_coefficients`], [`Field::density_gradient`]).
-//! Values are stored as `f32`: a snapshot is for looking at, the drag is integrated from the solver's own `f64` state.
+//! The flow field of a point: the state the solver iterates, kept by [`Analysis::keep_fields`](bowshock_cfd::Analysis::keep_fields) or handed out by
+//! [`Analysis::on_field`](bowshock_cfd::Analysis::on_field). Cell `(i, j)` is stored at `j * ni + i`, node `(i, j)` at `j * (ni + 1) + i`.
+
+pub mod three_d;
 
 use crate::engine::meshing::Wake;
-use crate::solver::gas::cons_to_prim;
-use crate::solver::solver::Solver;
+use crate::solver::axisymmetric::gas::cons_to_prim;
+use crate::solver::axisymmetric::solver::Solver;
 use std::fmt;
 use std::sync::Arc;
 
 /// Ratio of specific heats of the gas the solver uses (air).
-pub const GAMMA: f64 = crate::solver::gas3::GAMMA;
+pub const GAMMA: f64 = crate::solver::three_d::gas::GAMMA;
 
 /// Solver iterations between two snapshots that an interactive caller should ask [`Analysis::on_field`](bowshock_cfd::Analysis::on_field)
 /// for (the cost of a snapshot is in the documentation of that method).
 pub const SNAPSHOT_INTERVAL: usize = 500;
 
-/// A snapshot of the flow field of one run (see the [module documentation](self) for the layout and the units).
+/// A snapshot of the flow field of one run on the structured body-fitted meridian grid (`i` downstream, `j` away from the axis; lengths in metres, in nose diameters
+/// for `Analysis::from_internal`); the state is primitive in the solver's units, stored as `f32` (the drag is integrated from the solver's `f64` state).
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Field {
@@ -48,7 +25,7 @@ pub struct Field {
     pub mach: f64,
     /// Solver iterations done when the snapshot was taken (the iterations of the point for a final field).
     pub iteration: usize,
-    /// The grid of the run: the sting grid or the base-wake grid.
+    /// The grid of the run: the sting grid (row `j = 0` follows the axis, body and sting) or the base-wake grid (rows below the body are blocked, rows behind it carry the wake).
     pub wake: Wake,
     /// Cells along `i` (downstream).
     pub ni: usize,
@@ -58,7 +35,7 @@ pub struct Field {
     pub x: Vec<f32>,
     /// Radial node coordinates, `(ni + 1) * (nj + 1)`.
     pub r: Vec<f32>,
-    /// Per cell: the cell is blocked (inside the body or the sting), not part of the flow.
+    /// Per cell: the cell is blocked (inside the body or the sting), not part of the flow, and holds the free stream.
     pub solid: Vec<bool>,
     /// Density per cell, over the free-stream density.
     pub rho: Vec<f32>,
@@ -155,9 +132,8 @@ impl Field {
         (0..self.cells()).map(|c| if self.solid[c] { f32::NAN } else { self.pressure_coefficient(c) }).collect()
     }
 
-    /// Magnitude of the gradient of the density (over the free-stream density) per cell, per unit of length of the grid (1/m): what
-    /// a schlieren picture shows. From differences of the cell-centre values on the curvilinear grid: central along each grid
-    /// direction, one-sided at the boundaries and beside blocked cells. NaN in blocked cells.
+    /// Magnitude of the density gradient (over the free-stream density) per cell, per unit grid length (1/m): what a schlieren picture shows. Central differences along each
+    /// grid direction, one-sided at the boundaries and beside blocked cells; NaN in blocked cells.
     pub fn density_gradient(&self) -> Vec<f32> {
         let (ni, nj) = (self.ni, self.nj);
         let centres: Vec<(f32, f32)> = (0..self.cells()).map(|c| self.centre(c % ni, c / ni)).collect();
@@ -193,10 +169,8 @@ impl Field {
         out
     }
 
-    /// Pressure coefficient along the body surface, in axial order: for each column whose lower face is a surface (not the axis, and
-    /// downstream of the nose tip), the pressure of the first two flow cells extrapolated linearly to the face centre, the rule the
-    /// reported wall Cp of a point uses. Behind the base this includes the sting of a sting grid, which the point's own wall list
-    /// leaves out.
+    /// Pressure coefficient along the body surface in axial order: the first two flow cells of each column whose lower face is a surface, extrapolated linearly to the
+    /// face centre (the rule of the reported wall Cp). Behind the base it includes the sting of a sting grid, which the point's own wall list leaves out.
     pub fn wall(&self) -> Vec<crate::analysis::WallCp> {
         let ni = self.ni;
         let dist = |i: usize, j: usize, at: (f32, f32)| {
@@ -223,9 +197,8 @@ impl Field {
         out
     }
 
-    /// The lower edge of the flow in the meridian plane, from the inflow plane to the outflow plane, as a polyline of `[x, r]`:
-    /// the axis ahead of the nose tip, the body surface, the flat base (base-wake grid) and the sting or the axis behind it. The
-    /// body is what lies between this line and the axis.
+    /// The lower edge of the flow as a polyline of `[x, r]` from the inflow to the outflow plane: the axis ahead of the nose, the body surface, the base and the sting or
+    /// axis behind it. The body is what lies between this line and the axis.
     pub fn surface(&self) -> Vec<[f32; 2]> {
         let mut line: Vec<[f32; 2]> = Vec::with_capacity(self.ni + 3);
         let mut push = |p: (f32, f32)| {

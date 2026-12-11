@@ -1,17 +1,5 @@
-//! StatusStrip (design/components/StatusStrip, ConfigPicker's strip cell): the always-on vehicle summary in ruled cells.
-//! Each cell is a mono uppercase `ink-faint` key plus a mono `ink` value; CG and CP carry their glyphs and colours; the
-//! stability cell has the compact gauge; the config cell opens the configuration menu.
-//!
-//! ```ignore
-//! status::strip(
-//!     vec![
-//!         status::config("H128W", self.config_open, Some(Message::ToggleConfigMenu)),
-//!         status::readout("MASS", "1.284 kg", Some(Message::OpenMass)),
-//!         status::stability(&self.gauge, &Bands::default(), Some(Message::OpenAnalyze)),
-//!     ],
-//!     vec![chip(Severity::Warn, "1 warning").into()],
-//! )
-//! ```
+//! StatusStrip (design/components/StatusStrip): the always-on vehicle summary in ruled cells of a mono key and value, with CG
+//! and CP glyphs, the compact gauge and the configuration menu cell.
 
 use iced::widget::{button, container, row, text, Space};
 use iced::{Element, Fill, Widget};

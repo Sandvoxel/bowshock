@@ -1,6 +1,6 @@
 //! The progress callback: what it reports, that it does not change a run, and that its `Break` ends one.
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
 use bowshock_cfd::progress::SAMPLE_INTERVAL;
 use bowshock_cfd::{AftSpec, Analysis, Backend, BodySpec, Condition, Error, FinProfile, FinSpec, NoseShape, NoseSpec, Progress, Resolution};
 use std::ops::ControlFlow;

@@ -91,13 +91,8 @@ pub struct MotorDb {
 }
 
 impl MotorDb {
-    /// The bundled catalogue: every ThrustCurve.org motor with a data file at the snapshot date ([`catalogue_info`]).
-    /// Decoded once per process (the first call pays for it); later calls copy the decoded list.
-    ///
-    /// [`catalogue_info`]: Self::catalogue_info
-    ///
-    /// # Panics
-    /// Never in practice: the catalogue is checked by the crate's tests.
+    /// The bundled catalogue: every ThrustCurve.org motor with a data file at the snapshot date ([`catalogue_info`](Self::catalogue_info)).
+    /// Decoded once per process; later calls copy the decoded list.
     pub fn bundled() -> Self {
         MotorDb { motors: CATALOGUE.motors.clone() }
     }
@@ -191,9 +186,8 @@ impl MotorDb {
         self.motors.is_empty()
     }
 
-    /// First motor named `designation`, ignoring case and any delay suffix (see [`Motor::matches`]):
-    /// `H128W` and `h128w-14a` both find the AeroTech H128W. Several motors can share a designation; [`get`](Self::get) by
-    /// id names one exactly.
+    /// First motor named `designation`, ignoring case and any delay suffix (see [`Motor::matches`]); several motors can share a designation,
+    /// so use [`get`](Self::get) by id to name one exactly.
     pub fn find(&self, designation: &str) -> Option<&Motor> {
         self.find_position(designation).map(|i| &self.motors[i])
     }
@@ -306,9 +300,8 @@ mod tests {
         assert_eq!((info.data_source.as_str(), info.availability.as_str()), ("cert", "regular"));
     }
 
-    /// The bundled J570W is ThrustCurve's certification file, a 1998 Tripoli test stand run of an earlier loading (547.9 g of propellant),
-    /// not the motor AeroTech lists today (535.8 g, 973.1 N·s): the four validation flights that use it note this (`hmc-adventurer-2022-j570w.json`).
-    /// If this fails the catalogue's J570W curve changed: revisit those notes and `data/motors/AUDIT.md`.
+    /// The bundled J570W is ThrustCurve's 1998 certification file (547.9 g propellant), not the motor AeroTech lists today (535.8 g, 973.1 N·s).
+    /// If this fails the J570W curve changed: revisit the validation-flight notes and `data/motors/AUDIT.md`.
     #[test]
     fn the_j570w_curve_integrates_six_per_cent_above_its_listing() {
         let db = MotorDb::bundled();

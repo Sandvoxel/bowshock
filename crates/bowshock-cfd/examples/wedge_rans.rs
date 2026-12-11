@@ -1,18 +1,10 @@
-//! `wedge_rans`: one RANS point of the example table on the single-cell wedge, on the GPU or the CPU, with the history of the total drag.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example wedge_rans -- --mach 0.5 [--precision f32|df32|cpu] [--iters N] [--every 250]
-//! ```
-//!
-//! The case is the facade's: the example body (`bowshock_cfd::gpu_cases::wedge3::engine_case`, coarse resolution, ISA 120 m) at `mach`, `Case3::wedge_of` (the 2D case's
-//! numerics, block lines, the viscous parameters), `GpuRunner3` (`--precision f32|df32`) or the CPU `Solver3` (`cpu`). Without `--iters` the run goes to the stop rule of the
-//! case; with it, exactly that many iterations (the monitor is sampled every `--every`: the total CD of the 3D forces and, on the GPU, the density residual).
-//! One line per sample, then the final numbers: CD, friction, base, y+ max, base Cp, iterations, stop reason, wall time.
+//! `wedge_rans`: one RANS point of the example table on the single-cell wedge (`gpu_cases::wedge::engine_case`, coarse, ISA 120 m, `Case3::wedge_of`) on the GPU or the CPU with the total-drag history; without `--iters` it runs to the case's stop rule, else exactly that many iterations.
+//! `cargo run --release -p bowshock-cfd --example wedge_rans -- --mach 0.5 [--precision f32|df32|cpu] [--iters N] [--every 250]`; prints one line per sample, then CD, friction, base, y+ max, base Cp, iterations, stop reason, wall time.
 
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::run3::{drag_parts_on, run3_on};
-use bowshock_cfd::gpu_cases::wedge3::engine_case;
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::run::{drag_parts_on, run3_on};
+use bowshock_cfd::gpu_cases::wedge::engine_case;
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::{AftSpec, BodySpec, NoseShape, NoseSpec, Resolution};
 use std::time::Instant;

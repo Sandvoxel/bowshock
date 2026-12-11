@@ -1,14 +1,5 @@
-//! The application icon files: `bowshock.ico` (Windows) and `bowshock.icns` (macOS), generated from [`logo::icon_rgba`] so the mark
-//! has one source of truth. They are checked in under `assets/icons/` and regenerated with
-//!
-//! ```text
-//! cargo run -p bowshock -- icons crates/bowshock/assets/icons
-//! ```
-//!
-//! * `build.rs` wraps the `.ico` into a Windows resource and links it into the `.exe` (Explorer, task bar, Alt-Tab).
-//! * cargo-packager (`[package.metadata.packager]` of `crates/bowshock/Cargo.toml`) puts the `.icns` into `Bowshock.app` (Finder, Dock, Cmd-Tab),
-//!   the `.ico` into the Windows installers and the `.png` into the Linux packages.
-//! * [`png`] also feeds the Dock icon of an un-bundled run (`platform::set_dock_icon`).
+//! Application icon files (`bowshock.ico`, `bowshock.icns`) generated from [`logo::icon_rgba`] and checked in under `assets/icons/`.
+//! Regenerate with `cargo run -p bowshock -- icons crates/bowshock/assets/icons`.
 
 use std::io;
 use std::path::Path;

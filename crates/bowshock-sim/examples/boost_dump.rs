@@ -1,12 +1,5 @@
-//! The scorecard's own flight of the fixtures whose logs carry an accelerometer, written out for `flight-logs/boost_thrust.py`
-//! (the thrust the logged acceleration implies against the curve Bowshock flies; `docs/research/boost-speed.md`).
-//!
-//! ```text
-//! cargo run --release -p bowshock-sim --example boost_dump -- <outdir>
-//! ```
-//!
-//! Per fixture: `<id>.csv` (the ascent: time, height, speeds, path angle, thrust with the ambient-pressure term, drag, mass), `<id>.motor.csv` (the thrust curve as
-//! flown, at the certified impulse and the curve's reference pressure) and one row of `meta.json` (masses, impulse, burn time, rail, site).
+//! Flies the scorecard fixtures whose logs carry an accelerometer and writes `<id>.csv` (ascent), `<id>.motor.csv` (thrust as flown) and `meta.json`
+//! for `flight-logs/boost_thrust.py`. Run: `cargo run --release -p bowshock-sim --example boost_dump -- <outdir>`.
 
 #[path = "../tests/scorecard/mod.rs"]
 mod scorecard;

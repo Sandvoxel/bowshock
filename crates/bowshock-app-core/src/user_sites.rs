@@ -1,10 +1,5 @@
-//! The user's own launch sites: `~/.config/bowshock/sites.toml`, shared by every rocket. The file is hand-editable and uses the
-//! `[[site]]` tables of the built-in site files (see the data repo's README) with fewer fields: `name`, `latitude`, `longitude` and
-//! `altitude` are required; `organiser`, `waiver_ft` and `note` are optional.
-//!
-//! The list is read when the app starts and again whenever the Site picker opens or the list is edited. A file that cannot be read
-//! or holds a bad value gives no sites and a warning on stderr; it is then never written over, so a typo cannot cost the sites
-//! around it.
+//! The user's own launch sites: `~/.config/bowshock/sites.toml`, hand-editable `[[site]]` tables (`name`, `latitude`, `longitude`, `altitude` required).
+//! Read at start and whenever the Site picker opens; a bad file gives no sites and a warning, and is never written over.
 
 use std::path::{Path, PathBuf};
 
@@ -165,10 +160,7 @@ impl UserSites {
         self.problem.as_deref()
     }
 
-    /// Adds `site`, or refuses.
-    ///
-    /// # Errors
-    /// [`Refused`] when the name is blank or taken, the file is unreadable or writing it fails.
+    /// Adds `site`. Errors with [`Refused`] when the name is blank or taken, or the file is unreadable or unwritable.
     pub fn add(&mut self, site: UserSite) -> Result<(), Refused> {
         self.editable()?;
         let name = self.free(&site.name, None)?;
@@ -182,11 +174,8 @@ impl UserSites {
         self.sites.iter().position(|s| same_name(&s.name, name))
     }
 
-    /// Saves `site`: replaces the place of the site of that name, keeping its name and its organiser, waiver and note where `site`
-    /// has none, or adds it when there is none.
-    ///
-    /// # Errors
-    /// [`Refused`] when the name is blank, the file is unreadable or writing it fails.
+    /// Saves `site`: replaces the place of the site of that name (keeping its organiser, waiver and note where `site` has none), or adds it.
+    /// Errors with [`Refused`] when the name is blank, or the file is unreadable or unwritable.
     pub fn save(&mut self, site: UserSite) -> Result<(), Refused> {
         self.editable()?;
         match self.find(&site.name) {
@@ -203,10 +192,7 @@ impl UserSites {
         }
     }
 
-    /// Renames site `index` to `name`, or refuses.
-    ///
-    /// # Errors
-    /// As [`UserSites::add`].
+    /// Renames site `index` to `name`; errors as [`UserSites::add`].
     pub fn rename(&mut self, index: usize, name: &str) -> Result<(), Refused> {
         self.editable()?;
         let name = self.free(name, Some(index))?;
@@ -217,10 +203,7 @@ impl UserSites {
         })
     }
 
-    /// Removes site `index`.
-    ///
-    /// # Errors
-    /// [`Refused`] when the file is unreadable or writing it fails.
+    /// Removes site `index`; errors with [`Refused`] when the file is unreadable or unwritable.
     pub fn remove(&mut self, index: usize) -> Result<(), Refused> {
         self.editable()?;
         self.change(|sites| {

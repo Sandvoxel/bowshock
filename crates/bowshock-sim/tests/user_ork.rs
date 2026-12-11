@@ -1,6 +1,5 @@
-//! The recovery plan and flight of an OpenRocket design given by path in `BOWSHOCK_ORK` (ignored: it needs the file). Prints
-//! the plan per stage (sections, the joint each device opens, the cords per joint, the issues) and the simulated events and
-//! branches: `BOWSHOCK_ORK=path cargo test -p bowshock-sim --test user_ork -- --ignored --nocapture`.
+//! Recovery plan and flight of an OpenRocket design given by path in `BOWSHOCK_ORK` (ignored: needs the file); prints the plan, events and branches:
+//! `BOWSHOCK_ORK=path cargo test -p bowshock-sim --test user_ork -- --ignored --nocapture`.
 
 use bowshock_model::{PartId, Rocket};
 use bowshock_motors::MotorDb;

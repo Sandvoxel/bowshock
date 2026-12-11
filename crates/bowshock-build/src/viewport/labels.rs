@@ -1,10 +1,5 @@
-//! The label collision pass of the manipulation overlay.
-//!
-//! A selected part shows a tag and, with every handle on show, one label per handle. Left alone they pile up: the labels of
-//! neighbouring handles overprint each other, and the aft-view inset or the toolbar sit on top of them. [`layout`] places
-//! the labels most important first: each one tries its candidate spots in order and takes the first that is inside the
-//! area, clear of the fixed rectangles (toolbar, inset, handles) and clear of every label placed before it. A label with no
-//! free spot is dropped; the caller lists the dropped ones in its hint.
+//! The label collision pass of the manipulation overlay: [`layout`] places the selection tag and handle labels, most important
+//! first, each at its first candidate spot clear of the fixed rectangles and of earlier labels; labels with no spot are dropped.
 
 use iced::{Point, Rectangle, Size, Vector};
 
@@ -73,10 +68,8 @@ fn inside(rect: Rectangle, area: Rectangle) -> bool {
     rect.x >= area.x && rect.y >= area.y && rect.x + rect.width <= area.x + area.width && rect.y + rect.height <= area.y + area.height
 }
 
-/// Places `requests` inside `area`, clear of `blocked` and of each other. `soft` are things to prefer not to cover (other parts'
-/// silhouettes): a spot clear of them wins, else one that only keeps clear of `blocked`. Returns the rectangle chosen for every
-/// request (`None`: no free spot, the label is dropped), in the order of `requests`. Priority 0 requests always get a spot: when
-/// none is free the one inside `area` covering the least of `blocked` is used, so the selection tag never disappears.
+/// Places `requests` inside `area`, clear of `blocked` and each other, preferring spots that also miss `soft`. Returns one rectangle
+/// per request (`None`: dropped). Priority 0 always gets a spot: the one inside `area` covering the least of `blocked`.
 pub fn layout(requests: &[Request], blocked: &[Rectangle], soft: &[Rectangle], area: Rectangle) -> Vec<Option<Rectangle>> {
     let mut order: Vec<usize> = (0..requests.len()).collect();
     order.sort_by_key(|i| requests[*i].priority);

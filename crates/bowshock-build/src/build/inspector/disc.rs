@@ -1,6 +1,5 @@
-//! The `Disc` section of a bulkhead's inspector: its hole (a ring where it has one), its step (a cap one size up), its cup (sides
-//! that plug the fore end of a motor mount) and the hardware bolted through it, on one face (a cup's is on its fore face). The outer diameter and the thickness are in Geometry. Every number is a [`Dim`] field (scrubbed,
-//! formulas, pick mode).
+//! The `Disc` section of a bulkhead's inspector: hole, step, cup and hardware bolted through it (outer diameter and thickness
+//! are in Geometry). Every number is a [`Dim`] field.
 
 use bowshock_model::{Bulkhead, Cup, Dim, Face, Hardware, Hole, InternalKind, InternalPart, PartId, Rocket, Stepped, DEFAULT_CUP_DEPTH};
 use bowshock_ui::theme;

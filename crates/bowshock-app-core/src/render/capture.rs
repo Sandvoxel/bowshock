@@ -1,6 +1,5 @@
-//! A one-shot high-resolution render of the model for "Export image": the pipeline draws the body pass once into an offscreen
-//! texture of the requested size and reads it back (see `Pipeline::capture`), and the pixels travel to the app through a
-//! one-shot channel.
+//! A one-shot high-resolution render of the model for "Export image": drawn offscreen at the requested size and read back
+//! (`Pipeline::capture`), the pixels reaching the app through a one-shot channel.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};

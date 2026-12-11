@@ -1,43 +1,16 @@
-//! `bench3`: the time of one step of the 3D GPU solver on the grids of the 5-minute target (DESIGN3D E, F3: the replacement of `bench`, `bench_viscous`).
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example bench3 -- --case wedge|sector|anf|all [--precision f32,df32] [--solve block,diag]
-//!                                                              [--n N] [--mem] [--no-profile] [--no-perf] [--nk N] [--ddadi OMEGA] [--dis-boost DELTA]
-//! ```
-//!
-//! Cases (all at Mach 2, `Scheme3::Implicit`, `cfl_max` 10, `first_order_iters` 0: the timed step is the MUSCL one, from the free stream). The grids are
-//! the S1 ones (`body_grid3`: revolved base-wake grid with dead cells and axis runs, the fin sectors, the wedge with its pressure flux and source block):
-//!
-//! * `wedge`: `Case3::wedge` on the base-wake grid of the example table's highest node (the wall-resolved grid sized for Mach 3 of the example rocket: 156 x 140
-//!   cells as the 2D table), one azimuthal cell over `WEDGE_ANGLE` (no k factor, no `L_k` in the time step, pressure flux through the k planes, the source
-//!   block on the j diagonal). The step time does not depend on `cfl_max`.
-//! * `sector`: `Case3::sector` of the Army-Navy Basic Finner (4 fins, `[0, pi/4]`), `nk` (18) azimuthal cells, on the sting grid with the real fin boxes.
-//! * `anf`: the Army-Navy Basic Finner half domain of the lift solve (`Case3::new(2, 2 deg, anf_body, anf_fins, 0)`: 210 x 70 x 24 = 352 800 cells).
-//!
-//! For every (case, precision, line solve): 20 warm-up iterations (compile and trace), then `N` timed iterations of the `iterate_all` replay (best of 3),
-//! the per-kernel profile of one step as the `eval` loop launches it (launches, GPU time), a 100-iteration sanity run (the residual is finite), and
-//! one ledger line
-//!
-//! ```text
-//! PERF {"case":"3d-wedge-euler-block","precision":"df32","cells":..,"iters":N,"us_per_iter":..,"launches_per_iter":..,"gpu_us_per_iter":..,"wall_s":null,"peak_device_mib":..}
-//! ```
-//!
-//! (`--no-perf` suppresses it). `--mem` samples the device memory of this process (`nvidia-smi --query-compute-apps=pid,used_memory`, every 50 ms from a
-//! background `nvidia-smi -lms`, filtered to this pid: other processes and the desktop do not count) and reports the peak of the combination in `peak_device_mib`.
-//! A combination runs in a context of its own, but what an earlier combination still holds counts: run one combination per process for an isolated number
-//! (`gpuq/gpumem` measures any command the same way).
-//! The viscous + SST step drops in by implementing [`Step`] for its solver and adding a case that builds it; nothing else here is Euler-specific.
+//! `bench3`: the time of one step of the 3D GPU solver (`Scheme3::Implicit`, Mach 2, `cfl_max` 10, MUSCL from the free stream) on the `wedge`, `sector` (Basic Finner, 4 fins) and `anf` (half domain, 352 800 cells) grids: warm-up, best-of-3 `iterate_all` replay, per-kernel profile, one `PERF {json}` ledger line.
+//! `cargo run --release -p bowshock-cfd --example bench3 -- --case wedge|sector|anf|all [--precision f32,df32] [--solve block,diag] [--n N] [--mem] [--no-profile] [--no-perf] [--nk N] [--ddadi OMEGA] [--dis-boost DELTA]`; `--mem` reports the peak device memory (nvidia-smi) per combination.
 
-use bowshock_cfd::engine::case3::{Case3, Tier};
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::grid3::body_grid3;
-use bowshock_cfd::gpu_cases::wedge3::{engine_case, wedge_case3};
-use bowshock_cfd::solver::gas3::freestream3;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier};
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::grid::body_grid3;
+use bowshock_cfd::gpu_cases::wedge::{engine_case, wedge_case3};
 use bowshock_cfd::solver::gpu::{GpuSolver3, Precision};
-use bowshock_cfd::solver::grid3::Grid3;
 use bowshock_cfd::solver::implicit_params::{ImplicitParams, LineSolve3};
 use bowshock_cfd::solver::limiter::Limiter;
-use bowshock_cfd::solver::solver3::{Config3, Scheme3};
+use bowshock_cfd::solver::three_d::gas::freestream3;
+use bowshock_cfd::solver::three_d::grid::Grid3;
+use bowshock_cfd::solver::three_d::solver::{Config3, Scheme3};
 use bowshock_cfd::{AftSpec, BodySpec, NoseShape, NoseSpec, Resolution};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
@@ -145,7 +118,7 @@ fn wedge_rans_case(mach: f64) -> Result<BenchCase, String> {
 /// The G-F1 case: the four-fin sector of the Army-Navy body at `Re_c` 1e6 (chord 0.5 d, span 0.5 d, t/c 2 %, double wedge) on the Coarse tier (walls resolved, SST),
 /// Mach `mach`.
 fn sector_rans_case(mach: f64) -> Result<BenchCase, String> {
-    let fins = bowshock_cfd::engine::grid3::Fins3 {
+    let fins = bowshock_cfd::engine::three_d::grid::Fins3 {
         count: 4,
         root_chord: 0.5,
         tip_chord: 0.5,
@@ -156,7 +129,7 @@ fn sector_rans_case(mach: f64) -> Result<BenchCase, String> {
         profile: bowshock_cfd::FinProfile::DoubleWedge,
         planform: None,
     };
-    let flow = bowshock_cfd::engine::case3::WallFlow { re_c: 1.0e6, mach_max: 2.0, ks_body: 0.0, ks_fin: 0.0, sutherland: 0.368 };
+    let flow = bowshock_cfd::engine::three_d::case::WallFlow { re_c: 1.0e6, mach_max: 2.0, ks_body: 0.0, ks_fin: 0.0, sutherland: 0.368 };
     let c3 = Case3::sector(mach, Case3::anf_body(), fins, Tier::Coarse(flow), 0);
     let grid = c3.build_solver().map_err(|e| format!("sector grid: {e}"))?.grid;
     Ok(BenchCase { name: "sector", grid, alpha_deg: 0.0, n: 100, rans: Some(c3) })
@@ -248,7 +221,7 @@ struct Opts {
     mem: bool,
     /// Time a combination whose 100-iteration sanity run diverges (the step cost does not depend on the values), with a warning.
     allow_nonfinite: bool,
-    /// Also profile the viscous residual (the S5a kernels) on the grid.
+    /// Also profile the viscous residual (kernels) on the grid.
     viscous: bool,
     n: Option<usize>,
     /// The per-stage profile of one step (viscous cases).
@@ -259,9 +232,8 @@ struct Opts {
     dis_boost: f64,
 }
 
-/// The measurement of a solver: first call (compile, trace, 20 iterations), us / iteration of the `iterate_all` replay of `n` (best of 3, after 20 warm-up
-/// iterations from the free stream), the profile of one step as the `eval` loop launches it, and the last residual of a 100-iteration run from the free
-/// stream (a sanity check that the iteration is alive).
+/// The measurement of a solver: first call (compile, trace, 20 iterations), us / iteration of the `iterate_all` replay of `n` (best of 3), the profile of one step as the `eval` loop launches it,
+/// and the last residual of a 100-iteration run from the free stream (a sanity check that the iteration is alive).
 fn measure<S: Step>(s: &mut S, n: usize) -> Result<(f64, f64, luma::Profile, f64), String> {
     let t0 = Instant::now();
     s.replay(20)?;
@@ -316,7 +288,7 @@ fn bench_combo(case: &BenchCase, precision: (Precision, &'static str), solve: (L
         let w = r.wall_forces().map_err(|e| e.to_string())?.1;
         let mut exact = [0.0f64; 3];
         for (c, a) in w.by.iter().chain(&w.shear) {
-            if !matches!(c, bowshock_cfd::engine::run3::Wall::Sting | bowshock_cfd::engine::run3::Wall::Jet) {
+            if !matches!(c, bowshock_cfd::engine::three_d::run::Wall::Sting | bowshock_cfd::engine::three_d::run::Wall::Jet) {
                 for q in 0..3 {
                     exact[q] += a[q];
                 }
@@ -462,7 +434,7 @@ fn bench_combo(case: &BenchCase, precision: (Precision, &'static str), solve: (L
     }
     let peak_mib = sampler.map(MemSampler::stop);
     if o.viscous {
-        // the viscous residual of the current state (stage S5a kernels, laminar), the kernels alone, the host data of the face passes allocated
+        // the viscous residual of the current state (laminar), the kernels alone, the host data of the face passes allocated
         let sampler = if o.mem { MemSampler::start() } else { None };
         let sym = [false, false, false, false, true, true];
         let v = bowshock_cfd::solver::sst::Viscous {

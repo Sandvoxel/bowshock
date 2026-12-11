@@ -1,6 +1,5 @@
-//! The right panel: the order, in the right-panel pattern of Simulate and Analyze. A head with the counts, one numbered section
-//! per store with its lines (each names the parts it is for and selects them on a click), the cutting-service jobs, the hardware
-//! store's shopping list (a bay's rods and bolts: unpriced), and a pinned foot with the totals, what is still unsourced, and the export and Mark ordered buttons.
+//! The right panel: the order, one section per store, the cutting jobs, the hardware shopping list and a pinned foot with
+//! totals and the export and Mark ordered buttons.
 
 use iced::widget::{button, column, container, mouse_area, popover, row, scrollable, text, Space};
 use iced::{font, mouse, Background, Element, Fill, Theme, Widget};

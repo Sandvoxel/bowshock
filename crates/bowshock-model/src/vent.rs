@@ -1,17 +1,8 @@
-//! Vent holes in a body tube or coupler: the static ports an altimeter reads the outside pressure through, and what lets a sealed bay
-//! follow the ambient pressure as the rocket climbs (a bay with none keeps the ground pressure and pushes against the joint at its
-//! end, see `bowshock_sim::joint_load`). Stored per part (see [`Vent`]) and worked out against the part's volume ([`VentReport`]).
-//!
-//! # Sizing rule
-//!
-//! V. Knowles, *Altimeter Port Sizing* (vernk.com/AltimeterPortSizing.htm, read 2026-12): a static port of a 1/4 inch hole per 100
-//! cubic inches of bay, `A = V A_ref / V_ref` with `A_ref = pi (0.25 in / 2)^2` and `V_ref = 100 in^3`, spread over at least three
-//! equally spaced holes so that cross winds and an unstable flight do not push air in through one of them: `N` holes of diameter
-//! `d = sqrt(4 A / (pi N))`. A bay whose holes add up to that area or more counts as vented here.
+//! Vent holes in a body tube or coupler: static ports that let a bay follow the ambient pressure; stored per part ([`Vent`]), judged against its volume.
+//! Sizing: V. Knowles, *Altimeter Port Sizing*: a 1/4 inch hole per 100 in^3 of bay, over at least three holes of `d = sqrt(4 A / (pi N))`.
 
 use serde::{Deserialize, Serialize};
 
-use crate::internal::InternalKind;
 use crate::rocket::Rocket;
 use crate::PartId;
 
@@ -49,7 +40,7 @@ impl Vent {
     }
 }
 
-/// A part's vent holes worked out against its volume (see the [module](self)).
+/// A part's vent holes worked out against its volume and the sizing rule.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VentReport {
     /// The vent the user stored; `None` for a part with no holes.
@@ -119,7 +110,7 @@ impl Rocket {
     /// The bay of body tube or coupler `id`: its inner diameter and length (m); `None` for any other part or a bore of nothing.
     fn vent_bay(&self, id: PartId) -> Option<(f64, f64)> {
         let (inner, length) = match self.internal(id) {
-            Some(p) if matches!(p.kind, InternalKind::Coupler { .. }) => (self.resolved(id)?.inner_diameter, p.kind.extent()),
+            Some(p) if p.kind.is_coupler() => (self.resolved(id)?.inner_diameter, p.kind.extent()),
             Some(_) => return None,
             None => {
                 let p = self.parts.iter().find(|p| p.id == id).filter(|p| matches!(p.kind, crate::PartKind::BodyTube { .. }))?;

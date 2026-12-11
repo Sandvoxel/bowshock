@@ -42,17 +42,7 @@ fn failed_3d_points_are_dropped_and_fewer_than_two_nodes_is_an_error() {
 fn a_tiny_grid_solves_and_is_sane() {
     let (rocket, vehicle) = example();
     let plan = plan(&rocket, &vehicle, UnitSystem::default()).unwrap();
-    let job = Job {
-        plan,
-        altitude: 120.0,
-        nodes: vec![0.6, 2.0],
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: Vec::new(),
-    };
+    let job = job_for(plan, 120.0, vec![0.6, 2.0], CfdGrid::Coarse);
     let points = Arc::new(Mutex::new(0usize));
     let counter = points.clone();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -71,27 +61,15 @@ fn a_tiny_grid_solves_and_is_sane() {
     println!("solved {} points on {} in {:.1} s: {:?}", t.points.len(), t.backend, t.solve_seconds, t.points);
 }
 
-/// Solves the example's whole default table (10 Mach numbers, minutes on an M1 Max), prints it against the Extended method
-/// and checks the two agree to within a factor of two with the drag rise in the transonic range. With
-/// `BOWSHOCK_CFD_FIXTURE=<path>` it also writes the example document with the table stored (the file a drive script opens
-/// with `BOWSHOCK_OPEN`): `BOWSHOCK_CFD_FIXTURE=/tmp/example-cfd.bowshock cargo test -p bowshock -- --ignored the_example_table --nocapture`.
+/// Solves the example's whole default table (10 Mach numbers, minutes on an M1 Max), prints it against the Extended method and checks the two agree within a factor of two with the drag rise in the transonic
+/// range. With `BOWSHOCK_CFD_FIXTURE=<path>` it also writes the example document with the table stored (the file a drive script opens with `BOWSHOCK_OPEN`).
 #[test]
 #[ignore = "solves ten Mach numbers on the GPU: minutes"]
 fn the_example_table_solves_and_agrees_with_extended() {
     let (mut rocket, vehicle) = example();
     let plan = plan(&rocket, &vehicle, UnitSystem::default()).unwrap();
     let nodes = nodes((0.1, 3.0)).unwrap();
-    let job = Job {
-        plan,
-        altitude: 120.0,
-        nodes,
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: Vec::new(),
-    };
+    let job = job_for(plan, 120.0, nodes, CfdGrid::Coarse);
     let t0 = Instant::now();
     let table = solve(&job, &Arc::new(AtomicBool::new(false)), move |e| {
         if let Event::Point(p) = e {
@@ -122,17 +100,7 @@ fn the_example_table_solves_and_agrees_with_extended() {
 fn a_table_says_why_the_legacy_engine_solved_it_when_there_is_no_gpu() {
     let (rocket, vehicle) = example();
     let plan = plan(&rocket, &vehicle, UnitSystem::default()).unwrap();
-    let job = Job {
-        plan,
-        altitude: 120.0,
-        nodes: vec![0.6],
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: Vec::new(),
-    };
+    let job = job_for(plan, 120.0, vec![0.6], CfdGrid::Coarse);
     let notes = job_notes(&job);
     match solver::Engine::no_gpu_fallback() {
         Some(why) => {
@@ -145,39 +113,18 @@ fn a_table_says_why_the_legacy_engine_solved_it_when_there_is_no_gpu() {
 #[test]
 fn a_cancel_stops_before_the_next_point() {
     let (rocket, vehicle) = example();
-    let job = Job {
-        plan: plan(&rocket, &vehicle, UnitSystem::default()).unwrap(),
-        altitude: 120.0,
-        nodes: vec![0.6, 2.0],
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: Vec::new(),
-    };
+    let job = job_for(plan(&rocket, &vehicle, UnitSystem::default()).unwrap(), 120.0, vec![0.6, 2.0], CfdGrid::Coarse);
     let cancel = Arc::new(AtomicBool::new(true));
     assert_eq!(solve(&job, &cancel, |_| ()).unwrap_err(), CANCELLED);
 }
 
-/// A real solve ended by a cancel from inside the run: the solver sees the flag at its next report (50 iterations), so the
-/// point in flight ends within moments, not minutes, and no point is sent. Needs the solver to start (the GPU kernels, or the CPU
-/// grid): a few seconds to half a minute.
+/// A real solve ended by a cancel from inside the run: the solver sees the flag at its next report (50 iterations), so the point in flight ends within moments and no point is sent. Needs the solver to
+/// start (GPU kernels or CPU grid): a few seconds to half a minute.
 #[test]
 #[ignore = "starts the solver: seconds"]
 fn a_cancel_ends_the_point_in_flight_within_a_report() {
     let (rocket, vehicle) = example();
-    let job = Job {
-        plan: plan(&rocket, &vehicle, UnitSystem::default()).unwrap(),
-        altitude: 120.0,
-        nodes: vec![1.0, 2.0],
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: Vec::new(),
-    };
+    let job = job_for(plan(&rocket, &vehicle, UnitSystem::default()).unwrap(), 120.0, vec![1.0, 2.0], CfdGrid::Coarse);
     let cancel = Arc::new(AtomicBool::new(false));
     let seen = Arc::new(Mutex::new(Vec::<String>::new()));
     let (flag, log) = (cancel.clone(), seen.clone());
@@ -209,17 +156,7 @@ fn a_cancel_ends_the_point_in_flight_within_a_report() {
 #[ignore = "solves one point: about 30 s"]
 fn a_real_point_streams_progress() {
     let (rocket, vehicle) = example();
-    let job = Job {
-        plan: plan(&rocket, &vehicle, UnitSystem::default()).unwrap(),
-        altitude: 120.0,
-        nodes: vec![2.0],
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: Vec::new(),
-    };
+    let job = job_for(plan(&rocket, &vehicle, UnitSystem::default()).unwrap(), 120.0, vec![2.0], CfdGrid::Coarse);
     let events = Arc::new(Mutex::new(Vec::<Event>::new()));
     let log = events.clone();
     let t0 = Instant::now();
@@ -256,17 +193,7 @@ fn reports_go_on_at_about_ten_hertz_and_the_first_of_a_run_always_goes() {
 fn a_table_that_stopped_early_is_a_partial_of_the_range_and_nothing_else_is() {
     let (rocket, vehicle) = example();
     let mapped = plan(&rocket, &vehicle, UnitSystem::default());
-    let job = Job {
-        plan: mapped.clone().unwrap(),
-        altitude: 120.0,
-        nodes: nodes((0.1, 3.0)).unwrap(),
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: Vec::new(),
-    };
+    let job = job_for(mapped.clone().unwrap(), 120.0, nodes((0.1, 3.0)).unwrap(), CfdGrid::Coarse);
     let mut tracker = Tracker::new(Tracker::drag_units(&job.nodes));
     let done = |mach: f64, quality: Option<CfdQuality>| PointDone {
         machine: 0,
@@ -332,17 +259,7 @@ fn the_backend_text_names_the_machines_that_solved_it() {
 #[test]
 fn a_stopped_share_keeps_the_machines_that_solved_it_and_the_part_without_a_gap() {
     use crate::analyze::solve::{MachineInfo, MachineState};
-    let job = Job {
-        plan: test_plan(),
-        altitude: 120.0,
-        nodes: vec![0.5, 0.9, 1.1, 1.5],
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: Vec::new(),
-        power_on: Vec::new(),
-    };
+    let job = job_for(test_plan(), 120.0, vec![0.5, 0.9, 1.1, 1.5], CfdGrid::Coarse);
     let mut t = Tracker::new(Tracker::drag_units(&job.nodes));
     t.set_machines(&[MachineInfo { name: "This computer".into(), remote: false }, MachineInfo { name: "omarchy".into(), remote: true }]);
     t.on_machine(0, 0.0, MachineState::Ready("RTX 3090".into()));
@@ -396,17 +313,7 @@ fn solves_that_cannot_reach_a_machine_fail_with_its_error_or_with_every_machines
     let run = |compute: Compute| {
         events.lock().unwrap().clear();
         let log = events.clone();
-        let job = Job {
-            plan: plan.clone(),
-            altitude: 0.0,
-            nodes: vec![0.6, 2.0],
-            stage: 1,
-            grid: CfdGrid::Coarse,
-            compute,
-            cpu_only: false,
-            stability: Vec::new(),
-            power_on: Vec::new(),
-        };
+        let job = Job { compute, ..job_for(plan.clone(), 0.0, vec![0.6, 2.0], CfdGrid::Coarse) };
         solve(&job, &Arc::new(AtomicBool::new(false)), move |e| log.lock().unwrap().push(e))
     };
     // one machine, picked: its error as it is
@@ -431,11 +338,8 @@ fn solves_that_cannot_reach_a_machine_fail_with_its_error_or_with_every_machines
     assert!(run(none).unwrap_err().contains("No machine is switched on"));
 }
 
-/// The same solves on this computer, on a remote GPU and shared by both agree: the 2D drag table and the 3D stability table of
-/// the example (six Mach numbers each) through `solve` and `solve_lift` with this computer alone, `$BOWSHOCK_REMOTE_TEST_HOST`
-/// alone and both sharing the work. Cd and CN to 0.5 %, CP to 0.01 cal (the example's reference diameter, 76.2 mm). Prints the wall
-/// times, the machines' states and how many points each solved:
-/// `BOWSHOCK_REMOTE_TEST_HOST=sandvoxel@192.168.1.88 cargo test --release -p bowshock -- --ignored a_remote_solve --nocapture`.
+/// The same solves on this computer, on a remote GPU and shared by both agree: the example's 2D drag table and 3D stability table (six Mach numbers each) with this computer alone, `$BOWSHOCK_REMOTE_TEST_HOST`
+/// alone and both. Cd and CN to 0.5 %, CP to 0.01 cal (reference diameter 76.2 mm). Prints wall times, machine states and points per machine.
 #[test]
 #[ignore = "solves on a local and a remote GPU: minutes; needs BOWSHOCK_REMOTE_TEST_HOST"]
 fn a_remote_and_a_shared_solve_agree_with_the_local_one() {
@@ -462,17 +366,7 @@ fn a_remote_and_a_shared_solve_agree_with_the_local_one() {
             }
         };
         let t0 = Instant::now();
-        let job = Job {
-            plan: plan.clone(),
-            altitude: 120.0,
-            nodes: nodes.clone(),
-            stage: 1,
-            grid: CfdGrid::Coarse,
-            compute,
-            cpu_only: false,
-            stability: nodes.clone(),
-            power_on: Vec::new(),
-        };
+        let job = Job { compute, stability: nodes.clone(), ..job_for(plan.clone(), 120.0, nodes.clone(), CfdGrid::Coarse) };
         let mut drag = solve(&job, &cancel, tap(log.clone())).expect("the table solves");
         let lift = drag.lift.take().expect("the 3D angles solve");
         let drag_s = t0.elapsed().as_secs_f64();

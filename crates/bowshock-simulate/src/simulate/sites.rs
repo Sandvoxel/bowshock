@@ -1,7 +1,5 @@
-//! Built-in launch sites: picking one sets a flight's site altitude and location (see `left::conditions`). The sites are the
-//! `[[site]]` tables of `data/sites/<country>/<region>.toml` (see the data repo's README), embedded by `build.rs` and parsed on
-//! first use; the file path says which region a site is in. A flight also stores a copy of its site (`SiteCopy`); [`resolve`]
-//! decides which site the picker shows for it, given the built-in list and the user's.
+//! Built-in launch sites: `[[site]]` tables of `data/sites/<country>/<region>.toml`, embedded by `build.rs` and parsed on first use.
+//! [`resolve`] decides which site the picker shows for a flight's stored `SiteCopy`.
 
 use std::sync::LazyLock;
 
@@ -194,10 +192,7 @@ fn load(files: &[(&str, &str)]) -> Result<Vec<LaunchSite>, String> {
     Ok(all)
 }
 
-/// The built-in sites, in pick-list order: grouped by region, sorted by name within a group.
-///
-/// # Panics
-/// Never in practice: the files are checked by this module's tests.
+/// The built-in sites, in pick-list order (by region, then name); panics only on invalid data (tests check it).
 pub fn sites() -> &'static [LaunchSite] {
     static SITES: LazyLock<Vec<LaunchSite>> = LazyLock::new(|| load(FILES).unwrap_or_else(|e| panic!("data/sites is invalid: {e}")));
     &SITES
@@ -310,13 +305,8 @@ pub struct Resolved {
     pub updated: Option<usize>,
 }
 
-/// The site a flight at `location` with a site altitude of `altitude` is shown at, given the site `copy` its conditions carry.
-///
-/// A copy that is where the flight is and that a list has (the same name, within the tolerance of [`matching`]) is that listed
-/// site, the flight's own origin's list first. A copy no list has stays [`Chosen::InRocket`] and the flight keeps flying its stored
-/// values, even when a site of that name is somewhere else on the list: a list never moves a flight. A built-in copy whose name a
-/// built-in site still has, at another place, also gets that site as [`Resolved::updated`]. Without a copy, or with one that is not
-/// where the flight is, the place alone decides: a built-in site there, else one of the user's, else custom.
+/// The site shown for a flight at `location`/`altitude` given its site `copy`: a listed copy (name, within [`matching`]) resolves to it,
+/// an unlisted one stays [`Chosen::InRocket`]; a moved built-in also yields [`Resolved::updated`]. Without a copy, place decides.
 pub fn resolve(builtin: &[LaunchSite], user: &[UserSite], location: Option<Location>, altitude: f64, copy: Option<&SiteCopy>) -> Resolved {
     let no_update = |chosen| Resolved { chosen, updated: None };
     let Some(at) = location else { return no_update(Chosen::Custom) };

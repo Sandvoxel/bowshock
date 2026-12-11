@@ -1,48 +1,5 @@
-//! Finite-span supersonic linear lifting-surface theory for a flat fin planform: the lift slope and the chordwise centre of
-//! pressure of a wing at small angle of attack, tip and root effects included.
-//!
-//! # The theory
-//!
-//! Linearised supersonic potential flow about a thin flat plate at the small angle of attack `alpha`: the perturbation
-//! potential `phi` satisfies `beta^2 phi_xx - phi_yy - phi_zz = 0` with `beta = sqrt(M^2 - 1)`, the plate imposes the upwash
-//! `w = phi_z = -alpha U` on the planform, and the pressure jump across it is `Delta Cp = 4 phi_x / U`. This is the lifting
-//! problem solved in closed form for the classical planforms by Ackeret (the infinite wing, `CL_alpha = 4/beta`), by Busemann
-//! and by Lagerstrom (`CL_alpha` of a triangular wing, equal to `4/beta` for supersonic leading edges and
-//! `2 pi cot(Lambda)/E'(beta cot Lambda)` for subsonic ones), and for tapered, swept trapezoids by Malvestuto, Margolis and
-//! Ribner (NACA TN 1860 / Rep. 1041, subsonic leading edges and supersonic trailing edges) and by Harmon and Jeffreys
-//! (NACA TN 2114, supersonic leading and trailing edges); the DATCOM charts (Sec. 4.1.3.2 and 4.1.4.2) tabulate the same
-//! solutions against `beta A`, `tan Lambda_LE/beta` (equivalently `beta cot Lambda_LE`) and taper ratio.
-//!
-//! # How it is solved here
-//!
-//! Instead of reading the charts, the same boundary-value problem is solved numerically for the planform in hand with the
-//! Mach-box method: Lomax, Heaslet, Fuller and Sluder, NACA Rep. 1077 (1952) introduced the covering of the wing plane by
-//! boxes bounded by Mach lines; Pines, Dugundji and Neuringer (J. Aeronautical Sciences 22, 1955) and Zartarian and Hsu
-//! (WADC TR 56-97, 1956) developed it for lifting surfaces with subsonic and supersonic edges. In the plane of the wing the
-//! potential at a point is the integral of the upwash over the part of the plane inside its upstream Mach cone,
-//! `phi(x, y) = -1/pi \iint w(xi, eta) d xi d eta / sqrt((x - xi)^2 - beta^2 (y - eta)^2)`
-//! (Ward, *Linearized Theory of Steady High-Speed Flow*, 1955; Ashley and Landahl, *Aerodynamics of Wings and Bodies*, 1965,
-//! sec. 7-3). With the characteristic coordinates `u = x - beta y`, `v = x + beta y` the kernel separates, and with the
-//! upwash constant over a box the integral becomes the exact sum
-//! `phi_IJ = -(2 h / (pi beta)) sum_{k,l >= 0} W_k W_l w_{I-k, J-l}`, `W_k = sqrt(k + 1) - sqrt(k)`, `h` the box size in `u`
-//! and `v`. On the wing `w` is prescribed and `phi` follows from the sum; off the wing the loading, hence `phi`, is zero
-//! (ahead of the leading edge, outboard of the tips) and the same sum fixes the unknown `w` there, which is how the tip and
-//! subsonic-edge effects enter; behind the trailing edge `phi` keeps its trailing-edge value along each stream line (the
-//! vortex sheet), which matters only where the trailing edge is subsonic. The boxes are processed in order of increasing
-//! `u`, `v`, so the whole solution is one sweep. The wing is symmetric about its root: only the half plane `y >= 0` is
-//! stored and the mirror image of every box is added in the sum.
-//!
-//! The lift is `4 \int phi_TE dy`, the moment about the root leading edge follows from the integral of `phi` over the
-//! planform (`delta Cp = 4 phi_x`, integrated by parts, `phi` being zero at the leading edge). The box method is first
-//! order in the box size: each result is the Richardson extrapolation `2 f(h/2) - f(h)` of two box sizes. Against the
-//! closed forms the error is below 1 % for the rectangular and triangular wings with supersonic edges and up to 3 % in
-//! the vicinity of a sonic leading edge (see the unit tests).
-//!
-//! # Validity
-//!
-//! Linear theory of a thin plate: `beta` above about 0.3 (Mach 1.05); the transonic band below is bridged by the caller.
-//! The wing is the pair of exposed fin panels joined at their roots (the "wing alone" of the body-fin interference
-//! literature, Pitts, Nielsen and Kaattari, NACA Rep. 1307); the body is accounted for by the caller.
+//! Finite-span supersonic linear lifting-surface theory for a flat fin planform (Mach-box method, Lomax et al. NACA Rep. 1077): lift slope and chordwise CP
+//! at small angle of attack; valid for `beta` above ~0.3 (Mach 1.05), the transonic band is the caller's.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
@@ -111,10 +68,8 @@ fn mach_box(plan: &Planform, beta: f64, per_chord: usize) -> (f64, f64, f64) {
     (lift, moment, h)
 }
 
-/// [`mach_box`] with the upwash mirrored with the sign `sigma` (`1` the symmetric loading of the pair, `-1` the antisymmetric one, whose loading
-/// vanishes on the root line) and, when `arm`, an upwash `-y` growing linearly from the root (the local angle of attack of a rolling fin)
-/// instead of the uniform `-1`. The last result is `(L0, L1)`, the lift of one panel and its first moment about the root line, `4 sum phi_TE len`
-/// and `4 sum phi_TE y len` in units of `cr^2`, `cr^3` (per unit upwash).
+/// [`mach_box`] with the upwash mirrored with sign `sigma` (1 symmetric, -1 antisymmetric) and, when `arm`, an upwash `-y` instead of uniform `-1`. The last
+/// result is `(L0, L1)`: the lift of one panel and its first moment about the root line in units of `cr^2`, `cr^3` (per unit upwash).
 fn mach_box_general(plan: &Planform, beta: f64, per_chord: usize, sigma: f64, arm: bool) -> (f64, f64, f64, (f64, f64)) {
     let s = plan.span / plan.cr;
     let sp = beta * s;
@@ -295,11 +250,8 @@ fn lattice(plan: &Planform, beta: f64) -> (usize, usize) {
     (fine / 2, fine)
 }
 
-/// Scaled semispans `beta span/c_r` between which the lattice solution of [`solve`] gives way to the slender-wing closed form (a smootherstep). The lattice
-/// needs rows across the span: at about `0.05` it has two or three, its two box sizes can coincide (the Richardson extrapolation is then `0/0`: NaN, the
-/// cost growing like `1/h^4`) and between `0.05` and `0.1` its result moves by tens of percent with the rounding of the row count; from `0.1` it follows
-/// the slender-wing value within about 5 % (`zz` tests). Below `0.1` the slender-wing theory (Jones; Ward, *Linearized Theory of Steady High-Speed
-/// Flow*) is the limit the linear theory tends to as `beta span/c_r` goes to 0, and is used alone.
+/// Scaled semispans `beta span/c_r` between which the lattice solution of [`solve`] gives way (smootherstep) to the slender-wing closed form (Jones; Ward
+/// 1955): below ~0.1 the lattice has too few rows across the span (Richardson `0/0` NaN, results move by tens of percent).
 const SLENDER_BLEND: (f64, f64) = (0.1, 0.2);
 
 /// The slender-wing limit of the lifting-surface solution: `CL_alpha = 2 pi s^2/S` on the area of the pair (`pi A/2`), with the lift of each cross section
@@ -316,9 +268,8 @@ fn slender(plan: &Planform) -> WingLoad {
     WingLoad { cl_alpha: 2.0 * std::f64::consts::PI * s * s / plan.pair_area(), x_cp }
 }
 
-/// Smallest scaled semispan the roll integrals are solved at ([`solve_roll`]); a planform below it is solved with its span stretched to it and the result
-/// scaled back by the slender-wing law: the loading depends on the span only through `b(x)`, so stretching `y` by `k` multiplies the lift by `k^2` and the
-/// first and second moments about the root line by `k^3`, `k^4`.
+/// Smallest scaled semispan the roll integrals are solved at ([`solve_roll`]); smaller planforms are span-stretched by `k` and scaled back by the
+/// slender-wing law (lift by `k^2`, first and second moments about the root line by `k^3`, `k^4`).
 const SLENDER_ROLL_SP: f64 = 0.153;
 
 /// Richardson extrapolation of `f(h)` from two box sizes, first order in `h` (`f(h) = f0 + c h`); the finer value when the sizes coincide.
@@ -370,12 +321,8 @@ pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
     extrapolate_load(plan, mach, load_solutions(plan, mach, false), load_solutions(plan, mach, true))
 }
 
-/// The roll integrals of one panel standing alone (free root edge) at Mach `mach` (above 1), per unit upwash, in units of `cr^2`, `cr^3`, `cr^4`:
-/// `[L0, L1, L2]` with `L0` the lift per unit uniform incidence, `L1` its first moment about the root line (equal to the lift per unit incidence
-/// growing like `y`), `L2` the second moment, the moment about the root line of the load at an incidence growing like `y`. A panel alone is the
-/// mean of the symmetric and the antisymmetric loading of the pair solved by [`mach_box_general`]: an incidence `a` on the right panel only is half
-/// `a` on both panels plus half `a` and `-a` (so the root line carries the load of one panel against the other: the lift of the panel falls
-/// where the Mach cone of the free root edge reaches it).
+/// Roll integrals `[L0, L1, L2]` of one panel alone at Mach `mach` (above 1), per unit upwash, in units of `cr^2`, `cr^3`, `cr^4`: lift, first and second
+/// moments about the root line; the mean of the symmetric and antisymmetric loadings ([`mach_box_general`]).
 #[cfg(test)]
 fn solve_roll(plan: &Planform, mach: f64) -> [f64; 3] {
     let run = |fine: bool| roll_runs(std::array::from_fn(|k| roll_variant(plan, mach, fine, k)));
@@ -402,9 +349,8 @@ fn roll_runs(v: [([f64; 2], f64); 4]) -> ([f64; 3], f64) {
     ([uniform[0], 0.5 * (uniform[1] + linear[0]), linear[1]], h)
 }
 
-/// The planform the roll integrals are solved on at `mach` and the factor `k >= 1` it was stretched by: a panel of a scaled semispan under [`SLENDER_ROLL_SP`]
-/// has its span stretched to it (the lattice of a slender one has one row across the span and is NaN and slow), and the result is scaled back by the
-/// slender-wing law ([`combine_roll`]).
+/// The planform the roll integrals are solved on at `mach` and the stretch factor `k >= 1` (a panel under [`SLENDER_ROLL_SP`] is span-stretched to it),
+/// scaled back by the slender-wing law ([`combine_roll`]).
 fn roll_plan(plan: &Planform, mach: f64) -> (Planform, f64) {
     let sp = (mach * mach - 1.0).sqrt() * plan.span / plan.cr;
     if sp < SLENDER_ROLL_SP {
@@ -523,8 +469,8 @@ impl WingTable {
         Self { g: Curve::new(g), xcp: Curve::new(sol.iter().map(|l| l.x_cp).collect()), plan: *plan, roll: OnceLock::new() }
     }
 
-    /// The roll integrals `[L0, L1, L2]` of one panel standing alone (the Mach-box solve of each node; units of `cr^2`, `cr^3`, `cr^4`, `cr` the root chord) at `mach`
-    /// from the Mach-box solutions at the nodes, interpolated monotonically; held at Mach 5 in the nodes and scaled with `1/beta` above it.
+    /// The roll integrals `[L0, L1, L2]` of one panel standing alone (the Mach-box solve of each node; units of `cr^2`, `cr^3`, `cr^4`, `cr` the root chord)
+    /// at `mach` from the Mach-box solutions at the nodes, interpolated monotonically; held at Mach 5 in the nodes and scaled with `1/beta` above it.
     pub(super) fn roll_integrals(&self, mach: f64) -> [f64; 3] {
         let nodes = self.roll.get_or_init(|| {
             // one job per node, lattice and variant, the finest nodes (the dearest) first

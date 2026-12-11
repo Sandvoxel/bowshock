@@ -1,9 +1,9 @@
 use roxmltree::Node;
 
-use super::super::xml::*;
-use super::super::{Builder, MountRec, Parent, RecoveryRec};
 use crate::geometry::{FinSection, Part, PartKind, PodBody, RadialKind, RadialPart};
 use crate::material::{MaterialId, MaterialKind};
+use crate::ork::xml::*;
+use crate::ork::{Builder, MountRec, Parent, RecoveryRec};
 use crate::PartId;
 
 impl<'w> Builder<'w> {
@@ -78,7 +78,7 @@ impl<'w> Builder<'w> {
             _ => FinSection::Square,
         };
         let fillet = num(n, "filletradius").unwrap_or(0.0);
-        let (fillet_material, fillet_scale) = self.material(n, "filletmaterial", MaterialKind::Bulk, MaterialId::EPOXY);
+        let (fillet_material, _) = self.material(n, "filletmaterial", MaterialKind::Bulk, MaterialId::EPOXY);
         // A tab (the part of the root that goes through the airframe wall) adds the mass of its plate; it has no aerodynamics.
         let tab = fin_tab_of(n, root);
         if let Some(r) = self.r.radials.iter_mut().find(|r| r.id == id) {
@@ -88,14 +88,12 @@ impl<'w> Builder<'w> {
             r.fillet_material = fillet_material;
             r.tab = tab;
         }
-        let _ = fillet_scale;
         self.settle_mass(id, n, scale, None);
         top + root
     }
 
     pub(in crate::ork) fn lug_or_button(&mut self, n: Node, p: &Parent, after: f64) -> f64 {
         let button = n.tag_name().name() == "railbutton";
-        let label = name_of(n).unwrap_or_else(|| if button { "Rail button" } else { "Launch lug" }.to_string());
         let (kind, len) = if button {
             let d = num(n, "outerdiameter").unwrap_or(0.01);
             (RadialKind::RailButton { height: num(n, "height").unwrap_or(0.01), diameter: d }, 0.0)
@@ -134,19 +132,16 @@ impl<'w> Builder<'w> {
                 self.r.set_cd_override(id, Some(cd / instances as f64));
             }
         }
-        let _ = label;
         top + len
     }
 
     /// A tube fin set is a pod of one open tube (the sim flies an open pod as tube fins).
     pub(in crate::ork) fn tube_fins(&mut self, n: Node, p: &Parent, after: f64) -> f64 {
-        let label = name_of(n).unwrap_or_else(|| "Tube fin set".to_string());
         let len = num(n, "length").unwrap_or(0.05);
         let top = self.place(n, p, len, after);
         // An `auto` tube radius is the outer radius of the tube it stands on (OpenRocket's TubeFinSet).
         let parent_radius = self.r.parts.iter().find(|x| x.id == p.axial).map_or(0.0125, |x| x.kind.aft_diameter() / 2.0);
         let radius = dim(n, "radius").and_then(Dim::explicit).unwrap_or(parent_radius);
-        let _ = &label;
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::CARDBOARD);
         let kind = PartKind::BodyTube { length: len, diameter: 2.0 * radius };
         let mut part = Part::new(0, kind);

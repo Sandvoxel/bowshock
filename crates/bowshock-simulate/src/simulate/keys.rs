@@ -1,6 +1,5 @@
-//! Which modifier keys are held, for the Flights list: a button press carries no modifiers, so Shift-click and Cmd/Ctrl-click
-//! need the screen to know what is held when the click lands. [`track`] is an invisible zero-size widget that reports every
-//! change of the held modifiers (and a lost window focus, which can swallow the release of a key) as a message.
+//! Held modifier keys for the Flights list: [`track`] is an invisible zero-size widget that reports
+//! modifier changes (and lost window focus) as a message.
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;

@@ -1,6 +1,5 @@
-//! The Table view of the Simulate screen. One flight: its phases body by body (boost, coast, free fall, under each canopy), each
-//! row moving the crosshair to where the phase begins. Several flights: their key numbers side by side with the difference from
-//! the reference, then the reference's phases.
+//! The Simulate Table view: one flight's phases (each row moves the crosshair), or several flights' key numbers
+//! with differences from the reference, then the reference's phases.
 
 use iced::widget::{column, container, mouse_area, row, scrollable, text, Space};
 use iced::{mouse, Element, Fill, Length, Theme, Widget};

@@ -1,11 +1,5 @@
-//! Runs bowshock solves on another machine over `ssh`: the app (or any program) calls [`Remote::connect`], which installs the
-//! worker on the remote machine when it is missing (building it from the embedded source set), and then runs solve jobs (the drag sweep and the 3D conditions at an angle of attack of `Analysis::run`)
-//! on that machine's GPU, with progress and cancellation, as [`bowshock_cfd::Analysis`] does locally.
-//!
-//! * [`proto`]: the wire protocol (CBOR frames over the ssh stdin/stdout).
-//! * [`client`]: [`Remote`], [`RemoteHost`], [`RemoteError`], [`test_connection`].
-//! * [`provision`]: the worker's version key, and installing it on the remote.
-//! * [`worker`]: the worker's serve loop (the `bowshock-worker` binary runs it).
+//! Runs bowshock solves on another machine over `ssh`: [`Remote::connect`] installs the worker there when missing (building it from the embedded source set) and runs solve jobs on that
+//! machine's GPU with progress and cancellation, as [`bowshock_cfd::Analysis`] does locally. Modules: [`proto`] (CBOR wire protocol), [`client`], [`provision`] (install), [`worker`] (serve loop).
 
 #![warn(missing_docs)]
 

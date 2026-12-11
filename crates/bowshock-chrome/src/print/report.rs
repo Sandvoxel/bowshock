@@ -1,8 +1,5 @@
-//! The parts list and the design report: a side view with the CG and CP, the summary and configuration tables, the flights table
-//! and the health warnings, all in the user's unit set.
-//!
-//! What needs the app's context (the balance, the health list, the flights' conditions and the motor database) is gathered on
-//! the UI thread by [`gather`]; the flights are then prepared and flown on the worker that builds the file ([`Flown::fly`]).
+//! The parts list and the design report: side view with CG and CP, summary, configuration and flights tables and health
+//! warnings, in the user's units. [`gather`] collects app context on the UI thread; [`Flown::fly`] flies on the worker.
 
 use std::sync::Arc;
 
@@ -278,10 +275,8 @@ pub fn parts_rows(rocket: &Rocket, u: UnitSystem) -> Vec<Vec<String>> {
     rows
 }
 
-/// The rows of the solids of part `id`, indented under its own row (their mass is already in it): of a bay coupler the closure
-/// discs as bulkheads, the rods together, each end's hardware; of a bulkhead its cap, a cup's sides and its hardware (its disc is the
-/// part's own row).
-/// Empty for any other part.
+/// The solids of part `id`, indented under its own row (their mass is already in it): a bay coupler's closure discs, rods and
+/// hardware; a bulkhead's cap, a cup's sides and hardware. Empty for any other part.
 fn piece_rows(rocket: &Rocket, id: PartId, u: UnitSystem) -> Vec<Vec<String>> {
     let unit = ui::len_unit(u);
     let bay = rocket.bay(id).is_some();

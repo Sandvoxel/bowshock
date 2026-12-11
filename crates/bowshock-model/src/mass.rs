@@ -1,12 +1,5 @@
-//! Mass, centre of gravity and moments of inertia of the parts and of the dry rocket (no motor).
-//!
-//! Method (standard solid-body mass, centre-of-gravity and inertia formulas; Niskanen 2009, section 4.2.3 "Mass and moment of inertia calculations"):
-//! shells of revolution (body tubes, transitions, nose cones) are integrated as a stack of thin annular discs whose outer radius
-//! follows the profile and whose wall is the part's thickness; tubes, rings, bulkheads and couplers are annular cylinders; fins
-//! are planform area x thickness x section factor x density; a parachute is canopy area x surface density plus lines x line
-//! density, packed as a cylinder. Mass and CG overrides replace the computed values (inertias scale with a mass override).
-//!
-//! Inertias are about the part's own CG: `i_long` about a transverse axis through the CG, `i_rot` about the long axis.
+//! Mass, CG and moments of inertia of the parts and of the dry rocket (Niskanen 2009, section 4.2.3), no motor. Inertias are about
+//! each part's own CG: `i_long` about a transverse axis, `i_rot` about the long axis; overrides replace the computed mass and CG.
 
 use std::f64::consts::PI;
 
@@ -78,9 +71,8 @@ fn cylinder_lump(mass: f64, len: f64, ro: f64, ri: f64) -> MassProps {
     MassProps { mass, cg: len / 2.0, i_long: mass / 12.0 * (3.0 * sq + len * len), i_rot: mass / 2.0 * sq }
 }
 
-/// One solid of a bay or a bulkhead, CG relative to the reference its position is in (the coupler's or the disc's fore end): a
-/// cylinder over its span, hollow when it has a hole. A rod or bolt off the axis adds `m a^2` about the long axis and, averaged over
-/// the directions it stands in, `m a^2 / 2` about a transverse one.
+/// One solid of a bay or a bulkhead, CG relative to its coupler's or disc's fore end: a cylinder over its span, hollow when it has
+/// a hole. A rod or bolt off the axis adds `m a^2` about the long axis and, averaged over directions, `m a^2 / 2` about a transverse one.
 fn piece_props(p: &Piece) -> MassProps {
     let mut props = if p.holes > 1 {
         // A plate with `n` holes of radius `ri` whose centres stand `a^2` (mean square) off the axis: the full disc less the `n` hole plugs,
@@ -134,9 +126,8 @@ impl Rocket {
     /// if `id` is not in the rocket. Motors are not part of the model.
     pub fn component_mass(&self, id: PartId) -> Option<MassProps> {
         if let Some(i) = self.pod_index(id) {
-            // A part of a pod: every copy, each standing `axis_radius` off the core axis. Each copy's own inertias come from the
-            // pod's rocket; moving it off the axis adds m r^2 about the long axis and, averaged over the copies' directions,
-            // m r^2 / 2 about a transverse axis (the parallel-axis theorem).
+            // Every pod copy stands `axis_radius` off the core axis: the parallel-axis theorem adds m r^2 about the long axis and,
+            // averaged over directions, m r^2 / 2 about a transverse one.
             let pod = &self.radials[i];
             let (z0, sub) = self.scratch_of(id)?;
             let one = sub.component_mass(id)?;
@@ -308,6 +299,7 @@ mod tests {
     use super::*;
     use crate::bulkhead::{Bulkhead, Hole};
     use crate::geometry::NoseShape;
+    use crate::handles::Dim;
 
     fn close(a: f64, b: f64, rel: f64) -> bool {
         (a - b).abs() <= rel * b.abs().max(1e-12)
@@ -549,17 +541,6 @@ mod tests {
         assert!(close(dry.cg, weighted, 1e-12));
         assert!((0.0..r.length()).contains(&dry.cg));
         assert!(Rocket::default().dry_mass() == MassProps::ZERO);
-    }
-}
-
-#[cfg(test)]
-mod shoulder_tests {
-    use super::*;
-    use crate::geometry::NoseShape;
-    use crate::handles::Dim;
-
-    fn close(a: f64, b: f64, rel: f64) -> bool {
-        (a - b).abs() <= rel * b.abs().max(1e-12)
     }
 
     #[test]

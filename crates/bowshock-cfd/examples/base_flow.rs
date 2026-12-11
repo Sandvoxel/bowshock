@@ -1,24 +1,14 @@
-//! `base_flow`: the Herrin & Dutton (1994) supersonic cylinder base flow (Mach 2.46, `D = 63.5 mm`, `Re_D = 3.3e6`, adiabatic wall, `T_inf = 131 K`, measured mean base pressure
-//! coefficient `Cp_b = -0.102`, rear stagnation point `x/R = 2.65` on the axis, maximum reverse velocity 0.27 `U_inf` at `x/R = 1.5`) on the single-cell wedge of the 3D solver
-//! with the finless base-wake grid (no sting: the wake reaches the axis), the Coarse tier, `GpuRunner3`, to the case's stop rule (DESIGN3D item 54).
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example base_flow -- [--comp off|sarkar|wilcox|zeman|wilcox-shear] [--mach 2.46] [--half-angle DEG] [--len D] [--refine S]
-//!     [--re-d 3.3e6] [--max-iter N] [--precision f32|df32] [--no-control]
-//! ```
-//!
-//! Lines: `BASEFLOW` (grid, iterations, stop, mean base `Cp` against the measured -0.102, drag parts), `BASELAYER` (the approach boundary layer 1 mm ahead of the base corner: `delta99`,
-//! `delta*`, `theta` in mm against the measured 3.2 (read from the profile), 0.96, 0.26), `BASEPROFILE` (area-averaged base Cp by radius), `BASEAXIS` (the axis: rear stagnation
-//! point `x/R`, maximum reverse velocity and where).
+//! `base_flow`: the Herrin & Dutton (1994) supersonic cylinder base flow (Mach 2.46, `D = 63.5 mm`, `Re_D = 3.3e6`, measured mean `Cp_b = -0.102`, rear stagnation point `x/R = 2.65`) on the 3D wedge with the finless base-wake grid, Coarse tier, `GpuRunner3`; prints `BASEFLOW`, `BASELAYER`, `BASEPROFILE`, `BASEAXIS` lines.
+//! `cargo run --release -p bowshock-cfd --example base_flow -- [--comp off|sarkar|wilcox|zeman|wilcox-shear] [--mach 2.46] [--half-angle DEG] [--len D] [--refine S] [--re-d 3.3e6] [--max-iter N] [--precision f32|df32] [--no-control]`
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow};
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::run3::{drag_parts_on, run3_on, wall_samples, Wall};
-use bowshock_cfd::solver::gas3::cons_to_prim3;
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow};
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::run::{drag_parts_on, run3_on, wall_samples, Wall};
 use bowshock_cfd::solver::gpu::Precision;
-use bowshock_cfd::solver::grid3::Part;
 use bowshock_cfd::solver::sst::Compressibility;
+use bowshock_cfd::solver::three_d::gas::cons_to_prim3;
+use bowshock_cfd::solver::three_d::grid::Part;
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -73,11 +63,11 @@ fn main() -> Result<(), String> {
     // the turbulent Mach number `M_t^2 = 2 k / a^2` of the fluid cells: where the compressibility corrections can act (Wilcox from `M_t^2 > 1/16`)
     let (mut mt2_max, mut at, mut above) = (0.0f64, [0.0; 2], 0usize);
     for c in 0..u.len().min(turb.len()) {
-        if g.part[c] != bowshock_cfd::solver::grid3::PART_FLUID {
+        if g.part[c] != bowshock_cfd::solver::three_d::grid::PART_FLUID {
             continue;
         }
         let w = cons_to_prim3(&u[c]);
-        let mt2 = 2.0 * turb[c][0] / (bowshock_cfd::solver::gas3::GAMMA * w[4] / w[0]);
+        let mt2 = 2.0 * turb[c][0] / (bowshock_cfd::solver::three_d::gas::GAMMA * w[4] / w[0]);
         above += usize::from(mt2 > 0.0625);
         if mt2 > mt2_max {
             (mt2_max, at) =

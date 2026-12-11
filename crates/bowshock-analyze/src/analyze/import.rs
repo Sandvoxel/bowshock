@@ -1,23 +1,5 @@
-//! Readers for the aerodynamic CSV files of other tools, so Analyze can overlay them on its own curves (`Compare ▾`).
-//!
-//! Columns are found by header name, never by position, and unit suffixes in headers are honoured. The names this reads come
-//! from the tools' own documentation:
-//!
-//! * **OpenRocket**: its simulation export ("Plot / Export → Export data") writes one row per time step with a header such as
-//!   `# Time (s),Mach number (),Angle of attack (°),Drag coefficient (CD) (),CP location (cm),Stability margin calibers ()`; the
-//!   field names are those of OpenRocket's `FlightDataType`s, as defined in
-//!   `openrocket/core/src/main/resources/l10n/messages.properties` (`Time`, `Mach number`, `Drag coefficient (CD)`,
-//!   `CP location`, `CG location`, `Stability margin calibers`, `Angle of attack`; the `(CD)` is part of the name, the unit
-//!   group is appended after it and may be `()`) and the user guide, *Advanced flight simulation*. The header row is written
-//!   as a `#` comment line, which is read as the header when it is the one that
-//!   names the columns. The drag / stability *lookup table* files of the same guide (`Mach,AoA,Cd` and `Mach,AoA,Cn,Cm,Cp`;
-//!   "names are case-insensitive, spaces and underscores are ignored", `#` lines are comments) are read too.
-//! * **RASAero II**: *Aero Plots → File → Export → To CSV File* (RASAero II Users Manual, 2019, p. 76) writes `Mach`,
-//!   `Alpha`, `CN`, `CN Potential`, `CN Viscous`, `CP`, `CNalpha (0 to 4 deg)` and `CP (0 to 4 deg)`; the drag export adds
-//!   `CD Power-Off` and `CD Power-On`. RASAero measures lengths in inches from the nose (Users Manual p. 13, p. 114), so a
-//!   CP without a unit in its header is inches there and metres for OpenRocket.
-//!
-//! A delimiter of `,`, `;` or tab is detected from the header; with `;` or tab a comma is a decimal comma (`0,25`).
+//! Readers for other tools' aerodynamic CSV files (OpenRocket flight export and lookup tables, RASAero II plot export), overlaid on Analyze's curves by `Compare ▾`.
+//! Columns are found by header name with unit suffixes honoured (a CP without a unit is inches for RASAero, metres for OpenRocket); the delimiter is detected and, with `;` or tab, a comma is decimal.
 
 use super::overlay::{Overlay, Sample};
 

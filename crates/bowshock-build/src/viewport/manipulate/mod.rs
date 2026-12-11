@@ -1,12 +1,5 @@
-//! The manipulation overlay: direct handling of the parts already in the viewport (design kit: DirectEdit, Snapping). It
-//! hover-picks a part under the cursor, selects on click, picks a part up when it is pressed and dragged, and drags the
-//! handles of the selected part: one handle, one dimension (see [`handles`](super::handles)). It draws the selection (corner
-//! brackets, a mono tag, handles, labels, the aft-view inset), the live tag of a drag with its old-size line and arrow, and
-//! with Shift the snap ticks. Everything it decides is reported as an [`Edit`] or other viewport message; the app owns the
-//! rocket, and every handle edit is one undo step through [`apply`].
-//!
-//! A radial part is a group of linked copies: clicking any copy selects the group, with solid brackets on the clicked copy
-//! and dashed ones on its siblings.
+//! The manipulation overlay: hover, select, pick up and handle-drag of the parts in the viewport (design kit: DirectEdit, Snapping).
+//! Decisions are reported as an [`Edit`] or other viewport message; every handle edit is one undo step through [`apply`].
 
 mod draw;
 mod paint;
@@ -329,9 +322,8 @@ pub struct Visible {
     pub inset: Option<Inset>,
 }
 
-/// Which handles of `id` show: primary ones on select; every one with `all` (Alt held or the 2D profile), the aft-view ones
-/// in the inset; internal ones unless the view is Solid (or when the part itself is internal); none for a part smaller than
-/// 24 px on screen; non-primary ones hidden when within 16 px of another.
+/// Which handles of `id` show: primary ones on select, all with `all` (Alt or 2D profile), the aft-view ones in the inset, internal
+/// ones unless the view is Solid; none for a part under 24 px on screen; non-primary ones hidden within 16 px of another.
 pub fn visible(cx: &Context, id: PartId, all: bool, inside: InsideView) -> Visible {
     let b = cx.bounds;
     if b.width.max(b.height) < MIN_PART {

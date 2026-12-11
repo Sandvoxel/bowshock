@@ -1,9 +1,9 @@
 //! The Draft tier against the Coarse tier on the finless example body (ogive nose 3 d, tube 12 d) as a wedge: cells and drag at one Mach number. `#[ignore]`d: minutes of CPU.
 //! `TIER=coarse|draft MACH=0.5 YP=40 cargo test -p bowshock-cfd --test draft_tier -- --ignored --nocapture`.
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
-use bowshock_cfd::engine::run3::{drag_parts_on, run3_on};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
+use bowshock_cfd::engine::three_d::run::{drag_parts_on, run3_on};
 
 fn env<T: std::str::FromStr>(key: &str, default: T) -> T {
     std::env::var(key).ok().and_then(|v| v.parse().ok()).unwrap_or(default)

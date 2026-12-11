@@ -1,9 +1,5 @@
-//! One cell layer of a [`Field3`] as the meridian-plane picture: the quad mesh `(x, r)` of the layer with the state of its cells, the
-//! shape the side-on picture is built from ([`super::Prepared`]).
-//!
-//! A layer `k` of the 3D grid is the slab between node layers `k` and `k + 1`; its meridian mesh is the mean of the two, with `r` the
-//! distance from the axis. The cell state is taken in the meridian frame: `u` along the axis, `v` along the radius through the cell,
-//! `w` around the axis (zero for an axisymmetric flow). The wall Cp is that of the body's wall faces next to the layer's cells.
+//! One cell layer of a [`Field3`] as a meridian-plane quad mesh `(x, r)` (the mean of the layer's two node layers, `r` the distance from the axis) with its cell state.
+//! The state is in the meridian frame: `u` along the axis, `v` along the radius through the cell, `w` around the axis; the wall Cp is that of the body's wall faces next to the layer.
 
 use bowshock_cfd::{Field3, Part};
 
@@ -152,9 +148,8 @@ impl Meridian {
         (0..self.cells()).map(|c| if self.solid[c] { f32::NAN } else { self.pressure_coefficient(c) }).collect()
     }
 
-    /// Magnitude of the gradient of the density (over the free-stream density) per cell, per unit of length of the grid (1/m): what a
-    /// schlieren picture shows. From differences of the cell-centre values on the curvilinear grid: central along each grid direction,
-    /// one-sided at the boundaries and beside solid cells. NaN in solid cells.
+    /// Magnitude of the density gradient over the free-stream density per cell, per unit of grid length (1/m): what a schlieren picture shows. Differences of cell-centre
+    /// values on the curvilinear grid, central along each direction, one-sided at the boundaries and beside solid cells; NaN in solid cells.
     pub fn density_gradient(&self) -> Vec<f32> {
         let (ni, nj) = (self.ni, self.nj);
         let centres: Vec<(f32, f32)> = (0..self.cells()).map(|c| self.centre(c % ni, c / ni)).collect();
@@ -190,9 +185,8 @@ impl Meridian {
         out
     }
 
-    /// The lower edge of the flow in the meridian plane, from the inflow plane to the outflow plane, as a polyline of `[x, r]`: the
-    /// axis ahead of the nose tip, the body surface, the flat base and the sting or the axis behind it. The body is what lies between
-    /// this line and the axis.
+    /// The lower edge of the flow in the meridian plane as a polyline of `[x, r]`, inflow to outflow: the axis ahead of the nose tip, the body surface, the flat base and the
+    /// sting or the axis behind it. The body lies between this line and the axis.
     pub fn surface(&self) -> Vec<[f32; 2]> {
         let mut line: Vec<[f32; 2]> = Vec::with_capacity(self.ni + 3);
         let mut push = |p: (f32, f32)| {
@@ -280,6 +274,6 @@ mod tests {
             let toward = [cell[0] - face[0], cell[1] - face[1], cell[2] - face[2]];
             assert!(n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2] > 0.0, "{w:?}");
         }
-        assert_eq!(f3.mesh_id, bowshock_cfd::engine::field3::mesh_id(&f3));
+        assert_eq!(f3.mesh_id, bowshock_cfd::engine::three_d::field::mesh_id(&f3));
     }
 }

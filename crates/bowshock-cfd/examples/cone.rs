@@ -1,7 +1,5 @@
-//! Cone validation driver: M=2 flow over 10 and 15 degree cones vs Taylor-Maccoll.
-//!
-//! Usage: `cargo run --release -p bowshock-cfd --example cone [-- --quick] [--limiter minmod|vanalbada] [--mach M] [--wedge]`
-//! `--quick` runs only the coarse and medium grids. `--wedge` solves on the single-cell wedge of the 3D engine (`bowshock_cfd::cases::wedge`) instead of the 2D solver.
+//! Cone validation driver: M=2 flow over 10 and 15 degree cones vs Taylor-Maccoll; `--quick` runs only the coarse and medium grids, `--wedge` solves on the single-cell wedge of the 3D engine (`bowshock_cfd::cases::wedge`).
+//! `cargo run --release -p bowshock-cfd --example cone [-- --quick] [--limiter minmod|vanalbada] [--mach M] [--wedge]`
 
 use bowshock_cfd::cases::cone::{run_cone, run_cone_wedge, ConeCase};
 use bowshock_cfd::solver::limiter::Limiter;

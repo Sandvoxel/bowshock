@@ -1,18 +1,9 @@
-//! Speed of the viscous array-op solver (laminar and SST, `Scheme::Implicit(ImplicitParams::VISCOUS)`) on the G3 body grids (tangent ogive
-//! 0.30 x 0.10 m + 0.60 m tube, ISA 0 m, Mach 0.5, flat base and wake block; `Case::viscous` at the grid levels 0 = coarse and 1 = medium)
-//! against the f64 CPU `Solver`.
-//!
-//! `cargo run --release -p bowshock-cfd --example bench_viscous [-- --n 200] [--sync 50] [--no-cpu] [--no-profile] [--levels 0,1] [--laminar]
-//! [--staging Fusion|Lines|Fluxes|Split]`
-//!
-//! us/iteration of `n` iterations from the free stream (the first half first order, so both limiter phases are compiled before the clock),
-//! best of 3; CPU = `Solver::step` on all rayon threads, lazy `until` = `iterate_until_all` with the residual recorded,
-//! `replay` = `iterate_all`. `--laminar` switches the SST model off. The profile section prints launches, fusion cuts and the biggest kernels of
-//! one lazy step.
+//! Speed of the viscous array-op solver (laminar and SST, `Scheme::Implicit(ImplicitParams::VISCOUS)`) on the G3 body grids (levels 0 and 1, ISA 0 m, Mach 0.5) against the f64 CPU `Solver`: us/iteration of `n` iterations from the free stream, best of 3, with launches, fusion cuts and the biggest kernels of one lazy step.
+//! `cargo run --release -p bowshock-cfd --example bench_viscous [-- --n 200] [--sync 50] [--no-cpu] [--no-profile] [--levels 0,1] [--laminar] [--staging Fusion|Lines|Fluxes|Split]`
 
 use bowshock_cfd::atmosphere::Atmosphere;
-use bowshock_cfd::engine::body_grid::BaseBody;
-use bowshock_cfd::engine::case::Case;
+use bowshock_cfd::engine::axisymmetric::body_grid::BaseBody;
+use bowshock_cfd::engine::axisymmetric::case::Case;
 use bowshock_cfd::engine::meshing::Wake;
 use bowshock_cfd::solver::gpu::Staging;
 use bowshock_cfd::solver::sst::Turbulence;

@@ -1,6 +1,4 @@
-//! What each parts-bin category offers, whether a row is available for the current selection, and where a click puts it.
-//!
-//! Everything here is a function of the rocket and the selection, so it is unit tested without a window.
+//! What each parts-bin category offers, whether a row is available for the selection, and where a click puts it (all pure, so unit tested).
 
 use crate::build::BuildCtx;
 use bowshock_model::{Bay, Face, InternalKind, Part, PartId, PartKind, RadialKind, Rocket, System};
@@ -62,9 +60,8 @@ fn row_of(tile: &'static Tile) -> Item {
     }
 }
 
-/// The airframe list in the bin's order: the axial parts, the tube coupler (an internal part) after the transition, and the
-/// radial pod / strap-on last (it is a body, so it lives with the airframe; its body is sized for the rocket when it is carried,
-/// see [`Rocket::default_pod`]).
+/// The airframe list in bin order: axial parts, the tube coupler after the transition and the radial pod / strap-on last (sized for
+/// the rocket when carried, see [`Rocket::default_pod`]).
 pub fn airframe_items() -> Vec<Item> {
     tiles::bundled().airframe.iter().map(row_of).collect()
 }
@@ -102,7 +99,7 @@ fn couplers(rocket: &Rocket) -> impl Iterator<Item = (PartId, f64, f64)> + '_ {
     rocket
         .internals()
         .iter()
-        .filter(|p| matches!(p.kind, InternalKind::Coupler { .. }) && rocket.index_of(p.parent).is_some())
+        .filter(|p| p.kind.is_coupler() && rocket.index_of(p.parent).is_some())
         .filter_map(|p| rocket.part_span(p.id).map(|(fore, aft)| (p.id, fore, aft)))
 }
 
@@ -115,9 +112,8 @@ fn end_place(rocket: &Rocket, fore: f64, extent: f64) -> Option<(PartId, f64)> {
     (!matches!(rocket.part(parent)?.kind, PartKind::NoseCone { .. })).then_some((parent, fore - stations[index]))
 }
 
-/// Where a carried bulkhead `kind` lands with the cursor at station `z` (its middle) when that is within [`COUPLER_END_REACH`] of
-/// an end of a coupler: flush inside that end (the fore face on the coupler's fore end, or the aft face on its aft end), where it
-/// steps against the coupler, as (airframe part, offset). `None` with no coupler end near, and for any other kind of part.
+/// Where a carried bulkhead `kind` lands, cursor at station `z`, within [`COUPLER_END_REACH`] of a coupler end: flush inside that
+/// end, as (airframe part, offset). `None` with no coupler end near or for any other kind.
 pub fn coupler_end_landing(rocket: &Rocket, kind: &InternalKind, z: f64) -> Option<(PartId, f64)> {
     if !matches!(kind, InternalKind::Bulkhead(_)) {
         return None;
@@ -133,9 +129,8 @@ pub fn coupler_end_landing(rocket: &Rocket, kind: &InternalKind, z: f64) -> Opti
 /// capping it.
 const MOUNT_END_REACH: f64 = 0.02;
 
-/// Where a carried bulkhead `kind` lands with the cursor at station `z` (its middle) when that is within [`MOUNT_END_REACH`] of where
-/// it caps a motor mount's fore end (its aft face on it; see [`Rocket::cup_place`]), where it is a cup, as (airframe part, offset).
-/// `None` with no mount end near, and for any other kind of part.
+/// Where a carried bulkhead `kind` lands, cursor at station `z`, within [`MOUNT_END_REACH`] of a motor mount's fore end: capping it
+/// as a cup (see [`Rocket::cup_place`]), as (airframe part, offset). `None` with no mount end near or for any other kind.
 pub fn mount_end_landing(rocket: &Rocket, kind: &InternalKind, z: f64) -> Option<(PartId, f64)> {
     let half = kind.extent() / 2.0;
     let places = rocket.internals().iter().filter_map(|m| rocket.cup_place(m.id, kind));
@@ -162,7 +157,7 @@ fn mount_click(rocket: &Rocket, selection: Selection, kind: &InternalKind) -> Op
 /// Where a click puts a bulkhead when a coupler is selected: at an end of it that has no bulkhead yet, the fore end first. `None`
 /// with no coupler selected, or when both its ends have one already.
 fn coupler_click(rocket: &Rocket, selection: Selection, extent: f64) -> Option<(PartId, f64)> {
-    let selected = selection.part().filter(|id| rocket.internal(*id).is_some_and(|p| matches!(p.kind, InternalKind::Coupler { .. })))?;
+    let selected = selection.part().filter(|id| rocket.internal(*id).is_some_and(|p| p.kind.is_coupler()))?;
     let free = |fore: f64| {
         !rocket.internals().iter().any(|p| matches!(p.kind, InternalKind::Bulkhead(_)) && rocket.part_station(p.id).is_some_and(|s| (s - fore).abs() < 1e-6))
     };
@@ -188,11 +183,8 @@ pub fn has_body_tube(rocket: &Rocket) -> bool {
     rocket.parts().iter().any(|p| matches!(p.kind, PartKind::BodyTube { .. }))
 }
 
-/// Makes the switch band `band` just placed (a body tube of [`BAY_BAND`] length, already matched to its neighbours) an avionics
-/// bay: a coupler centred on it, as long as the band plus a body diameter each side and as wide as the band's bore, made a bay
-/// with [`Bay::default_for`] (closures, hardware and rods are the bay's own, not parts). The coupler is named "Avionics bay"
-/// (numbered when there is one already); it is the band's internal part, so it moves and goes with the band, and its settings stay
-/// editable (no assembly locks it).
+/// Makes the switch band `band` just placed an avionics bay: a coupler centred on it, a body diameter longer each side and as wide
+/// as the band's bore, named "Avionics bay" and owned by the band (settings via [`Bay::default_for`]).
 pub fn make_avionics_bay(rocket: &mut Rocket, band: PartId) {
     let Some((length, diameter)) = rocket.part(band).map(|p| (p.kind.length(), p.kind.fore_diameter())) else { return };
     let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.0016, length: length + 2.0 * diameter, bay: None };
@@ -257,10 +249,8 @@ impl BayPreset {
     }
 }
 
-/// Puts an avionics bay in place of a switch band at node `index`, when that is the joint between a nose cone and the body tube
-/// behind it: a bay coupler on the tube with only its aft end closed, named "Avionics bay". With no shoulder it is sized to the
-/// joint like a plain coupler ([`fit_coupler_to_nose`]); with one, the shoulder is its housing and the coupler goes inside it
-/// ([`fit_bay_to_shoulder`]). Returns whether it did; the rocket is left as it was otherwise.
+/// Puts an avionics bay in place of a switch band at node `index` when that is the nose-to-body joint: a bay coupler on the tube,
+/// fitted by [`fit_coupler_to_nose`] or, with a shoulder, [`fit_bay_to_shoulder`]. Returns whether it did; else the rocket is untouched.
 pub fn make_nose_bay(rocket: &mut Rocket, index: usize) -> bool {
     let (Some(nose), Some(tube)) = (rocket.parts().first().cloned(), rocket.parts().get(1).cloned()) else { return false };
     if index != 1 || !matches!(nose.kind, PartKind::NoseCone { .. }) || !matches!(tube.kind, PartKind::BodyTube { .. }) {
@@ -289,13 +279,8 @@ pub fn make_nose_bay(rocket: &mut Rocket, index: usize) -> bool {
 /// of an ejection charge nothing to start behind (see [`Rocket::ejection_compartment`]).
 const MIN_STRADDLE: f64 = 0.001;
 
-/// Sizes new coupler `id` (a plain coupler on `tube`, behind `nose`) as a bay housed in the aft shoulder of `nose`, with its aft end
-/// closed and its fore end open into the nose: as wide as the shoulder's bore, its aft closure (cap included) flush with the
-/// shoulder's end, so the gas of a charge behind the joint starts at the shoulder's end and pushes the shoulder out of the tube,
-/// with the bay in it. It reaches forward past the joint as deep into the nose as the nose's bore takes it, less
-/// [`NOSE_CLEARANCE`]. Mounted on the tube like the bay of a shoulderless nose, so every bay rule at the joint (not coupled, the tube
-/// is an avionics bay, the section's extent) is the same. Returns whether it fits: not with a solid shoulder, a shoulder no longer
-/// than the aft closure, or a nose whose bore at its base is narrower than the shoulder's.
+/// Sizes new coupler `id` on `tube` as a bay housed in the aft shoulder of `nose`: aft end closed flush with the shoulder's end, fore
+/// end open, reaching into the nose as deep as its bore allows less [`NOSE_CLEARANCE`]. False for a solid or too short shoulder, or a narrower nose bore.
 fn fit_bay_to_shoulder(rocket: &mut Rocket, id: PartId, nose: &Part, tube: PartId) -> bool {
     let Some(InternalKind::Coupler { thickness, .. }) = rocket.internal(id).map(|p| p.kind.clone()) else { return false };
     let shoulder = nose.shoulder_aft;
@@ -356,9 +341,8 @@ pub enum NoseJoint {
 /// Why a coupler at a shouldered nose cone's joint is not sized to the nose.
 pub const NOSE_SHOULDERED: &str = "The nose cone's shoulder already joins it to the tube; coupler left at its set length";
 
-/// A new coupler `id` that straddles the joint between the nose cone and the body tube behind it is sized for that joint: one body
-/// diameter into the tube, and into the nose as deep as the nose's bore (the outer profile less its wall) still takes the coupler's
-/// outer diameter, less [`NOSE_CLEARANCE`]. It is held by the tube. Couplers anywhere else, and a nose with a shoulder, are left alone.
+/// A new coupler `id` straddling the nose-to-tube joint is sized for it: a body diameter into the tube and as deep into the nose as
+/// its bore allows, less [`NOSE_CLEARANCE`]; held by the tube. Other couplers and noses with a shoulder are left alone.
 pub fn fit_coupler_to_nose(rocket: &mut Rocket, id: PartId) -> NoseJoint {
     let Some(InternalKind::Coupler { outer_diameter, thickness, bay, .. }) = rocket.internal(id).map(|p| p.kind.clone()) else { return NoseJoint::Elsewhere };
     let parent = rocket.internal(id).map_or(id, |p| p.parent);
@@ -485,9 +469,8 @@ pub fn host_inner(rocket: &Rocket, host: PartId) -> Option<f64> {
     Some(part.inner_diameter_at(part.kind.length() / 2.0))
 }
 
-/// Where a click puts an internal part of `kind` in `host`: aft flush for tubes and rings (rings stack fore of each
-/// other, around a motor mount if there is one), the fore end for bulkheads, couplers and ejection charges (a second charge goes
-/// aft), and recovery gear and avionics stacked aft of whatever recovery gear and avionics are already in the tube.
+/// Where a click puts an internal part of `kind` in `host`: aft flush for tubes and rings, the fore end for bulkheads, couplers and
+/// charges (a second charge aft), recovery gear and avionics stacked aft of those already there.
 pub fn default_offset(rocket: &Rocket, host: PartId, kind: &InternalKind) -> f64 {
     let Some(part) = rocket.part(host) else {
         return 0.0;
@@ -595,9 +578,8 @@ fn selected_pod(rocket: &Rocket, selection: Selection) -> Option<PartId> {
     rocket.pod_of(id).map(|p| p.id).or_else(|| rocket.is_pod(id).then_some(id))
 }
 
-/// The target of a click on an axial row. With a part of a pod selected it is that pod (right behind the selected part when
-/// valid, else the pod's last valid node); otherwise it is the core ([`click_node`]); when the core cannot take the part (a
-/// second nose cone) the first pod that can.
+/// The target of a click on an axial row: the selected part's pod (behind it, else its last valid node), otherwise the core
+/// ([`click_node`]), or the first pod that can take it when the core cannot (a second nose cone).
 pub fn click_target(rocket: &Rocket, selection: Selection, kind: &PartKind) -> Option<ClickTarget> {
     if let Some(pod) = selected_pod(rocket, selection) {
         let nodes = rocket.nodes_for_pod(pod, kind);

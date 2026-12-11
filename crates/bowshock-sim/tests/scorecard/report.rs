@@ -556,8 +556,7 @@ fn flights_section(run: &Run) -> String {
 }
 
 /// The text of `docs/validation.md`.
-/// The calibration section: the result of the fit (`data/aero-calibration.json`), the model-form scale `tau` per band with the coverage of its intervals, and the apogee
-/// intervals against the measured flights (`level3.json`). Method and evidence: `docs/aero-calibration.md`.
+/// The calibration section: the fit (`data/aero-calibration.json`), model-form scale `tau` per band and apogee intervals against measured flights (`level3.json`).
 fn calibration_section() -> String {
     let read = |path: PathBuf| std::fs::read_to_string(path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
     let Some(cal) = read(super::calibrate::json_path()) else { return "No calibration file (`crates/bowshock-sim/data/aero-calibration.json`).\n".to_string() };
@@ -715,9 +714,8 @@ pub fn compare(old: &Value, new: &Value) -> String {
     out
 }
 
-/// How often the logged steady descent rate falls inside the model's own band of it (`descent::RateBand`): the calibration check of the canopy drag-area spread. **Not a fit**: the spread
-/// ([`bowshock_sim::CANOPY_CDA_SIGMA`]) is sized from published data (its doc comment); this counts what lands inside, once, and the previous value of the app's spread is shown for
-/// comparison. An ideal band holds 68 % and 90 %.
+/// How often the logged steady descent rate falls inside the model's band of it (`descent::RateBand`): a check of the canopy drag-area spread
+/// ([`bowshock_sim::CANOPY_CDA_SIGMA`]), not a fit; an ideal band holds 68 % and 90 %.
 fn descent_coverage(rows: &[&descent::DescentRow]) -> String {
     let rows: Vec<descent::DescentRow> = rows.iter().map(|r| (*r).clone()).collect();
     let mut s = String::from(

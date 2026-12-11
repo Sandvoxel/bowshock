@@ -1,6 +1,5 @@
-//! Dashed 1 px frames. iced borders are solid, so the kit's dashed looks (disabled buttons, `auto` fields, pick targets,
-//! linked-sibling brackets) are drawn as rows of small quads, either directly from a widget's `draw` with [`draw`] or as
-//! a [`Frame`] layered over another element in a `stack!`.
+//! Dashed 1 px frames, drawn as rows of small quads because iced borders are solid: directly with [`draw`], or as a
+//! [`Frame`] layered over another element.
 
 use iced::advanced::layout;
 use iced::advanced::renderer;
@@ -41,11 +40,7 @@ pub fn draw<R: renderer::Renderer>(renderer: &mut R, bounds: Rectangle, color: C
     }
 }
 
-/// A transparent element that draws a dashed frame over its whole area; layer it over a control with `stack!`.
-///
-/// ```ignore
-/// stack![button, dashed::frame(|t| t.line_200)]
-/// ```
+/// A transparent element drawing a dashed frame over its whole area; layer it over a control with `stack!`.
 pub struct Frame {
     pick: fn(&Tokens) -> Color,
 }

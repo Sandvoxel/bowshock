@@ -1,19 +1,5 @@
-//! Scripted solves for screenshots and tests: a developer hook, not a feature.
-//!
-//! A real solve of the example takes minutes and the headless driver (`bowshock drive`) waits for every running task before its
-//! next step, so a screenshot of a solve *in progress* cannot be taken from a real one. With `BOWSHOCK_CFD_DEMO` set to a comma
-//! separated list of [`Demo`] names, the next solves the screen starts play a scripted stream of the same [`cfd::Event`]s the
-//! worker would send (the screen cannot tell them apart) instead of running the solver, one name per solve:
-//!
-//! ```text
-//! BOWSHOCK_CFD_DEMO=mid cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/cfd-progress.drive out/cfd-progress
-//! ```
-//!
-//! The numbers are made up (a smooth transonic drag rise, iteration counts of the order the HANDOFF reports, one point that hits
-//! the iteration cap) and so are the flow fields (`synthetic_field`: a cone shock, a stagnation region, a shoulder expansion and a
-//! wake painted on the real grid of the body); nothing here comes from the solver. `mid` plays the picture of the point in flight
-//! (at iterations 0, 500 and 1 000) and `done` the final field of every point. The real event stream is covered by the ignored tests
-//! of [`super::cfd`].
+//! Scripted solves for screenshots and tests, a developer hook: with `BOWSHOCK_CFD_DEMO` set to a comma-separated list of [`Demo`] names, the next solves play a made-up stream of the same
+//! [`cfd::Event`]s the worker would send (numbers and flow fields invented, nothing from the solver) so a solve in progress can be photographed; one name per solve.
 
 use std::collections::VecDeque;
 
@@ -153,9 +139,8 @@ fn fixture3d() -> Option<&'static Arc<solver::Field3>> {
         .as_ref()
 }
 
-/// A made-up 3D field after `iteration` iterations at `mach` and `alpha_deg`: the fixture's flow with its velocities scaled to the Mach
-/// number, its disturbance (the part of the state and the wall pressures that differ from the free stream) scaled with the angle of
-/// attack over the fixture's and with how far the solve has got (settled from iteration 2 000). Nothing here is solved.
+/// A made-up 3D field after `iteration` iterations at `mach` and `alpha_deg`: the fixture's flow with velocities scaled to the Mach number and its disturbance
+/// from the free stream scaled with the angle over the fixture's and with how far the solve has got (settled from iteration 2 000). Nothing is solved.
 fn fixture_field(mach: f64, alpha_deg: f64, iteration: usize) -> Option<Arc<solver::Field3>> {
     let base = fixture3d()?;
     let develop = if iteration >= 2000 { 1.0 } else { 1.0 - (-(iteration as f64) / 700.0).exp() } as f32;
@@ -185,10 +170,8 @@ fn fixture_field(mach: f64, alpha_deg: f64, iteration: usize) -> Option<Arc<solv
     Some(Arc::new(f))
 }
 
-/// A made-up flow field of the body of `job` at `mach` after `iteration` iterations, on the grid the real solver would use: a cone
-/// shock (a bow shock for M just above 1, none below), the stagnation region at the nose, the suction at the shoulder, a thin
-/// boundary layer and a dead-water wake behind the base. It is shaped like a flow, not computed from one; its shock grows out of the
-/// body as the iterations go (settled from about 2 000).
+/// A made-up flow field of the body of `job` at `mach` after `iteration` iterations, on the real solver's grid: a cone shock (a bow shock just above Mach 1, none below),
+/// nose stagnation, shoulder suction, a thin boundary layer and a base wake; shaped like a flow, not computed, its shock growing out of the body (settled from about 2 000).
 fn synthetic_field(job: &Job, mach: f64, iteration: usize) -> Option<Arc<solver::Field3>> {
     let mut f = solver::Analysis::legacy(&job.plan.body)
         .ok()?
@@ -363,7 +346,7 @@ struct Shape {
     end: End,
 }
 
-pub enum End {
+enum End {
     /// The solve is over, with its table.
     Finished,
     /// The solve is cancelled.

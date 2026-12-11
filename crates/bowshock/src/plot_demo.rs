@@ -1,18 +1,5 @@
-//! Synthetic data and a self-contained showcase of the plot widgets for the gallery: a Simulate flight with its events
-//! strip and ground track, a three-flight comparison, an Analyze sweep over Mach (static margin, CP/CG, stacked Cd)
-//! and a dispersion ground track.
-//!
-//! The flights come from a tiny 1-D point-mass model (thrust, quadratic drag, drogue and main descent), so the curves
-//! have the right shapes and magnitudes; they are not a simulation of anything.
-//!
-//! ```ignore
-//! // state
-//! showcase: plot::demo::Showcase,
-//! // update
-//! Message::Plots(m) => self.showcase.update(m),
-//! // view (one of the sections)
-//! self.showcase.view(Section::Simulate).map(Message::Plots)
-//! ```
+//! Synthetic data and a showcase of the plot widgets for the gallery: a flight with events and ground track, a three-flight comparison,
+//! a Mach sweep and a dispersion track. Flights come from a tiny 1-D point-mass model: right shapes, not a simulation.
 
 use iced::widget::{column, container, row, text};
 use iced::{Element, Length, Widget};

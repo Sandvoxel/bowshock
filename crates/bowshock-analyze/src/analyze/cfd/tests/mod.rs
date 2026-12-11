@@ -25,6 +25,10 @@ pub(super) fn example() -> (Rocket, Vehicle) {
     let vehicle = from_model::vehicle(&rocket, &MotorDb::bundled(), Phase::Full).unwrap();
     (rocket, vehicle)
 }
+/// A job of `plan` for this computer alone: stage 1, no stability or power-on part (set those with struct update).
+pub(super) fn job_for(plan: Plan, altitude: f64, nodes: Vec<f64>, grid: CfdGrid) -> Job {
+    Job { plan, altitude, nodes, stage: 1, grid, compute: Default::default(), cpu_only: false, stability: Vec::new(), power_on: Vec::new() }
+}
 pub(super) fn lift_table(key: u64) -> CfdLiftTable {
     // CN(2°) = 0.1 and 0.2 at M 0.8 and 2.0; CP 1.0 / 1.4 m
     let p = |mach: f64, alpha_deg: f64, cn: f64, x_cp: f64| bowshock_model::CfdLiftPoint {

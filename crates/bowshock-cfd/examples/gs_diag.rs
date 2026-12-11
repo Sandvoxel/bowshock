@@ -1,19 +1,12 @@
-//! G-S diagnosis (DESIGN3D item 52): one side of the sector-vs-half comparison with its stop rule under control, the drag parts and the history of CA, and a node-by-node
-//! comparison of the sector grid with the half domain's.
-//!
-//! ```text
-//! gs_diag grid <n> [chord|-] [across]                     CPU only: the two grids of the G-S gate (Coarse tier) compared
-//! gs_diag run <sector|half> <n> <mach> [--chord C] [--across A] [--iters N] [--drift-tol X] [--sub S] [--cfl C] [--ext]
-//! ```
-//! `--iters N` runs exactly `N` iterations (every stop rule off); `--drift-tol X` keeps the default rules with that drift tolerance; `--ext` is the df32 precision. GPU runs
-//! need `BOWSHOCK_WEDGE_BACKEND=gpu`.
+//! G-S diagnosis: one side of the sector-vs-half comparison with its stop rule under control (`--iters N` exact iterations, `--drift-tol X`, `--ext` df32), the drag parts, the CA history and a node-by-node grid comparison; GPU runs need `BOWSHOCK_WEDGE_BACKEND=gpu`.
+//! `gs_diag grid <n> [chord|-] [across]` (CPU, the two Coarse-tier grids compared); `gs_diag run <sector|half> <n> <mach> [--chord C] [--across A] [--iters N] [--drift-tol X] [--sub S] [--cfl C] [--ext]`
 #[path = "../tests/fin_gates/common.rs"]
 mod common;
 
-use bowshock_cfd::engine::case3::{Case3, WallFlow};
-use bowshock_cfd::engine::grid3::{body_grid3, Domain3, FinPhase, Fins3};
-use bowshock_cfd::engine::run3::{wall_samples, Wall};
-use bowshock_cfd::solver::grid3::Grid3;
+use bowshock_cfd::engine::three_d::case::{Case3, WallFlow};
+use bowshock_cfd::engine::three_d::grid::{body_grid3, Domain3, FinPhase, Fins3};
+use bowshock_cfd::engine::three_d::run::{wall_samples, Wall};
+use bowshock_cfd::solver::three_d::grid::Grid3;
 use common::{tier, Session, TierKind};
 use std::f64::consts::PI;
 
@@ -50,7 +43,7 @@ fn polar(p: [f64; 3]) -> (f64, f64) {
 fn fin_boxes(g: &Grid3) -> Vec<(std::ops::Range<usize>, std::ops::Range<usize>, std::ops::Range<usize>)> {
     g.solid
         .iter()
-        .filter(|b| matches!(g.part_of(b.i.start, b.j.start, b.k.start), Some(bowshock_cfd::solver::grid3::Part::Fin(_))))
+        .filter(|b| matches!(g.part_of(b.i.start, b.j.start, b.k.start), Some(bowshock_cfd::solver::three_d::grid::Part::Fin(_))))
         .map(|b| (b.i.clone(), b.j.clone(), b.k.clone()))
         .collect()
 }
@@ -195,9 +188,8 @@ fn run(args: &[String]) {
     }
 }
 
-/// The pressure drag of the fin faces by fin (the fin nearest in azimuth), each as `N x` the force of one whole fin on `pi/4`: the half fin on a symmetry plane counts twice,
-/// a whole fin once, so the entries of a sector and of a half domain are comparable fin by fin and their mean is the `fin_*` part. The wall pressures are those of the device
-/// state downloaded at the end of the run (the instantaneous state, not an average).
+/// The pressure drag of the fin faces by fin (the fin nearest in azimuth), each as `N x` the force of one whole fin on `pi/4` (a half fin on a symmetry plane counts twice), so sector and half-domain entries compare fin by fin;
+/// the wall pressures are those of the device state downloaded at the end of the run.
 fn per_fin(case: &Case3, n: u32, s: &Session) {
     #[cfg(feature = "gpu")]
     if let Session::Gpu(r) = s {

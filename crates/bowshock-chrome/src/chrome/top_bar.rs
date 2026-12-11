@@ -1,14 +1,5 @@
-//! The top bar (design/components/Navigation, BuilderScreen): logo and name, the File / Edit / View menu labels, the rocket's
-//! title (the one place to rename it) with its dirty marker, undo and redo, the Build / Simulate / Analyze switch in the centre, the
-//! Preferences button and the one Run control. The theme and the units are set in Preferences only.
-//!
-//! Beside the logo, the **pre-alpha** chip says the predictions are to be checked independently (its tooltip; a click opens
-//! Preferences > About); while a newer release is known, an **Update** chip sits before undo and opens the same page.
-//!
-//! The Run control is the same button on every screen and the Simulate tab only navigates: *Run* flies every flight in the
-//! background (F5); its caret appears only when there is a choice to make (two or more flights or configurations); in Analyze,
-//! which computes by itself, it is a quiet secondary button reading *Run flights* and has no caret; with nothing to fly it is
-//! disabled and says why.
+//! The top bar (design/components/Navigation): logo, menu labels, the rocket's title with its dirty marker, undo and redo,
+//! the Build / Simulate / Analyze switch, Preferences and the one Run control (F5; its caret only when there is a choice).
 
 use iced::widget::{canvas, container, row, stack, text, text_input, Space};
 use iced::{Background, Center, Color, Element, Fill, Theme, Widget};
@@ -89,9 +80,8 @@ const TITLE_MIN_W: f32 = 84.0;
 const TITLE_CHAR_W: f32 = 7.9;
 const TITLE_PAD: f32 = 8.0;
 
-/// The rocket's name as an inline field: the one place to rename it (the inspector shows it, it does not edit it). Typing is one
-/// undo step; an empty name shows the file's name (or `untitled`) as its placeholder. The field is as wide as its text, so a long
-/// name is never clipped to a few letters.
+/// The rocket's name as an inline field, the one place to rename it. Typing is one undo step; an empty name shows the file's
+/// name (or `untitled`) as placeholder. The field is as wide as its text.
 fn title_field<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let name = ctx.doc.rocket().name.as_str();
     let placeholder: &'a str = ctx.doc.path().and_then(|p| p.file_stem()).and_then(|s| s.to_str()).unwrap_or(UNTITLED);

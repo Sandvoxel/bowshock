@@ -1,15 +1,5 @@
-//! The bundled catalog as editable text, and how it is packed into the [`store`] container the library embeds.
-//!
-//! A catalog directory (`data/parts` in the `bowshock-data` submodule) holds
-//!
-//! ```text
-//! SOURCE.toml        generated = "<ISO-8601 UTC>": when the snapshot was built (`Catalog::generated`)
-//! <vendor>.jsonl     the vendor's rows, one JSON object per line (the row schema of `catalog.json`), sorted by id
-//! ```
-//!
-//! `build.rs` and the `pack_parts` command call [`pack_file`]; `split_catalog` calls [`write_dir`] with the rows the pipeline's
-//! `catalog.json` yields (see [`split`](crate::split)). A malformed line is reported with its file and line
-//! ([`CatalogError::Source`]).
+//! The bundled catalog as editable text (`SOURCE.toml` plus one `<vendor>.jsonl` per vendor, rows sorted by id) and its
+//! packing into the [`store`] container.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};

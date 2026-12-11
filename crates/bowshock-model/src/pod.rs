@@ -1,27 +1,9 @@
-//! Pods: radial bodies standing parallel to the core, like the boosters, pods and strap-ons of a multi-body rocket (Niskanen 2009
-//! section 2.3 on clustering; KSP's radially attached parts).
-//!
-//! A pod set is a [`RadialPart`] of kind [`RadialKind::Pod`]: it has the symmetry group of every radial part (count, start
-//! angle, per-copy angles), sits on a core part at an offset along it and stands `gap` clear of the parent's surface. Its own
-//! parts live in its [`PodBody`] — an axial stack plus the radial (fins) and internal parts on and in it — in the rocket's one
-//! id space. Each copy is the same body rotated about the core axis: a copy at angle `a` has its axis `axis_radius` from the core
-//! axis in direction `a` (0 is +Y, increasing towards +X, as for every radial part), and the body's own angle 0 is the direction
-//! away from the core.
-//!
-//! Everything that edits or reads a part in a pod goes through the same [`Rocket`] methods as a part of the core: the rocket
-//! finds the pod holding the id and runs the call on the body as a small rocket of its own ([`Rocket::pod_rocket`]), so a pod's
-//! nose, tubes, transitions, fins and internals follow exactly the rules of the core's. A body's stations start at its own fore
-//! face; the pod's [`station`](PodFrame::station) puts them on the rocket's.
-//!
-//! Limits of this version: pods do not nest (a pod stands on a part of the core), the copies of a pod cannot be detached from the
-//! group (their parts would need new ids), and a motor mount inside a pod holds no motor (configurations and stages see the core).
-//! Mass, CG and inertias include every copy ([`Rocket::component_mass`]), taking each copy's mass about the core axis by the
-//! parallel-axis theorem; a pod part's mass and CG overrides are per copy.
+//! Pods: radial bodies parallel to the core (boosters, strap-ons; Niskanen 2009 section 2.3). A pod set is a [`RadialPart`] of kind
+//! [`RadialKind::Pod`] whose parts live in a [`PodBody`] and are edited through [`Rocket`] methods as a small rocket of its own.
 
-use crate::config::Configuration;
-use crate::geometry::{NoseShape, Part, PartKind, PodBody, RadialKind, RadialPart};
-use crate::internal::{InternalKind, InternalPart};
-use crate::rocket::{InsertError, Rocket};
+use crate::geometry::{NoseShape, Part, PartKind, PodBody, RadialKind, RadialPart, MAX_COUNT};
+use crate::internal::InternalPart;
+use crate::rocket::{InsertError, RadialError, Rocket};
 use crate::PartId;
 
 /// Where a pod stands in the rocket: the numbers a mesh or a flight model needs to place its copies.
@@ -37,9 +19,8 @@ pub struct PodFrame {
 }
 
 impl PodBody {
-    /// A pod body for a core whose booster tube is `parent_diameter` wide and `parent_length` long: a tangent-ogive nose and a
-    /// body tube, half the diameter and 0.6 of the length of the parent, with placeholder ids that the rocket replaces when the
-    /// pod is placed ([`Rocket::attach_radial`]).
+    /// A pod body for a parent tube `parent_diameter` wide and `parent_length` long: a tangent-ogive nose and a body tube, half the
+    /// diameter and 0.6 of the length of the parent, with placeholder ids that [`Rocket::attach_radial`] replaces.
     pub fn standard(parent_diameter: f64, parent_length: f64) -> PodBody {
         let diameter = (0.5 * parent_diameter).max(0.01);
         let nose = Part::new(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 3.0 * diameter, diameter, tip_radius: 0.0 });
@@ -88,26 +69,21 @@ impl PodBody {
         PodBody { parts: vec![part], radials, internals }
     }
 
-    /// Whether air flows through the body: it has axial parts, every one a body tube (no nose cone, no transition, so no
-    /// closed fore or aft end), and nothing inside the tubes (no bulkhead, ring, motor mount or recovery gear to block or fill
-    /// the bore). Such a pod is aerodynamically a tube fin set, not a body: the simulation gives
-    /// it the ring-airfoil lift, the through-flow pressure drag and no base drag (see `bowshock_sim::tube_fins`). A pod with a
-    /// nose but an open aft end is still a body.
+    /// Whether air flows through the body: only body tubes and nothing inside them. Such a pod is aerodynamically a tube fin set
+    /// (ring-airfoil lift, through-flow drag, no base drag; see `bowshock_sim::tube_fins`); a nosed pod is still a body.
     pub fn is_open_tube(&self) -> bool {
         !self.parts.is_empty() && self.internals.is_empty() && self.parts.iter().all(|p| matches!(p.kind, PartKind::BodyTube { .. }))
     }
 }
 
 impl Rocket {
-    /// Places a pod of `count` copies of `body` on core part `parent`, the first at `angle`, keeping the ids of everything in the
-    /// body (a part moved out of the stack or out of another pod). Refused if an id is in use, if a radial part of the body is a
-    /// pod, or if `parent` is not a part of the core. Returns the pod set's id.
-    pub fn attach_pod_keeping_ids(&mut self, parent: PartId, offset: f64, angle: f64, count: u8, body: PodBody) -> Result<PartId, crate::rocket::RadialError> {
-        use crate::rocket::RadialError;
+    /// Places a pod of `count` copies of `body` on core part `parent`, the first at `angle`, keeping the body's ids. Refused if an
+    /// id is in use, the body holds a pod, or `parent` is not a core part. Returns the pod set's id.
+    pub fn attach_pod_keeping_ids(&mut self, parent: PartId, offset: f64, angle: f64, count: u8, body: PodBody) -> Result<PartId, RadialError> {
         if self.index_of(parent).is_none() {
             return Err(RadialError::NoSuchParent);
         }
-        if count == 0 || count > crate::MAX_COUNT {
+        if count == 0 || count > MAX_COUNT {
             return Err(RadialError::BadCount);
         }
         if body.radials.iter().any(|r| r.kind.is_pod())
@@ -126,33 +102,7 @@ impl Rocket {
 
     /// A small rocket made of a pod body, ids kept, for running the ordinary rules on it.
     pub(crate) fn from_body(body: PodBody, next_id: PartId) -> Rocket {
-        Rocket {
-            name: String::new(),
-            designer: String::new(),
-            parts: body.parts,
-            radials: body.radials,
-            internals: body.internals,
-            next_id,
-            configs: vec![Configuration::new(0, "")],
-            active_config: 0,
-            next_config_id: 1,
-            notes: std::collections::BTreeMap::new(),
-            sourcing: std::collections::BTreeMap::new(),
-            flights: Vec::new(),
-            formulas: Vec::new(),
-            bands: crate::bands::StabilityBands::default(),
-            plots: crate::flights::PlotLayout::default(),
-            plot_views: Vec::new(),
-            cfd: crate::cfd::CfdStore::default(),
-            separation_joints: std::collections::BTreeMap::new(),
-            recovery: crate::recovery::RecoveryChoices::default(),
-            assemblies: Vec::new(),
-            instances: Vec::new(),
-            stand_in: None,
-            carried: crate::carried::Carried::default(),
-            info: crate::meta::DocInfo::default(),
-            check_overrides: std::collections::BTreeMap::new(),
-        }
+        Rocket { parts: body.parts, radials: body.radials, internals: body.internals, next_id, flights: Vec::new(), ..Rocket::default() }
     }
 
     fn into_body(self) -> PodBody {
@@ -191,10 +141,8 @@ impl Rocket {
         self.radials.iter().filter(|r| r.kind.is_pod())
     }
 
-    /// A copy of the pod `pod` as a rocket of its own: its parts, radial parts and internal parts with their ids, stations from
-    /// the pod's fore face. Reading it is the way to apply the usual rocket queries (stations, [`Rocket::part_span`],
-    /// [`Rocket::component_mass`], ...) to a pod; edit through the outer rocket instead, which keeps ids and offsets consistent.
-    /// `None` if `pod` is not a pod set.
+    /// A copy of the pod `pod` as a rocket of its own, ids kept and stations from the pod's fore face, for applying rocket queries
+    /// ([`Rocket::part_span`], ...) to it; edit through the outer rocket instead. `None` if `pod` is not a pod set.
     pub fn pod_rocket(&self, pod: PartId) -> Option<Rocket> {
         let body = self.radial(pod)?.kind.pod_body()?;
         Some(Rocket::from_body(body.clone(), self.next_id))
@@ -272,9 +220,8 @@ impl Rocket {
         sub.nodes_for(kind).into_iter().map(|(i, z)| (i, z + z0)).collect()
     }
 
-    /// The pods where `kind` may be inserted, each with its valid nodes (see [`Rocket::nodes_for_pod`]). A nose cone is valid at
-    /// the fore node of every pod body that has none, a tail cone at the aft node of any body: the rule of the core, applied to
-    /// each body stack of the rocket.
+    /// The pods where `kind` may be inserted, each with its valid nodes ([`Rocket::nodes_for_pod`]): the core's ordering rules
+    /// applied to each pod body.
     pub fn pod_targets(&self, kind: &PartKind) -> Vec<(PartId, Vec<(usize, f64)>)> {
         self.pods().map(|p| (p.id, self.nodes_for_pod(p.id, kind))).filter(|(_, nodes)| !nodes.is_empty()).collect()
     }
@@ -312,7 +259,7 @@ impl Rocket {
                 return Err(format!("pod {} has a negative or non-finite size", pod.id));
             }
             for r in &body.radials {
-                if !body.parts.iter().any(|p| p.id == r.parent) || r.count == 0 || r.count > crate::MAX_COUNT {
+                if !body.parts.iter().any(|p| p.id == r.parent) || r.count == 0 || r.count > MAX_COUNT {
                     return Err(format!("radial part {} in pod {} is on a part that is not in the pod", r.id, pod.id));
                 }
             }
@@ -329,12 +276,6 @@ impl Rocket {
     pub fn is_pod(&self, id: PartId) -> bool {
         self.radial(id).is_some_and(|r| r.kind.is_pod())
     }
-
-    /// The motor-mount flag of an internal tube inside a pod does nothing in this version; this lists those mounts so a UI can
-    /// say so.
-    pub fn pod_motor_mounts(&self) -> Vec<PartId> {
-        self.pod_internals().filter(|p| matches!(p.kind, InternalKind::InnerTube { motor_mount: true, .. })).map(|p| p.id).collect()
-    }
 }
 
 #[cfg(test)]
@@ -343,7 +284,7 @@ mod tests {
     use crate::bulkhead::{Bulkhead, Hole};
     use crate::geometry::{FinSection, RadialKind};
     use crate::handles::Dim;
-    use crate::rocket::RadialError;
+    use crate::internal::InternalKind;
     use std::f64::consts::PI;
 
     fn core() -> (Rocket, PartId, PartId) {

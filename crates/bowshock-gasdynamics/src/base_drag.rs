@@ -1,8 +1,7 @@
 //! Empirical base drag of a blunt base in free flight.
 
-/// Base drag coefficient of a blunt base in free flight, referenced to the base area: 0.12 + 0.13 M^2 for M < 1 and
-/// 0.25 / M for M >= 1 (S. Niskanen, "Development of an Open Source model rocket simulation software", M.Sc. thesis,
-/// Helsinki University of Technology, 2009, base drag, eq. 3.94, after Fleeman, *Tactical Missile Design*).
+/// Base drag of a blunt base in free flight on the base area: `0.12 + 0.13 M^2` for M < 1, `0.25 / M` for M >= 1
+/// (Niskanen, M.Sc. thesis, Helsinki Univ. of Technology, 2009, eq. 3.94, after Fleeman).
 pub fn base_drag_coefficient(mach: f64) -> f64 {
     if mach < 1.0 {
         0.12 + 0.13 * mach * mach

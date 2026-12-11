@@ -1,9 +1,5 @@
-//! The lower centre: the candidates of the selected part as a table (in the manner of Simulate's tables: fixed number columns,
-//! right-aligned mono numbers, the unit in the column title), with its toolbar. A flat part cut from composite plate (G10,
-//! carbon) lists that plate with prices; one cut from the user's own wood stock, or sent out as DXF, gets a card saying what
-//! to cut and which parts share the stock. A bay selected as a whole lists its components, each a way in to that component's own
-//! source; a bay's rod or bolt gets a card saying what to ask for at the hardware store. Under it, the action bar: what the hovered or picked product does to the design, and
-//! the buttons that use it.
+//! The lower centre: the selected part's candidates as a table, its cards (cut and print notes, a bay's components), and the
+//! action bar for the hovered or picked product.
 
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_input, Space};
 use iced::{mouse, Background, Element, Fill, Length, Theme, Widget};

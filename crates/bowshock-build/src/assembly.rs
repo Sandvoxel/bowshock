@@ -1,27 +1,5 @@
-//! Assemblies in the app: grouping the selection, the commands on an instance and the one rule that keeps members whole.
-//!
-//! The document layer is `bowshock_model::assembly` (`Rocket::group`, `place`, `move_instance`, ...). Here, in the order a
-//! person meets them:
-//!
-//! * **Group / Ungroup** (Edit menu, Cmd/Ctrl+G and Shift+Cmd/Ctrl+G, the Inspector's panel, the shelf): one undo step each, an
-//!   [`AssemblyError`] changes nothing and is shown in the status strip in the error's own words.
-//! * **An instance is one thing.** Selecting any member selects the whole instance ([`Ctx::select_one`], [`Ctx::toggle_part`]);
-//!   [`Ctx::selected_instance`] says when the selection is exactly one. A double click opens one member on its own
-//!   ([`Ctx::peeked`]), which the inspector shows read-only.
-//! * **Members are never edited directly.** The model leaves the setters alone and the UI asks [`Ctx::is_member`] at the few
-//!   places a selection becomes an edit: [`refuse_member`] is the answer they all use (the status strip says
-//!   `Part of <name>. Ungroup to edit.`). Their list is in `ARCHITECTURE.md`.
-//! * **Moving** an instance is a drag (`app::drag`): it rides the ordinary axial / radial / internal carries.
-//! * **The library** (`app::library`): grouping writes the definition to the library folder; the shelf's `Library` section lists it;
-//!   a newer library version marks the `This rocket` tile and [`update`] / [`update_all`] bring the rocket up to it
-//!   (`Rocket::update_assembly`, one undo step); [`rename`] on a rocket copy that came from the library writes the new name back;
-//!   [`add_to_library`], [`library_rename`], [`library_duplicate`] and [`library_delete`] are the library side of the tile menu.
-//! * **Edit** opens an assembly as a document of its own ([`edit`]): a second Bowshock on its `.bowasm` file, or (headless, tests) this
-//!   window as a recent file (`Request::OpenRecent`). The document is `AssemblyDef::to_rocket`; [`AssemblyDoc`](bowshock_app_core::document::AssemblyDoc) remembers which assembly it is and the file
-//!   Save writes (`files::save_assembly`). The stand-in host tube of such a document is locked like a member ([`Ctx::is_member`]).
-//!
-//! A definition is *saved* once it exists; the shelf at the foot of the parts bin lists the definitions of the open document
-//! (`This rocket`) and of the library (`Library`) with the instances placed of each.
+//! Assemblies in the app: grouping the selection, the commands on an instance and the rule that keeps members whole.
+//! The document layer is `bowshock_model::assembly`; moving an instance is a drag (`drag`), the library is `app::library`.
 
 use crate::build::BuildCtx;
 
@@ -350,9 +328,8 @@ pub fn add_to_library(ctx: &mut Ctx, identity: &AssemblyId) -> bool {
     saved
 }
 
-/// Renames the library's copy of `identity` (the library only: rockets keep the name they have until they are updated). The name is
-/// part of the definition, so the version goes up and the rockets holding the old name show the update mark. An empty name is refused
-/// quietly.
+/// Renames the library's copy of `identity` (the library only; rockets keep their name until updated). The version goes up; an
+/// empty name is refused quietly.
 pub fn library_rename(ctx: &mut Ctx, identity: &AssemblyId, name: &str) {
     let name = name.trim();
     let Some(mut def) = ctx.library.def(identity).cloned() else { return };
@@ -397,11 +374,8 @@ pub fn library_delete(ctx: &mut Ctx, identity: &AssemblyId) -> bool {
     }
 }
 
-/// `Edit`: opens assembly `identity` as a document of its own. The library's file is what is edited; an assembly of this rocket the
-/// library lacks is added to it first. The windowed app starts a second Bowshock on the file (this window is not touched; it picks the
-/// change up when it is focused again, shows the update mark and waits for `Update`); where that is not done (headless runs, tests) the
-/// assembly opens in this window, asking about unsaved changes first: the file to open here is returned for the app to open as a
-/// recent file.
+/// `Edit`: opens assembly `identity` as a document of its own, adding it to the library first if needed. The windowed app starts a
+/// second Bowshock on the file; otherwise the file to open here is returned for the app to open as a recent file.
 #[must_use]
 pub fn edit(ctx: &mut BuildCtx<'_>, identity: &AssemblyId) -> Option<PathBuf> {
     ctx.library.refresh();

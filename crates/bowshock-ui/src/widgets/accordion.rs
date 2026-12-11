@@ -1,23 +1,5 @@
-//! Accordion (design/components/Inspector, revamped): numbered sections of which one is open at a time. A closed section is a
-//! single row: chevron, `02 POSITION` and a one-line summary of its values at the right; an open one shows its fields below the
-//! row. Which section is open is remembered per **key** (a part type, an analysis), so selecting another part of the same type
-//! comes back as it was left.
-//!
-//! The screen owns an [`Accordion`] in its state, routes [`Message`] to [`Accordion::update`] and builds the view each frame:
-//!
-//! ```ignore
-//! // state:   accordion: Accordion
-//! // message: Section(accordion::Message)  ->  self.accordion.update(m)
-//! self.accordion.view(
-//!     "fin_set",                       // key: one memory per part type
-//!     Some("geometry"),                // open the first time this key is seen
-//!     vec![
-//!         Section::new("geometry", "Geometry", "Root 120 · Span 76.2", || vec![ /* fields */ ]),
-//!         Section::new("position", "Position", "Top of Body tube", || vec![ /* fields */ ]),
-//!     ],
-//!     Message::Section,
-//! )
-//! ```
+//! Accordion (design/components/Inspector): numbered sections, one open at a time. A closed section is one row (chevron,
+//! `02 POSITION`, summary); the open section is remembered per key (a part type, an analysis).
 
 use std::collections::HashMap;
 
@@ -61,9 +43,8 @@ impl Accordion {
         self.open.get(key).copied().unwrap_or(default)
     }
 
-    /// The sections as an accordion for `key`: numbered in the order given, the open one expanded, a hairline above every head but
-    /// the first. `default_open` is the open section until the user chooses; `wrap` lifts [`Message`] into the screen's message.
-    /// Only the open section's `body` closure is run.
+    /// The sections as an accordion for `key`: numbered in order, the open one expanded. `default_open` is open until the user
+    /// chooses; `wrap` lifts [`Message`]. Only the open section's `body` closure runs.
     pub fn view<'a, M: Clone + 'a>(
         &self,
         key: &'static str,
@@ -103,9 +84,8 @@ pub struct Section<'a, M> {
 }
 
 impl<'a, M> Section<'a, M> {
-    /// A section: `id` is its stable name inside the accordion (what is remembered), `title` the head (shown uppercase),
-    /// `summary` the one line shown while it is closed (`Root 120 · Span 76.2`; empty for none), and `body` builds its fields
-    /// when it is open.
+    /// A section: stable `id` (what is remembered), `title` (shown uppercase), one-line `summary` shown while closed, and a
+    /// `body` that builds its fields when open.
     pub fn new(id: &'static str, title: &'a str, summary: impl Into<String>, body: impl FnOnce() -> Vec<Element<'a, M>> + 'a) -> Self {
         Section { id, title, summary: summary.into(), tone: Tone::Faint, picking: false, body: Box::new(body) }
     }

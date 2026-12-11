@@ -1,10 +1,5 @@
-//! The data registry: one folder per configuration under `tests/data/validation/`, each with
-//!
-//! * `geometry.toml`: the vehicle(s) the data were measured on and the split (`training`, `holdout` or `sealed`);
-//! * `data.csv`: `quantity,mach,alpha_deg,value,uncertainty,reynolds,notes`, one measured value per row;
-//! * `source.md`: where the numbers come from, how they were read, what is uncertain, and the line `**Split:** training|holdout|sealed`.
-//!
-//! The schema is documented in `docs/validation.md` ("The registry").
+//! The data registry: one folder per configuration under `tests/data/validation/` with `geometry.toml` (vehicles, split), `data.csv`
+//! (`quantity,mach,alpha_deg,value,uncertainty,reynolds,notes`) and `source.md` (provenance, `**Split:**` line); schema in `docs/validation.md`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

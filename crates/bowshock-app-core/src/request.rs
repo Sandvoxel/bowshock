@@ -1,8 +1,5 @@
 //! What a screen asks of the app beyond its own state ([`Request`]) and a screen's task output ([`Action`]).
-//!
-//! A screen never names the app-wide `Message`: its `update` returns `Task<Action<OwnMessage>>`, and a view that needs another
-//! screen or an app command emits its own `Message::Request(Request)`. The router turns each request into exactly the app message
-//! it stands for (`route::request_message`).
+//! A screen never names the app-wide `Message`; the router turns each request into the message it stands for (`route::request_message`).
 
 use std::path::PathBuf;
 

@@ -1,21 +1,5 @@
-//! The bundled catalogue as editable text, and how it is packed into the [`MotorFile`] the library embeds.
-//!
-//! A catalogue directory (`data/motors` in the `bowshock-data` submodule) holds one motor per RASP file with a sidecar:
-//!
-//! ```text
-//! SOURCE.toml                 source, attribution, snapshot (the MotorFile header)
-//! <maker>/<designation>.eng   RASP text: designation, diameter and length in mm, delays, masses in kg, maker, thrust curve
-//! <maker>/<designation>.toml  the rest: the id (`tc:<motorId>`), ThrustCurve.org's listing, `approximated`, `[[offers]]`
-//! ```
-//!
-//! File names are the manufacturer and the designation with anything but letters, digits and `-.+` replaced by `_`; motors
-//! whose names collide (even by case) all take their ThrustCurve motorId as a suffix. Numbers are written at `f32` precision,
-//! the precision the packed catalogue keeps, in the shortest text that reads back to the same `f32`, so packing a written
-//! catalogue gives the catalogue that was written.
-//!
-//! `build.rs` and the `pack_motors` command call [`pack_file`]; `tc_catalog` calls [`write_dir`]; the parts crate's
-//! `split_catalog` rewrites sidecars with [`write_sidecar`]. A malformed file is reported with its path and the parser's
-//! line and reason ([`RawError`]).
+//! The bundled catalogue as editable text (a RASP `.eng` plus a TOML sidecar per motor, `SOURCE.toml` header) and its packing into a [`MotorFile`];
+//! numbers are written at `f32` precision, errors carry path, line and reason ([`RawError`]).
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;

@@ -1,8 +1,5 @@
-//! The source set of the remote worker: the files `cargo build --profile worker -p bowshock-cfd --bin bowshock-worker --features gpu,remote,serde` needs, in a workspace that holds
-//! only the crates the worker depends on. Shared by `build.rs` of `bowshock-cfd` (which embeds the set and its key) and the library (tests).
-//!
-//! Crate manifests lose their `[[example]]`/`[[test]]` tables ([`strip_targets`]). The root manifest is rewritten: `members` lists only [`CRATES`], and the `[patch]` sections (vendored copies of the app's GUI
-//! crates, which the worker does not use) are dropped.
+//! The source set of the remote worker: the files the `bowshock-worker` build needs, in a workspace of only the crates it depends on; shared by `build.rs` (which embeds the set and its key) and the library.
+//! Crate manifests lose their `[[example]]`/`[[test]]` tables ([`strip_targets`]); the root manifest keeps only [`CRATES`] as members and drops the `[patch]` sections.
 
 use sha2::{Digest, Sha256};
 use std::fs;

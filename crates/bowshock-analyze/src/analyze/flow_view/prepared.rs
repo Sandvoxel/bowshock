@@ -1,10 +1,7 @@
-//! A flow field made ready to draw: the three scalars per cell, their colour ranges, the vertices the GPU draws (one per grid node,
-//! the mean of the flow cells around it), the body's outline, the wall Cp, and the lookup of the cell under the pointer.
-//!
-//! Built once per picture on the UI thread, when the picture changes (a snapshot arrives, another Mach number is chosen): the
-//! cost is a few passes over the cells (measured in the module tests of `flow_view`).
+//! A flow field made ready to draw: the three scalars per cell and their colour ranges, the vertices (one per node), the body outline, the wall Cp and the cell under the pointer.
+//! Built once per picture on the UI thread: a few passes over the cells.
 
-use super::map::Scalar;
+use super::map::{quantile, Scalar, GRADIENT_FLOOR, SCHLIEREN_DECADES};
 use super::meridian::Meridian;
 use bowshock_cfd::Field3;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,11 +15,6 @@ pub struct Vertex {
     pub pos: [f32; 2],
     pub values: [f32; 3],
 }
-
-/// Floor of the density gradient (per unit of length) before the logarithm: nothing below it is told from the free stream.
-const GRADIENT_FLOOR: f32 = 1e-3;
-/// Decades of density gradient the schlieren ramp spans.
-pub const SCHLIEREN_DECADES: f32 = 3.0;
 
 /// A field ready to draw.
 #[derive(Debug)]
@@ -78,17 +70,11 @@ impl Prepared {
         let mach_max = finite(&mach).into_iter().fold(0.0f32, f32::max);
         let cp_max = finite(&cp).into_iter().fold(0.0f32, |m, c| m.max(c.abs()));
         let mut g = finite(&gradient);
-        let top = if g.is_empty() {
-            1.0
-        } else {
-            // the strongest gradients (a shock in one cell) set the top; the last half per cent is left to saturate
-            let k = ((g.len() as f32 * 0.995) as usize).min(g.len() - 1);
-            *g.select_nth_unstable_by(k, f32::total_cmp).1
-        };
+        // the strongest gradients (a shock in one cell) set the top; the last half per cent is left to saturate
+        let top = quantile(&mut g, 0.995).unwrap_or(1.0);
         let hi = top.max(10.0).log10();
-        let ranges = [(0.0, ((mach_max * 4.0).ceil() / 4.0).max(1.0)), (-1.0, 1.0), (hi - SCHLIEREN_DECADES, hi)];
         let cp_range = ((cp_max * 10.0).ceil() / 10.0).max(0.2);
-        let ranges = [ranges[0], (-cp_range, cp_range), ranges[2]];
+        let ranges = [(0.0, ((mach_max * 4.0).ceil() / 4.0).max(1.0)), (-cp_range, cp_range), (hi - SCHLIEREN_DECADES, hi)];
 
         // the scalars at the nodes: the mean of the flow cells that share the node
         let cell_values = |c: usize| [mach[c], cp[c], gradient[c].max(GRADIENT_FLOOR).log10()];

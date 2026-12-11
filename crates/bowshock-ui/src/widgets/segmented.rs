@@ -1,10 +1,5 @@
-//! SegmentedControl (design/components/SegmentedControl): a square strip of mutually exclusive options. The strip is
-//! `bg-100` in a 1 px `line-200` frame, segments are split by `line-100` rules and the active one is `bg-300` with a 2 px
-//! `accent` underline. Numeric options (fin count, angle snap) use the mono face.
-//!
-//! ```ignore
-//! segmented(&[(3, "3"), (4, "4"), (6, "6")], self.fins, Message::Fins)
-//! ```
+//! SegmentedControl (design/components/SegmentedControl): a square strip of mutually exclusive options, the active one on
+//! `bg-300` with a 2 px `accent` underline. Numeric options use the mono face.
 
 use std::borrow::Cow;
 
@@ -40,8 +35,7 @@ pub struct Dense {
 }
 
 /// A row of mutually exclusive `options` with `selected` active; `on_select` makes the message for a clicked option.
-///
-/// More than six options belong in a [`select`](super::field::select) instead.
+/// More than six options belong in a [`select`](super::field::select).
 pub fn segmented<'a, T, M>(options: &[(T, &'a str)], selected: T, on_select: impl Fn(T) -> M) -> Element<'a, M>
 where
     T: Copy + PartialEq + 'a,

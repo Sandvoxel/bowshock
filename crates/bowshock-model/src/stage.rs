@@ -1,6 +1,5 @@
-//! Stages, derived (never stored) from the motor mounts: one stage per in-line group of mounts, split at a joint between
-//! airframe parts: by default the first one at or aft of the upper motor's aft end, or the joint the user chose (the one stored
-//! per-rocket choice, see [`Rocket::set_separation_joint`]).
+//! Stages, derived from the motor mounts: one per in-line group of mounts, split at a joint between airframe parts (by default
+//! the first at or aft of the upper motor's aft end, or the user's choice, see [`Rocket::set_separation_joint`]).
 
 use std::fmt;
 
@@ -38,9 +37,8 @@ pub struct JointOption {
 /// A problem with a stage's separation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StageIssue {
-    /// No joint lies between the upper motor's aft end and the lower stage's mounts (both mounts are in one tube, or the
-    /// motor is recessed past the joint). Splitting `tube` at `station` (the upper motor's aft end) fixes it, see
-    /// [`Rocket::split_tube`].
+    /// No joint lies between the upper motor's aft end and the lower stage's mounts; [`Rocket::split_tube`] at `station`
+    /// (the upper motor's aft end) fixes it.
     NoJoint {
         /// The airframe part the upper motor's aft end is in.
         tube: PartId,
@@ -120,11 +118,8 @@ impl Rocket {
         Some(Gap { key: upper[0].id, source, eligible, default })
     }
 
-    /// The stages, in firing order (stage 1, the aft-most, first). A rocket with fewer than two in-line motor mounts (a
-    /// cluster is one stage) has the single stage 1 and no separation. See the Staging spec: the separation of a stage is the
-    /// joint the user chose for it ([`Rocket::set_separation_joint`]) while that choice is eligible, otherwise the first joint
-    /// between airframe parts at or aft of the upper motor's aft end (mount aft end plus overhang) and at or fore of the
-    /// stage's own mounts; if there is none the stage carries a [`StageIssue::NoJoint`].
+    /// The stages in firing order (stage 1, the aft-most, first); fewer than two in-line mounts make one stage. A stage separates
+    /// at the user's eligible choice ([`Rocket::set_separation_joint`]), else the first joint aft of the upper motor, else [`StageIssue::NoJoint`].
     pub fn stages(&self) -> Vec<Stage> {
         let clusters = self.mount_clusters();
         let length = self.length();
@@ -172,13 +167,8 @@ impl Rocket {
             .collect()
     }
 
-    /// The joints the separation of stage `stage` (the [`Stage::index`] of the stage below the joint: 1 for a two-stage
-    /// rocket) can be moved to, fore to aft; empty when that stage has no separation. A joint between two airframe parts is
-    /// eligible when it lies at or aft of the upper stage's
-    /// motor-mount reach, `min(aft end of the upper motor, aft end of the upper motor-mount tube)` (so the upper stage
-    /// contains its mount tube, and its motor too unless the motor overhangs the tube), and at or fore of the fore end of
-    /// the lower stage's foremost motor-mount tube (so the lower stage contains its mounts). The default joint (see
-    /// [`stages`](Self::stages)) is always among them when it exists. A motor overhanging the chosen joint is not warned about.
+    /// The joints the separation of stage `stage` (the stage below the joint) can move to, fore to aft: at or aft of the upper
+    /// stage's reach, `min(aft end of its motor, of its mount tube)`, and at or fore of the lower stage's foremost mount tube.
     pub fn separation_joints(&self, stage: usize) -> Vec<JointOption> {
         let clusters = self.mount_clusters();
         let count = clusters.len().max(1);
@@ -195,11 +185,8 @@ impl Rocket {
         sep.chosen.then_some(sep.joint_between.1)
     }
 
-    /// Chooses the joint stage `stage` separates at: `Some(part)` stores the airframe part just aft of the joint (it must be
-    /// one of [`separation_joints`](Self::separation_joints)), `None` returns to the automatic joint. Returns whether
-    /// anything changed; an ineligible part changes nothing. The choice is keyed by the upper stage's foremost motor mount,
-    /// not by the stage number, so adding or removing other stages does not move it, and it is kept (but ignored while
-    /// ineligible) when parts come and go. Choosing the joint the automatic rule would pick stores no choice.
+    /// Chooses the joint stage `stage` separates at: `Some(part)` stores the airframe part just aft of it (one of
+    /// [`separation_joints`](Self::separation_joints)), `None` goes back to automatic. Returns whether anything changed.
     pub fn set_separation_joint(&mut self, stage: usize, joint: Option<PartId>) -> bool {
         let clusters = self.mount_clusters();
         let count = clusters.len().max(1);
@@ -259,10 +246,8 @@ impl Rocket {
         stages.iter().find(|s| mid >= s.fore_station - TOL && mid < s.aft_station + TOL).or(stages.first()).map(|s| s.index)
     }
 
-    /// Cuts body tube or transition `id` in two at `station` (from the rocket's tip) and returns `(fore piece, aft piece)`:
-    /// the fore piece keeps `id`, the aft piece is new and has the same material, finish and wall. Radial and internal parts
-    /// go with the piece their middle lies in (limited to it), so a motor mount stays with its stage. A mass or CG override
-    /// is shared out by length (the CG override is dropped). This is the fix the Staging warning offers.
+    /// Cuts body tube or transition `id` in two at `station`, returning `(fore piece, aft piece)` (the aft one new). Radial and
+    /// internal parts go with the piece their middle lies in; mass and drag overrides split by length, the CG override is dropped.
     pub fn split_tube(&mut self, id: PartId, station: f64) -> Result<(PartId, PartId), SplitError> {
         let index = self.index_of(id).ok_or(SplitError::NoSuchPart)?;
         let part = self.parts[index].clone();

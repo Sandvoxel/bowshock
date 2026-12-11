@@ -1,6 +1,5 @@
-//! The wind forecast of the Simulate wind profile: the hourly forecast of the Open-Meteo API (https://open-meteo.com, no API
-//! key; data under CC BY 4.0, credited under the table) at the launch site, for one hour. The ground wind is the 10 m wind; the
-//! levels are the winds on the standard pressure levels, at the geopotential height of each level above the site.
+//! Hourly Open-Meteo forecast (https://open-meteo.com, no key, CC BY 4.0) at the launch site: 10 m ground wind
+//! plus winds on pressure levels, at each level's geopotential height above the site.
 
 use bowshock_model::{Location, SourceKind, ValueSource, WindLevel};
 use serde_json::Value;
@@ -48,9 +47,8 @@ fn is_hour(hour: &str) -> bool {
         })
 }
 
-/// Fetches the forecast at `lat`/`lon` (degrees) for the site `site_altitude` metres above sea level, for the hour `local_hour`
-/// (`YYYY-MM-DDTHH:00` in the site's own time zone, which the service resolves from the coordinates). Blocks for up to 15 s:
-/// call it off the UI thread.
+/// Fetches the forecast at `lat`/`lon` (degrees) for the site `site_altitude` m above sea level, for `local_hour`
+/// (`YYYY-MM-DDTHH:00`, site time zone). Blocks up to 15 s: call off the UI thread.
 pub fn fetch(lat: f64, lon: f64, site_altitude: f64, local_hour: &str) -> Result<Forecast, String> {
     let hour = local_hour.trim();
     if !is_hour(hour) {

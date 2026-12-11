@@ -1,6 +1,5 @@
-//! Diagnostic: single sector points of the finned example's drag table, through the facade path the app uses (Coarse, altitude 120 m, the parts' roughness,
-//! the drag tolerance), with the history of the monitor. `DIAG_MACHS=1.3,1.1`; `DIAG_PLAIN=1` the plain factors at `cfl_max` 20 (no DDADI, no LHS boost);
-//! `DIAG_CFLMAX=<x>`, `DIAG_BOOST=<x>`, `DIAG_OMEGA=<x>`, `DIAG_DRIFT=0` override single numerics.
+//! Diagnostic: single sector points of the finned example's drag table through the app's facade path (coarse, 120 m, the parts' roughness, the drag tolerance), with the monitor's history. `DIAG_MACHS=1.3,1.1`;
+//! `DIAG_PLAIN=1` the plain factors at `cfl_max` 20 (no DDADI, no LHS boost); `DIAG_CFLMAX`, `DIAG_BOOST`, `DIAG_OMEGA`, `DIAG_DRIFT=0` override single numerics.
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -12,7 +11,7 @@ fn env_f(name: &str) -> Option<f64> {
     std::env::var(name).ok().map(|v| v.parse().unwrap())
 }
 
-fn hook(c: &mut solver::engine::case3::Case3) {
+fn hook(c: &mut solver::engine::three_d::case::Case3) {
     if std::env::var_os("DIAG_PLAIN").is_some() {
         c.numerics.implicit.ddadi = None;
         c.numerics.implicit.lhs_dis_boost = 0.0;
@@ -36,7 +35,7 @@ fn hook(c: &mut solver::engine::case3::Case3) {
     if let Some(from) = env_f("DIAG_SNAP") {
         let to = env_f("DIAG_SNAP_TO").unwrap_or(f64::INFINITY);
         let every = env_f("DIAG_SNAP_EVERY").unwrap_or(50.0) as usize;
-        c.snapshots = Some(solver::engine::field3::Snapshots3::new(every, 1.0, move |f| {
+        c.snapshots = Some(solver::engine::three_d::field::Snapshots3::new(every, 1.0, move |f| {
             if (f.iteration as f64) < from || f.iteration as f64 > to {
                 return;
             }

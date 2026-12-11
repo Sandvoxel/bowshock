@@ -1,25 +1,16 @@
-//! Tangent-ogive + cylinder validation case: body-fitted grid, steady-state iteration, wall-pressure
-//! post-processing, and the published wind-tunnel data it is compared with.
-//!
-//! The geometry (`shock_expansion::Ogive`) is non-dimensionalised with the body diameter `d = 1`
-//! (radius `R = 0.5`); the nose runs over `0 <= x <= L_nose` and the cylinder over `L_nose <= x <= L_nose + cyl_length`.
+//! Tangent-ogive + cylinder validation case: grid, steady-state iteration, wall-pressure post-processing and the published wind-tunnel data. Diameter `d = 1`,
+//! nose over `0 <= x <= L_nose`, cylinder over `L_nose <= x <= L_nose + cyl_length`.
 
 use crate::cases::wedge::Meridian;
 use crate::engine::result::{StopReason, WallPoint};
-use crate::solver::gas::freestream;
-use crate::solver::grid::Grid;
+use crate::solver::axisymmetric::gas::freestream;
+use crate::solver::axisymmetric::grid::Grid;
+use crate::solver::axisymmetric::solver::{Bc, Config, Solver};
 use crate::solver::limiter::Limiter;
-use crate::solver::solver::{Bc, Config, Solver};
 use bowshock_gasdynamics::shock_expansion::{Ogive, SurfaceTheory};
 
-/// Published experimental surface pressures, zero angle of attack.
-///
-/// Source: E. W. Perkins and L. H. Jorgensen, "Comparison of Experimental and Theoretical Normal-Force
-/// Distributions (Including Reynolds Number Effects) on an Ogive-Cylinder Body at Mach Number 1.98",
-/// NACA RM A54H23 (1954), NTRS 19930088493. Model: fineness-ratio-3 circular-arc tangent ogive nose
-/// (arc radius 9.25 d, Fig. 1), cylinder afterbody to l = 10 d, d = 1.125 in. Data: Table I(a), alpha = 0,
-/// Re = 0.39e6 per inch, M = 1.98 (transcribed from the scanned table, 3 decimals as printed).
-/// Stated uncertainty of Cp: +-0.005 (p. 6 of the report).
+/// Perkins & Jorgensen, NACA RM A54H23 (1954), Table I(a): surface pressures on a fineness-3 tangent ogive (arc radius 9.25 d) cylinder to l = 10 d, alpha = 0,
+/// M = 1.98, Re = 0.39e6 per inch; transcribed from the scanned table, Cp uncertainty +-0.005 (p. 6).
 pub mod perkins_jorgensen {
     pub const MACH: f64 = 1.98;
     pub const FINENESS: f64 = 3.0;
@@ -29,9 +20,8 @@ pub mod perkins_jorgensen {
     pub const X_OVER_D: [f64; 15] = [0.22, 0.56, 0.89, 1.22, 1.61, 2.06, 2.5, 2.95, 3.62, 4.06, 4.50, 5.39, 6.28, 7.17, 8.06];
     pub const CP: [f64; 15] = [0.260, 0.212, 0.165, 0.115, 0.074, 0.026, -0.014, -0.038, -0.030, -0.017, -0.012, -0.009, -0.001, 0.000, 0.006];
 
-    /// Forebody pressure-drag coefficient (base-area reference) integrated from the nose orifices,
-    /// `CD = integral_0^1 Cp d(s)`, `s = (r/R)^2`, trapezoid in `s`, with the unmeasured ends closed by
-    /// `cp_tip` at `x = 0` and `cp_tail` at `x = L_nose`.
+    /// Forebody pressure-drag coefficient (base-area reference) from the nose orifices: `CD = integral_0^1 Cp d(s)`, `s = (r/R)^2`, trapezoid in `s`,
+    /// ends closed by `cp_tip` at `x = 0` and `cp_tail` at `x = L_nose`.
     pub fn forebody_cd(body: &super::Ogive, cp_tip: f64, cp_tail: f64) -> f64 {
         let l = body.nose_length();
         let r2 = body.radius().powi(2);
@@ -68,9 +58,8 @@ pub struct OgiveGridParams {
     pub nose_stretch: f64,
 }
 
-/// Generalisation of `grid::cone_grid` to the ogive-cylinder meridian profile. Grid lines of constant
-/// `i` are vertical lines `x = x_i`; the lower boundary is the axis for `x < 0` and the body for `x >= 0`;
-/// nodes sit exactly at the tip `x = 0` and at the nose/cylinder junction `x = L_nose`.
+/// Generalisation of `grid::cone_grid` to the ogive-cylinder profile: lines of constant `i` are `x = x_i`, lower boundary the axis for `x < 0` and the body for `x >= 0`,
+/// nodes at the tip and at the nose/cylinder junction.
 pub fn ogive_grid(p: &OgiveGridParams) -> Grid {
     let ni = p.ni_up + p.ni_nose + p.ni_cyl;
     let nj = p.nj;
@@ -175,7 +164,7 @@ impl OgiveCase {
         }
     }
 
-    /// The 2D solver of the case grid (the deletion set; the wedge runner builds `ogive_grid` only).
+    /// The 2D solver of the case grid.
     pub fn build_solver(&self) -> Solver {
         let cfg = Config {
             cfl: self.cfl,

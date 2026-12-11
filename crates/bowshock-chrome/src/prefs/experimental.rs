@@ -1,6 +1,5 @@
-//! Preferences > Experimental: switches for features that are not finished. Only a build with the `cfd` feature has this page; it
-//! holds one switch, CFD: the `CFD table` method of Analyze (the solver, the flow viewer, the OpenRocket tables), the Simulate
-//! screen's CFD drag source and the Compute page of Preferences are hidden until it is on.
+//! Preferences > Experimental: switches for unfinished features. Only a `cfd` build has this page; its one switch, CFD,
+//! reveals the CFD drag source, `CFD table` method and the Compute page.
 
 use iced::widget::{column, container, text};
 use iced::{Element, Fill, Widget};

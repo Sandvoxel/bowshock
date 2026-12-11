@@ -10,23 +10,17 @@ pub(crate) const SOLVER_REV: u64 = 5;
 pub(crate) const SOLVER_REV_3D: u64 = 1004;
 /// The lowest Mach number a drag node's wall spacing is sized for on a shared-sizing table ([`crate::sizing_mach`], DESIGN3D item 57).
 pub const DRAG_SIZING_MACH_FLOOR: f64 = 1.0;
-/// Relative drag tolerance of the solver's stop rule: a point ends once its total drag varies by less than this over 500
-/// iterations. Measured on the example rocket (coarse grid, RTX 3090, 10 points): about 29 000 iterations in all against about
-/// 82 000 for the default rule, the worst point within 0.39 % of its 12 000-iteration value (the aim is 1 %).
+/// Relative drag tolerance of the solver's stop rule: a point ends once its total drag varies by less than this over 500 iterations.
+/// Measured: ~29 000 iterations in all against ~82 000 for the default rule, worst point within 0.39 % of its 12 000-iteration value.
 pub const DRAG_TOLERANCE: f64 = 0.002;
-/// Whether a table's points share one grid, sized for the table's highest Mach number (`Analysis::grid_mach`), instead of one grid
-/// per point sized for its own. Off: A/B on the example table (`perf_2d_table_grid_ab`, coarse grid, RTX 3090) saves 6 % of the wall
-/// time warm and the kernel compile of every point but the first when the cache is cold, but moves Cd by +2.5 % at M 0.1 and +0.7 % at
-/// M 1.0 (base drag; the tolerance is 0.5 %). Turning it on needs a `SOLVER_REV` bump.
+/// Whether a table's points share one grid sized for its highest Mach (`Analysis::grid_mach`). Off: sharing saves 6 % warm wall time but moves Cd
+/// by +2.5 % at M 0.1 and +0.7 % at M 1.0 (base drag; tolerance 0.5 %). Turning it on needs a `SOLVER_REV` bump.
 pub const SHARED_GRID: bool = false;
-/// Whether the points of a table of the 3D engine start from the converged field of a neighbouring Mach number (`Analysis::warm_start`) instead of the free stream or the
-/// axisymmetric seed. Off: opt-in with `BOWSHOCK_WARM_START` until the measurements of `DESIGN3D.md` item 59 are taken for the default; turning it on needs a `SOLVER_REV_3D` bump
-/// (the converged points differ within the stop rule's noise).
+/// Whether 3D-engine table points start from a neighbouring Mach's converged field (`Analysis::warm_start`). Off: opt-in with `BOWSHOCK_WARM_START`;
+/// turning it on needs a `SOLVER_REV_3D` bump (converged points differ within the stop rule's noise).
 pub const WARM_START: bool = false;
-/// Whether the CFD table also solves the jet of the stack's motor and the flight flies its effect on the base ([`POWER_ON_NODES`], DESIGN3D item 58). Off: the flight keeps the
-/// build-up's exit-area correction of the base drag, and the table solves no power-on nodes (no extra cost in the full solve). The solved effect is opposite in sign to that correction
-/// (the base drag rises with the jet on, x2 subsonic) and unvalidated (NASA TP-2005 fails, ISSUES #13), so it is an opt-in of the app (`BOWSHOCK_POWER_ON` set, or this constant): a table
-/// solved with it carries the part, one solved without it does not, and the flight uses the part where it is.
+/// Whether the CFD table also solves the motor's jet and the flight flies its effect on the base ([`POWER_ON_NODES`]). Off: the flight keeps the build-up's exit-area correction.
+/// The solved effect is opposite in sign to it and unvalidated (NASA TP-2005 fails, ISSUES #13), so it is opt-in (`BOWSHOCK_POWER_ON`, or this constant).
 pub const POWER_ON: bool = false;
 /// Total temperature of the jet (K): the flame temperature of an ammonium-perchlorate composite propellant (2 800-3 300 K) in the air model of the solver.
 pub(crate) const JET_TOTAL_TEMPERATURE: f64 = 3000.0;
@@ -245,13 +239,8 @@ pub(crate) fn wetted_mean_roughness(segments: &[bowshock_sim::BodySegment]) -> f
         0.0
     }
 }
-/// The jet of the motor in the lowest stage of `vehicle` for the power-on solve: an air jet (the solver's model, `bowshock_cfd::MotorSpec`) at [`NOZZLE_EXIT_MACH`] and
-/// [`JET_TOTAL_TEMPERATURE`] whose thrust is the motor's average thrust (impulse over burn time).
-///
-/// The motor files give a case diameter and a thrust curve and no nozzle, so the exit is derived. The static thrust is `F = p_e A_e (1 + gamma M_e^2) - p_sl A_e`; with the exit
-/// matched to sea level (`p_e = p_sl`, how a hobby nozzle is tuned) `A_e = F / (gamma M_e^2 p_sl)`, kept between [`NOZZLE_EXIT_FRACTION`] of the case diameter (`ThrustCurve::nozzle_exit_diameter`, which the flight's base-drag correction takes as well) and inside the base,
-/// and the exit pressure follows from the thrust at that area: `p_e = (F / A_e + p_sl) / (1 + gamma M_e^2)`. The thrust is the motor's static one, so the jet is independent
-/// of the flight's altitude (the solver puts it in the free stream's units: the jet's pressure ratio rises as the rocket climbs). `None` without a motor or a burn.
+/// The jet of the lowest stage's motor for the power-on solve: an air jet (`bowshock_cfd::MotorSpec`) at [`NOZZLE_EXIT_MACH`] and [`JET_TOTAL_TEMPERATURE`] with the motor's average thrust.
+/// The exit is derived (motor files give no nozzle): matched to sea level, `A_e = F / (gamma M_e^2 p_sl)` within [`NOZZLE_EXIT_FRACTION`] of the case diameter; `p_e = (F / A_e + p_sl) / (1 + gamma M_e^2)`. `None` without a motor or a burn.
 pub(crate) fn jet_of(vehicle: &Vehicle) -> Option<solver::MotorSpec> {
     const P_SEA_LEVEL: f64 = 101_325.0;
     const GAMMA: f64 = 1.4;
@@ -535,9 +524,8 @@ pub fn table_key(geometry: u64, altitude: f64, nodes: &[f64]) -> u64 {
     h.0
 }
 
-/// The Mach nodes of a 3D stability solve for a Mach range: the [`LIFT_INTERIOR`] nodes inside it, or the nearest node when none
-/// is (a range between two nodes), or the first node alone when the range lies wholly below it. `None` when the range lies
-/// above Mach 3.
+/// The Mach nodes of a 3D stability solve for a Mach range: the [`LIFT_INTERIOR`] nodes inside it, else the nearest node, or the first
+/// when the range lies wholly below it. `None` above Mach 3.
 pub fn lift_nodes(range: (f64, f64)) -> Option<Vec<f64>> {
     let (a, b) = (range.0.min(range.1), range.0.max(range.1));
     if a > LIFT_MACH.1 + 1e-9 {

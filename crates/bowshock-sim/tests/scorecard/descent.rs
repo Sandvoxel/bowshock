@@ -1,28 +1,5 @@
-//! Descent validation: the recovery phase of a flight fixture flown with the fixture's own recovery devices and compared with the descent its log recorded.
-//!
-//! A fixture states a log's descent in `measured.descent` (the keys below; the extraction is the descent extraction script (private validation tooling), the provenance is in each
-//! fixture). Nothing here flies a canopy the fixture does not describe: a device with no stated size or drag coefficient (a `cd_basis` of `auto`, the design file's
-//! default 0.8, is not a stated one), two sources that disagree about it, or a recovery that visibly did not work, is listed as **unscored** with its reason and
-//! contributes to no statistic.
-//!
-//! ```text
-//! measured.descent
-//!   datum                 "barometric" (pressure altitude above the pad: the model's altitude is read the way the altimeter reads it, as the apogee is) or "gps" (geometric)
-//!   descent_time_s        apogee to landing, as logged; descent_time_uncertainty_s
-//!   canopies[]            {role "drogue" | "main", diameter_m, cd, cd_basis, source}: the parachutes of the fixture; diameter_m or cd null = not stated.
-//!                         cd_basis: "stated" (a number of the design file or the source's report), "manufacturer" (the maker's published Cd and rated drag area of the
-//!                         named canopy: scored), "auto" (the design file's `auto`, i.e. the design's default: NOT stated, the canopy counts as not described)
-//!   devices.<role>        rate_ft_s (steady descent rate, positive down) and rate_uncertainty_ft_s, window_ft [high, low] (heights above the landing level over which both the
-//!                         log's and the model's rate are the least-squares slope of altitude against time), deploy_alt_logged_ft, deploy_alt_design_ft,
-//!                         deploy_alt_flown_ft (the altitude the model is flown at: see below), unscored (the reason, or absent)
-//!   joints_tethered       true: every joint of the design's recovery plan is flown tied by a shock cord (a design that does not model its cords would let the model drop sections)
-//!   unscored_time         reason the descent time is not scored, or absent
-//!   landing               {distance_ft, bearing_deg, source, ...} measured landing point from the pad (reference only: the wind aloft is not logged)
-//! ```
-//!
-//! The model flies the fixture's design recovery (an `.ork`'s own devices; the canopies of a non-`.ork` fixture) with one input taken from the log: the altitude of the
-//! main deployment, which is a setting of the altimeter and not a result (`deploy_alt_flown_ft`, written next to the logged and the designed ones). Everything before
-//! the apogee is the headline flight's, and the apogee of this flight is asserted equal to the headline's.
+//! Descent validation: each fixture's recovery flown with its own devices and compared with the descent its log recorded (`measured.descent`).
+//! Devices without a stated size and Cd, conflicting sources or a failed recovery are listed as unscored and excluded from statistics.
 
 use bowshock_sim::rng::Rng;
 use bowshock_sim::{canopy_scale, simulate, Deploy, EventKind, FlightResult, RecoveryDevice, SimInput, CANOPY_CDA_SIGMA};
@@ -78,9 +55,8 @@ fn window_rate(r: &FlightResult, window: Option<(f64, f64)>, read: &(dyn Fn(f64)
     })
 }
 
-/// The bands of the window rates of the drogue and the main (the order of [`ROLES`]; `windows` are their altitude windows) when every canopy's drag area is drawn with fractional spread `sigma`
-/// ([`bowshock_sim::canopy_scale`], the draw of `monte_carlo`): `runs` full flights of `flown`, each read as the log is. Canopies only: the thrust, mass, wind and the aerodynamic
-/// draws of the app's dispersion are not applied, so the band is the canopy spread's alone.
+/// Bands of the drogue and main window rates (order of [`ROLES`]; `windows` their altitude windows) with every canopy's drag area drawn at spread `sigma`
+/// ([`bowshock_sim::canopy_scale`]): `runs` full flights of `flown`; canopy spread only.
 fn rate_bands(flown: &SimInput, windows: [Option<(f64, f64)>; 2], read: &(dyn Fn(f64) -> f64 + Sync), sigma: f64, runs: usize) -> [Option<RateBand>; 2] {
     let mut rng = Rng::new(0x0DE5_CE47_0000_0001 ^ flown.launch.seed);
     let draws: Vec<Vec<f64>> =
@@ -254,9 +230,8 @@ fn rate_of(pts: &[(f64, f64)]) -> Option<f64> {
     (sxx > 0.0).then_some(-sxz / sxx)
 }
 
-/// Flies the descent of fixture `f` and compares it with `measured.descent`. `input` is the headline flight's input (not changed), `apogee` its geometric apogee (m),
-/// `read` converts a geometric height above the pad to what the log's instrument reads. `None` when the fixture has no `measured.descent`; `Err` when the block is
-/// inconsistent with the design it describes.
+/// Flies the descent of fixture `f` against `measured.descent`; `input` is the headline flight's, `apogee` its geometric apogee (m), `read` maps height to the log's instrument.
+/// `None` without `measured.descent`; `Err` when the block is inconsistent with the design.
 pub fn evaluate(f: &Value, id: &str, split: Split, input: &SimInput, apogee: f64, read: &(dyn Fn(f64) -> f64 + Sync)) -> Result<Option<DescentRow>, String> {
     let d = &f["measured"]["descent"];
     if !d.is_object() {

@@ -1,14 +1,12 @@
-//! The cone and ogive cases on the single-cell wedge of the 3D engine (`Case3::wedge`): the CPU Euler solver of the product, run on the case's meridian grid
-//! revolved by the wedge angle; its final state is a [`Meridian`] (the grid and the conserved state of the meridian plane) that the cases' own post-processing (wall
-//! pressure, shock angle, forebody drag) reads. Where the wedge reproduces the frozen 2D results (G-W1 and G-W4 in `tests/wedge_gates.rs`) a validation driver can run
-//! on it (`--wedge`); the 2D runners stay until the 2D deletion.
+//! The cone and ogive cases on the single-cell wedge of the 3D engine (`Case3::wedge`): the CPU Euler solver on the meridian grid revolved by the wedge angle;
+//! its final state is a [`Meridian`] read by the cases' own post-processing (gates G-W1, G-W4 in `tests/wedge_gates`).
 
-use crate::engine::case3::Case3;
-use crate::engine::grid3::{wedge_of_meridian, WEDGE_ANGLE};
 use crate::engine::result::StopReason;
-use crate::solver::gas3::GAMMA;
-use crate::solver::grid::Grid;
+use crate::engine::three_d::case::Case3;
+use crate::engine::three_d::grid::{wedge_of_meridian, WEDGE_ANGLE};
+use crate::solver::axisymmetric::grid::Grid;
 use crate::solver::limiter::Limiter;
+use crate::solver::three_d::gas::GAMMA;
 
 /// What the iteration of a wedge run gives besides the state.
 pub struct WedgeRun {
@@ -38,15 +36,14 @@ impl Meridian {
         prim(&self.u[j * self.grid.ni + i])[3]
     }
 
-    /// The state of a 2D solver (the 2D runners of the cases, until the 2D deletion).
-    pub fn of_solver(s: &crate::solver::solver::Solver) -> Meridian {
+    /// The state of a 2D solver.
+    pub fn of_solver(s: &crate::solver::axisymmetric::solver::Solver) -> Meridian {
         Meridian { grid: s.grid.clone(), u: s.u.clone(), freestream: s.cfg.freestream }
     }
 }
 
-/// Iterates the flow on `g2` (free stream Mach number `mach`) on the wedge until the density residual has dropped `drop_orders` orders from the peak of the second-order
-/// phase (`first_order_iters` onward, as `StopRule3`), `max_iter`, or a plateau (the 2D runners' rule); the final state is the [`Meridian`] (the radial momentum from the
-/// wedge cell's `y`, `z` momenta).
+/// Iterates the flow on `g2` (Mach `mach`) on the wedge until the residual drops `drop_orders` from the second-order peak (from `first_order_iters`, as `StopRule3`),
+/// `max_iter`, or a plateau; the final state is the [`Meridian`] (radial momentum from the wedge cell's `y`, `z` momenta).
 pub fn run_on_wedge(
     g2: &Grid,
     mach: f64,
@@ -107,22 +104,20 @@ pub fn run_on_wedge(
     Ok((Meridian { grid: g2.clone(), u, freestream }, WedgeRun { residual, drop_orders, stop_reason: reason }))
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The sting and base-wake cases of the transonic and subsonic families on the wedge: no 2D solver, no 2D `PointResult`.
-// ---------------------------------------------------------------------------------------------------------------------
+// The sting and base-wake cases of the transonic and subsonic families on the wedge.
 
-use crate::engine::body_grid::BaseBody;
+use crate::engine::axisymmetric::body_grid::BaseBody;
 use crate::engine::result::WallPoint;
-use crate::engine::run3::{base_cp, drag_parts_on, run3_on, wall_samples, y_plus_max, Wall};
-use crate::solver::gas3::{cons_to_prim3, sound_speed3};
-use crate::solver::grid3::PART_FLUID;
-use crate::solver::solver3::Solver3;
+use crate::engine::three_d::run::{base_cp, drag_parts_on, run3_on, wall_samples, y_plus_max, Wall};
+use crate::solver::three_d::gas::{cons_to_prim3, sound_speed3};
+use crate::solver::three_d::grid::PART_FLUID;
+use crate::solver::three_d::solver::Solver3;
 
 /// A body with the cylinder continuing as a sting to the outflow plane (no base), as a single-cell wedge on the sting grid at grid `level`: the Euler wedge numerics of
-/// the Mach regime ([`bowshock_cfd::engine::case3::Numerics3::euler_wedge`]).
+/// the Mach regime ([`bowshock_cfd::engine::three_d::case::Numerics3::euler_wedge`]).
 pub fn sting_case(mach: f64, body: BaseBody, level: u32) -> Case3 {
     let mut c = Case3::new(mach, 0.0, body, None, level);
-    c.numerics = crate::engine::case3::Numerics3::euler_wedge(mach, level);
+    c.numerics = crate::engine::three_d::case::Numerics3::euler_wedge(mach, level);
     c.on_wedge()
 }
 
@@ -132,7 +127,7 @@ pub fn base_case(mach: f64, body: BaseBody, level: u32) -> Case3 {
 }
 
 /// What a run of a sting or base-wake case on the wedge reports: the quantities the transonic and subsonic drivers print and compare with the published data.
-/// Drag coefficients refer to the nose base area (`d = 1`); the wall `Cp` is the extrapolated wall value, as `bowshock_cfd::engine::run3::lift_forces` has it.
+/// Drag coefficients refer to the nose base area (`d = 1`); the wall `Cp` is the extrapolated wall value, as `bowshock_cfd::engine::three_d::run::lift_forces` has it.
 #[derive(Clone, Debug)]
 pub struct WedgeResult {
     pub mach: f64,

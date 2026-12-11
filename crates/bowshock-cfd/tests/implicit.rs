@@ -1,21 +1,15 @@
-//! The line-implicit scheme (`Scheme::Implicit`) in array ops against the f64 CPU `Solver`: the subsonic ogive-cylinder on the sting grid
-//! (no solid block), level 0, van Albada with the low-Mach correction; the state check also runs the base case (solid block,
-//! `j_sting = 0`) and the Fox TM X-2439 body (block with sting and boattail). The converged-state comparison through the facade runner is
-//! `implicit_scheme_converged_state_matches_cpu` in `runs.rs`.
-//!
-//! The left-hand side of the scheme is f32 in both precisions, so the agreement is that of two converging iterations with slightly
-//! different preconditioners, not round-off: the state after 30 iterations (`max |dU| / (1 + |U|)`) is compared with tolerances of
-//! 1e-3 (f32) and 1e-4 (double-float).
+//! The line-implicit scheme (`Scheme::Implicit`) in array ops against the f64 CPU `Solver`: the subsonic ogive-cylinder on the sting grid, level 0, van Albada with the low-Mach correction; the state check also runs the base case and the Fox TM X-2439 body.
+//! The left-hand side is f32 in both precisions, so the state after 30 iterations compares within 1e-3 (f32) and 1e-4 (double-float); the converged-state comparison is `implicit_scheme_converged_state_matches_cpu` in `runs.rs`.
 
 use bowshock_cfd::cases::subsonic::{fox_case, subsonic_case};
-use bowshock_cfd::engine::body_grid::Nose;
+use bowshock_cfd::engine::axisymmetric::body_grid::Nose;
 
 /// State after 30 implicit iterations (the first 5 first order) vs CPU, `Staging::Fluxes`.
 macro_rules! state_check {
     ($module:ident, $tol:expr, $label:expr, $case:expr) => {{
         let mut case = $case;
         case.numerics.first_order_iters = 5;
-        assert!(matches!(case.numerics.scheme, bowshock_cfd::solver::solver::Scheme::Implicit(_)));
+        assert!(matches!(case.numerics.scheme, bowshock_cfd::solver::axisymmetric::solver::Scheme::Implicit(_)));
         let mut cpu = case.build_solver();
         let ctx = luma::Context::new().unwrap();
         let mut lazy = bowshock_cfd::solver::gpu::$module::LazySolver::from_host(&ctx, &cpu).unwrap();
@@ -38,7 +32,7 @@ macro_rules! state_check {
 
 #[test]
 fn implicit_scheme_state_matches_cpu() {
-    let cases: [(&str, fn() -> bowshock_cfd::engine::case::Case); 3] = [
+    let cases: [(&str, fn() -> bowshock_cfd::engine::axisymmetric::case::Case); 3] = [
         ("sting implicit", || subsonic_case(0.5, Nose::TangentOgive { fineness: 3.0 }, 0, false)),
         ("base implicit (j_sting = 0)", || subsonic_case(0.5, Nose::TangentOgive { fineness: 3.0 }, 0, true)),
         ("Fox sting + boattail implicit", || fox_case(false, 0.6, 0)),
@@ -49,13 +43,12 @@ fn implicit_scheme_state_matches_cpu() {
     }
 }
 
-/// The options of `ImplicitParams` (scalar dissipation, point-implicit, frozen ghost states, one factorization pass, the weaker-direction
-/// time step, a fast CFL ramp) against the CPU, 30 iterations in double-float, and the loop forms (`iterate_until_all`, `iterate_all`
-/// replay, `eval_all` loop) against each other: the line solves are traced and replayed like any other kernel.
+/// The options of `ImplicitParams` (scalar dissipation, point-implicit, frozen ghosts, one factorization pass, weaker-direction time step, fast CFL ramp) against the CPU, 30 iterations in double-float,
+/// and the loop forms (`iterate_until_all`, `iterate_all` replay, `eval_all` loop) against each other.
 #[test]
 fn implicit_options_and_loop_forms() {
+    use bowshock_cfd::solver::axisymmetric::solver::Scheme;
     use bowshock_cfd::solver::implicit_params::{DtMode, ImplicitParams};
-    use bowshock_cfd::solver::solver::Scheme;
     let base = match subsonic_case(0.5, Nose::TangentOgive { fineness: 3.0 }, 0, false).numerics.scheme {
         Scheme::Implicit(p) => p,
         s => panic!("{s:?}"),

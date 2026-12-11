@@ -1,14 +1,5 @@
-//! OBJ and binary STL export of the rocket's shaded model.
-//!
-//! The triangles are the viewport's own ([`Mesh::from_rocket`]): the airframe's skin, the fins, lugs and buttons and, if asked, the
-//! internal solids. Faces that exist only to draw a cutaway (the hatched wall caps and the flat section fills) and the shock cord,
-//! which the viewport draws as a hairline, are left out.
-//!
-//! Units are millimetres. The viewport puts the nose tip at `z = 0` with `+Z` running aft and `+Y` up; the export turns the model half
-//! a turn about the Y axis, `(x, y, z) -> (-x, y, length - z)`, so the nose points along `+Z` (up) with the tail on the XY plane and
-//! the rocket keeps its handedness (a plain flip of Z would mirror it, and a lug or a canted fin would end up on the wrong side).
-//! Every triangle is wound counter-clockwise seen from outside, the side its normals point to (the bore of a hollow tube faces
-//! the axis, as in the viewport).
+//! OBJ and binary STL export of the rocket's shaded model: the viewport's triangles, in millimetres, without cutaway faces or the cord.
+//! The model is turned half a turn about Y, `(x, y, z) -> (-x, y, length - z)`, so the nose points +Z; faces wind counter-clockwise from outside.
 
 use std::collections::HashMap;
 use std::fmt::Write;

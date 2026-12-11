@@ -1,14 +1,5 @@
-//! The assemblies library: a folder on this computer, one `.bowasm` file per assembly ([`file_bytes`]), named
-//! `<slug-of-name>-<first 8 hex digits of the identity>.bowasm`.
-//!
-//! The file name is only a convention for people looking at the folder; the identity inside the file is the truth. A scan reads
-//! every `.bowasm` file: an unreadable or invalid one is skipped and counted ([`Library::skipped`]), never fatal, and when two files
-//! hold one identity (a rename caught between two windows) the newer version is the one that counts. Files are written atomically
-//! (a temporary file in the same folder, then a rename), so a second window scanning while the first saves never sees half a file.
-//!
-//! Nothing watches the folder. [`Library::refresh`] compares the folder's file list (names, sizes, modification times) with what the
-//! last scan saw and rescans only when it differs, which is cheap enough to ask on every window focus and whenever the shelf is
-//! shown again.
+//! The assemblies library: a folder of `<slug-of-name>-<8 hex digits of identity>.bowasm` files ([`file_bytes`]); the identity inside
+//! the file is the truth. Writes are atomic; [`Library::refresh`] rescans only when the folder's file list differs.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -75,7 +66,7 @@ impl Library {
     }
 
     /// How many `.bowasm` files the last scan could not read.
-    #[cfg_attr(not(test), allow(dead_code))] // For a Preferences storage page; read by the tests today.
+    #[cfg(any(test, feature = "test-support"))]
     pub fn skipped(&self) -> usize {
         self.skipped
     }
@@ -111,11 +102,8 @@ impl Library {
         }
     }
 
-    /// Writes `def` to the library: over the file of the same identity (renamed to follow the name), else as a new file. Returns
-    /// where it went.
-    ///
-    /// # Errors
-    /// There is no library folder, or the folder or file could not be written.
+    /// Writes `def` over the file of the same identity (renamed to follow the name), else as a new file; returns where it went.
+    /// Errs when there is no library folder or it could not be written.
     pub fn save(&mut self, def: &AssemblyDef) -> Result<PathBuf, String> {
         let dir = self.dir.clone().ok_or_else(|| "there is no library folder on this computer".to_string())?;
         let path = dir.join(file_name(def));
@@ -134,10 +122,8 @@ impl Library {
         listed.chain(self.shadowed.iter().filter(|(id, _)| id == identity).map(|(_, p)| p.clone())).collect()
     }
 
-    /// Deletes the file of assembly `identity` (and any copy of it the library holds). Rockets that hold a copy are not touched.
-    ///
-    /// # Errors
-    /// A file could not be removed.
+    /// Deletes the file of assembly `identity` (and any copy the library holds); rockets holding a copy are untouched.
+    /// Errs when a file could not be removed.
     pub fn delete(&mut self, identity: &AssemblyId) -> Result<(), String> {
         for path in self.files_of(identity) {
             match std::fs::remove_file(&path) {
@@ -242,10 +228,8 @@ fn scan(dir: &Path) -> (Vec<Entry>, usize, Vec<(AssemblyId, PathBuf)>) {
     (entries, skipped, shadowed)
 }
 
-/// Starts a second Bowshock on `path` (an assembly to edit). The new process is detached: it outlives this one and has its own window.
-///
-/// # Errors
-/// The running program could not be found or started.
+/// Starts a second, detached Bowshock on `path` (an assembly to edit), with its own window.
+/// Errs when the running program could not be found or started.
 pub fn open_in_new_window(path: &Path) -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
     std::process::Command::new(exe)

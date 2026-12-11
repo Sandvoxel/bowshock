@@ -1,6 +1,5 @@
-//! Uniform scaling of a rocket or of chosen parts: every length is multiplied by one factor (geometric similarity), angles, counts,
-//! materials, motors and drag coefficients are kept. Mass overrides follow the cube of the factor and centre-of-gravity overrides
-//! the factor itself when asked, because a similar body of the same material has mass proportional to volume.
+//! Uniform scaling of a rocket or of chosen parts: lengths multiply by one factor; angles, counts, materials, motors and drag
+//! coefficients are kept. On request mass overrides follow the cube of the factor (volume) and CG overrides the factor itself.
 
 use std::collections::HashSet;
 
@@ -207,9 +206,8 @@ fn scale_body(body: &mut PodBody, pass: Pass) {
 }
 
 impl Rocket {
-    /// Scales the rocket or some parts by `factor` (clamped to 0.01..=100), see [`ScaleScope`]. With `masses`, mass overrides
-    /// (and the mass of mass components and ballast) multiply by `factor^3` and centre-of-gravity overrides by `factor`.
-    /// Formulas for lengths have their constants scaled, then every formula is re-evaluated. Returns how many parts changed.
+    /// Scales by `factor` (clamped to 0.01..=100, see [`ScaleScope`]); with `masses`, mass overrides (and mass components, ballast)
+    /// go by `factor^3`, CG overrides by `factor`. Formulas are rescaled. Returns how many parts changed.
     pub fn scale(&mut self, factor: f64, scope: &ScaleScope, masses: bool) -> usize {
         if !factor.is_finite() || factor <= 0.0 {
             return 0;

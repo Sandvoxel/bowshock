@@ -1,11 +1,5 @@
-//! Fetching the motors a freshly loaded document needs from ThrustCurve.org. After a document is opened, imported or started
-//! from the example ([`super::files`] sets [`Ctx::fetch_wanted`]), [`start`] lists the motors it names that the motor database
-//! cannot resolve ([`missing`]) and looks them up on one worker thread ([`fetch`]); [`apply`] adds what came back to the
-//! database and the on-disk cache (the way the motor picker's download does, [`Physics::add_downloaded`]) and tells the user in
-//! the status strip. A reference is only accepted when exactly one search result carries its name ([`pick`], by the rule
-//! [`bowshock_motors::same_motor_name`] that [`bowshock_motors::MotorDb::resolve`] looks a saved reference up by); several or
-//! none are reported, never guessed. The lookup runs in the windowed app, and in a headless run or a test only when
-//! `BOWSHOCK_THRUSTCURVE_API` is set ([`Env::fetch_motors`](super::env::Env::fetch_motors)).
+//! Fetches from ThrustCurve.org the motors a freshly loaded document names that the database cannot resolve ([`missing`], [`fetch`], [`apply`]).
+//! A reference is accepted only when exactly one search result carries its name ([`pick`]); several or none are reported, never guessed.
 
 use std::time::Duration;
 
@@ -55,9 +49,8 @@ pub fn pick(found: &[RemoteMotor], reference: &MotorRef) -> Result<RemoteMotor, 
     }
 }
 
-/// Looks `missing` up with `client`: by ThrustCurve id when the reference has one, else by designation (the manufacturer is
-/// checked on the results, [`pick`], so its spelling cannot make the API refuse the query); the accepted motors are downloaded in
-/// one request. A network failure ends the lookup: the motors not yet tried get the same reason.
+/// Looks `missing` up with `client`: by ThrustCurve id, else by designation (manufacturer checked on the results, [`pick`]); accepted motors
+/// download in one request. A network failure ends the lookup: the motors not yet tried get the same reason.
 pub fn fetch(client: &Client, missing: &[MotorRef]) -> Vec<Outcome> {
     let mut slots: Vec<Option<Result<Motor, String>>> = vec![None; missing.len()];
     let mut accepted: Vec<(usize, RemoteMotor)> = Vec::new();

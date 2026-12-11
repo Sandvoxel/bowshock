@@ -1,6 +1,5 @@
-//! The view toolbar's pieces (design/components/BuilderScreen, SegmentedControl): one framed row holding the 3D / 2D cells
-//! (each with a small drawn icon), the snap step as a flat magnet cell, the inside-view select and, in the cutaway, the cut
-//! stepper, split by hairline rules.
+//! The view toolbar's pieces (design/components/BuilderScreen): a framed row of 3D / 2D cells, the snap step, the inside-view select and
+//! the cutaway stepper, split by hairline rules.
 
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{button, column, container, pick_list, row, text, Space};

@@ -1,14 +1,10 @@
-//! What the fin and incidence gates share (`tests/fin_lift_gates.rs`): the backend (CPU, or the GPU with `BOWSHOCK_WEDGE_BACKEND=gpu` as in
-//! `wedge_gates`), the tier (`BOWSHOCK_FIN_TIER=euler|coarse|fine|lift`, default `euler`) and the `GATE` / `INFO` lines.
-//!
-//! A gate prints `GATE <id> <case> <measured> <reference> <band> PASS|FAIL` when the run is viscous (a wall-resolved tier on an engine that solves the viscous
-//! equations) and the same line as `INFO` when it is not: an inviscid result is not compared with data that contains friction. A gate that needs friction
-//! (G-F1) fails loudly instead.
-#![allow(dead_code)]
+//! What the fin and incidence gates share (`tests/fin_lift_gates.rs`): the backend (CPU, or GPU with `BOWSHOCK_WEDGE_BACKEND=gpu`), the tier (`BOWSHOCK_FIN_TIER=euler|coarse|fine|lift`) and the `GATE` / `INFO` lines.
+//! A gate prints `GATE` when the run is viscous and `INFO` when it is not (an inviscid result is not compared with data that contains friction); a gate that needs friction (G-F1) fails loudly instead.
+#![allow(dead_code)] // included by several test crates through `#[path]`, each using a subset
 
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow};
-use bowshock_cfd::engine::run3::{breakdown_of, drag_parts_on, lift_forces, run3_on, DragParts, LiftBreakdown, LiftForces, PointResult3};
-use bowshock_cfd::solver::solver3::Solver3;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow};
+use bowshock_cfd::engine::three_d::run::{breakdown_of, drag_parts_on, lift_forces, run3_on, DragParts, LiftBreakdown, LiftForces, PointResult3};
+use bowshock_cfd::solver::three_d::solver::Solver3;
 
 /// Which tier the gate runs: the parameter that turns the same test from Euler (today) into RANS.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,11 +46,8 @@ pub fn is_gate(kind: TierKind, case: &Case3) -> bool {
     kind != TierKind::Euler && engine_is_viscous(case)
 }
 
-/// Whether the gates run on the GPU (`BOWSHOCK_WEDGE_BACKEND=gpu`).
-///
-/// A job of `gpuq` has `GPUQ_JOB` (its id) in its environment, and a gate under it that would take the CPU backend is a lost job, not a slow one: it runs for hours
-/// without a GPU process and is killed by the queue's watchdog, or worse, finishes with CPU numbers under a GPU label. So it panics at the first use, with the fix. Without
-/// `GPUQ_JOB` (a plain `cargo test`) the CPU backend is the default, as before.
+/// Whether the gates run on the GPU (`BOWSHOCK_WEDGE_BACKEND=gpu`). A `gpuq` job (`GPUQ_JOB` set) that would take the CPU backend is a lost job (the queue's watchdog kills it),
+/// so it panics at first use; without `GPUQ_JOB` the CPU backend is the default.
 pub fn gpu_backend() -> bool {
     let gpu = std::env::var("BOWSHOCK_WEDGE_BACKEND").as_deref() == Ok("gpu");
     if !gpu {
@@ -107,7 +100,7 @@ impl Solved {
 pub enum Session {
     Cpu(Box<Solver3>),
     #[cfg(feature = "gpu")]
-    Gpu(Box<bowshock_cfd::engine::gpu3::GpuRunner3>),
+    Gpu(Box<bowshock_cfd::engine::three_d::gpu::GpuRunner3>),
 }
 
 impl Session {
@@ -120,7 +113,7 @@ impl Session {
             } else {
                 bowshock_cfd::solver::gpu::Precision::F32
             };
-            let r = bowshock_cfd::engine::gpu3::GpuRunner3::new(case, prec).map_err(|e| e.to_string())?;
+            let r = bowshock_cfd::engine::three_d::gpu::GpuRunner3::new(case, prec).map_err(|e| e.to_string())?;
             return Ok(Session::Gpu(Box::new(r)));
         }
         Ok(Session::Cpu(Box::new(case.build_solver_cached().map_err(|e| e.to_string())?)))
@@ -231,7 +224,7 @@ impl Lines {
         ok
     }
 
-    /// [`Lines::check`] for a line whose failure is a documented discrepancy with the reference (`why`: where it is documented, e.g. `DESIGN3D-L-item-37`): a failing
+    /// [`Lines::check`] for a line whose failure is a documented discrepancy with the reference (`why`: where it is documented): a failing
     /// gate prints `GATE ... FAIL KNOWN <why>` and does not fail the test; the band is not widened, and a line that passes prints `PASS` as any other.
     #[allow(clippy::too_many_arguments)]
     pub fn check_known(&mut self, gate: bool, id: &str, case: &str, measured: f64, reference: f64, band: Band, why: &str) -> bool {

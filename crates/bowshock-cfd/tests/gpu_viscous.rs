@@ -1,23 +1,18 @@
-//! The viscous terms and the SST model in array ops (`GpuSolver`, f32 and double-float) against the f64 CPU `Solver`: the flat plates of the CPU gates G1 (laminar) and G2 (SST) in the annulus formulation, Mach 0.2, `Scheme::Implicit(ImplicitParams::VISCOUS)`,
-//! van Albada with the low-Mach correction and only 5 first-order iterations, and the G3 body (tangent ogive 0.30 x 0.10 m + 0.60 m tube,
-//! ISA 0 m, Mach 0.5, coarse grid with the flat base and wake block, SST).
-//!
-//! CPU and GPU solver start from the same state (`GpuSolver::from_host`) and run the same number of iterations; the states are compared by
-//! `max |dU| / (1 + |U|)`, the residual histories by `max |r - r_cpu| / r_cpu` (from the second iteration: the first is round-off of the
-//! uniform start on both sides).
+//! The viscous terms and the SST model in array ops (`GpuSolver`, f32 and double-float) against the f64 CPU `Solver`: the flat plates G1 (laminar) and G2 (SST) at Mach 0.2 and the G3 body (ogive 0.30 x 0.10 m + 0.60 m tube, ISA 0 m, Mach 0.5, SST), implicit, van Albada.
+//! Both start from the same state (`GpuSolver::from_host`); states compare by `max |dU| / (1 + |U|)`, residual histories by `max |r - r_cpu| / r_cpu` from the second iteration.
 
 use bowshock_cfd::atmosphere::{Atmosphere, FlightConditions};
-use bowshock_cfd::engine::body_grid::BaseBody;
-use bowshock_cfd::engine::case::Case;
+use bowshock_cfd::engine::axisymmetric::body_grid::BaseBody;
+use bowshock_cfd::engine::axisymmetric::case::Case;
+use bowshock_cfd::engine::axisymmetric::run::{finish, run_on};
 use bowshock_cfd::engine::meshing::Wake;
 use bowshock_cfd::engine::result::StopReason;
-use bowshock_cfd::engine::run::{finish, run_on};
-use bowshock_cfd::solver::gas::freestream;
+use bowshock_cfd::solver::axisymmetric::gas::freestream;
+use bowshock_cfd::solver::axisymmetric::grid::{plate_grid, PlateGridParams};
+use bowshock_cfd::solver::axisymmetric::solver::{Bc, Config, Scheme, Solver};
 use bowshock_cfd::solver::gpu::{GpuSolver, Precision};
-use bowshock_cfd::solver::grid::{plate_grid, PlateGridParams};
 use bowshock_cfd::solver::implicit_params::ImplicitParams;
 use bowshock_cfd::solver::limiter::Limiter;
-use bowshock_cfd::solver::solver::{Bc, Config, Scheme, Solver};
 use bowshock_cfd::solver::sst::K_INF;
 use bowshock_cfd::solver::sst::{Turbulence, Viscous};
 use bowshock_cfd::spec::{AftSpec, BodySpec, MotorSpec, NoseShape, NoseSpec};
@@ -322,7 +317,7 @@ fn body_explicit_state_matches_cpu_df32() {
     assert!(max <= 1e-6, "state difference {max:e}");
 }
 
-/// The G3 body iterated to the stop rule of the CPU run (`bowshock_cfd::engine::run::run_on`), the lazy solver for the same number of iterations from the free
+/// The G3 body iterated to the stop rule of the CPU run (`bowshock_cfd::engine::axisymmetric::run::run_on`), the lazy solver for the same number of iterations from the free
 /// stream: the total drag within 1 %. (The CPU run takes about half a minute.)
 #[test]
 #[ignore = "runs the CPU solver to convergence (about half a minute)"]

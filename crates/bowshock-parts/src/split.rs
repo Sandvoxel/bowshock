@@ -1,12 +1,5 @@
-//! Splitting the catalog pipeline's `catalog.json` into what the bundled data keeps.
-//!
-//! * Rows of the categories Bowshock does not use (kits, tools, fin cans, motor hardware, anything unclassified) are dropped.
-//! * Motor rows leave the parts and become [`Offer`]s of the motor each one names, in the motor catalogue's sidecars. A row
-//!   names a motor by its shop title, read the way the motor search reads a query ([`Listing`]); it must fit the diameter
-//!   the row states. A title that names the maker picks that maker's motor; else the shop's own maker (`aerotech`, `estes`
-//!   and `pro38` sell their own motors only); else the motor must be the only maker's with that name. A row that names no
-//!   motor, or several makers', is reported and dropped.
-//! * Every other row is kept, to be written per vendor by [`raw::write_dir`](crate::raw::write_dir).
+//! Splitting the pipeline's `catalog.json` into the bundled data: unused categories are dropped, motor rows become [`Offer`]s
+//! of the motor they name (unmatched or ambiguous ones are reported), and the rest is written per vendor ([`raw::write_dir`](crate::raw::write_dir)).
 
 use std::collections::BTreeMap;
 use std::fmt;

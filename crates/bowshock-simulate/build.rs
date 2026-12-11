@@ -1,6 +1,5 @@
-//! Lists the launch-site files, every `.toml` under `data/sites` in the `bowshock-data` submodule (`<country>/<region>.toml`),
-//! for `src/simulate/sites.rs` to embed: it writes `$OUT_DIR/sites.rs`, a `FILES` list of `(path, include_str!)` in path order.
-//! A new site file needs no code change. Cargo reruns this when anything under `data/sites` changes.
+//! Collects every `.toml` under `data/sites` (bowshock-data submodule) into `$OUT_DIR/sites.rs` as a path-sorted `FILES` list.
+//! `src/simulate/sites.rs` embeds it; reruns when `data/sites` changes.
 
 use std::path::{Path, PathBuf};
 

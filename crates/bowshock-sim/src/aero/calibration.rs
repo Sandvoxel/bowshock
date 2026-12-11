@@ -1,18 +1,5 @@
-//! Layers 2 and 3 of Bowshock's own algorithm: the calibration of named published terms and the model-form uncertainty that is left.
-//!
-//! * **Layer 2.** A few multiplicative factors on the terms [`Aero`](super::Aero) is built from (skin friction, base drag, fin drag,
-//!   body and fin normal force) and additive shifts of the centre of pressure, each blended over Mach bands by a C2 partition of unity
-//!   ([`band_weights`]), fitted to the measured configurations of `tests/data/validation/` by the harness (`scorecard --calibrate`,
-//!   method and evidence in `docs/aero-calibration.md`). The fit writes `data/aero-calibration.json`, which this module embeds. A
-//!   factor the data do not support keeps the value 0 (no correction): when none does, [`Calibration::shipped`] is the physics-only
-//!   model and `enabled_by_default` is false.
-//! * **Layer 3.** The residual error of the physics for a configuration the fit has not seen: a per-quantity, per-band scale `tau`
-//!   (zero-lift drag and normal-force slope in log space, centre of pressure in calibres), estimated from leave-one-configuration-out
-//!   residuals, the length scales of the Gibbs kernel that makes it a smooth function of Mach, and the inflation outside the
-//!   validated domain ([`Calibration::inflation`]). `AeroUncertainty` draws from it.
-//!
-//! Terms, priors and bounds are the single list [`FACTORS`]; the JSON stores the fitted values in that order and the loader refuses a
-//! file whose list differs.
+//! Layers 2 and 3 of Bowshock's own algorithm: multiplicative factors and CP shifts on named published terms ([`FACTORS`], [`band_weights`]; fitted by
+//! `scorecard --calibrate`, `docs/aero-calibration.md`) and the residual model-form scale `tau` with its Gibbs length scales and [`Calibration::inflation`].
 
 use super::nose::smootherstep;
 use crate::vehicle::{BodyKind, Vehicle};
@@ -361,9 +348,8 @@ impl Calibration {
         w.iter().zip(&q.tau).map(|(w, t)| w * t * t).sum::<f64>().sqrt()
     }
 
-    /// The factor by which `tau` grows for `vehicle` at `mach` and `re_per_m`: `1 + gain min(d, cap)`, `d` the standardised distance of its
-    /// features to the nearest training row ([`features`]), RMS over the features; with `unvalidated` the factor of the unvalidated
-    /// components on top.
+    /// The factor by which `tau` grows for `vehicle` at `mach` and `re_per_m`: `1 + gain min(d, cap)`, `d` the standardised RMS distance of its [`features`]
+    /// to the nearest training row; with `unvalidated` the factor of the unvalidated components on top.
     pub fn inflation(&self, vehicle: &Vehicle, mach: f64, re_per_m: f64) -> f64 {
         let i = &self.uncertainty.inflation;
         let d = distance(&i.training, &i.sd, &features(vehicle, mach, re_per_m));
@@ -378,8 +364,8 @@ impl Inflation {
     }
 }
 
-/// The standardised distance of the feature vector `f` to the nearest of the `rows` (each feature divided by its `sd`, root mean square over the features, so 1 is one
-/// training standard deviation off in every feature); infinite without rows.
+/// The standardised distance of the feature vector `f` to the nearest of the `rows` (each feature divided by its `sd`, root mean square over the features, so
+/// 1 is one training standard deviation off in every feature); infinite without rows.
 pub fn distance(rows: &[Vec<f64>], sd: &[f64], f: &[f64]) -> f64 {
     rows.iter()
         .map(|row| (row.iter().zip(f).zip(sd).map(|((t, x), s)| ((x - t) / s).powi(2)).sum::<f64>() / f.len() as f64).sqrt())
@@ -389,9 +375,8 @@ pub fn distance(rows: &[Vec<f64>], sd: &[f64], f: &[f64]) -> f64 {
 /// Names of the features of the distance to the training set.
 pub const FEATURES: [&str; 8] = ["ln body fineness", "nose fineness", "fin AR beta", "span / d", "fin sweep", "boattail ratio", "ln Re_L", "Mach"];
 
-/// The features of `vehicle` at `mach` and `re_per_m` (Reynolds number per metre; 0 takes sea-level standard air at the Mach number):
-/// log body fineness, nose fineness, fin aspect ratio times `beta = max(|M^2 - 1|^0.5, 0.25)` (0 without fins), fin span over the reference
-/// diameter, leading-edge sweep angle (rad), aft radius over the largest radius (the boattail), log Reynolds number on the length and Mach.
+/// The features of `vehicle` at `mach` and `re_per_m` (0: sea-level air): log body fineness, nose fineness, fin aspect ratio times `beta = max(|M^2 - 1|^0.5,
+/// 0.25)`, fin span over reference diameter, sweep (rad), aft radius ratio, log Reynolds number on the length, Mach.
 pub fn features(v: &Vehicle, mach: f64, re_per_m: f64) -> [f64; 8] {
     let length = v.length().max(1e-9);
     let max_r = v.body.iter().map(|s| s.fore_radius.max(s.aft_radius)).fold(0.0, f64::max).max(1e-9);

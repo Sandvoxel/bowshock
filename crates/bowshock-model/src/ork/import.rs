@@ -76,9 +76,8 @@ impl<'w> Import<'w> {
         self.apply_configurations();
     }
 
-    /// An upper stage's motor may stick out behind its airframe by a few millimetres (OpenRocket's default overhang is 3 mm, and
-    /// the motor simply reaches into the next stage). The model wants the stage joint at or aft of the motor's aft end, so such a
-    /// motor is pulled in (the mount's overhang shortened) until the joint is at its aft end; the shift is reported.
+    /// Pulls an upper stage's motor that reaches a few mm past its stage joint (OpenRocket's 3 mm overhang) forward until the joint is at its aft
+    /// end, as the model needs; the shift is reported.
     pub(in crate::ork) fn tuck_in_overhangs(&mut self) {
         const REACH: f64 = 0.02;
         for _ in 0..self.b.r.internals.len() {
@@ -129,7 +128,9 @@ impl<'w> Import<'w> {
         stages.dedup();
         let model_stage = |or_stage: usize| stages.iter().position(|s| *s == or_stage).map(|i| stages.len() - i);
 
-        for (or_id, &cid) in self.config_ids.clone().iter().zip(self.config_ids.clone().iter().map(|k| self.config_map[k]).collect::<Vec<_>>().iter()) {
+        let configs: Vec<(String, ConfigId)> = self.config_ids.iter().map(|k| (k.clone(), self.config_map[k])).collect();
+        for (or_id, cid) in &configs {
+            let cid = *cid;
             for m in &mounts {
                 let Some(spec) = m.motors.iter().find(|s| &s.config == or_id) else {
                     continue;

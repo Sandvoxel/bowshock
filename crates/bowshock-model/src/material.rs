@@ -1,15 +1,4 @@
-//! Materials and surface finishes.
-//!
-//! The densities are typical handbook values for the common model-rocketry materials: bulk materials in kg/m^3, surface
-//! materials (fabric, film) in kg/m^2 and lines (cord, shroud line) in kg/m. Finish roughness heights are rows of Hoerner's table of
-//! approximate surface roughness heights (*Fluid-Dynamic Drag*, p. 5-3; Barrowman 1967 table 4-1; Niskanen 2009 table 3.2), see [`Finish`].
-//!
-//! Each bulk material also carries the shear modulus the fin flutter estimate uses ([`Material::shear_modulus`]) and where
-//! that number comes from ([`Material::shear_source`]): G10 fiberglass is Bennett's 600 ksi (*Fin Flutter Analysis Revisited
-//! (Again)*, 2023); woods follow the USDA *Wood Handbook* (FPL-GTR-190, ch. 5), whose shear moduli run about a sixteenth of
-//! the modulus along the grain (cross-plied plywood shears in-plane as its plies do); metals are handbook values; plastics are
-//! `E / 2(1 + ν)` from typical data-sheet moduli with `ν ≈ 0.35`; the paper and fibre tubes are estimates. A real laminate's
-//! stiffness depends on its layup, so a measured value belongs in the fin's own override.
+//! Materials (bulk kg/m^3, surface kg/m^2, line kg/m; typical handbook densities) and surface finishes (roughness rows of Hoerner's table).
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -98,8 +87,8 @@ pub struct Material {
     /// A typical shell wall thickness for this stock, metres: what a new tube, nose or transition made of it gets. Zero for
     /// surface and line materials.
     pub default_wall: f64,
-    /// Shear modulus `G` of the stock, Pa: what the fin flutter estimate uses unless a fin overrides it. Zero for surface and
-    /// line materials.
+    /// Shear modulus `G` of the stock, Pa: what the fin flutter estimate uses unless a fin overrides it (a real laminate depends on its
+    /// layup). Zero for surface and line materials.
     pub shear_modulus: f64,
     /// Where [`Material::shear_modulus`] comes from, in a few words (`"Bennett 2023 · G10, 600 ksi"`); empty for surface and
     /// line materials.
@@ -118,7 +107,8 @@ const fn line(id: MaterialId, name: &'static str, density: f64) -> Material {
     Material { id, name, density, kind: MaterialKind::Line, default_wall: 0.0, shear_modulus: 0.0, shear_source: "" }
 }
 
-// The shear moduli of the bulk materials with their sources (see the module docs).
+// Shear moduli (Pa) with sources: G10 is Bennett 2023, woods the Wood Handbook (FPL-GTR-190 ch. 5), plastics E/2(1+ν) with ν ≈ 0.35, paper and fibre tubes
+// estimates.
 const WOOD: &str = "USDA Wood Handbook · G ≈ E∥/16";
 const PLASTIC: &str = "E/2(1+ν) from data-sheet E";
 const G_CARDBOARD: (f64, &str) = (0.3e9, "Estimate · paperboard");
@@ -139,9 +129,8 @@ const G_POLYCARBONATE: (f64, &str) = (0.85e9, PLASTIC);
 const G_POLYSTYRENE: (f64, &str) = (1.2e9, PLASTIC);
 const G_EPOXY: (f64, &str) = (1.1e9, PLASTIC);
 
-/// The built-in database, bulk materials first, then surface, then line.
-///
-/// Never change a built-in material's properties once released: saved files rely on them. Add a new key instead.
+/// The built-in database, bulk materials first, then surface, then line. Never change a released material's properties (saved files rely on them): add a new
+/// key.
 static MATERIALS: [Material; 26] = [
     bulk(MaterialId::CARDBOARD, "Cardboard", 680.0, 0.0016, G_CARDBOARD),
     bulk(MaterialId::KRAFT_PHENOLIC, "Kraft phenolic", 950.0, 0.0016, G_KRAFT_PHENOLIC),
@@ -335,18 +324,8 @@ impl<'de> Deserialize<'de> for MaterialId {
     }
 }
 
-/// Surface finish of a part's outside, which sets its skin-friction roughness (the equivalent sand-grain height of Hoerner's table of approximate surface roughness
-/// heights, *Fluid-Dynamic Drag* (1965) p. 5-3, reproduced as table 4-1 of Barrowman's 1967 thesis and table 3.2 of Niskanen 2009).
-///
-/// Each finish takes the published row that describes it. Hoerner's rows, in µm: mirror 0, average glass 0.1, finished and polished 0.5, aircraft sheet metal 2,
-/// optimum paint-sprayed 5, planed wooden boards 15, paint in aircraft mass production 20, bare steel plating 50, smooth cement 50, asphalt coating 100,
-/// dip-galvanized 150, incorrectly sprayed aircraft paint 200, cast iron 250, raw wooden boards 500, concrete 1000. Missile DATCOM's table of the same kind lists
-/// smooth matte paint carefully applied 6.4 µm, standard camouflage paint 10.2 µm and mass-production camouflage spray 30.5 µm, which brackets the 20 µm of ordinary paint.
-/// Until the 2026-12 revision the default was 60 µm (the "regular paint" value of `.ork` files), a value that is in none of those tables; the old 20 µm "smooth paint", 2 µm "polished" and
-/// 60 µm "regular paint" are now 5, 0.5 and 20 µm. No table has a row for an unsanded body tube: "unfinished" is an own estimate at the nearest row of a coarse surface.
-///
-/// [`Finish::Custom`] holds any other roughness, in whole nanometres so the type stays `Eq + Hash`: the 60 µm "regular paint" of `.ork` files (the `.ork` importer keeps
-/// the file's values exactly, see [`Finish::from_roughness`]), a measured surface, a coating a table does not list.
+/// Surface finish of a part's outside, setting its skin-friction roughness: the equivalent sand-grain height of Hoerner's table (*Fluid-Dynamic Drag* 1965, p.
+/// 5-3; Barrowman 1967 table 4-1; Niskanen 2009 table 3.2); each takes the row that describes it, "unfinished" is an own estimate at the nearest coarse row.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
 pub enum Finish {
     /// 500 µm: raw wooden boards.
@@ -360,8 +339,8 @@ pub enum Finish {
     SmoothPaint,
     /// 0.5 µm: finished and polished surface.
     Polished,
-    /// The user's own roughness, in nanometres (at most [`Finish::MAX_CUSTOM_NM`]). Added in file format 1.1: a document that uses it
-    /// needs a 1.1 reader ([`Rocket::requires`](crate::Rocket::requires)).
+    /// A roughness no preset has, in whole nanometres (so the type stays `Eq + Hash`; at most [`Finish::MAX_CUSTOM_NM`]). A document using it needs
+    /// a 1.1 reader ([`Rocket::requires`](crate::Rocket::requires)).
     Custom(u32),
 }
 

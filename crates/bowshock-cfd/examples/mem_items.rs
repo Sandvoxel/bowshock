@@ -1,19 +1,10 @@
-//! `mem_items` (DESIGN3D items 48 and 49, `memprof/run.sh`): device memory of the 3D GPU step by phase, with Luma's own counters
-//! (`Context::memory_stats`: resident bytes of arrays + plans, idle pooled bytes) next to the process figure of nvidia-smi (sampled every 40 ms: the peak since the last row is the
-//! compile peak), before and after `Context::trim` (idle pool given back), for a chain of runners in one process.
-//!
-//! ```text
-//! mem_items --chain anf[@SUB][,gf1,anfwedge,half,anfhalf,wedge,..] [--sub N] [--keep] [--iters N] [--reclaim] [--ext] [--euler] [--run-on N] [--snaps N] [--chord N] [--across N] [--refine S]
-//! ```
-//! `anf` (default) is `finned_table --anf --tier coarse`; `gf1` the G-F1 sector of `mem_stages`; `anfhalf` the ANF half domain at 2 degrees (Lift tier, `Between`); `half` the same with the G-F1 fins.
-//! `--reclaim` gives the idle pool back after every row (measures the steady state; without it the rows show the natural footprint, pool included).
-//! `--ext` builds the runners in extended (double-float) precision, `--euler` without the viscous (SST) terms.
-//! `--keep` holds every runner of the chain alive (as the product keeps a table's solver); without it each runner is dropped before the next is built.
+//! `mem_items` (`memprof/run.sh`): device memory of the 3D GPU step by phase, Luma's counters (`Context::memory_stats`) next to the nvidia-smi process figure, before and after `Context::trim`, for a chain of runners in one process.
+//! `mem_items --chain anf[@SUB][,gf1,anfwedge,half,anfhalf,wedge,..] [--sub N] [--keep (keep every runner alive)] [--iters N] [--reclaim (trim after every row)] [--ext (df32)] [--euler] [--run-on N] [--snaps N] [--chord N] [--across N] [--refine S]`
 
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow};
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::grid3::{Domain3, FinPhase, Fins3};
-use bowshock_cfd::gpu_cases::wedge3::engine_case;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow};
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::grid::{Domain3, FinPhase, Fins3};
+use bowshock_cfd::gpu_cases::wedge::engine_case;
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::{AftSpec, BodySpec, FinProfile, NoseShape, NoseSpec, Resolution};
 use std::process::Command;
@@ -147,7 +138,7 @@ fn main() -> Result<(), String> {
         if args.iter().any(|a| a == "--euler") {
             case.viscous = None;
         }
-        // grid knobs: `--chord N` cells over the fin root chord (32 is the 688 k-cell sector of item 49, the default 64 the 825 k one), `--across N` cells across the fin, `--refine S` uniform refinement
+        // grid knobs: `--chord N` cells over the fin root chord (32 is the 688 k-cell sector, the default 64 the 825 k one), `--across N` cells across the fin, `--refine S` uniform refinement
         if let Some(n) = value("--chord") {
             case.grid.fin_chord_cells = Some(n.parse().map_err(|e| format!("--chord: {e}"))?);
         }

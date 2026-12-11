@@ -1,14 +1,5 @@
 //! The undo history of saved documents, kept on this computer, and the encoding of history shared with crash recovery.
-//!
-//! A `.bowshock` never carries its history (a shared file would carry the designer's deleted work). Instead every save writes
-//! `<history dir>/<document id>.bowhist` with the history and a hash of the bytes just saved ([`Document::file_hash`]); opening the
-//! file reads it back ([`apply_saved`]) only when the file is still byte for byte what this computer saved (a file changed
-//! elsewhere since has another hash, so its history is ignored and left alone). Files nobody has touched for [`KEEP`] are removed
-//! at start-up ([`prune`]).
-//!
-//! The container is the model's (`BOWSHHIS`, see `bowshock_model::write_container`); the body is CBOR written by the recovery
-//! writer thread (see [`crate::recovery`]), which keeps the encoded bytes of every step (`StepCache`) so a step is encoded once
-//! however many times the history is written.
+//! Each save writes `<history dir>/<document id>.bowhist` with the saved bytes' hash; it is read back ([`apply_saved`]) only for an unchanged file, and pruned after [`KEEP`].
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -86,9 +77,8 @@ struct HistoryBody {
     history: StoredHistory,
 }
 
-/// Appends the `"materials"` entry that starts the body of a local file: the materials files opened in this process carried and the
-/// built-in table lacks (usually none). A rocket in the file may use one, and the process that reads the file back may never have
-/// seen it.
+/// Appends the `"materials"` entry that starts a local file's body: the materials files opened in this process carried that the built-in table lacks
+/// (usually none), which the process reading the file back may never have seen.
 pub(crate) fn put_materials(out: &mut Vec<u8>) -> Result<(), String> {
     put(out, "materials")?;
     put(out, &carried_materials())
@@ -233,9 +223,8 @@ impl StepCache {
     }
 }
 
-/// Gives `doc`, just opened, the undo history this computer saved for it, if the file is still what that save wrote (same
-/// [`Document::file_hash`]). Returns whether it did. A history for another version of the file is left alone; one that cannot be
-/// read is deleted.
+/// Gives `doc`, just opened, the undo history saved for it if the file is still what that save wrote ([`Document::file_hash`]); returns whether it did.
+/// A history for another version is left alone; an unreadable one is deleted.
 pub fn apply_saved(doc: &mut Document, dir: &Path) -> bool {
     let Some(hash) = doc.file_hash() else { return false };
     let Some(file) = file_for(dir, &doc.rocket().info.id) else { return false };

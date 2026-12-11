@@ -1,15 +1,10 @@
-//! Case-independent run loops: CPU f64 reference loop and GPU loop with identical stopping criteria, field
-//! comparison. Case modules ([`bowshock_cfd::gpu_cases::cone`], [`bowshock_cfd::gpu_cases::ogive`]) add their post-processing on top.
-//!
-//! The convergence criteria are those of `bowshock_cfd::cases::cone::run_cone` / `bowshock_cfd::cases::ogive::run_ogive`
-//! (density-residual drop of `drop_orders` from its maximum after iteration 20, plateau test from iteration
-//! 8000, max iterations, non-finite), see [`Monitor`]. The CPU loop uses the public `Solver::step` so that the final
-//! state is available for the field comparison.
+//! Case-independent CPU f64 reference loop and GPU loop with identical stopping criteria (see [`Monitor`]; those of `cases::cone::run_cone` / `run_ogive`),
+//! and the field comparison. The CPU loop uses the public `Solver::step`; [`bowshock_cfd::gpu_cases::cone`] and [`bowshock_cfd::gpu_cases::ogive`] add post-processing.
 
 use crate::engine::result::StopReason;
-use crate::solver::gas::cons_to_prim;
+use crate::solver::axisymmetric::gas::cons_to_prim;
+use crate::solver::axisymmetric::solver::Solver;
 use crate::solver::gpu::{GpuSolver, Precision, Result};
-use crate::solver::solver::Solver;
 use std::time::Instant;
 
 /// Convergence monitor: feed it the density residual of every iteration in order.

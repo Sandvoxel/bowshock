@@ -1,9 +1,5 @@
-//! Attitude of the rigid-body flight model: unit quaternions `[w, x, y, z]` that rotate body-frame vectors into the inertial
-//! frame (x east, y north, z up). The body frame has x along the nose direction; y and z are transverse.
-//!
-//! Kinematics `dq/dt = 1/2 q (0, w)` with the body angular rate `w` (Zipfel 2014, *Modeling and Simulation of Aerospace Vehicle
-//! Dynamics*, the quaternion attitude equation; Diebel 2006, *Representing Attitude: Euler Angles, Unit Quaternions, and
-//! Rotation Vectors*).
+//! Attitude of the rigid-body model: unit quaternions `[w, x, y, z]` rotating body-frame vectors (x along the nose; y, z transverse) into the inertial frame (x
+//! east, y north, z up). Kinematics `dq/dt = 1/2 q (0, w)` (Zipfel 2014; Diebel 2006).
 
 /// A 3-vector.
 pub(crate) type Vec3 = [f64; 3];

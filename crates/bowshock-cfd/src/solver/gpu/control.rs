@@ -20,9 +20,8 @@ impl LazySolver {
         &self.cfg
     }
 
-    /// Replaces the configuration (free stream, CFL, limiter, `first_order_iters`, boundary conditions) without touching the state or the
-    /// geometry: the fixed ghost states are uploaded again, everything else is read from the configuration when the next run traces its
-    /// step. Does not restart the CFL ramp of the implicit scheme ([`LazySolver::restart_ramp`]).
+    /// Replaces the configuration (free stream, CFL, limiter, `first_order_iters`, boundary conditions) without touching state or geometry; the next run reads it
+    /// when it traces its step. Does not restart the implicit CFL ramp ([`LazySolver::restart_ramp`]).
     pub fn set_config(&mut self, cfg: &Config) -> Result<()> {
         for side in 0..4 {
             let shape = if side < 2 { [2, self.nj] } else { [self.ni, 2] };

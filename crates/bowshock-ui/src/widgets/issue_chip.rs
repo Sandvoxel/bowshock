@@ -1,14 +1,5 @@
-//! Issue chip: the count of problems as one [`chip`](super::chip). Hovering it lists every issue (so the strip never prints a
-//! cause as text); pressing it publishes the first cause that can be selected, which the screen turns into a selection (a part,
-//! a field) so the user lands on the fault.
-//!
-//! The chip does not know what a cause is: `C` is whatever the screen selects (`PartId`, a field key). The status strip builds
-//! one chip per severity from `ctx.physics.issues()`:
-//!
-//! ```ignore
-//! let issues: Vec<Issue<PartId>> = .. // Issue::new(Severity::Err, "Unstable · 0.31 cal (min 1.0)").cause(part)
-//! issue_chip(Severity::Err, &issues, |part| Message::Select(part))
-//! ```
+//! Issue chip: the count of problems as one [`chip`](super::chip). Hovering lists every issue; pressing publishes the first
+//! selectable cause. `C` is whatever the screen selects (`PartId`, a field key).
 
 use iced::widget::tooltip;
 use iced::Element;
@@ -53,9 +44,8 @@ pub fn count_label(severity: Severity, n: usize) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
 }
 
-/// A chip counting the `issues` of `severity` (`None` when there are none, so the strip shows nothing). Hovering lists them
-/// (at most [`LISTED`]); pressing publishes `on_select(cause)` with the cause of the first listed issue that has one (an issue
-/// without a cause makes a chip that only informs).
+/// A chip counting the `issues` of `severity` (`None` when there are none). Hovering lists at most [`LISTED`]; pressing
+/// publishes `on_select(cause)` of the first listed issue that has one.
 pub fn issue_chip<'a, C: Clone, M: Clone + 'a>(severity: Severity, issues: &[Issue<C>], on_select: impl Fn(C) -> M) -> Option<Element<'a, M>> {
     let of: Vec<&Issue<C>> = issues.iter().filter(|i| i.severity == severity).collect();
     if of.is_empty() {

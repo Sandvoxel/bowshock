@@ -1,11 +1,5 @@
-//! Snap targets for direct edits (design kit, Snapping): the values that matter for a dimension, in priority order.
-//!
-//! 1 other parts (faces, neighbouring diameters, sibling angles); 2 matching (same as a sibling); 3 stock (tube lengths and
-//! sizes, motor diameters, sheet thicknesses); 4 calibres. Priority 5 (round numbers on the coarse step) is the caller's
-//! grid, not a list.
-//!
-//! Sizes follow common hobby stock: Estes/Apogee BT series outer diameters, 38 mm-class motor tubes (Cesaroni/AeroTech
-//! designations 24, 29, 38, 54, 75, 98 mm), and 1.6/3.2/4.8 mm (1/16, 1/8, 3/16 in) fin sheet.
+//! Snap targets for direct edits, in priority order: 1 other parts, 2 matching a sibling, 3 stock sizes (Estes/Apogee BT tubes,
+//! 24-98 mm motor tubes, 1.6/3.2/4.8 mm fin sheet), 4 calibres. Priority 5 (round numbers) is the caller's grid.
 
 use crate::geometry::{NoseShape, PartKind, RadialKind};
 use crate::handles::Dim;

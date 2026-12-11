@@ -1,8 +1,5 @@
-//! Preferences > Storage: where Bowshock keeps things on this computer, how much room each takes, and `Open folder` for each. The
-//! caches (the motors downloaded from ThrustCurve.org, the satellite imagery of the Simulate map, the GPU kernel cache of Luma) also
-//! have `Clear`, behind a confirmation.
-//! Sizes are measured on a worker thread (a kernel cache can hold thousands of files), so the page opens at once and the numbers
-//! fill in.
+//! Preferences > Storage: where Bowshock keeps things on this computer, how much room each takes, `Open folder` for each and
+//! `Clear` (confirmed) for the caches. Sizes are measured on a worker thread.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

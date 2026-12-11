@@ -1,11 +1,5 @@
-//! The window chrome shared by every mode: the [`top_bar`], the [`status_strip`] and the overlays that open from them (the
-//! configuration menu over the foot of the parts bin, the import notes over the strip's right end, the Run menu, the motor chooser
-//! modal).
-//!
-//! Module contract (see `ARCHITECTURE.md`): [`State`] is the chrome's own state (which menu is open, the rename buffer, the
-//! picker), [`Message`] its messages. Every view here emits [`Message`] only: what a button asks of the app (undo, mode, run, the
-//! File / Edit / View menus of [`menu_bar`]) is a [`Message::Request`], which the app turns into the command it stands for, and
-//! everything that opens a status-strip menu or touches configurations is a message of the chrome itself.
+//! The window chrome shared by every mode: the [`top_bar`], the [`status_strip`] and the overlays that open from them.
+//! Views emit [`Message`] only; what a button asks of the app is a [`Message::Request`] (see `ARCHITECTURE.md`).
 
 pub mod config_picker;
 mod menu_bar;

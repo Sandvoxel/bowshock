@@ -1,7 +1,5 @@
-//! Diagnostic of the slow points of the flight-validation rockets (DESIGN3D item 56): one drag point through the facade path the app uses, with the grid's quality
-//! numbers and the state at every snapshot. `DIAG_ROCKET=rabia-short-fin-can` (a flight fixture; `example` the app's finned example), `DIAG_MACHS=0.8`,
-//! `DIAG_RES=draft|coarse`, `DIAG_ALPHA=2` (the app's stability node: half domain at that angle), `DIAG_COLLAPSE=1` (the cells of the final state under the positivity guard, with the part they touch), `DIAG_OWNGRID=1`, `DIAG_CPU=1`, `DIAG_GRID=1` (grid statistics before the run), `DIAG_MAXIT`, `DIAG_SNAP=<from>` (state every 50 iterations from there);
-//! the fixture probes of `flights.rs` (`FLIGHTVAL_BLUNT_IN`, `FLIGHTVAL_TIP_IN`, ...) apply.
+//! Diagnostic of the slow points of the flight-validation rockets: one drag point through the app's facade path with the grid's quality numbers and the state at every snapshot. Environment: `DIAG_ROCKET` (a flight fixture, or `example`),
+//! `DIAG_MACHS`, `DIAG_RES=draft|coarse`, `DIAG_ALPHA` (a stability node), `DIAG_COLLAPSE=1`, `DIAG_OWNGRID=1`, `DIAG_CPU=1`, `DIAG_GRID=1`, `DIAG_MAXIT`, `DIAG_SNAP=<from>`; the fixture probes of `flights.rs` (`FLIGHTVAL_*`) apply.
 
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -16,7 +14,7 @@ fn env_f(name: &str) -> Option<f64> {
     std::env::var(name).ok().map(|v| v.parse().unwrap())
 }
 
-fn hook(c: &mut solver::engine::case3::Case3) {
+fn hook(c: &mut solver::engine::three_d::case::Case3) {
     if let Some(x) = env_f("DIAG_MAXIT") {
         c.numerics.max_iter = x as usize;
     }
@@ -50,7 +48,7 @@ fn hook(c: &mut solver::engine::case3::Case3) {
         c.numerics.low_mach = false;
     }
     if std::env::var_os("DIAG_GRID").is_some() || std::env::var_os("DIAG_COLLAPSE").is_some() {
-        let g = solver::engine::grid3::body_grid3(&c.grid).expect("the grid builds");
+        let g = solver::engine::three_d::grid::body_grid3(&c.grid).expect("the grid builds");
         let mut parts = Vec::with_capacity(g.ni * g.nj * g.nk);
         for k in 0..g.nk {
             for j in 0..g.nj {
@@ -65,7 +63,7 @@ fn hook(c: &mut solver::engine::case3::Case3) {
     }
     // `DIAG_HASH=1`: FNV-1a of the node coordinates, part flags and solid boxes of every grid the run builds (compare two builds: a mesher change that must leave a rocket's grid alone)
     if std::env::var_os("DIAG_HASH").is_some() {
-        let g = solver::engine::grid3::body_grid3(&c.grid).expect("the grid builds");
+        let g = solver::engine::three_d::grid::body_grid3(&c.grid).expect("the grid builds");
         let mut h = 0xcbf2_9ce4_8422_2325u64;
         let mut eat = |v: u64| {
             for b in v.to_le_bytes() {
@@ -79,10 +77,10 @@ fn hook(c: &mut solver::engine::case3::Case3) {
         println!("HASH {} {}x{}x{} {h:016x}", std::env::var("DIAG_ROCKET").unwrap_or_default(), g.ni, g.nj, g.nk);
     }
     if std::env::var_os("DIAG_GRID").is_some() {
-        let g = solver::engine::grid3::body_grid3(&c.grid).expect("the grid builds");
+        let g = solver::engine::three_d::grid::body_grid3(&c.grid).expect("the grid builds");
         let label = std::env::var("DIAG_ROCKET").unwrap_or_default();
-        solver::engine::grid3::print_quality(&label, &g);
-        solver::engine::grid3::print_le_quality(&label, &g);
+        solver::engine::three_d::grid::print_quality(&label, &g);
+        solver::engine::three_d::grid::print_le_quality(&label, &g);
         if let Ok(v) = std::env::var("DIAG_CELL") {
             let v: Vec<usize> = v.split(',').map(|x| x.parse().unwrap()).collect();
             let (ci, cj, ck, span) = (v[0], v[1], v[2], v[3]);
@@ -137,7 +135,7 @@ fn hook(c: &mut solver::engine::case3::Case3) {
     if let Some(from) = env_f("DIAG_SNAP") {
         let every = env_f("DIAG_SNAP_EVERY").unwrap_or(50.0) as usize;
         let prev: Arc<Mutex<Vec<f32>>> = Arc::new(Mutex::new(Vec::new()));
-        c.snapshots = Some(solver::engine::field3::Snapshots3::new(every, 1.0, move |f| {
+        c.snapshots = Some(solver::engine::three_d::field::Snapshots3::new(every, 1.0, move |f| {
             if (f.iteration as f64) < from {
                 return;
             }

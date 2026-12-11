@@ -1,6 +1,4 @@
-//! Convergence diagnostics: run a cone case for a fixed number of iterations (no stopping criterion)
-//! and dump per-cell residual statistics over a trailing window to `out/diag/`.
-//!
+//! Convergence diagnostics: runs a cone case for a fixed number of iterations (no stopping criterion) and dumps per-cell residual statistics over a trailing window to `out/diag/`.
 //! `cargo run --release --example diag -- <theta_deg> <ni> <nj> <minmod|vanalbada> <iters> [window]`
 use bowshock_cfd::cases::cone::{build_solver, ConeCase};
 use bowshock_cfd::solver::limiter::Limiter;

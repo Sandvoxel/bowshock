@@ -1,6 +1,5 @@
-//! The `Bay` section of a bay coupler's inspector, and the plain coupler's way into one: the preset switch, the reach out of the
-//! switch band, each end's disc (open or closed, its thickness, step and hardware), and the rods. Every number is a [`Dim`] field (scrubbed, formulas, pick mode) except
-//! the band's length, which is the parent tube's.
+//! The `Bay` section of a bay coupler's inspector, and the plain coupler's way into one: preset, switch-band reach, end discs, rods.
+//! Every number is a [`Dim`] field except the band's length, which is the parent tube's.
 
 use bowshock_model::{Bay, Dim, Face, Hardware, InternalKind, InternalPart, PartId, Rocket, Rods, Stepped};
 use bowshock_ui::theme::{self, MONO};

@@ -1,27 +1,5 @@
-//! Fin normal force and centre of pressure against Mach number.
-//!
-//! * **Subsonic, Mach 0.9 and below:** Diederich's planform form of the lift slope with the Prandtl-Glauert compressibility
-//!   `beta` and the sweep term of DATCOM 4.1.3.2 (`beta^2 + tan^2 Lambda`; Diederich, NACA TN 2335 / Rep. 1091; Barrowman 1967 App. A and Niskanen 2009
-//!   eqs. 3.37-3.40 have `beta^2 (1 + tan^2 Lambda)`), the body-fin interference of NACA Rep. 1307 (Pitts, Nielsen and Kaattari): `K_W(B)` on the fin
-//!   and the carry-over `K_B(W)` on the body at the centre of Chart 16, `K_W(B) + K_B(W) = (1 + tau)^2` with `tau = r/(s + r)`, and the CP at
-//!   the quarter chord of the mean aerodynamic chord up to Mach 0.5, then Niskanen's transonic interpolation of eq. 3.36.
-//! * **Supersonic, Mach 1.05 and above:** the finite-span linear lifting-surface theory of the planform
-//!   ([`super::wing_theory`]: tip, root and sonic-edge effects; Malvestuto, Margolis and Ribner NACA TN 1860 / Rep. 1041, Harmon
-//!   and Jeffreys NACA TN 2114, DATCOM Sec. 4.1.3.2 and 4.1.4.2 solve and chart the same problem) for the wing formed by the
-//!   exposed panels, its centre of pressure from the chordwise loading of the same solution, and the body-fin interference of
-//!   Pitts, Nielsen and Kaattari (NACA Rep. 1307): `K_W(B)` of slender-body theory acting on the fin and the carry-over `K_B(W)` on the
-//!   body at its own centre, `K_W(B) + K_B(W) = (1 + tau)^2` where slender-body theory holds and the planar-model charts of the report
-//!   (4(a), 4(b), 14(a), 14(b); [`super::interference`]) where the tip Mach cone falls on the body, mixed by the length of afterbody
-//!   behind the fin (see [`FinCalc::carry_over_supersonic`]); see [`wing_in_body`].
-//! * **Transonic band, Mach 0.9 to 1.05:** the lift slope is the quartic through the value and slope of both ends with zero
-//!   curvature at 0.9 (the value and slope at its upper end are the table's), the CP and the load share of the fin a smoothstep between theirs. Linear theory and slender-body
-//!   theory agree at sonic speed (the slope tends to `pi A/2` and the interference to `(1 + tau)^2`), which is why the
-//!   supersonic form is carried down to Mach 1.05 (the first node of the lifting-surface table; Mach 1.0 is `beta = 0`), and the
-//!   subsonic one up to 0.9, without further correction.
-//! * **Roll forcing and damping:** [`FinCalc::roll_moments`].
-//! * **Angle of attack:** the fin slope grows with the third-order Busemann term of Barrowman 1967 App. A,
-//!   `CN = CN_alpha alpha (1 + (K3/K1) alpha^2)`, blended in over Mach 1.2 to 1.7 (the series is valid from about Mach 1.5),
-//!   and the fin stalls at 20 degrees.
+//! Fin normal force and CP against Mach number: Diederich's lift slope to Mach 0.9, finite-span lifting-surface theory ([`super::wing_theory`]) from 1.05, a
+//! quartic/smoothstep between; NACA Rep. 1307 body-fin interference.
 
 use super::interference::{afterbody_weight, carry_centre_subsonic, carry_centre_supersonic, carry_over_ordinate, carry_plateau};
 use super::FinCalc;
@@ -41,15 +19,8 @@ pub(crate) const FIN_STALL: f64 = 20.0 * PI / 180.0;
 /// Fin CP of the subsonic theory as a fraction of the mean aerodynamic chord from its leading edge.
 pub(super) const SUBSONIC_CP_POS: f64 = 0.25;
 
-/// Busemann strip coefficients `(K1, K3)` of one *surface* of a sharp thin fin, `Cp = K1 eta + K2 eta^2 + K3 eta^3`
-/// with `eta` the surface inclination to the stream (Barrowman 1967, eq. 3-7 and App. A eq. 2a-2c, Busemann's third-order
-/// expansion; Niskanen 2009 eqs. 3.41-3.44 transcribe them).
-///
-/// `K1 = 2/beta`; `K3` is Barrowman's, *with* the `-12 M^2` term of his eq. 2c that Niskanen's eq. 3.44 drops. `K2` is not
-/// returned: on a flat plate the windward (`eta = alpha`) and leeward (`eta = -alpha`) surfaces give
-/// `Cp_w - Cp_l = 2 K1 alpha + 2 K3 alpha^3` and the even terms cancel. Both corrections were checked against the exact
-/// oblique-shock / Prandtl-Meyer series, see `supersonic_fin_k3_matches_exact_series` in `tests.rs`. The series is not
-/// used below Mach 1.5 (its coefficients grow without bound as `beta` tends to 0): the Mach number is held there.
+/// Busemann strip coefficients `(K1, K3)` of one surface of a sharp thin fin, `Cp = K1 eta + K2 eta^2 + K3 eta^3` (Barrowman 1967 App. A; `K1 = 2/beta`).
+/// `K3` keeps the `-12 M^2` term Niskanen's eq. 3.44 drops (see `supersonic_fin_k3_matches_exact_series`); the Mach number is held at 1.5 below.
 pub(super) fn supersonic_k(mach: f64) -> (f64, f64) {
     let m = mach.clamp(1.5, 4.9);
     let b2 = m * m - 1.0;
@@ -60,14 +31,8 @@ pub(super) fn supersonic_k(mach: f64) -> (f64, f64) {
     (k1, k3)
 }
 
-/// Busemann's second-order coefficient `K2 = ((gamma + 1) M^4 - 4 beta^2) / (4 beta^4)` of [`supersonic_k`]'s series, over `K1`, at the same Mach
-/// numbers (held at 1.5 below).
-///
-/// On a section whose surfaces are inclined by `y'(x)` to the chord, the windward and leeward pressures at the angle of attack `alpha` differ by
-/// `2 K1 alpha + 4 K2 y' alpha` (the `eta^2` terms of `eta = y' +- alpha`), so the lift slope is the linear one times `1 + 2 (K2/K1) integral(y' dx)/c` for
-/// each pair of surfaces: zero for a closed section (it begins and ends with no thickness), `(K2/K1) t_te/c` for a section that ends in a blunt trailing edge of
-/// thickness `t_te` (the wedge leading edge on a blunt base, `LeWedge`: the Basic Finner's fin). Second-order theory, Busemann 1935; the same
-/// expansion Barrowman 1967 App. A uses for `K3`.
+/// Busemann's second-order coefficient `K2 = ((gamma + 1) M^4 - 4 beta^2) / (4 beta^4)` over `K1` (Mach held at 1.5 below); the lift slope of a section with
+/// surface slope `y'` is the linear one times `1 + 2 (K2/K1) integral(y' dx)/c`: zero for a closed section, `(K2/K1) t_te/c` for a blunt trailing edge.
 pub(super) fn second_order_ratio(mach: f64) -> f64 {
     let m = mach.clamp(1.5, 4.9);
     let b2 = m * m - 1.0;
@@ -82,18 +47,8 @@ fn smooth(lo: f64, hi: f64, x: f64) -> f64 {
     t * t * t * (10.0 + t * (6.0 * t - 15.0))
 }
 
-/// `K_W(B)` and `K_B(W)` of a planar wing on a cylindrical body in slender-body theory, with `tau = r/(r + s)` (body radius
-/// over the semispan of the whole wing-body, `s` the exposed span), relative to the lift of the exposed panels joined at
-/// their roots.
-///
-/// The crossflow of the slender wing-body (the circle of the body with the wing panels as slits) is mapped by `w = z + r^2/z`
-/// onto a flat plate of semispan `s_m + r^2/s_m` (`s_m = r + s`); Spreiter (NACA Rep. 962, 1950, eqs. for `K_W(B)`) and
-/// Lighthill (1952) give the loading of the panels in this way, Pitts, Nielsen and Kaattari (NACA Rep. 1307, 1957) use the result as
-/// the slender-body limit of their supersonic and transonic factors. The lift carried by the panels is the integral of their
-/// potential jump, `K_W(B) = 4 I(tau)/(pi (1 - tau)^2)` with `I = 1/2 integral from tau^2 to 1 of sqrt((1 - v)(v - tau^4))/v dv`
-/// (elementary; the antiderivative is in the code). The whole combination (panels and the body's carry-over) lifts like the
-/// body of constant radius `r` with a wing of semispan `s_m`, `pi q alpha (s_m^2 - r^2)^2/s_m^2`, against `pi q alpha s^2` of the exposed
-/// panels alone, so `K_W(B) + K_B(W) = (1 + tau)^2`.
+/// `K_W(B)` and `K_B(W)` of a planar wing on a cylindrical body in slender-body theory, `tau = r/(r + s)`, relative to the lift of the exposed panels joined at
+/// their roots (Spreiter NACA Rep. 962; Lighthill 1952): `K_W(B) = 4 I(tau)/(pi (1 - tau)^2)` and `K_W(B) + K_B(W) = (1 + tau)^2`.
 pub(super) fn wing_in_body(tau: f64) -> (f64, f64) {
     let tau = tau.clamp(0.0, 0.95);
     let total = (1.0 + tau) * (1.0 + tau);
@@ -114,18 +69,15 @@ pub(super) fn wing_in_body(tau: f64) -> (f64, f64) {
 }
 
 impl FinCalc {
-    /// Normal-force slope of one fin on the reference area, body-fin interference included (the body carry-over of the
-    /// supersonic interference is counted here): Diederich with `K_fb` up to Mach 0.9, the finite-span linear theory with
-    /// `(1 + tau)^2` from Mach 1.05, and between them a quartic through value and slope at both ends (zero curvature at 0.9).
-    /// The Busemann third-order term makes it grow with the angle of attack, which is limited to the stall angle.
+    /// Normal-force slope of one fin on the reference area, body-fin interference included: Diederich with `K_fb` up to Mach 0.9, finite-span theory with
+    /// `(1 + tau)^2` from Mach 1.05, a quartic between; grows with angle of attack (Busemann third order) up to the stall angle.
     #[cfg(test)]
     pub(super) fn cna1(&self, mach: f64, alpha: f64, a_ref: f64) -> f64 {
         self.cna1_at(mach, alpha, a_ref, self.carry_at(mach))
     }
 
-    /// The supersonic carry-over `(K_B(W), station)` that [`FinCalc::cna1_at`], [`FinCalc::set_cp_at`] and the rest use at `mach`, `None` up to Mach 0.9
-    /// where they use the subsonic one. Above Mach 0.9 it is the value of Mach `mach` held at its Mach 1.05 value below that: worked out once per evaluation
-    /// and handed to each of them, instead of five times.
+    /// The supersonic carry-over `(K_B(W), station)` used at `mach`, `None` up to Mach 0.9 (subsonic one used); held at its Mach 1.05 value below that.
+    /// Worked out once per evaluation and handed to each user.
     pub(super) fn carry_at(&self, mach: f64) -> Option<(f64, f64)> {
         (mach > M_SUB && !self.degenerate()).then(|| self.carry_over_supersonic(mach.max(M_SUP)))
     }
@@ -164,21 +116,14 @@ impl FinCalc {
         (total(mach), (total(mach + h) - total(mach - h)) / (2.0 * h))
     }
 
-    /// The carry-over `K_B(W)` of slender-body theory ([`wing_in_body`]), weighted by the share of the root chord that stands on a body of
-    /// constant radius: NACA Rep. 1307 treats "uniform-diameter sections", and over a boattail or flare the lift carried onto the body is not
-    /// predicted by the method (the fin keeps `K_W(B)` alone).
+    /// The carry-over `K_B(W)` of slender-body theory ([`wing_in_body`]), weighted by the share of the root chord on a constant-radius body
+    /// (NACA Rep. 1307 treats only uniform-diameter sections; the fin keeps `K_W(B)` alone elsewhere).
     fn k_slender(&self) -> f64 {
         self.wb.1 * self.cylinder
     }
 
-    /// The carry-over `K_B(W)` at supersonic speeds and the station (m) it acts at: NACA Rep. 1307's planar model. With `A` the aspect ratio of
-    /// the exposed wing alone, `lambda` its taper, `m = cot(Lambda_LE)`, `beta = sqrt(M^2 - 1)`, the slender-body value is used where
-    /// `beta A (1 + lambda)(1/(m beta) + 1)` is 4 or less and the planar-model value of Chart 4 above it (the tip Mach cone then falls on the
-    /// body); the report switches abruptly there, here the two are joined by a smootherstep from 3.5 to 4.5. Chart 4 gives
-    /// `K_B(W) = Y / (beta C_L,alpha (1 + lambda)(s/r - 1))` for no afterbody (4(b)) and a long one (4(a)); the finite afterbody behind this fin
-    /// ([`FinCalc::afterbody`]) is the mixture of [`afterbody_weight`] (own estimate). The centre is that of Chart 14 for the same mixture (the
-    /// increment of 4(a) over 4(b) acts where the moments of the two charts say), from the root leading edge. Weighted by the share of the root
-    /// chord on a cylinder like the subsonic factor.
+    /// The supersonic carry-over `K_B(W)` and the station (m) it acts at (NACA Rep. 1307 planar model): the slender-body value where `beta A (1 +
+    /// lambda)(1/(m beta) + 1)` <= 4, Chart 4 above (smootherstep over 3.5-4.5), afterbody mixture [`afterbody_weight`] (own estimate).
     fn carry_over_supersonic(&self, mach: f64) -> (f64, f64) {
         let k_slender = self.k_slender();
         let beta = (mach * mach - 1.0).max(1e-6).sqrt();
@@ -231,8 +176,7 @@ impl FinCalc {
     }
 
     /// The subsonic carry-over `K_B(W)`: the slender-body value of [`wing_in_body`] weighted by [`FinCalc::k_slender`]'s root-chord share on constant-radius
-    /// body (NACA Rep. 1307 uses it at subsonic speeds with or without an afterbody: "at subsonic speeds no distinction is made"; Mach number enters through
-    /// the wing-alone lift only).
+    /// body (NACA Rep. 1307: no afterbody distinction at subsonic speeds; Mach enters through the wing-alone lift only).
     fn k_carry_subsonic(&self) -> f64 {
         self.k_slender()
     }
@@ -336,21 +280,8 @@ impl FinCalc {
         self.cna1_at(mach, alpha, a_ref, carry) * self.lift
     }
 
-    /// Roll forcing per radian of cant `(m^3)` and roll damping `-L_p/(q p/V)` `(m^4)` of one fin: the moments about the rocket's axis of the
-    /// lift that a cant angle and the helix angle `p r/V` of its sections produce. Both are antisymmetric loads of the fin pair (opposite fins
-    /// meet opposite angles), so one lift model serves both, and the equilibrium helix angle `p d/2V` of a canted fin set stays the ratio of the
-    /// arms, as in strip theory.
-    ///
-    /// * Subsonic (up to Mach 0.9): chord-weighted strip theory (Barrowman 1967, eqs. 3-44 to 3-51) with the lift slope of the antisymmetric mode.
-    ///   The flow induced by an antisymmetric loading of the pair is that of the symmetric mode of a wing of half the aspect ratio (Prandtl's
-    ///   lifting-line theory: mode `n` has the slope `a_0/(1 + n a_0/(pi A))`, so the roll mode `n = 2` of aspect ratio `A` has the slope of
-    ///   the symmetric mode of `A/2`, one panel): Diederich's form ([`FinCalc::cna1_linear`]) with the aspect ratio of one panel, times `K_W(B)`
-    ///   (the interference factor of the roll damping is above 1 as well, Barrowman 1967 eq. 3-122). Barrowman applies the symmetric slope of the
-    ///   pair, about twice as large.
-    /// * Supersonic (from Mach 1.05): the Mach-box solution of one panel standing alone with a uniform incidence and with an incidence `y`
-    ///   ([`super::wing_theory`], the panel alone being the mean of the symmetric and the antisymmetric loading of the pair), times `K_W(B)`:
-    ///   tip, root and Mach-cone losses included, where the strip theory has none.
-    /// * Between: a smootherstep.
+    /// Roll forcing per radian of cant `(m^3)` and roll damping `-L_p/(q p/V)` `(m^4)` of one fin about the rocket's axis: Barrowman 1967 strip theory to
+    /// Mach 0.9, Mach-box solution of one panel ([`super::wing_theory`]) from 1.05, a smootherstep between.
     pub(super) fn roll_moments(&self, mach: f64, a_ref: f64) -> (f64, f64) {
         if self.degenerate() || self.cos_mid < 1e-9 {
             return (0.0, 0.0);
@@ -387,22 +318,8 @@ impl FinCalc {
         d.min(step - d) < 1e-3
     }
 
-    /// Lift multiplier of this set (the tail) from the trailing vortices of the fin sets ahead of it (`shed`: each with its own normal-force
-    /// slope on the reference area at the flight condition): NACA Rep. 1307's wing-tail interference (Pitts, Nielsen and Kaattari 1957, eqs. 35-45 and
-    /// Appendix B), by strip theory.
-    ///
-    /// Each panel of a forward set sheds one fully rolled-up vortex of circulation `Gamma = L/(2 rho V (f - g))` (eq. 35, `L` the lift of the
-    /// pair, `f` the lateral position of the vortex, `g = r^2/f` its image in the body), at the lateral position `f = pi/4` of the semispan from
-    /// the axis (the value of slender-body theory and of the wing alone in the lifting line, eq. 39 and Charts 5 and 6; those charts, which move
-    /// it by a few per cent for large aspect ratios, are not digitised: **own simplification**) and, streaming back in the free-stream
-    /// direction, at the height `h = d sin(alpha)` above the tail's plane (eq. 41, `d` the distance from the wing trailing edge to the tail's CP). With
-    /// the images in the body (circle of the tail's body radius, opposite circulation) the vortices induce the vertical velocity `w(y)` across the
-    /// tail panels; strip theory (a uniform section lift slope, so the load is the chord-weighted mean of the local angle of attack, eq. B3 to B13)
-    /// gives the change of the tail's lift `(1/c) integral of c(y) w(y)/(V alpha) dy` relative to its own: the multiplier is 1 plus that. The
-    /// integral is closed (the chord is linear in `y`). **Own regularisation**: the singularity of a line vortex on the tail tip is removed by a core
-    /// radius of a tenth of the panel span, added to the vortex height. The multiplier is not allowed below zero. The wing's own interference,
-    /// `K_W(B) + K_B(W)`, is in the circulation through `shed`; the lift retained on the body between the sets (eq. 49) vanishes with equal body
-    /// radii.
+    /// Lift multiplier of this set from the trailing vortices of the sets ahead (`shed`: their normal-force slopes): NACA Rep. 1307 eqs. 35-45, App. B strip
+    /// theory; vortex at `f = pi/4` semispan (**own simplification**), core a tenth of the panel span (**own regularisation**).
     pub(super) fn wake_factor<'a>(&self, shed: impl Iterator<Item = (&'a FinCalc, f64)>, mach: f64, alpha: f64, a_ref: f64) -> f64 {
         let _ = mach;
         if self.degenerate() {
@@ -452,8 +369,7 @@ impl FinCalc {
         (1.0 + change).max(0.0)
     }
 
-    /// CP station of the fin set at `mach`: Niskanen's subsonic CP ([`fin_cp_fraction`]: the quarter chord of the mean aerodynamic
-    /// chord, drifting aft above Mach 0.5) up to Mach 0.9, the centre of pressure of the chordwise loading of the finite-span solution
+    /// CP station of the fin set at `mach`: Niskanen's subsonic CP ([`fin_cp_fraction`]) up to Mach 0.9, the centre of pressure of the finite-span solution
     /// ([`super::wing_theory`]) from Mach 1.05, a smootherstep between.
     pub(super) fn cp(&self, mach: f64) -> f64 {
         let sub = self.mac_lead + fin_cp_fraction(mach, self.ar) * self.mac;

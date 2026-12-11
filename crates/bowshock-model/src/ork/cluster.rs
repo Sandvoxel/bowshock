@@ -1,15 +1,5 @@
-//! OpenRocket's named cluster patterns (`<clusterconfiguration>`, `<clusterscale>`, `<clusterrotation>` of an inner tube) as
-//! [`MotorCluster`]s and back.
-//!
-//! OpenRocket names thirteen patterns besides `single` and places their tubes in units of one tube *diameter* times `clusterscale` (the separation
-//! of neighbouring tubes is `2 r scale`). Each pattern here is the plain geometry it names, read off by listing the positions of
-//! each in OpenRocket's own units: a `double` is two tubes a pitch apart, `3-row` and `4-row` are in a line, `n-ring` a regular
-//! polygon of side one pitch, `n-star` a middle tube with `n` round it at a pitch of one, `9-grid` a 3 x 3 grid at a pitch of 1.4
-//! and `9-star` a middle tube with eight round it at 1.4. The pitch of the named pattern at scale 1 is [`Named::pitch`].
-//!
-//! The rotation of the file is clockwise, the same sense as [`MotorCluster::rotation`] (from +Y towards +X), so it is that rotation less
-//! the turn each pattern's first position differs by from [`MotorCluster::offsets`]: a 6-ring has a vertex straight up in
-//! OpenRocket (a flat side down here) and a 4-star's ring has its tubes on the diagonals (on the axes here).
+//! OpenRocket's named cluster patterns (`<clusterconfiguration>`, `<clusterscale>`, `<clusterrotation>`) as [`MotorCluster`]s and back.
+//! Positions are in tube diameters times `clusterscale`; the file's rotation is clockwise, as [`MotorCluster::rotation`] (from +Y towards +X).
 
 use std::f64::consts::PI;
 
@@ -27,6 +17,7 @@ struct Named {
     turn: f64,
 }
 
+/// `n-ring`: a regular polygon of side one pitch; `n-star`: a middle tube with `n` round it; `turn` aligns the first position with OpenRocket's.
 const NAMED: [Named; 13] = [
     Named { name: "double", layout: ClusterLayout::Row, count: 2, pitch: 1.0, turn: 0.0 },
     Named { name: "3-row", layout: ClusterLayout::Row, count: 3, pitch: 1.0, turn: 0.0 },

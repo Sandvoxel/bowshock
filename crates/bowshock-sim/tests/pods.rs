@@ -90,9 +90,8 @@ fn pod_nose_adds_barrowman_normal_force_at_its_cp() {
     let (a, b) = (fly(&plain), fly(&podded));
     let (before, after) = (Aero::new(&a).stability(0.3, RE_SUBSONIC, 0.0), Aero::new(&b).stability(0.3, RE_SUBSONIC, 0.0));
 
-    // Hand calculation. A pod nose of diameter d_p adds CN_alpha = 2 A_p / A_ref (Barrowman 1967, eq. for a nose cone) at
-    // x = x_pod + (L A_p - V) / A_p, V the volume of revolution of the profile (integrated here from the model's radius); the
-    // tube behind it has no lift at zero angle of attack. Two copies.
+    // Hand calculation: a pod nose adds CN_alpha = 2 A_p / A_ref (Barrowman 1967) at x = x_pod + (L A_p - V) / A_p, V the profile's volume of revolution;
+    // the tube behind it has no lift at zero angle of attack. Two copies.
     let frame = podded.pod_frame(podded.radial(pod).unwrap()).unwrap();
     let body = podded.radial(pod).unwrap().kind.pod_body().unwrap();
     let nose = body.parts()[0].kind.clone();

@@ -275,9 +275,8 @@ impl Ctx {
         }
     }
 
-    /// Decides `over_bin` and `over_shelf` from the cursor against the laid-out bounds of the bin and the shelf (when the views have
-    /// recorded them; before that the bin's hover messages decide). The shelf is inside the bin. Called on every cursor move and
-    /// before a release is acted on, so the cue and the action read the same answer.
+    /// Decides `over_bin` and `over_shelf` from the cursor against the laid-out bin and shelf bounds (before they are recorded, the bin's hover messages decide).
+    /// The shelf is inside the bin. Called on every cursor move and before a release, so the cue and the action agree.
     pub fn refresh_over(&mut self) {
         let (Some(bin), Some(at)) = (self.bin_bounds.get(), self.cursor) else { return };
         self.over_bin = bin.contains(at);

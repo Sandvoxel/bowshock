@@ -1,9 +1,5 @@
-//! The GPU side of the flow picture: the cells of a [`Prepared`] field drawn as triangles into the widget's rectangle, coloured
-//! through a table by one of three scalars per vertex, with the cell edges as lines on request. Pan, zoom and the choice of scalar
-//! change a uniform block only; a new picture uploads its vertices (about 20 bytes per node and 24 per cell).
-//!
-//! The target already holds the screen: the pass loads it, draws inside the widget's rectangle (viewport and scissor) and leaves
-//! the rest alone.
+//! The GPU side of the flow picture: the cells of a [`Prepared`] field drawn as triangles into the widget's rectangle, coloured by one of three scalars per vertex.
+//! The cell edges are lines on request; pan, zoom and the scalar change a uniform block, and the pass loads the target and draws inside the widget's rectangle only.
 
 use super::map::{self, Scalar, LUT};
 use super::prepared::{Prepared, Vertex};
@@ -162,18 +158,6 @@ impl shader::Pipeline for Pipeline {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let premultiplied = wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::One,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-            alpha: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::One,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-        };
         let make = |label: &str, vs: &str, fs: &str, topology: wgpu::PrimitiveTopology, blend: wgpu::BlendState| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
@@ -202,7 +186,7 @@ impl shader::Pipeline for Pipeline {
             })
         };
         let fill = make("flow.fill", "vs_fill", "fs_fill", wgpu::PrimitiveTopology::TriangleList, wgpu::BlendState::REPLACE);
-        let lines = make("flow.lines", "vs_line", "fs_line", wgpu::PrimitiveTopology::LineList, premultiplied);
+        let lines = make("flow.lines", "vs_line", "fs_line", wgpu::PrimitiveTopology::LineList, wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
         Pipeline { fill, lines, layout, uploads: Vec::new(), items: Vec::new() }
     }
 }
@@ -303,6 +287,7 @@ impl Pipeline {
         }
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::super::prepared::tests::sized;
@@ -312,9 +297,8 @@ mod tests {
     use iced::{mouse, Point, Size};
     use std::time::Instant;
 
-    /// The real render on a real device (skipped where there is no adapter): a uniform field at its top Mach number is the top colour
-    /// of the map, the picture is mirrored about the axis, outside the grid the target is left alone, and a frame of a coarse-sized grid
-    /// costs milliseconds. `BOWSHOCK_FLOW_FRAMES=<n>` sets how many frames the cost is averaged over (default 60).
+    /// The real render on a real device (skipped without an adapter): a uniform field at its top Mach number is the top colour of the map, mirrored about the axis,
+    /// the target is left alone outside the grid, and a frame costs milliseconds. `BOWSHOCK_FLOW_FRAMES=<n>` sets the frames averaged (default 60).
     #[test]
     fn the_picture_renders_on_a_device_in_the_colours_of_its_map_and_costs_milliseconds_a_frame() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());

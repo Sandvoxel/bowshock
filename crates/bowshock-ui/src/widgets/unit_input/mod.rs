@@ -1,28 +1,5 @@
-//! UnitInput (design/components/UnitInput): a numeric field that knows its physical quantity. Label column, scrub grip,
-//! mono value, optional badge and a unit chip, with the kit's states: default, focus, drag, pick, formula, auto, override
-//! and error.
-//!
-//! * **Typing**: a number, a unit-suffixed value (`3in`, `76.2mm`, `1' 2"`) or arithmetic (`(120-50)/2`, `2*38`), parsed by
-//!   [`crate::units`]. Enter or clicking away commits, Esc reverts. A value that does not parse keeps the last valid one
-//!   and explains itself in a hint line under the field.
-//! * **Scrub**: drag the grip (or Alt-drag the field) sideways; a slow pixel is one display step and a faster
-//!   drag accelerates (up to 32× per event); `Shift` ×0.1 without acceleration, `Ctrl`/`⌘` ×10. [`UnitInput::on_scrub`] is published live, [`UnitInput::on_commit`] when the mouse is released.
-//! * **Unit chip**: a click cycles the display unit within the quantity (mm → cm → m → in → ft). The choice lives in the
-//!   widget; [`UnitInput::on_unit`] reports it so the app can make it project-wide.
-//! * **References**: text containing `{id}` is a formula. With [`UnitInput::resolver`] it is evaluated, and the raw text is
-//!   published through [`UnitInput::on_formula`] so the app can store the formula and show the `ƒ` badge
-//!   ([`State::Formula`]). Typing `{` enters pick mode ([`UnitInput::on_pick_mode`]): the field edits as a row of characters
-//!   and reference **chips** (`[■ Body tube · Ø]`, [`UnitInput::chips`]) instead of a text input, the app marks other fields
-//!   [`State::PickTarget`] and answers a pick with [`UnitInput::insert`], which turns the open `{` into a chip. Typing `}`,
-//!   Esc or a pick leaves pick mode; clicking a chip re-picks it, Backspace removes it.
-//!
-//! The edit buffer, focus, drag and unit choice are widget state, so a screen only keeps the SI value:
-//!
-//! ```ignore
-//! unit_input("Root chord", self.root_chord, Quantity::Length, &self.units)
-//!     .on_scrub(Message::RootChord)
-//!     .on_commit(Message::RootChord)
-//! ```
+//! UnitInput (design/components/UnitInput): a numeric field that knows its physical quantity, with scrub grip, unit chip and
+//! `{id}` reference chips. Typed values are parsed by [`crate::units`]; the app keeps only the SI value.
 
 mod builder;
 mod cells;

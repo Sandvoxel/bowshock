@@ -1,24 +1,23 @@
-//! GPU runs of whole cases through the facade runner (`bowshock_cfd::engine::gpu::GpuRunner`, the GPU counterpart of `bowshock_cfd::engine::run::run_on`) against
-//! the CPU runner with the same stopping rules: transonic runs and warm starts, subsonic sting / base runs, the base-pressure sample, a
-//! cold restart on a reused solver, converged implicit states, and `GpuSolver::set_config` (a Mach sweep point).
+//! GPU runs of whole cases through the facade runner (`engine::axisymmetric::gpu::GpuRunner`) against the CPU runner with the same stopping rules: transonic runs and warm starts, subsonic sting / base runs,
+//! the base-pressure sample, a cold restart on a reused solver, converged implicit states, and `GpuSolver::set_config` (a Mach sweep point).
 
 mod common;
 
 use bowshock_cfd::cases::subsonic::subsonic_case;
 use bowshock_cfd::cases::transonic::transonic_case;
-use bowshock_cfd::engine::body_grid::{Body, Nose};
-use bowshock_cfd::engine::case::Case;
-use bowshock_cfd::engine::gpu::{BaseSampler, GpuRun, GpuRunner};
+use bowshock_cfd::engine::axisymmetric::body_grid::{Body, Nose};
+use bowshock_cfd::engine::axisymmetric::case::Case;
+use bowshock_cfd::engine::axisymmetric::gpu::{BaseSampler, GpuRun, GpuRunner};
+use bowshock_cfd::engine::axisymmetric::run::{base_state, run_on};
 use bowshock_cfd::engine::result::{PointResult, StopReason};
-use bowshock_cfd::engine::run::{base_state, run_on};
+use bowshock_cfd::solver::axisymmetric::solver::{Bc, Scheme};
 use bowshock_cfd::solver::gpu::{GpuSolver, Precision};
 use bowshock_cfd::solver::limiter::Limiter;
-use bowshock_cfd::solver::solver::{Bc, Scheme};
 use common::{far_field_box, perturbed_state, residual_diff, state_diff};
 
 /// Default transonic case: tangent ogive of fineness 3 plus a 6 d cylinder, grid level 0.
 fn transonic_level(mach: f64) -> Case {
-    transonic_case(mach, 0, Body { nose: bowshock_cfd::engine::body_grid::Nose::TangentOgive { fineness: 3.0 } }, 6.0)
+    transonic_case(mach, 0, Body { nose: bowshock_cfd::engine::axisymmetric::body_grid::Nose::TangentOgive { fineness: 3.0 } }, 6.0)
 }
 
 /// Short cold-start run at M = 0.9 followed by a warm-started run at M = 0.95 (`run_on` of both solvers with the same
@@ -96,10 +95,8 @@ fn gpu_base_cp_matches_base_state() {
     }
 }
 
-/// Converged-state agreement of the line-implicit scheme: the sting case (no base) at M = 0.3 and 0.6 (grid level 0, van Albada, low-Mach
-/// correction) is iterated by the CPU and by the GPU (extended precision) to 5 orders of density-residual drop with the same stopping rule;
-/// iteration counts, wall Cp, forebody CD and the field agree, and the fixed point is that of the explicit scheme (steady-state independence of the
-/// acceleration: the explicit GPU solver evaluated on the converged implicit state has the converged residual level, not the start-up level).
+/// Converged-state agreement of the line-implicit scheme: the sting case at M = 0.3 and 0.6 (level 0, van Albada, low-Mach correction) iterated by the CPU and the GPU (extended precision) to 5 orders of residual drop with the same stopping rule;
+/// iteration counts, wall Cp, forebody CD and the field agree, and the fixed point is the explicit scheme's (the explicit GPU residual on the converged implicit state is at the converged level).
 #[test]
 fn implicit_scheme_converged_state_matches_cpu() {
     for mach in [0.3, 0.6] {
@@ -132,10 +129,8 @@ fn implicit_scheme_converged_state_matches_cpu() {
     }
 }
 
-/// Warm-started implicit transonic sweep step on the GPU (`transonic` case, `Scheme::Implicit`, van Albada, 150 iterations at M = 0.8, then
-/// M = 0.81 warm): residual history and forebody CD vs CPU; the CFL ramp restarts at the warm start on both sides. (Beyond ~190 iterations the
-/// nonlinear iteration of the two solvers, which differ by round-off and by the f32 left-hand side, drifts apart at the 1e-2 level in a
-/// residual that has dropped 4 orders: the converged states, not the transients, are compared in `implicit_scheme_converged_state_matches_cpu`.)
+/// Warm-started implicit transonic sweep step on the GPU (`transonic` case, `Scheme::Implicit`, van Albada, 150 iterations at M = 0.8, then M = 0.81 warm): residual history and forebody CD vs CPU; the CFL ramp restarts at the warm start on both sides.
+/// Beyond ~190 iterations the two solvers drift apart at the 1e-2 level in the residual; the converged states are compared in `implicit_scheme_converged_state_matches_cpu`.
 #[test]
 fn implicit_transonic_warm_start_matches_cpu() {
     let mut case = transonic_level(0.8);
@@ -184,9 +179,8 @@ fn cold_restart_on_a_reused_solver_reproduces_the_run() {
     assert!(d < 1e-6, "restart differs from the first run: {d:e}");
 }
 
-/// A sweep point on a reused `GpuSolver`: `set_config` with the free stream of another Mach number and `set_state` reproduce a CPU run of the new
-/// configuration from a perturbed state (the fixed ghost states of the far field are uploaded again, the free stream constants of the step are
-/// re-traced); `reset` then returns to the new free stream.
+/// A sweep point on a reused `GpuSolver`: `set_config` with the free stream of another Mach number and `set_state` reproduce a CPU run of the new configuration from a perturbed state;
+/// `reset` then returns to the new free stream.
 #[test]
 fn set_config_moves_the_free_stream() {
     let ctx = luma::default_context().unwrap();
@@ -210,7 +204,7 @@ fn set_config_moves_the_free_stream() {
         println!("set_config {prec:?}: state {worst:.2e}, residual {worst_res:.2e}");
         assert!(worst < tol && worst_res < 1e-4, "{prec:?}: state {worst:e}, residual {worst_res:e}");
         gpu.reset().unwrap();
-        let fs = bowshock_cfd::solver::gas::prim_to_cons(&second.cfg.freestream);
+        let fs = bowshock_cfd::solver::axisymmetric::gas::prim_to_cons(&second.cfg.freestream);
         let d = state_diff(&gpu.state_f64().unwrap(), &vec![fs; gpu.ni * gpu.nj]);
         assert!(d < 1e-6 && gpu.iter() == 0, "reset: state differs from the free stream by {d:e}");
     }

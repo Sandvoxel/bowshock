@@ -1,18 +1,5 @@
-//! The uncertainty bands of the 3D engine's results: measured terms in one table, no second sweep.
-//!
-//! Every number below is a measurement against free flight, a tunnel or a refined grid, taken with the production tiers (`crates/bowshock-cfd/DESIGN3D.md`, items
-//! 45-47, 50, 52, 55, 57, 62 and 64; `HANDOFF3D.md` section 0). Two rockets were measured against free flight (the Basic Finner) and four more against tunnel data (the Arcas
-//! short and long models, the Yuska sounding-rocket stage, the AEDC research model; item 55), so the bands are the spread of those comparisons, widened where the cases
-//! disagree, not a statistical confidence interval: the model error is a function of Mach number and, for the drag, of what the body is made of (a boattail, the friction share).
-//!
-//! A [`Band`] is one-sided on each side: the true value is expected within `[value - low, value + high]`. Systematic terms (model error, stop rule, wall temperature)
-//! add linearly on the side they push; the random terms (grid, reference scatter) add in quadrature to both sides. A model that reads *high* puts the truth below the value
-//! (a `low` margin); one that reads *low* puts it above (a `high` margin). "+20 % / -5 %" below is "the model read up to 20 % above the data and up to 5 % below it".
-//!
-//! **Not in the bands:** launch lugs and rail buttons are not meshed (the table adds the build-up method's drag for them, `CfdPoint::other`); one lug changed the
-//! apogee of a model-scale rocket by +16 % when it was measured. Fin cant, fin sets beyond the first, pods, and a rough or painted surface that is not described
-//! to the solver are not in the bands either. The Yuska axial force (item 55 G-X5, +19..+34 % at every point, `FAIL KNOWN`: the data's base correction and the substitute fin
-//! planform are the open questions) is outside the supersonic band; it is the one comparison that is.
+//! The uncertainty bands of the 3D engine's results: measured terms in one table, no second sweep. Each term is the spread of comparisons against free flight, tunnel data and refined grids.
+//! A [`Band`] is one-sided per side: systematic terms add linearly on the side they push, random terms in quadrature. Not in the bands: launch lugs, rail buttons, fin cant, pods, undescribed roughness.
 
 use crate::analysis::Resolution;
 
@@ -36,11 +23,9 @@ impl Band {
 /// What the drag band depends on in the body besides the Mach number and the grid.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct BodyFeatures {
-    /// The body has a boattail (a cone frustum that narrows toward the base, `BodySpec::boattail`): the subsonic pressure drag of the base-wake solve over a boattail reads
-    /// high (DESIGN3D items 62, 64).
+    /// The body has a boattail (`BodySpec::boattail`): the subsonic pressure drag of the base-wake solve over a boattail reads high.
     pub boattail: bool,
-    /// Skin friction over the drag the solve gave at the point, 0 to 1 (0 when it is not known): a friction-dominated body is the other case the subsonic drag reads high on
-    /// (item 55 G-X6).
+    /// Skin friction over the drag the solve gave at the point, 0 to 1 (0 when not known): a friction-dominated body is the other case the subsonic drag reads high on.
     pub friction_share: f64,
 }
 
@@ -52,61 +37,52 @@ impl BodyFeatures {
     }
 }
 
-/// THE TABLE: every term of every band, as a fraction of the value (drag, CN_alpha) or in calibers (centre of pressure). Each is a measured range, the larger magnitude taken.
+/// The table: every term of every band, as a fraction of the value (drag, CN_alpha) or in calibers (centre of pressure); each is a measured range, the larger magnitude taken.
 pub mod terms {
     /// The Mach number below which the subsonic terms apply (the free-flight comparison is Mach 0.79; the Arcas, AEDC and Fox data run to 0.95).
     pub const SUBSONIC_BELOW: f64 = 0.95;
-    /// The Mach number above which the supersonic terms apply: 0.95 to here is the transonic band, where the fins' drag rise is under-predicted (item 55, items 37/38).
+    /// The Mach number above which the supersonic terms apply: 0.95 to here is the transonic band, where the fins' drag rise is under-predicted.
     pub const SUPERSONIC_ABOVE: f64 = 1.2;
 
-    /// Subsonic CD0 of a flat-based, fin-dominated body, model *high*: the Basic Finner against free flight is +4.6 % at Mach 0.766 (Coarse sector; +5.6 % on the grid-converged
-    /// model), +9 % against the tunnel (items 46, 47); a smooth model with a plausible transition removes most of it (item 50), a painted, rail-buttoned rocket is the fully
-    /// turbulent case, the conservative side. A `low` margin.
+    /// Subsonic CD0 of a flat-based, fin-dominated body, model *high*: the Basic Finner is +4.6 % against free flight at Mach 0.766 and +9 % against the tunnel; a fully turbulent
+    /// painted rocket is the conservative side. A `low` margin.
     pub const CD_HIGH_SUBSONIC_FLAT_BASE: f64 = 0.067;
-    /// Subsonic CD of a body with a boattail or with a friction share of the drag above [`FRICTION_DOMINATED_SHARE`], model *high* by up to 20 %: the AEDC research model's axial
-    /// force is +13.6 / +20.4 / +17.1 / +15.6 % at Mach 0.80 / 0.85 / 0.92 / 0.94 with 0.124 of its 0.158 friction (item 55 G-X6); the finless Arcas long model +16.0 / +16.7 % at Mach
-    /// 0.6 / 0.8 (G-X4), of which friction is right to 2 % and the excess is the boattail pressure drag of the base-wake solve (item 62, +0.03..+0.045 S; item 64: the inviscid wake
-    /// is not grid-converged at the Coarse tier). The free-flight total of a boattailed rocket reads +0.01..+0.02 S high at Mach 0.6, more toward 0.9 (item 62 f). A `low` margin.
+    /// Subsonic CD of a body with a boattail or a friction share above [`FRICTION_DOMINATED_SHARE`], model *high* by up to 20 %: the AEDC model is +13.6..+20.4 % at Mach 0.80-0.94, the
+    /// finless Arcas long model +16 % at Mach 0.6-0.8, the excess being the boattail pressure drag of the base-wake solve. A `low` margin.
     pub const CD_HIGH_SUBSONIC_AFTERBODY: f64 = 0.20;
-    /// Friction over the drag above which a body counts as friction-dominated for the subsonic term (the AEDC model 0.79 at Mach 0.8, the finless Arcas long model 0.8; the Basic
-    /// Finner's is 0.16 at Mach 1.33, item 55 b).
+    /// Friction over the drag above which a body counts as friction-dominated for the subsonic term (the AEDC model 0.79 at Mach 0.8, the Arcas long model 0.8; the Basic Finner 0.16 at Mach 1.33).
     pub const FRICTION_DOMINATED_SHARE: f64 = 0.6;
-    /// Subsonic CD, model *low*: the Arcas long model with fins on is -4.0 % at Mach 0.9 (item 55 G-X4); nothing else is below the data. A `high` margin.
+    /// Subsonic CD, model *low*: the Arcas long model with fins on is -4.0 % at Mach 0.9; nothing else is below the data. A `high` margin.
     pub const CD_LOW_SUBSONIC: f64 = 0.05;
-    /// Transonic CD (Mach 0.95-1.2), model *high*: the AEDC model -7.1 / -6.5 % at Mach 1.05 / 1.10 against +6.3 % at 0.98 (item 55 G-X6), the Finner +1.8 % at Mach 1.056 (item 55 b).
-    /// A `low` margin.
+    /// Transonic CD (Mach 0.95-1.2), model *high*: the AEDC model is +6.3 % at Mach 0.98 and the Finner +1.8 % at Mach 1.056. A `low` margin.
     pub const CD_HIGH_TRANSONIC: f64 = 0.06;
-    /// Transonic CD, model *low* by up to 17 %: the Arcas long model with fins on is -13.5 / -17.1 / -16.8 / -12.3 % at Mach 0.95 / 1.0 / 1.1 / 1.2 (item 55 G-X4: the double-wedge fin's
-    /// transonic increment is 30-50 % of the data's, as G-F4, item 37), the AEDC model -10.3 % at Mach 1.20. A `high` margin.
+    /// Transonic CD, model *low* by up to 17 %: the Arcas long model with fins on is -12.3..-17.1 % at Mach 0.95-1.2 (the double-wedge fin's transonic increment is 30-50 % of the data's),
+    /// the AEDC model -10.3 % at Mach 1.20. A `high` margin.
     pub const CD_LOW_TRANSONIC: f64 = 0.17;
-    /// Supersonic CD, model *high* (the fully turbulent smooth model, +2.6 / +6.7 % of the Finner at Mach 1.85 / 2.741, items 46, 47). A `low` margin.
+    /// Supersonic CD, model *high* (the fully turbulent smooth model: the Finner is +2.6 / +6.7 % at Mach 1.85 / 2.741). A `low` margin.
     pub const CD_HIGH_SUPERSONIC: f64 = 0.07;
-    /// Supersonic CD, model *low*: the Finner is -4.4 % at Mach 2.364 and -2.7 % at 2.970 (item 46); the Arcas supersonic fin increment is under-predicted (G-F4 `KNOWN`, items 37, 55; the
-    /// transonic end of it is -12.3 % at Mach 1.2). A `high` margin.
+    /// Supersonic CD, model *low*: the Finner is -4.4 % at Mach 2.364 and -2.7 % at 2.970, and the Arcas supersonic fin increment is under-predicted. A `high` margin.
     pub const CD_LOW_SUPERSONIC: f64 = 0.10;
-    /// Stop rule (`drift_tol` 5e-3): the stopped drag is 0.3-1.0 % high (item 47). A `low` margin.
+    /// Stop rule (`drift_tol` 5e-3): the stopped drag is 0.3-1.0 % high. A `low` margin.
     pub const STOP_RULE_CD_MAX: f64 = 0.010;
-    /// Grid: the Coarse and Fine tiers (64 fin chord cells) are within 0.8 % of the grid-converged value (item 47, G-S). Random, both sides.
+    /// Grid: the Coarse and Fine tiers (64 fin chord cells) are within 0.8 % of the grid-converged value. Random, both sides.
     pub const GRID_CD: f64 = 0.008;
-    /// Grid, Draft tier (32 chord cells, wall functions): the fin leading edge is under-resolved, the drag 2.8-6.8 % *low* (item 47). A `high` margin.
+    /// Grid, Draft tier (32 chord cells, wall functions): the fin leading edge is under-resolved, the drag 2.8-6.8 % *low*. A `high` margin.
     pub const GRID_CD_DRAFT_HIGH: f64 = 0.068;
-    /// Wall temperature (item 45): the tiers run adiabatic walls; a wall at the free-stream temperature raises the skin friction x1.16 / x1.35 at Mach 1.8 / 3.1 and the
-    /// CD0 3-6 %. A flying rocket is between the two: a `high` margin from Mach 1.5, ramping up from Mach 1.
+    /// Wall temperature: the tiers run adiabatic walls; a wall at the free-stream temperature raises the skin friction x1.16 / x1.35 at Mach 1.8 / 3.1 and the CD0 3-6 %.
+    /// A flying rocket is between the two: a `high` margin from Mach 1.5, ramping up from Mach 1.
     pub const WALL_TEMPERATURE_CD_MAX: f64 = 0.06;
-    /// Reference scatter: the free-flight CD0 has a 1 % standard error (item 46) and a 2 degree cant of the flown fins; random, both sides.
+    /// Reference scatter: the free-flight CD0 has a 1 % standard error and a 2 degree cant of the flown fins; random, both sides.
     pub const REFERENCE_SCATTER_CD: f64 = 0.010;
 
-    /// Centre of pressure, both sides, every Mach number: the Finner is 0.12 caliber aft of the data subsonically and within 0.25 caliber supersonically (items 46, 51, G-L1), the
-    /// Arcas supersonic within 0.26, the AEDC model within 0.25 (item 55 G-X1, G-X3), the Yuska stage -0.04..-0.32 growing with Mach number (G-X2). Outside it: the Arcas short model at
-    /// Mach 0.6-1.2, whose data are of a model "almost neutral" at 0-4 degrees (+0.49..+0.88 caliber subsonic, `FAIL KNOWN`), and Yuska A at Mach 3.47 (-0.32). The margin's lower bound
-    /// subtracts the whole band (conservative: it is not shifted by the known sign).
+    /// Centre of pressure, both sides, every Mach number: the Finner is within 0.25 caliber supersonically (0.12 aft subsonically), the Arcas and AEDC models within 0.26, the Yuska stage 0.04-0.32
+    /// growing with Mach number; outside it: the Arcas short model at Mach 0.6-1.2 ("almost neutral") and Yuska A at Mach 3.47. The lower bound subtracts the whole band (conservative).
     pub const XCP_CAL: f64 = 0.3;
-    /// Grid: the Lift tier's CN is not grid-converged under any sizing (4-7 % per refinement step, item 57); +-5 %. Both sides.
+    /// Grid: the Lift tier's CN is not grid-converged under any sizing (4-7 % per refinement step); +-5 %. Both sides.
     pub const GRID_CN_ALPHA: f64 = 0.05;
-    /// CN_alpha, subsonic, model *high* by up to 21 %: +11 % of the Finner against free flight (+13 % tunnel; the data's own scatter is 14-17 %, items 46, 51), +7.5..+21.4 % of the AEDC
-    /// model at Mach 0.80-0.98 (item 55 G-X3). A `low` margin; the model is not below the data subsonically.
+    /// CN_alpha, subsonic, model *high* by up to 21 %: +11 % of the Finner against free flight (+13 % tunnel), +7.5..+21.4 % of the AEDC model at Mach 0.80-0.98. A `low` margin.
     pub const CN_ALPHA_HIGH_SUBSONIC: f64 = 0.21;
-    /// CN_alpha, supersonic, model *high* by up to 13 %: the Finner +3..+10 % (G-L1), the Yuska stage +0..+13 % (item 55 G-X2), the Arcas +0.4..+5.3 %. A `low` margin.
+    /// CN_alpha, supersonic, model *high* by up to 13 %: the Finner +3..+10 %, the Yuska stage +0..+13 %, the Arcas +0.4..+5.3 %. A `low` margin.
     pub const CN_ALPHA_HIGH_SUPERSONIC: f64 = 0.13;
     /// CN_alpha, supersonic, model *low* by up to 1 % (the Yuska stage model A roll 45 at Mach 2.38: -0.7 %). A `high` margin.
     pub const CN_ALPHA_LOW_SUPERSONIC: f64 = 0.01;

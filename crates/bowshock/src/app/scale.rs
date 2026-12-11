@@ -1,9 +1,5 @@
-//! The Scale overlay: multiply the whole rocket (or the selected parts) by one factor, as a single undo step. It opens from the
-//! rocket Inspector's More menu ("Scale rocket…") and from the part context menu ("Scale…"). For the whole rocket a *Target
-//! length* field is the other way to give the factor (target / current length).
-//!
-//! The overlay is app-level state in [`Ctx::scale`]; Escape or Cancel closes it, Apply runs [`Rocket::scale`] inside one
-//! `doc.edit`.
+//! The Scale overlay: multiply the whole rocket (or the selected parts) by one factor as a single undo step, from the Inspector's More menu or the part menu.
+//! State lives in [`Ctx::scale`]; for the whole rocket a *Target length* field gives the factor as target / current length.
 
 use bowshock_model::Rocket;
 use iced::widget::{column, row, text, text_input, Space};

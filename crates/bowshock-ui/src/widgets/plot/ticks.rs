@@ -1,9 +1,7 @@
 //! Axis arithmetic: "nice" tick generation (1-2-5 steps) and number formatting shared by the plot canvases.
 
-/// The 1-2-5 step closest to `span / target`, so that about `target` ticks fit in `span`.
-///
-/// Heckbert, "Nice Numbers for Graph Labels", Graphics Gems I (1990): the mantissa of the raw step is rounded to
-/// 1, 2, 5 or 10.
+/// The 1-2-5 step closest to `span / target`, so about `target` ticks fit in `span`.
+/// Heckbert, "Nice Numbers for Graph Labels", Graphics Gems I (1990).
 pub fn nice_step(span: f64, target: usize) -> f64 {
     if !(span.is_finite() && span > 0.0) {
         return 1.0;
@@ -35,9 +33,8 @@ pub fn nice_ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
     (first..=last).map(|k| k as f64 * step).filter(|v| *v >= lo - eps && *v <= hi + eps).map(|v| if v.abs() < eps { 0.0 } else { v }).collect()
 }
 
-/// The tightest range containing `[lo, hi]` whose ends are multiples of a nice step (1, 2, 2.5 or 5 times a power of ten) and
-/// that holds at most `n + 1` intervals of it, so about `n` ticks. A larger step wins a tie. A range that crosses 0 has a tick
-/// on 0; one that does not is not stretched to reach it.
+/// The tightest range containing `[lo, hi]` whose ends are multiples of a nice step (1, 2, 2.5 or 5 times a power of ten) with
+/// at most `n + 1` intervals. A larger step wins a tie; a range that crosses 0 has a tick on 0.
 pub fn even_range(lo: f64, hi: f64, n: usize) -> (f64, f64) {
     if !(lo.is_finite() && hi.is_finite()) || hi <= lo || n < 2 {
         return (lo, hi);
@@ -64,9 +61,8 @@ pub fn even_range(lo: f64, hi: f64, n: usize) -> (f64, f64) {
     best.map_or((lo, hi), |(span, _, start)| (start, start + span))
 }
 
-/// Evenly spaced ticks from `lo` to `hi` inclusive and the decimals that print them exactly (`0.25`, `2.5`, `20`). For a range
-/// from [`even_range`] the step is its nice step (the largest that gives 3 to `n + 1` intervals); any other range is divided
-/// into `n` ticks.
+/// Evenly spaced ticks from `lo` to `hi` inclusive and the decimals that print them exactly. For a range from [`even_range`]
+/// the step is its nice step; any other range is divided into `n` ticks.
 pub fn even_ticks(lo: f64, hi: f64, n: usize) -> (Vec<f64>, usize) {
     if !(lo.is_finite() && hi.is_finite()) || hi <= lo || n < 2 {
         return (Vec::new(), 0);

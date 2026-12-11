@@ -1,9 +1,9 @@
 //! G-F4 probe: the Arcas axial force without the base on the CPU Euler sector with different fin sections, to see what the missing supersonic fin increment is made of.
 //! `PROFILE=dw|blunt|hex|square MACH=1.5 FINS=on|off cargo test -p bowshock-cfd --test arcas_probe -- --ignored --nocapture`.
 
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::grid3::Fins3;
-use bowshock_cfd::engine::run3::{drag_parts_on, run3_on};
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::grid::Fins3;
+use bowshock_cfd::engine::three_d::run::{drag_parts_on, run3_on};
 use bowshock_cfd::{AftSpec, BodySpec, FinProfile, NoseShape, NoseSpec};
 use bowshock_gasdynamics::arcas;
 
@@ -40,7 +40,7 @@ fn the_arcas_axial_force_with_a_fin_section() {
         profile,
         planform: None,
     };
-    let case = if fins_on { Case3::sector(mach, body, fins, bowshock_cfd::engine::case3::Tier::Euler, 0) } else { Case3::wedge(mach, body, 0) };
+    let case = if fins_on { Case3::sector(mach, body, fins, bowshock_cfd::engine::three_d::case::Tier::Euler, 0) } else { Case3::wedge(mach, body, 0) };
     let mut s = case.build_solver().expect("grid");
     let t0 = std::time::Instant::now();
     let r = run3_on(&case, &mut s, false);

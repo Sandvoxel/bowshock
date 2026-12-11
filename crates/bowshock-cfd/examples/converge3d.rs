@@ -1,19 +1,9 @@
-//! Time to the stop rule of the 3D implicit scheme on the GPU: `GpuRunner3::run_on` (the run3 stop rule: 6 orders of residual drop, or CN stationary
-//! over the window) on one Mach number and incidence, with the implicit parameters that decide the cost of an iteration (`sub_iters`) and its
-//! convergence (`cfl_max`) overridable. Used to judge an optimisation that changes the numerics by iterations to stop, not only by us/iteration.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example converge3d -- [--case anf|ogive] [--level 0|1] [--mach 2.0] [--alpha 2.0] [--precision df32|f32]
-//!     [--sub-iters 2] [--cfl-max 10] [--line-solve block|diag] [--max-iter N] [--window W] [--stat-min N] [--repeat R]
-//! ```
-//!
-//! `--line-solve` selects the 3D line solve (default: the GPU's, `Numerics3::implicit_for`: `diag` = `LineSolve3::DiagonalCorrected`; `block` = the block scheme with
-//! `--sub-iters` passes). Prints one `CONVERGE {json}` line per run: iterations, stop reason, drop in orders, CN, x_cp, wall seconds and ms per iteration. `--repeat R`
-//! runs the same case R times from the free stream in one process (the first run includes compile and trace; the later ones are warm).
+//! Time to the stop rule of the 3D implicit scheme on the GPU (`GpuRunner3::run_on`: 6 orders of residual drop or CN stationary) for one Mach number and incidence, with `sub_iters` and `cfl_max` overridable, to judge a numerics change by iterations to stop; prints one `CONVERGE {json}` line per run.
+//! `cargo run --release -p bowshock-cfd --example converge3d -- [--case anf|ogive] [--level 0|1] [--mach 2.0] [--alpha 2.0] [--precision df32|f32] [--sub-iters 2] [--cfl-max 10] [--line-solve block|diag] [--max-iter N] [--window W] [--stat-min N] [--repeat R]`
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::gpu3::GpuRunner3;
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::solver::implicit_params::LineSolve3;
 use std::time::Instant;

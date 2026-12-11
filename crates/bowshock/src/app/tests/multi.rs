@@ -39,16 +39,16 @@ fn a_plain_selection_drops_the_extras() {
 #[test]
 fn viewport_toggle_and_plain_select() {
     let (mut app, ids) = app();
-    app.update(Message::Viewport(Vp::SelectPart(Some(ids[0]))));
-    app.update(Message::Viewport(Vp::Toggle(Pick::Axial(ids[1]))));
-    app.update(Message::Viewport(Vp::Toggle(Pick::Axial(ids[2]))));
+    let _ = app.update(Message::Viewport(Vp::SelectPart(Some(ids[0]))));
+    let _ = app.update(Message::Viewport(Vp::Toggle(Pick::Axial(ids[1]))));
+    let _ = app.update(Message::Viewport(Vp::Toggle(Pick::Axial(ids[2]))));
     assert_eq!(app.ctx.selected_parts(), vec![ids[0], ids[1], ids[2]]);
-    app.update(Message::Viewport(Vp::Toggle(Pick::Axial(ids[0]))));
+    let _ = app.update(Message::Viewport(Vp::Toggle(Pick::Axial(ids[0]))));
     assert_eq!(app.ctx.selected_parts(), vec![ids[1], ids[2]]);
-    app.update(Message::Viewport(Vp::SelectPart(Some(ids[2]))));
+    let _ = app.update(Message::Viewport(Vp::SelectPart(Some(ids[2]))));
     assert_eq!(app.ctx.selected_parts(), vec![ids[2]]);
-    app.update(Message::Viewport(Vp::Toggle(Pick::Axial(ids[0]))));
-    app.update(Message::Cancel);
+    let _ = app.update(Message::Viewport(Vp::Toggle(Pick::Axial(ids[0]))));
+    let _ = app.update(Message::Cancel);
     assert_eq!(app.ctx.selection, Selection::None, "Esc clears a multi-selection");
     assert!(app.ctx.selected_parts().is_empty());
 }
@@ -57,10 +57,10 @@ fn viewport_toggle_and_plain_select() {
 fn undo_keeps_the_selection_valid() {
     let (mut app, ids) = app();
     app.ctx.select_parts(&ids[..3]);
-    app.update(Message::Delete);
+    let _ = app.update(Message::Delete);
     assert!(app.ctx.selected_parts().is_empty());
     assert!(ids[..3].iter().all(|id| app.ctx.doc.rocket().part(*id).is_none()), "all three are deleted");
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert!(ids[..3].iter().all(|id| app.ctx.doc.rocket().part(*id).is_some()), "one undo brings all three back");
     // Select again, then undo something that removes one of them: the survivors stay selected.
     app.ctx.select_parts(&ids[..3]);
@@ -70,7 +70,7 @@ fn undo_keeps_the_selection_valid() {
     });
     app.after_update();
     assert_eq!(app.ctx.selected_parts(), vec![ids[0], ids[2]]);
-    app.update(Message::Undo);
+    let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket().parts().len(), before.parts().len());
     assert!(app.ctx.selected_parts().iter().all(|id| app.ctx.doc.rocket().kind_of(*id).is_some()));
 }

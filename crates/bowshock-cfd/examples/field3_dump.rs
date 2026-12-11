@@ -1,17 +1,9 @@
-//! Solves a 3D Army-Navy Basic Finner case on the GPU and writes its final flow as a `bowshock_cfd::Field3` (CBOR, raw deflate): the
-//! fixture of the app's flow viewer tests and drive scripts.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example field3_dump -- [--case tiny|level0] [--mach 2] [--alpha 4] [--out out/field3/anf.field3]
-//! ```
-//!
-//! `tiny` is `Case3::tiny_anf` (about 9 000 cells, the committed fixture), `level0` the ANF grid of level 0 (about 10 times larger). Prints a
-//! `FIELD3` line with the iterations, the stop reason, CN and the cost of building the `Field3`. Runs through `gpuq` like every GPU job:
-//! `gpuq/gpuq submit --host local -- cargo run --release -p bowshock-cfd --example field3_dump -- --out out/field3/anf.field3`.
+//! Solves a 3D Army-Navy Basic Finner case on the GPU and writes its final flow as a `bowshock_cfd::Field3` (CBOR, raw deflate), the fixture of the app's flow viewer; `tiny` is `Case3::tiny_anf` (about 9 000 cells), `level0` the level-0 ANF grid; prints a `FIELD3` line.
+//! `cargo run --release -p bowshock-cfd --example field3_dump -- [--case tiny|level0] [--mach 2] [--alpha 4] [--out out/field3/anf.field3]`, through `gpuq/gpuq submit --host local --` like every GPU job.
 
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::engine::field3::field3_of;
-use bowshock_cfd::engine::gpu3::GpuRunner3;
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::engine::three_d::field::field3_of;
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
 use bowshock_cfd::solver::gpu::Precision;
 use std::io::Write;
 use std::time::Instant;

@@ -1,20 +1,16 @@
-//! Stage S5a: the 3D viscous kernels on the GPU (`gpu/viscous3.rs`) against the CPU `viscous3`, stage by stage, on tiny grids: the same padded primitive state, the
-//! same solid mask, symmetry sides, eddy viscosity and wall eddy viscosity go into both, and every output is compared: the cell gradients and viscosity (`cell_pass`),
-//! the viscous fluxes of the i, j and k faces (`face_pass`), the diffusive spectral radius of every face (`lambda_pass`), the viscous residual
-//! (`add_viscous_residual`), the diffusion rates, and the viscous wall forces by class (`wall_tractions`, reduced on the device).
-//! The error of a quantity is `max |gpu - cpu| / max |cpu|` over the fluid cells / the faces that carry a flux.
-//! `cargo test --release -p bowshock-cfd --test s5a_visc -- --nocapture` (through gpuq).
+//! The 3D viscous kernels on the GPU (`solver/gpu/three_d`) against the CPU `solver::three_d::viscous`, stage by stage, on tiny grids with the same padded state, solid mask, symmetry sides and eddy viscosities: cell gradients, face fluxes, spectral radii, residual, diffusion rates, wall forces by class.
+//! The error of a quantity is `max |gpu - cpu| / max |cpu|` over the fluid cells / flux faces; `cargo test --release -p bowshock-cfd --test s5a_visc -- --nocapture` (through gpuq).
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier};
-use bowshock_cfd::engine::grid3::{body_grid3, Fins3};
-use bowshock_cfd::solver::gas3::{freestream3, reflect3, Prim3};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier};
+use bowshock_cfd::engine::three_d::grid::{body_grid3, Fins3};
 use bowshock_cfd::solver::gpu::TractionFace3;
-use bowshock_cfd::solver::grid3::{Face3, Grid3, Part, SolidBox, PART_FLUID};
 use bowshock_cfd::solver::implicit_params::ImplicitParams;
-use bowshock_cfd::solver::solver3::{Config3, Scheme3};
 use bowshock_cfd::solver::sst::{Turbulence, Viscous, WallThermal};
-use bowshock_cfd::solver::viscous3::{
+use bowshock_cfd::solver::three_d::gas::{freestream3, reflect3, Prim3};
+use bowshock_cfd::solver::three_d::grid::{Face3, Grid3, Part, SolidBox, PART_FLUID};
+use bowshock_cfd::solver::three_d::solver::{Config3, Scheme3};
+use bowshock_cfd::solver::three_d::viscous::{
     add_viscous_residual, cell_pass, diffusion_rates, face_dirs, face_pass, face_shape, lambda_pass, wall_tractions, Grad3, SymSides,
 };
 use bowshock_cfd::FinProfile;

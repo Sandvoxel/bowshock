@@ -1,7 +1,5 @@
-//! What the viewport, Station Lanes and inspector share about symmetry groups beyond the document itself: which copy of the
-//! selected group is the clicked one (its letter A/B/C, the one *Unlink for this fin* and *Detach* act on) and a pending
-//! *Rejoin group* waiting for the user to choose whose settings win. Both are view state, not document state: they are not
-//! undone and not saved.
+//! What the viewport, Station Lanes and inspector share about symmetry groups beyond the document: which copy of the selected group is the clicked one
+//! (letter A/B/C) and a pending *Rejoin group*. View state: not undone, not saved.
 
 use bowshock_model::{PartId, Rocket};
 

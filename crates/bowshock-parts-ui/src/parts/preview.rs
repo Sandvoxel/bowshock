@@ -1,9 +1,4 @@
-//! The live preview at the top of the Parts screen while the selected part is manufactured: in place of the rocket drawing, the part
-//! as it will be printed or cut. A part to 3D print is the exact geometry of the export ([`bowshock_build::export::solid`]) drawn by
-//! the app's 3D renderer ([`bowshock_app_core::render`], the one Build and Simulate share) in a view the user orbits, with a cutaway
-//! to see the walls, the ring and the lip; the pieces stand on the print bed as the export lays them out, over a faint outline of
-//! the bed (its side the bed height of the split) or a plain grid. A part to cut is its outline on the sheet of the export, on the
-//! page of the PDF.
+//! The live preview of a manufactured part: its 3D-print geometry in the shared 3D renderer, or its outline on the cut sheet.
 
 use std::sync::Arc;
 

@@ -1,11 +1,5 @@
-//! The inspector of a multi-selection (design/components/Inspector: *Multi-select shows only the fields the selected parts share.
-//! Mixed values display as `—` and typing sets all of them*).
-//!
-//! The header is `3 parts` with the parts' silhouettes. Only fields every selected part has are shown: a [`Dim`] (the same
-//! dimension of the model, the one `Rocket::dim` answers for each part), the material (when the parts take the same kind of
-//! material), the finish, the mass override. A field whose parts agree shows the value; one where they differ is empty with the
-//! faint `—` placeholder (`UnitInput::mixed`, a select with nothing chosen). Typing or choosing sets the value on every part as
-//! one undo step. Name, symmetry, deployment and the other single-part sections are left out.
+//! The inspector of a multi-selection: only fields every part has, mixed values shown as `—`, and typing sets all of them
+//! in one undo step.
 
 use bowshock_model::{materials_of_kind, Dim, Finish, MaterialId, MaterialKind, PartId, PartRef, Rocket};
 use iced::widget::Id;
@@ -13,7 +7,7 @@ use iced::widget::{container, row, text, Space};
 use iced::{Element, Fill, Widget};
 
 use super::edit::Field;
-use super::form::{choose, value_row};
+use super::form::{choose, ghost_button, value_row};
 use super::part::{finish_options, material_label};
 use super::silhouette;
 use super::{Message, HEADER_H};
@@ -23,7 +17,6 @@ use bowshock_ui::tokens::{text as type_scale, SPACE_2};
 use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_ui::widgets::accordion::Section;
-use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::field::{labeled, select};
 use bowshock_ui::widgets::unit_input::{unit_input, State as InputState};
 
@@ -341,9 +334,9 @@ fn sections<'a>(ctx: &'a Ctx, state: &'a super::State, ids: &[PartId]) -> Vec<El
                 .on_commit(|x| Message::Edit(Field::MassOverride, x, false));
             let input = if row.all_overridden { input.state(InputState::Override) } else { input };
             mass.push(input.into());
-            mass.push(labeled("", button("Clear overrides", Weight::Ghost).on_press(Message::ClearOverride(Field::MassOverride)).into()));
+            mass.push(labeled("", ghost_button("Clear overrides", Message::ClearOverride(Field::MassOverride))));
         } else {
-            mass.push(labeled("Override", button("Override all…", Weight::Ghost).on_press(Message::StartOverride(Field::MassOverride)).into()));
+            mass.push(labeled("Override", ghost_button("Override all…", Message::StartOverride(Field::MassOverride))));
         }
         let total = ui::with_unit(row.total, Quantity::Mass, ctx.units);
         out.push(Section::new("mass", "Mass", total, move || mass));

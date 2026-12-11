@@ -1,12 +1,5 @@
-//! Tangent-ogive-cylinder validation driver.
-//!
-//! * M = 1.98: fineness-ratio-3 tangent ogive + cylinder vs the Perkins & Jorgensen wind-tunnel pressures
-//!   (NACA RM A54H23, Table I(a)), tangent-cone and shock-expansion theory, coarse/medium/fine grids.
-//! * `--sweep`: forebody pressure drag vs Mach (1.5, 3.0, 4.0 in addition) against theory only (no data).
-//!
-//! Usage: `cargo run --release -p bowshock-cfd --example ogive [-- --quick] [--sweep] [--wedge] [--limiter minmod|vanalbada]`
-//! `--quick` runs only the coarse and medium grids. `--wedge` solves on the single-cell wedge of the 3D engine (`bowshock_cfd::cases::wedge`) instead of the 2D solver. `--stretch s` clusters nose cells towards the tip
-//! (`x = L (k/n)^s`; output then goes to `out/ogive_stretch<s>/`). Output: `out/ogive/`.
+//! Tangent-ogive-cylinder validation driver: M = 1.98, fineness 3, against the Perkins & Jorgensen pressures (NACA RM A54H23, Table I(a)) and tangent-cone / shock-expansion theory on three grids; `--sweep` the forebody drag vs Mach (theory only); output `out/ogive/`.
+//! `cargo run --release -p bowshock-cfd --example ogive [-- --quick] [--sweep] [--wedge (the 3D single-cell wedge, `cases::wedge`)] [--limiter minmod|vanalbada] [--stretch s (nose cells `x = L (k/n)^s`, output `out/ogive_stretch<s>/`)]`
 
 use bowshock_cfd::cases::ogive::{perkins_jorgensen as pj, run_ogive, run_ogive_wedge, theory_for, wall_cp_at, OgiveCase, OgiveResult};
 use bowshock_cfd::solver::limiter::Limiter;

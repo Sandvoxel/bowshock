@@ -1,6 +1,5 @@
-//! The Build screen: a `pane_grid` of the parts bin on the left, the viewport, Station Lanes (an upright column beside it, like the
-//! rocket) and the inspector on the right. This module only composes; each pane is its own module with its own state and messages
-//! ([`parts_bin`], [`crate::viewport`], [`lanes`], [`inspector`]).
+//! The Build screen: a `pane_grid` of the parts bin, the viewport, Station Lanes and the inspector; this module only composes them.
+//! Each pane is its own module with its own state and messages ([`parts_bin`], [`crate::viewport`], [`lanes`], [`inspector`]).
 
 pub mod fin_trace;
 pub mod inspector;
@@ -19,9 +18,8 @@ use bowshock_app_core::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W};
 
-/// What the Build screen's code changes: the app's shared context and the carry state ([`Drags`]), which only this screen reads.
-/// It derefs to the context, so `ctx.doc` and `ctx.drag` both read as fields; where the borrow checker needs the two apart, name
-/// `ctx.core.doc`.
+/// What the Build screen's code changes: the shared context and the carry state ([`Drags`]), which only this screen reads. It derefs to the
+/// context, so `ctx.doc` and `ctx.drag` read as fields; where the borrow checker needs them apart, name `ctx.core.doc`.
 pub struct BuildCtx<'a> {
     /// The shared context.
     pub core: &'a mut Ctx,

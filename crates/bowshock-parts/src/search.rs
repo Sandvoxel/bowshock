@@ -1,6 +1,5 @@
-//! Narrowing a list of products by material: the pure part of the Parts screen's material filter. The user picks any number
-//! of materials; a product stays when its material is one of them. Nothing picked means no filtering, and while one is
-//! active a product with no listed material is left out (it cannot be said to be any of them).
+//! Narrowing products by material: a product stays when its material is one picked; none picked keeps everything, and a
+//! product with no listed material is left out while any is picked.
 
 use std::collections::{BTreeMap, BTreeSet};
 

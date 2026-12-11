@@ -1,11 +1,5 @@
-//! The Bowshock mark (design/components/Logo): a detached bow shock (a hyperbola whose arms tend to the Mach 2.4 angle) standing
-//! ahead of a Von Kármán nose, on the kit's 22-unit grid, plus the same geometry as the application icon.
-//!
-//! * The geometry ([`nose`], [`shock`]) is plain points in grid units, shared by the canvas [`Mark`] (top bar), the Cover drawn on
-//!   an empty viewport (`viewport/empty.rs`) and the icon raster ([`icon_rgba`]).
-//! * Three cuts ([`Cut::for_size`]): the master (2 u stroke) from 24 px up, the same with a 2.4 u stroke at 20 px, and the 16 px
-//!   optical cut (3 u stroke, shorter arms, a fatter nose) below that.
-//! * The application icon is the mark on `bg-100` in a 1 px `line-200` frame, rendered at [`ICON_SIZES`] with tiny-skia.
+//! The Bowshock mark (design/components/Logo): a bow shock hyperbola ahead of a Von Kármán nose on a 22-unit grid, and the same
+//! geometry as the application icon. [`Cut::for_size`] picks the stroke cut: master from 24 px, 2.4 u at 20 px, 16 px optical below.
 
 use iced::widget::canvas::{self, Frame, Geometry, LineCap, LineJoin, Path, Stroke};
 use iced::{mouse, Color, Point, Rectangle, Renderer, Theme};
@@ -77,9 +71,8 @@ pub fn mach_angle() -> f32 {
     (1.0 / MACH).asin()
 }
 
-/// A Von Kármán (Haack C = 0) nose with its tip at `tip` on the axis, `length` long and `radius` at the base, pointing left, as a
-/// closed outline (upper side from the tip to the base, then the lower side back): `y = R·√((θ − sin 2θ / 2) / π)` with
-/// `θ = acos(1 − 2x/L)`. Sampled uniformly in θ so the steep tip gets the points it needs.
+/// A Von Kármán (Haack C = 0) nose, tip at `tip`, `length` long, `radius` at the base, pointing left, as a closed outline:
+/// `y = R·√((θ − sin 2θ / 2) / π)`, `θ = acos(1 − 2x/L)`, sampled uniformly in θ.
 pub fn nose(tip: f32, length: f32, radius: f32, steps: usize) -> Vec<[f32; 2]> {
     let half = |i: usize| {
         let th = std::f32::consts::PI * i as f32 / steps as f32;
@@ -157,9 +150,8 @@ impl<Message> canvas::Program<Message> for Mark {
 /// Sizes the application icon is rendered at, largest first.
 pub const ICON_SIZES: [u32; 4] = [256, 64, 32, 16];
 
-/// The application icon at `px` pixels square as straight RGBA: the mark on `bg-100` in a 1 px `line-200` frame (square-cornered,
-/// the OS rounds it). The mark fills 61 % of the icon (the kit's 44 of 72), 75 % at 16 px so the optical cut has 12 px; it
-/// uses the cut for its drawn size ([`Cut::for_size`]). Always the dark palette: an icon does not follow the theme.
+/// The application icon at `px` pixels square as straight RGBA: the mark on `bg-100` in a 1 px `line-200` frame, always the dark
+/// palette. The mark fills 61 % of the icon (75 % at 16 px).
 pub fn icon_rgba(px: u32) -> Vec<u8> {
     use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Stroke as SkStroke, Transform};
 

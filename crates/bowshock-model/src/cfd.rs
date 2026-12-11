@@ -1,14 +1,10 @@
-//! Solved CFD drag tables: the results of the Analyze screen's `CFD table` method, kept with the document so a reopened file
-//! shows them again (with how long ago they were solved) instead of re-solving for minutes.
-//!
-//! A table is a *cache*, not part of the design: it takes no part in the rocket's equality, so storing one is not an edit (no
-//! undo step, no revision bump). Whether a stored table still describes the rocket is the app's question; it compares
-//! [`CfdTable::geometry`] and [`CfdTable::key`] with the hashes of the rocket as it is now. The configurations of a rocket
-//! share the airframe, so a table belongs to the stack that flies ([`CfdTable::stage`]), not to a configuration.
+//! Solved CFD drag tables of the Analyze screen's `CFD table` method, kept with the document. A table is a cache, not design: no part in equality or undo. The
+//! app compares [`CfdTable::geometry`] and [`CfdTable::key`] with the current rocket; a table belongs to the flying stack ([`CfdTable::stage`]).
 
 use serde::{Deserialize, Serialize};
 
 use crate::rocket::Rocket;
+use crate::skip::is_zero;
 
 /// Most tables kept (the oldest are dropped when a new one would exceed it).
 pub const MAX_CFD_TABLES: usize = 8;
@@ -47,8 +43,8 @@ pub struct CfdPoint {
     pub interference: f64,
     /// Trust in the point.
     pub quality: CfdQuality,
-    /// Set when the point was obtained on a second attempt: the solver's CFL controller took the run back to an earlier state at a lower CFL limit. `None` for a run that
-    /// went through, and for tables stored before this was recorded.
+    /// Set when the point was obtained on a second attempt: the CFL controller took the run back to an earlier state at a lower CFL limit. `None` for a run
+    /// that went through and for tables stored before this was recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart: Option<CfdRestart>,
 }
@@ -62,10 +58,6 @@ pub struct CfdRestart {
     pub cfl_from: f64,
     /// The CFL limit of the run that gave the result.
     pub cfl_to: f64,
-}
-
-fn is_zero(x: &f64) -> bool {
-    *x == 0.0
 }
 
 /// The solver grid a table was solved on.
@@ -104,9 +96,8 @@ impl CfdJet {
     }
 }
 
-/// What the motor jet does to the drag at one Mach number: the parts of the axisymmetric body (no fins, the wedge of the 3D engine) solved with the jet on over the same
-/// parts solved with it off, both on the same grid. Ratios, because the jet changes the base flow and the base wake of the body alone carries that change to the finned rocket
-/// (a finned sector with the jet in it costs 1.5 to 2.5 times the table's whole per-point time, the body alone about a tenth of it; DESIGN3D item 58).
+/// What the motor jet does to drag at one Mach number: the axisymmetric body solved jet-on over jet-off on the same grid. Ratios, because the body alone's
+/// base wake carries the change to the finned rocket (a finned sector with the jet costs 1.5 to 2.5 times the table's per-point time, the body alone a tenth).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CfdPowerPoint {
     /// Mach number.
@@ -121,8 +112,8 @@ pub struct CfdPowerPoint {
     pub quality: CfdQuality,
 }
 
-/// The power-on part of a drag table: the jet of the stack's motor at a few Mach numbers. It belongs to the table it was solved with (a new table replaces it) and is flown while its
-/// [`jet`](CfdPowerOn::jet) is the one the motor gives now.
+/// The power-on part of a drag table: the stack's motor jet at a few Mach numbers. It belongs to the table it was solved with (a new table replaces it) and is
+/// flown while its [`jet`](CfdPowerOn::jet) is the one the motor gives now.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CfdPowerOn {
     /// The jet the points were solved with.
@@ -231,12 +222,12 @@ pub struct CfdTable {
     /// The 3D stability solve (normal force and CP), when there is one.
     #[serde(default)]
     pub lift: Option<CfdLiftTable>,
-    /// Whether the table is the 3D engine's, so that the uncertainty bands of `bowshock_cfd::uncertainty` (measured against free flight) describe it. False for a table
-    /// of the legacy engine and for one stored before the bands existed: those show no band.
+    /// Whether the table is the 3D engine's, so that the uncertainty bands of `bowshock_cfd::uncertainty` (measured against free flight) describe it. False for
+    /// a legacy-engine table or one stored before the bands existed: those show no band.
     #[serde(default)]
     pub bands: bool,
-    /// Whether the body has a boattail (`BodySpec::boattail`): the subsonic drag of the 3D engine's base-wake solve over a boattail reads high, and its drag band is wider for it
-    /// (`bowshock_cfd::uncertainty::BodyFeatures`).
+    /// Whether the body has a boattail (`BodySpec::boattail`): the subsonic drag of the 3D engine's base-wake solve over a boattail reads high and its band is
+    /// wider (`bowshock_cfd::uncertainty::BodyFeatures`).
     #[serde(default)]
     pub boattail: bool,
     /// The drag with the motor jet on, when there is one.
@@ -275,7 +266,7 @@ impl Rocket {
     }
 
     /// Stores `table`, replacing the one of the same stack (a stack keeps its latest table), and keeps at most
-    /// [`MAX_CFD_TABLES`]. A table that is not sound (no points, unordered or non-finite numbers) is refused: `false`.
+    /// `MAX_CFD_TABLES`. A table that is not sound (no points, unordered or non-finite numbers) is refused: `false`.
     pub fn store_cfd_table(&mut self, table: CfdTable) -> bool {
         if !table.is_sound() {
             return false;

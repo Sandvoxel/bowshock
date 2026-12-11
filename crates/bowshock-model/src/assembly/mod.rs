@@ -1,60 +1,5 @@
-//! Reusable assemblies: build a bay, a stage or a set of fins once, use it in any rocket.
-//!
-//! # The model: materialised instances
-//!
-//! The rocket keeps its flat `parts` / `radials` / `internals` exactly as without assemblies, so mass, aerodynamics, stages, the
-//! 3D view and every other reader see ordinary parts. On top of them the document holds
-//!
-//! * [`AssemblyDef`]s ([`Rocket::assemblies`]): a permanent [`AssemblyId`], a `version`, a name and a [`Fragment`], the
-//!   definition's own parts, radial parts and internal parts with ids local to the definition (see below), and
-//! * [`AssemblyInstance`]s ([`Rocket::instances`]): one use of a definition, with the map from each definition-local id to the
-//!   ordinary [`PartId`] of the member in the rocket. Instance ids are drawn from the part id space, so they never equal a part id.
-//!
-//! A definition is the truth about what its members are. Editing the members is done by editing the definition
-//! ([`AssemblyDef::to_rocket`] / [`AssemblyDef::from_rocket`] / [`Rocket::update_assembly`], which re-materialises every instance
-//! in place); nothing in the model refuses a direct edit of a member (the setters stay as they are), the UI asks
-//! [`Rocket::is_member`] first. A direct edit lasts only until the next update or move of its instance.
-//!
-//! # Fragments and their three kinds
-//!
-//! The kind is derived from what the fragment holds ([`FragmentKind`]):
-//!
-//! * **Stack**: a contiguous run of airframe parts of one stack (the core's, or one pod's) with every radial part and internal
-//!   part they carry. Local ids; radial and internal parts point at their local airframe part; the origin is the fore face of
-//!   the first part. Goes at a stack index ([`Placement::Stack`]), the same index rules as an ordinary insert (a nose cone only
-//!   first, one per stack), but **without** matching diameters to the neighbours: an assembly keeps its own geometry. Internal parts
-//!   are always inside a single airframe part in this model, so a part that "reaches into the neighbours" does not exist.
-//! * **Internal**: internal parts sharing one host tube and no airframe part. Their parent is the stand-in [`Fragment::HOST`]; the
-//!   origin is the fore end of the fore-most member and positions keep their distances from it. Goes into a host tube at a station
-//!   ([`Placement::Internal`]). A member whose diameter is `AUTO` follows the host like any internal part; a member whose given outer
-//!   diameter touched the wall of the host it was made in follows the new host's wall (keeping its clearance); every other member keeps
-//!   its size, and one that does not fit is reported ([`Fit`]).
-//! * **Surface**: radial parts (fins, lugs, buttons, pods) on one host body. Origin: the fore-most member's fore edge, and the angle
-//!   of the first radial part. Goes on a host body at a station and an angle ([`Placement::Surface`]).
-//!
-//! Positions are stored as they were in the host the fragment was made in (so extracting and putting back is bit-exact); the
-//! origin is derived ([`Fragment::origin`]) and everything is placed by its distance from it.
-//!
-//! Anything else is refused with an [`AssemblyError`] that says why. Pods: a pod set is a radial part, so it can be a member of a
-//! surface fragment or be carried by a stack's tubes, and its body (parts, fins, internals, all with their ids) travels with it; a stack
-//! of a pod's own tubes can be grouped and placed into a pod's stack. Pods do not nest, so a fragment with a pod does not go into a pod.
-//! Not supported: an assembly inside an assembly, a member shared by two instances, and moving an instance from the core into a pod
-//! or from one pod to another (the single-part moves refuse it too).
-//!
-//! # What the rocket keeps consistent
-//!
-//! Motor assignments are not part of a fragment (a motor mount is): they stay on the rocket by mount id, so they survive an update
-//! that keeps the mount. A formula is part of a fragment when its target and every reference are members; a formula that refers outside
-//! is dropped when the assembly is made and its target keeps the value it had (frozen). Formulas bind to the instance's own ids on
-//! every placement.
-//!
-//! Ordinary operations that remove or restructure members **detach the instance first** (so no instance is ever half there):
-//! [`Rocket::remove`], [`Rocket::remove_radial`], [`Rocket::remove_internal`] (also through the removal of the part they stand on
-//! or in), [`Rocket::split_tube`], [`Rocket::detach_radial`], [`Rocket::split_all_radial`] and [`Rocket::rejoin_radial`].
-//! Taking parts out and putting them back with the same ids (`take_*` / `restore_*`, how a drag carries parts) keeps the record;
-//! [`Rocket::reconcile_instances`] drops the records of instances that lost a member some other way. Loading a document repairs
-//! the same way (a damaged definition or instance is dropped and its parts stay ordinary). Undo is the document clone, which carries
-//! all of this along.
+//! Reusable assemblies: a bay, stage or set of fins built once and used in any rocket, as a definition plus instances whose members
+//! are ordinary parts (so mass, aerodynamics and every other reader see no difference).
 
 mod edit;
 mod fragment;
@@ -75,22 +20,21 @@ use crate::PartId;
 pub use fragment::{Fragment, FragmentKind, Host};
 pub use ops::{Fit, InstanceUpdate, Placed, Placement};
 
-/// Identifies one use of an assembly in a document. Drawn from the part id space (never equal to a part id).
+/// Identifies one use of an assembly in a document.
 pub type InstanceId = u64;
 
-/// The first eight bytes of a standalone assembly file ([`AssemblyDef::to_file`]). Its version is the shared
-/// [`FORMAT`](crate::FORMAT) and the layout that of [`crate::format`].
+/// The first eight bytes of a standalone assembly file ([`AssemblyDef::to_file`]); the version and layout are those of [`FORMAT`](crate::FORMAT).
 pub const ASSEMBLY_MAGIC: &[u8; 8] = b"BOWSHASM";
 
-/// The permanent identity of an assembly: 128 random bits as 32 lower-case hex digits. Every copy of the definition (in a
-/// document, in the library, in another document) carries it, so versions of one assembly can be told from different ones.
+/// The permanent identity of an assembly: 128 random bits as 32 lower-case hex digits, carried by every copy of the definition
+/// so versions of one assembly can be told from different ones.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct AssemblyId(String);
 
 impl AssemblyId {
-    /// A new identity from the operating system's random source (`getrandom`). If the system gives none (it never does in
-    /// practice) the bytes come from the clock, a counter and the std hasher's per-process random keys.
+    /// A new identity from the operating system's random source; if it gives none the bytes come from the clock, a counter and the
+    /// std hasher's per-process random keys.
     pub fn random() -> AssemblyId {
         let mut bytes = [0u8; 16];
         if getrandom::fill(&mut bytes).is_err() {
@@ -148,7 +92,8 @@ fn fallback_bytes() -> [u8; 16] {
     out
 }
 
-/// A reusable definition: identity, version, name and the fragment that is its content.
+/// A reusable definition: identity, version, name and the fragment that is its content. Members are edited through it
+/// (`to_rocket`/`from_rocket`/[`Rocket::update_assembly`]); a direct edit of a member lasts until the next update (the UI asks [`Rocket::is_member`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AssemblyDef {
     /// Permanent identity, shared by every copy and every version.
@@ -178,8 +123,8 @@ impl AssemblyDef {
         crate::format::required_by(self)
     }
 
-    /// The definition as a standalone file (the container of [`crate::format`] with the magic `BOWSHASM`; the body is
-    /// `{"assembly": <AssemblyDef>, "materials": [...]}`); one file per assembly in the library.
+    /// The definition as a standalone file: the container of [`crate::format`] with the magic `BOWSHASM` and the body
+    /// `{"assembly": <AssemblyDef>, "materials": [...]}`.
     pub fn to_file(&self, save: &SaveInfo) -> Vec<u8> {
         let meta = Meta {
             written_with: save.app_version.to_string(),
@@ -199,12 +144,8 @@ impl AssemblyDef {
         self.to_file(&SaveInfo::anonymous())
     }
 
-    /// Loads a definition written by [`to_file`](Self::to_file) and checks it
-    /// ([`Fragment::check`]); with the file's metadata and the version that wrote it.
-    ///
-    /// # Errors
-    /// [`FormatError::NotBowshock`] for anything without the assembly magic, [`FormatError::NeedsNewer`],
-    /// [`FormatError::Corrupt`] for a damaged file and [`FormatError::Invalid`] for an inconsistent definition.
+    /// Loads a definition written by [`to_file`](Self::to_file) and checks it ([`Fragment::check`]); with the file's metadata and writer version.
+    /// Fails with [`FormatError`]: `NotBowshock` (no assembly magic), `NeedsNewer`, `Corrupt` or `Invalid`.
     pub fn from_file(bytes: &[u8]) -> Result<(AssemblyDef, Meta, FormatVersion), FormatError> {
         let c = read_container(bytes, ASSEMBLY_MAGIC)?;
         let def: AssemblyDef = read_body(&c, "assembly")?;
@@ -212,16 +153,13 @@ impl AssemblyDef {
         Ok((def, c.meta, c.version))
     }
 
-    /// The definition of [`from_file`](Self::from_file).
-    ///
-    /// # Errors
-    /// As [`from_file`](Self::from_file).
+    /// The definition of [`from_file`](Self::from_file); the errors are the same.
     pub fn from_bytes(bytes: &[u8]) -> Result<AssemblyDef, FormatError> {
         Self::from_file(bytes).map(|(def, ..)| def)
     }
 }
 
-/// One use of a definition in a document.
+/// One use of a definition in a document; instance ids come from the part id space, so they never equal a part id.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AssemblyInstance {
     /// This use's id.
@@ -243,7 +181,7 @@ pub enum AssemblyError {
     NoSuchPart(PartId),
     /// No airframe part has this id (a host).
     NoSuchHost(PartId),
-    /// The part already belongs to an instance (assemblies do not nest, and a part is in one instance only).
+    /// The part already belongs to an instance (assemblies do not nest and a member is in one instance only).
     AlreadyMember {
         /// The part.
         part: PartId,

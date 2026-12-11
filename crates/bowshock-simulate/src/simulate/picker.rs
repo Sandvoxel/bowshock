@@ -1,10 +1,5 @@
-//! The source picker: a searchable menu of the flight's data sources, grouped (Position, Velocity, Acceleration, Aerodynamics,
-//! Forces, Mass & balance, Atmosphere, Recovery), opened from a panel's title (choose its primary source) or its `+ series` chip
-//! (overlay another source). It hangs from the chip that opened it, over the plots, on a transparent layer that closes it when
-//! clicked.
-//!
-//! One plot has one y-axis, so while adding a series the sources that measure something else stay in the list but are disabled,
-//! and hovering one says why (no permanent line says it). The sources already on the plot carry a check mark; clicking one removes it.
+//! The source picker: a searchable, grouped menu of data sources opened from a panel's title or `+ series` chip.
+//! When adding a series, sources of another dimension are disabled with a hover reason; sources already plotted show a check and toggle off.
 
 use bowshock_model::{PlotLayout, MAX_PANEL_SOURCES};
 use iced::widget::{button, column, container, mouse_area, responsive, row, scrollable, stack, text, text_input, tooltip, Space};

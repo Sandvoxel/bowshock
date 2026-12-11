@@ -1,13 +1,5 @@
-//! The Ground tests window: the ground-test plan and log of every ejection charge of the rocket in one place (View > Ground tests…,
-//! the Open… button under a charge in the inspector, `⇧⌘T` / `Ctrl+Shift+T`). The charges are grouped by the joint they fire: for
-//! each, its role, the charge in use and the calculator's, the ladder of charges to fire (a click logs a shot at that step), and
-//! the log of the shots fired (date, charge, pass or fail, a note).
-//!
-//! Nothing is stored here: the plan and the log are the charge parts' own [`ChargeSetup`], and every edit goes through the
-//! document as one undo step ([`ejection::edit`], the call the inspector makes too), so Undo and Redo work with the window open.
-//!
-//! Module contract (see `ARCHITECTURE.md`): [`State`] is the window's state, [`Message`] its messages (wrapped in
-//! the app's `GroundTests` message); the app intercepts every other message while it is open and Escape closes it.
+//! The Ground tests window: every ejection charge's plan and log, grouped by the joint it fires. Nothing is stored here;
+//! edits go through [`ejection::edit`] as one undo step. The app intercepts other messages while it is open.
 
 use bowshock_model::{ChargeRole, ChargeSetup, PartId, Rocket, MAX_TESTS, TEST_LADDER};
 use iced::widget::{column, container, row, scrollable, text, text_input, Space};

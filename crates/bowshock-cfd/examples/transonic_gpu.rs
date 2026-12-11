@@ -1,25 +1,15 @@
-//! GPU vs CPU transonic Mach sweep, mirroring the CPU `transonic` bin: nose-cylinder body on the large-domain grid with
-//! characteristic far-field BCs, forebody pressure drag CD vs Mach compared between the f64 CPU solver and the GPU solver
-//! (extended precision), plus the Stoney free-flight data (NACA RM L53K17, digitised) for reference.
-//!
-//! Usage: `cargo run --release -p bowshock-cfd --example transonic_gpu -- [--body cone|karman|lvhaack|sqrt|ogive] [--level 0|1|2] [--quick]
-//!   [--mach 0.8,0.9,...] [--warm] [--domain <body lengths>] [--max-iter N] [--drop <orders>] [--outflow pressure]
-//!   [--limiter minmod|vanalbada] [--scheme explicit|implicit] [--lowmach on|off] [--tag name] [--no-bench] [--bench-only]`
-//! `--scheme implicit` = the line-implicit convergence scheme of `bowshock-cfd` (default limiter then van Albada).
-//! The options and defaults are those of the CPU bin (`--quick` = grid level 0; default level 1; 12 Mach numbers 0.7 ... 1.5;
-//! cold start for every Mach number, `--warm` = start from the previous converged field). Every Mach number is run by the CPU and by
-//! the GPU with the same procedure and stopping rules. The GPU synchronises every 50 iterations (the CD sampling interval).
-//! Output: `out/gpu_transonic/`.
+//! GPU vs CPU transonic Mach sweep mirroring the CPU `transonic` example: forebody CD vs Mach on the large-domain grid between the f64 CPU and the GPU (extended precision), plus the Stoney free-flight data; output `out/gpu_transonic/`.
+//! Options and defaults as `transonic` plus `--drop <orders>`, `--outflow pressure`, `--scheme explicit|implicit`, `--no-bench`, `--bench-only`; the GPU syncs every 50 iterations (the CD sampling interval).
 
 use bowshock_cfd::cases::transonic::{named_body, stoney, tangent_cone_cd, transonic_case};
-use bowshock_cfd::engine::case::Case;
-use bowshock_cfd::engine::gpu::{GpuRun, GpuRunner, SYNC};
+use bowshock_cfd::engine::axisymmetric::case::Case;
+use bowshock_cfd::engine::axisymmetric::gpu::{GpuRun, GpuRunner, SYNC};
+use bowshock_cfd::engine::axisymmetric::run::run_on;
 use bowshock_cfd::engine::result::PointResult;
-use bowshock_cfd::engine::run::run_on;
+use bowshock_cfd::solver::axisymmetric::solver::{Bc, Scheme};
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::solver::implicit_params::ImplicitParams;
 use bowshock_cfd::solver::limiter::Limiter;
-use bowshock_cfd::solver::solver::{Bc, Scheme};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -65,9 +55,8 @@ fn write_case_files(dir: &Path, tag: &str, r: &Row) {
     }
 }
 
-/// Steady per-iteration cost on the case grid at `case.mach`: 1000 iterations from the free stream (MUSCL from the first
-/// iteration), best of 3, GPU with history kernels and a sync every `SYNC` iterations.
-/// Returns `(cpu_us, ext_us, f32_us)`.
+/// Steady per-iteration cost on the case grid at `case.mach`: 1000 iterations from the free stream, best of 3, GPU with history kernels and a sync every `SYNC` iterations;
+/// returns `(cpu_us, ext_us, f32_us)`.
 fn perf(case: &Case) -> (f64, f64, f64) {
     let n = 1000usize;
     let mut case = case.clone();

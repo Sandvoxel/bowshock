@@ -1,9 +1,5 @@
-//! The sealed split: configurations (`split = "sealed"` in `geometry.toml`, `**Split:** sealed` in `source.md`) and flights (`sealed = [...]` in `flights.toml`) that no
-//! normal scorecard output shows (headline, groups, `docs/validation.md`, `baseline.json`, `--calibrate`, `--level3`, `target/scorecard.json`).
-//!
-//! `scorecard --sealed` is the only way to see their errors. It evaluates the set, prints it, saves `target/sealed.json` and records the evaluation in
-//! `tests/data/validation/sealed-log.json` (date, git sha, members, a hash of the set). A second evaluation of the same set (same members, same data and geometry files)
-//! is refused unless `BOWSHOCK_SEALED_RERUN=1`, and a rerun is logged as one. `--check-geometry DIR` loads sealed configurations too: it shows geometry, never errors.
+//! The sealed split: configurations and flights that no normal scorecard output shows; `scorecard --sealed` evaluates them, saves `target/sealed.json` and logs to `sealed-log.json`.
+//! A second evaluation of the same set is refused unless `BOWSHOCK_SEALED_RERUN=1`.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;

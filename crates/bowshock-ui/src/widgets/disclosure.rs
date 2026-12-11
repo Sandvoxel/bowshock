@@ -1,10 +1,5 @@
-//! Disclosure row: a quiet `▸ Advanced` line that expands rarely used fields in place (fillet, tab, shoulders, motor and
-//! ejection). Lighter than an [`accordion`](super::accordion) section: no number, no summary rule, any number open at once.
-//!
-//! ```ignore
-//! // state: disclosed: Disclosed   message: Disclose(&'static str) -> self.disclosed.toggle(key)
-//! disclosure::advanced(self.disclosed.is_open("fin_advanced"), Message::Disclose("fin_advanced"), vec![fillet, tab])
-//! ```
+//! Disclosure row: a quiet `▸ Advanced` line that expands rarely used fields in place; lighter than an
+//! [`accordion`](super::accordion) section, any number open at once.
 
 use std::collections::HashSet;
 

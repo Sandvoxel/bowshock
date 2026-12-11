@@ -67,9 +67,8 @@ pub(super) fn axial_offset(n: Node) -> (String, f64) {
     ("top".to_string(), 0.0)
 }
 
-/// OpenRocket's surface roughness (m) of each finish name of a `.ork` file (the names of its `Finish` enum, read at run time from OpenRocket 23.09): rough 500 µm,
-/// roughunfinished 250, unfinished 150, regular paint (`normal`, also the default of a file without the element) 60, smooth paint 20, optimum 5, polished 2,
-/// finishpolished 0.5, mirror 0.
+/// OpenRocket's roughness (m) of each finish name of a `.ork` (its `Finish` enum, OpenRocket 23.09); `normal` (60 µm) is also the default
+/// of a file without the element.
 fn openrocket_roughness(finish: Option<&str>) -> f64 {
     match finish {
         Some("rough") => 500e-6,
@@ -84,20 +83,23 @@ fn openrocket_roughness(finish: Option<&str>) -> f64 {
     }
 }
 
-/// The finish of an OpenRocket component: OpenRocket's own roughness, exactly, as the preset that has the same value (rough 500 µm, unfinished 150 µm and
-/// smooth paint 20 µm are Bowshock's Rough, Unfinished and Regular paint) or else a custom finish (regular paint 60 µm, polished 2 µm), so an imported
-/// rocket flies the skin friction its OpenRocket design flies.
+/// The finish of an OpenRocket component at OpenRocket's own roughness: the preset with the same value (rough, unfinished, smooth paint), else a
+/// custom finish.
 pub(super) fn finish_of(n: Node) -> Finish {
     Finish::from_roughness(openrocket_roughness(text(n, "finish")))
+}
+
+/// The `density` attribute of the `<tag>` child of `n`.
+pub(super) fn stated_density(n: Node, tag: &str) -> Option<f64> {
+    child(n, tag).and_then(|m| m.attribute("density")).and_then(|d| d.parse::<f64>().ok())
 }
 
 pub(super) fn deg(v: f64) -> f64 {
     v.to_radians()
 }
 
-/// The model materials an OpenRocket material of this name can be: its family by the words in the name (`Aircraft plywood (LOC)` is
-/// plywood whatever its density, so it takes a plywood's shear modulus, not that of the nearest-density cardboard). `None` for a name
-/// that says nothing about what it is made of (the nearest density then decides).
+/// The model materials an OpenRocket material name can be, by its words (`Aircraft plywood (LOC)` is plywood whatever its density, which
+/// sets its shear modulus); `None` when the name says nothing (the nearest density decides).
 pub(super) fn family_of(name: &str) -> Option<&'static [MaterialId]> {
     const WOODS: &[MaterialId] = &[MaterialId::BASSWOOD, MaterialId::BALSA, MaterialId::BIRCH_PLYWOOD, MaterialId::AIRCRAFT_PLYWOOD];
     const FAMILIES: [(&[&str], &[MaterialId]); 16] = [
@@ -125,9 +127,8 @@ pub(super) fn family_of(name: &str) -> Option<&'static [MaterialId]> {
     ["birch", "maple", "spruce", "pine", "oak", "poplar", "wood", "lumber"].iter().any(|w| lower.contains(w)).then_some(WOODS)
 }
 
-/// The through-the-wall tab of an OpenRocket fin set `n` whose root chord is `root`: `tabheight`, `tablength` and `tabposition`, which
-/// is measured from the root's leading edge (`relativeto="front"`), from the middle of the root (`center`) or from its trailing edge
-/// (`end`, the tab's aft edge that far ahead of it). `None` without a tab.
+/// The through-the-wall tab of fin set `n` (root chord `root`); `tabposition` is relative to the root's `front`, `center` or `end` (the tab's
+/// aft edge that far ahead of the trailing edge). `None` without a tab.
 pub(super) fn fin_tab_of(n: Node, root: f64) -> Option<FinTab> {
     let (height, length) = (num(n, "tabheight")?, num(n, "tablength")?);
     if !(height > 0.0 && length > 0.0) {

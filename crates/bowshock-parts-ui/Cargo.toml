@@ -20,10 +20,9 @@ glam = { version = "0.33", features = ["bytemuck"] }
 # The 3D export of a single part (STL, 3MF) is the Build screen's own export code.
 bowshock-build = { path = "../bowshock-build" }
 bowshock-parts = { path = "../bowshock-parts", features = ["server"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 
 [dev-dependencies]
+serde_json = "1"
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
 
 [features]

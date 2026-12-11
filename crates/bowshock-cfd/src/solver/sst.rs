@@ -1,6 +1,5 @@
-//! The Menter SST k-omega model's constants, the free-stream values of its scalars, the Aupoix rough-wall state and the viscous-flow parameters
-//! ([`Viscous`], [`Turbulence`], the Prandtl numbers) shared by every solver and engine: the dimension-independent part of the model, which the 3D
-//! kernels of [`bowshock_cfd::solver::turbulence3`] and [`bowshock_cfd::solver::viscous3`] take their constants from.
+//! Menter SST k-omega constants, free-stream scalars, Aupoix rough-wall state and viscous-flow parameters ([`Viscous`], [`Turbulence`], Prandtl numbers)
+//! shared by the axisymmetric and 3D solvers and engines.
 
 /// Turbulence model of a viscous run: `Laminar` (`mu_t = 0`) or the Menter SST k-omega model (`turbulence.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,21 +73,8 @@ impl WallThermal {
     }
 }
 
-/// Dilatation-dissipation compressibility correction of the SST model (`RansOpts3::compressibility`; DESIGN3D item 54). Each variant scales the destruction terms of
-/// both equations with the Wilcox (1992, 1993; Turbulence Modeling for CFD, 3rd ed. 5.4.4) pair
-///
-/// ```text
-///   beta*_c = beta* (1 + xi F(M_t)),   beta_c = beta - beta* xi F(M_t),   M_t^2 = 2 k / a^2
-/// ```
-///
-/// (the `omega` term keeps the log layer of a compressible wall layer consistent; `beta_c` is floored at 0). `Off` (the default) leaves every kernel unchanged.
-///
-/// | variant | `xi` | `F(M_t)` | source |
-/// |---|---|---|---|
-/// | `Sarkar` | 1 | `M_t^2` | Sarkar et al. (1991), written for k-omega by Wilcox |
-/// | `Wilcox` | 3/2 | `(M_t^2 - M_t0^2) H(M_t - M_t0)`, `M_t0 = 1/4` | Wilcox (1992, 1998, 2006) |
-/// | `Zeman` | 3/4 | `(1 - exp(-((M_t - M_t0) / Lambda)^2)) H(M_t - M_t0)`, `M_t0 = 0.2`, `Lambda = 0.66` | Zeman (1990) as written for boundary layers in Rumsey (NASA/TM-2009-215705) eq. 43 |
-/// | `WilcoxShear` | 3/2 | the Wilcox `F` with `M_t^2 = 2 k (1 - F1) / a^2` | Brown (2002) "sstc2": off in the near-wall `F1 = 1` zone, so only free shear layers and the wake see it |
+/// Dilatation-dissipation compressibility correction of the SST model (`RansOpts3::compressibility`): `beta*_c = beta* (1 + xi F(M_t))`, `beta_c = beta - beta* xi F(M_t)`,
+/// `M_t^2 = 2 k / a^2` (Sarkar 1991, Wilcox 1992-2006, Zeman 1990 after Rumsey NASA/TM-2009-215705, Brown 2002 "sstc2"); `Off` leaves every kernel unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Compressibility {
     #[default]
@@ -169,19 +155,15 @@ pub const BETA2: f64 = 0.0828;
 pub const GAMMA1: f64 = 5.0 / 9.0;
 pub const GAMMA2: f64 = 0.44;
 
-/// Fixed-point iterations of `aupoix_wall` (and its GPU twin). The map `u_tau^2 -> (nu + nu_t,w) U / d` contracts by at most about 0.65 per iteration, from
-/// a start that is up to a factor `1 + nu_t,w / nu` (10 and more at a leading edge) below the fixed point: 4 iterations leave that error unresolved and the
-/// plate of G2r did not converge (density residual stuck at 0.5-1), 5 or more converge; 16 leave under 1e-3.
+/// Fixed-point iterations of `aupoix_wall` (and its GPU twin); the map contracts by at most about 0.65 per iteration, 4 leave the G2r plate unconverged, 5 or more converge.
 pub const AUPOIX_ITERATIONS: usize = 16;
 
 /// Upper bound of `nu_t,w / nu`: the cap `1e5 / re_c` of the eddy viscosity of the cells (`eddy_viscosity`) in units of the free-stream `nu`. Where the
 /// smooth `omega_w` bound is active (`d` large against the roughness) `nu_t,w` grows with `u_tau^2` and the fixed point has no solution without it.
 pub const NU_T_WALL_MAX: f64 = 1e5;
 
-/// Number of wall cells over which the roughness is phased in from the wall start (`Viscous::wall_i_start`): the roughness of the first wall cells is
-/// `ks rough_ramp(i)`. A roughness wall state that starts as a step feeds turbulence (`k_w` with the low rough `omega_w`) into the slip cells ahead of the
-/// wall start, where it spreads up their column (`mu_t / mu` 15-45 against 3 smooth) and the column oscillates with period 2 at transonic speed (M 0.9-1.3,
-/// ks / d 6e-4 to 1.2e-3: the stall at 80 000 iterations); a ramp of 2 and 3 cells still oscillates, 4 and 16 do not.
+/// Wall cells over which the roughness is phased in from `Viscous::wall_i_start` (`ks rough_ramp(i)`); a step start feeds turbulence into the slip cells ahead
+/// and oscillates with period 2 at transonic speed (ramps of 2-3 cells still do, 4 and 16 do not).
 pub const ROUGH_RAMP_CELLS: usize = 8;
 
 /// Fraction of the roughness `ks` that wall cell `i` carries: `min(1, (i + 1 - wall_i_start) / ROUGH_RAMP_CELLS)`.
@@ -190,18 +172,8 @@ pub fn rough_ramp(i: usize, wall_i_start: usize) -> f64 {
     ((i + 1).saturating_sub(wall_i_start) as f64 / ROUGH_RAMP_CELLS as f64).min(1.0)
 }
 
-/// Aupoix (2015) "Colebrook" rough-wall state of a no-slip wall cell with kinematic viscosity `nu`, speed `speed`, wall distance `d`
-/// and equivalent sand-grain roughness `ks > 0`: `[k_w, omega_w, nu_t,w]` with `nu_t,w = k_w / omega_w`.
-///
-/// ```text
-///   ks+      = u_tau ks / nu                                                    (floored at 1e-30)
-///   k_w+     = max(0, tanh( (log10(ks+ / 30) + 1 - tanh(ks+ / 125)) tanh(ks+ / 125) ) / sqrt(beta*))
-///   omega_w+ = (300 / ks+^2) / tanh(15 / (4 ks+)) + (191 / ks+) (1 - exp(-ks+ / 250))
-///   k_w = k_w+ u_tau^2,   omega_w = min(omega_w+ u_tau^2 / nu, 60 nu / (beta1 d^2))
-///   u_tau^2 = (nu + nu_t,w) speed / d      (the discrete wall shear (mu + mu_t,w) U / d), `AUPOIX_ITERATIONS` fixed-point iterations from nu speed / d
-/// ```
-///
-/// `omega_w+ u_tau^2 / nu` is evaluated as `300 nu / ks^2 / tanh(..) + 191 u_tau / ks (1 - exp(..))`, which stays finite at rest.
+/// Aupoix (2015) "Colebrook" rough-wall state `[k_w, omega_w, nu_t,w]` (`nu_t,w = k_w / omega_w`) of a no-slip wall cell (viscosity `nu`, speed `speed`, distance `d`,
+/// sand grain `ks > 0`), from `AUPOIX_ITERATIONS` fixed-point iterations of `u_tau^2 = (nu + nu_t,w) speed / d`; evaluated so as to stay finite at rest.
 pub fn aupoix_wall(nu: f64, speed: f64, d: f64, ks: f64) -> [f64; 3] {
     let smooth = 60.0 * nu / (BETA1 * d * d);
     let at = |u2: f64| -> [f64; 3] {

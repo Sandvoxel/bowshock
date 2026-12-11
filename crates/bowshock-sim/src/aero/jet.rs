@@ -1,22 +1,5 @@
-//! Power-on base drag: the base pressure behind a body with a rocket jet, from Moore & Hymer's modified Brazzel correlation.
-//!
-//! Sources:
-//!
-//! * C. E. Brazzel and J. H. Henderson, "An Empirical Technique for Estimating Power-On Base Drag of Bodies-of-Revolution with a Single Jet Exhaust",
-//!   AGARD Fluid Dynamics Panel Specialists' Meeting, Mulhouse (1966), DTIC AD0634662: the momentum-flux ratio `R_mf` as the correlating variable,
-//!   the jet-Mach factor `T_j/T*_j` and the nozzle-position term `0.047 (5 - M) (2 x_j + x_j^2)`.
-//! * F. G. Moore and T. C. Hymer, "Improved Power-On, Base Drag Methodology for the Aeroprediction Code", NSWCDD/TR-00/67 (2001), DTIC ADA390967, eqs. 8-11 and Table 1:
-//!   the thrust-coefficient dependent coefficients `C1(C_T, M)`, `C2(C_T, M)` that extend Brazzel's correlation to the high thrust levels
-//!   (`C_T` up to 70) of boosters, and the force `C_AB = -Cp_B [(d_B/d_r)^2 - (d_j/d_r)^2]` on the base annulus.
-//! * Check against measurement: NASA TP-2005 (Covell 1982) Table II (`bowshock_gasdynamics::tp2005`): eleven strut-mounted cold-jet base pressures at Mach 1.65 to 2.5,
-//!   `C_T` 5.5 to 34 (the smallest row computes to 5.48), reproduced to -8..+18 % in `p_b/p_inf` (the unit test below); the area-removal rule it replaces is 41-60 % low there.
-//!
-//! The correlations are for a supersonic exit flow and free-stream Mach 0.9 and above, and the data they rest on are cold-air jets of nozzle-to-base diameter ratio 0.8-0.93
-//! (Henderson 1982, Craft & Brazzel 1970, TP-2005); the reprint itself warns of "increasingly erroneous results" at transonic Mach numbers. So the model is used from Mach 1.2
-//! (blended in from 0.9, an **own** smoothstep), and below it the base drag is Moore & Hymer's no-engine-data option (eq. 15), half the power-off value, the published
-//! rule for a rocket of moderate thrust without jet data (the free-flight Hermes jets, NACA RM SL55F15, raise the base drag at Mach 0.6-1.0, which a reduction does not capture; no
-//! published subsonic correlation exists). The jet is described by the **own** estimates of `vehicle::StageMotor`: an exit Mach number [`EXIT_MACH`] and `gamma` [`GAMMA_JET`] (hobby nozzles:
-//! expansion ratio 6-8) and the exit area estimated from the thrust; the exit pressure follows from the thrust, `F = p_j A_j (1 + gamma_j M_j^2) - p_inf A_j`.
+//! Power-on base drag behind a rocket jet: Moore & Hymer's modified Brazzel correlation (NSWCDD/TR-00/67, eqs. 8-11), checked against NASA TP-2005; used from
+//! Mach 1.2 (blended from 0.9, own), below it half the power-off value (their no-engine-data option); jet from `vehicle::StageMotor` (own estimates).
 
 /// Ratio of specific heats of the free stream.
 const GAMMA: f64 = 1.4;
@@ -65,10 +48,8 @@ fn coefficients(c_t: f64, mach: f64) -> (f64, f64) {
     ((1.0 - t) * c1_at(&C1[j]) + t * c1_at(&C1[j + 1]), (1.0 - t) * c2_at(C2[j]) + t * c2_at(C2[j + 1]))
 }
 
-/// Base pressure over the free-stream static pressure behind a body of base diameter `d_b_ratio` (over the reference diameter) with a central jet
-/// (Moore & Hymer eq. 11): `(T_j/T*_j)^N [C1 + C2 R/(1 + R)] 3.5/(1 + 2.5 (d_B/d_r)^2) + 0.047 (5 - M)(2 x_j + x_j^2)`,
-/// `N = 1` for `C_T < 1`, `(12 - C_T)/11` up to 12, 0 above. `r_mf` is the momentum-flux ratio, `c_t` the thrust coefficient `T/(q A_ref)`, `t_ratio` the jet's `T_j/T*_j` and `x_j`
-/// the nozzle exit's distance aft of the base plane in base diameters (-0.2 to 0.6, Brazzel's range; the term is faded in over Mach 1 to 1.2, where the data begin).
+/// Base pressure over free-stream static pressure behind a body of base diameter `d_b_ratio` with a central jet (Moore & Hymer eq. 11): `r_mf` momentum-flux
+/// ratio, `c_t` thrust coefficient `T/(q A_ref)`, `t_ratio` `T_j/T*_j`, `x_j` exit distance aft of the base plane in base diameters (-0.2 to 0.6).
 pub(super) fn base_pressure_ratio(mach: f64, c_t: f64, r_mf: f64, d_b_ratio: f64, x_j: f64, t_ratio: f64) -> f64 {
     let (c1, c2) = coefficients(c_t, mach);
     let n = if c_t < 1.0 {
@@ -84,20 +65,16 @@ pub(super) fn base_pressure_ratio(mach: f64, c_t: f64, r_mf: f64, d_b_ratio: f64
     (t_ratio.powf(n) * (c1 + c2 * r_mf / (1.0 + r_mf)) * shape + position).max(0.0)
 }
 
-/// Lowest momentum-flux ratio of the data behind the correlation: Brazzel's `R_mf = 0.5` (Moore & Hymer: "reasonable only to `R_mf` about 0.5-2.5"; the data have `d_j/d_B` 0.8-0.93 and
-/// TP-2005 `R_mf` from 2.3). Below it the intercept `p_b/p_inf = (T_j/T*_j) 0.19` at `R_mf = 0` is a "hypothetical zero-thrust intercept" (Brazzel) that is far below the power-off base
-/// pressure (0.13 against 0.77 at Mach 1.2).
+/// Lowest momentum-flux ratio of the data behind the correlation (Brazzel `R_mf = 0.5`; Moore & Hymer: "reasonable only to `R_mf` about 0.5-2.5"); below it
+/// the intercept at `R_mf = 0` is a "hypothetical zero-thrust intercept" (Brazzel) far below the power-off base pressure.
 const R_MF_DATA_MIN: f64 = 0.5;
 
-/// Largest ratio of the power-on suction on the annulus, `-Cp_B`, to the power-off value of the same base that the jet may produce (**own choice**, from the measurements: Hoerner,
-/// *Fluid-Dynamic Drag* ch. XVI, full-scale rocket at Mach 2, annulus `Cp` about -0.2 against 0.145 power-off, 1.4; Jackson, NACA RM SL55F15, free-flight Hermes jets, +50 % at Mach 1.1, none at 1.3, -22 % at
-/// 1.55, +100 % only at Mach 0.6-1.0 with an over-expanded jet; Falanga, RM L55F09a, the jet lowers the drag). The correlation reaches 2.4-3 times at Mach 1.2 for a small nozzle at low thrust.
+/// Largest ratio of the power-on suction `-Cp_B` on the annulus to the power-off value that the jet may produce (**own choice**: Hoerner ch. XVI, Jackson
+/// NACA RM SL55F15 Hermes flights, Falanga RM L55F09a); the correlation alone reaches 2.4-3 times at Mach 1.2 for a small nozzle at low thrust.
 const MAX_SUCTION_RATIO: f64 = 1.5;
 
-/// Moves the base pressure ratio `pb` of the correlation inside what the data support, at Mach `mach` and momentum-flux ratio `r_mf`: (1) below [`R_MF_DATA_MIN`] it goes linearly to the
-/// power-off base pressure as the jet's momentum flux goes to zero (a jet with no momentum is no jet; **own choice**); (2) the suction `-Cp` on the annulus is at most [`MAX_SUCTION_RATIO`] times
-/// the power-off value (`suction_off`, [`super::base::mean_base_drag`] times the boat-tail factor `d_B/d` of the base: the power-off value of the base it is), which is also below the vacuum limit `2/(gamma M^2)` (a base pressure of zero) at every Mach number where the table value is under 0.66 of it
-/// (all of them above Mach 1.2). Base thrust (`pb` above 1) is not touched: that is the measured regime.
+/// Moves the correlation's `pb` inside what the data support: below [`R_MF_DATA_MIN`] linearly to the power-off value (**own choice**), and the annulus
+/// suction at most [`MAX_SUCTION_RATIO`] times the power-off `suction_off`; base thrust (`pb` above 1) is untouched.
 pub(super) fn bounded_base_pressure(mach: f64, pb: f64, r_mf: f64, suction_off: f64) -> f64 {
     let q = 0.5 * GAMMA * mach * mach;
     let pb_off = 1.0 - suction_off * q;
@@ -106,17 +83,16 @@ pub(super) fn bounded_base_pressure(mach: f64, pb: f64, r_mf: f64, suction_off: 
     pb.max(1.0 - MAX_SUCTION_RATIO * suction_off * q).max(0.0)
 }
 
-/// `T_j/T*_j = ((gamma+1)/2) / (1 + (gamma-1)/2 M_j^2)` of the jet; below free-stream Mach 1.5 it has the lower limit 0.7 (Moore & Hymer eq. 11b: 0.7 up to Mach 1.2, fading
-/// linearly to the actual value at 1.5).
+/// `T_j/T*_j = ((gamma+1)/2) / (1 + (gamma-1)/2 M_j^2)` of the jet; below free-stream Mach 1.5 it has the lower limit 0.7 (Moore & Hymer eq. 11b: 0.7 up to
+/// Mach 1.2, fading linearly to the actual value at 1.5).
 fn jet_temperature_ratio(mach: f64, gamma_j: f64, mach_j: f64) -> f64 {
     let actual = 0.5 * (gamma_j + 1.0) / (1.0 + 0.5 * (gamma_j - 1.0) * mach_j * mach_j);
     let fade = ((mach - 1.2) / 0.3).clamp(0.0, 1.0);
     (1.0 - fade) * actual.max(0.7) + fade * actual
 }
 
-/// Base drag coefficient on `a_ref` of the annulus of the terminal base (area `base_area`, nozzle exit area `exit_area`, exit `x_j` metres aft of the base plane) with the
-/// exhaust `exhaust` at Mach `mach`: `C_AB = -Cp_B (A_B - A_j)/A_ref`, `Cp_B = 2/(gamma M^2) (p_B/p_inf - 1)`; negative when the jet raises the base pressure above ambient ("base thrust").
-/// The correlation divides the force by the dynamic pressure, so it is not meaningful at Mach numbers where that vanishes: the caller uses it from Mach 0.9.
+/// Base drag on `a_ref` of the terminal base annulus (`base_area`, `exit_area`, exit `x_j` m aft of the base plane) at Mach `mach`: `C_AB = -Cp_B (A_B -
+/// A_j)/A_ref`, negative for base thrust; not meaningful where dynamic pressure vanishes (used from Mach 0.9).
 pub(super) fn power_on_base_drag(mach: f64, exhaust: Exhaust, a_ref: f64, base_area: f64, exit_area: f64, x_j: f64, boat_tail: f64) -> f64 {
     if exit_area <= 0.0 || base_area <= 0.0 || exhaust.pressure <= 0.0 || mach <= 0.0 {
         return 0.0;
@@ -141,7 +117,8 @@ mod tests {
     use super::*;
     use bowshock_gasdynamics::tp2005::{base_pressure_ratio as measured, BODY_DIAMETER, NOZZLE_EXIT_DIAMETER, TABLE_II};
 
-    /// NASA TP-2005 Table II, cold air jets (`gamma_j = 1.4`, `T_j/T*_j = 1.2/(1 + 0.2 M_e^2)`), `d_j/d_B = 0.8`, `x_j = 0`: the model's `p_b/p_inf` against the measured one.
+    /// NASA TP-2005 Table II, cold air jets (`gamma_j = 1.4`, `T_j/T*_j = 1.2/(1 + 0.2 M_e^2)`), `d_j/d_B = 0.8`, `x_j = 0`: the model's `p_b/p_inf` against
+    /// the measured one.
     #[test]
     fn moore_and_hymers_model_reproduces_the_tp2005_base_pressures() {
         let dj = NOZZLE_EXIT_DIAMETER / BODY_DIAMETER;
@@ -162,8 +139,8 @@ mod tests {
         // the Fleeman area-removal rule (power-off base drag over the annulus) puts the base pressure at 0.56-0.71 of ambient there
     }
 
-    /// The jet at these conditions gives base *thrust*: a negative base drag, the measured sign of the TP-2005 annulus force (-0.044 to -0.125 on `A_ref` at Mach 1.65 and 2).
-    /// The bounds leave the measured TP-2005 regime (base pressure above ambient, `R_mf` above 2) untouched and keep a weak jet within 1.5 times the power-off suction.
+    /// The jet gives base *thrust*, a negative base drag (the measured sign of the TP-2005 annulus force, -0.044 to -0.125 on `A_ref`); the bounds leave the
+    /// measured regime untouched and keep a weak jet within 1.5 times the power-off suction.
     #[test]
     fn the_bounds_leave_tp2005_alone_and_stop_the_low_thrust_extrapolation() {
         let dj = NOZZLE_EXIT_DIAMETER / BODY_DIAMETER;
@@ -188,7 +165,8 @@ mod tests {
 
     #[test]
     fn a_small_low_thrust_jet_stays_within_the_bounds_at_mach_one_point_two() {
-        // sea-level air, Mach 1.2, a nozzle of a tenth of the base area at thrust coefficient 0.5: the correlation alone gave a base drag of 0.61 (3 times the power-off annulus)
+        // sea-level air, Mach 1.2, a nozzle of a tenth of the base area at thrust coefficient 0.5: the correlation alone gave a base drag of 0.61 (3 times
+        // the power-off annulus)
         let (p, mach) = (101_325.0, 1.2);
         let thrust = 0.5 * 0.5 * GAMMA * p * mach * mach;
         let cd = power_on_base_drag(mach, Exhaust { thrust, pressure: p }, 1.0, 1.0, 0.1, 0.0, 1.0);

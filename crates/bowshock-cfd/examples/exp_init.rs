@@ -1,18 +1,11 @@
-//! `exp_init`: wedge-initialised finned sector (experiment, opt-in). The axisymmetric single-cell wedge of the example body at the same Mach number and tier is solved first
-//! (`Case3::wedge(..).with_tier(..)`), its `rho, u, E, k, omega` are transferred to the sector grid ([`bowshock_cfd::engine::axisym_init`]) and the sector warm-starts from them
-//! (`GpuSolver3::set_state_turb` + `GpuRunner3::run_on(case, true)`). `--cold` runs only the plain sector as the baseline.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example exp_init -- --tier coarse|draft|draft-safe --mach 0.9 [--cold] [--max-iter N]
-//! ```
-//!
-//! One `INIT {json}` line at the end; `PROG` lines every 500 iterations of the sector (its stop-rule monitor: CD).
+//! `exp_init`: wedge-initialised finned sector (opt-in experiment): the single-cell wedge of the example body is solved first, its `rho, u, E, k, omega` are transferred to the sector grid ([`bowshock_cfd::engine::three_d::axisym_init`]) as a warm start; `--cold` runs the plain sector baseline.
+//! `cargo run --release -p bowshock-cfd --example exp_init -- --tier coarse|draft|draft-safe --mach 0.9 [--cold] [--max-iter N]`; one `INIT {json}` line, `PROG` lines every 500 iterations.
 
-use bowshock_cfd::engine::axisym_init::axisym_to_sector;
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
-use bowshock_cfd::engine::gpu3::GpuRunner3;
-use bowshock_cfd::engine::grid3::Fins3;
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::axisym_init::axisym_to_sector;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
+use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+use bowshock_cfd::engine::three_d::grid::Fins3;
 use bowshock_cfd::solver::gpu::Precision;
 use bowshock_cfd::FinProfile;
 use bowshock_cfd::ProgressSink;
@@ -111,7 +104,7 @@ fn main() -> Result<(), String> {
     if let Some((u, turb, wg)) = &init {
         meridian_report(wg, sg);
         let t = Instant::now();
-        let fs = bowshock_cfd::solver::gas3::prim_to_cons3(&sector.freestream());
+        let fs = bowshock_cfd::solver::three_d::gas::prim_to_cons3(&sector.freestream());
         let turb_fs = [bowshock_cfd::solver::sst::K_INF, bowshock_cfd::solver::sst::omega_inf(flow.re_c)];
         let m = axisym_to_sector(wg, u, turb, sg, fs, turb_fs);
         println!("TRANSFER {:.2} s: max |dx| {:.3e} |dr| {:.3e} (centres), {} fallbacks", t.elapsed().as_secs_f64(), m.max_dx, m.max_dr, m.fallbacks);
@@ -138,7 +131,7 @@ fn main() -> Result<(), String> {
 }
 
 /// Largest `|dx|` and `|dr|` between the node lines of the wedge's meridian (`k = 0`) and the sector's (its last plane, the mid-gap plane away from the fin: the fin sits on `k = 0`).
-fn meridian_report(w: &bowshock_cfd::solver::grid3::Grid3, s: &bowshock_cfd::solver::grid3::Grid3) {
+fn meridian_report(w: &bowshock_cfd::solver::three_d::grid::Grid3, s: &bowshock_cfd::solver::three_d::grid::Grid3) {
     if (w.ni, w.nj) != (s.ni, s.nj) {
         println!("MERIDIAN dimensions differ: wedge {}x{}, sector {}x{}", w.ni, w.nj, s.ni, s.nj);
         return;

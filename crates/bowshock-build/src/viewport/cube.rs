@@ -1,6 +1,5 @@
-//! The ViewCube: a small canvas showing the camera orientation. Hover highlights one of 26 regions (6 faces, 12 edges,
-//! 8 corners); clicking snaps the camera to it, dragging orbits, the house resets, and when looking straight at a face
-//! the arrows step to the neighbouring faces.
+//! The ViewCube: a small canvas showing the camera orientation; 26 hover regions (6 faces, 12 edges, 8 corners) snap on click,
+//! drag orbits, the house resets, and the arrows step between faces.
 
 use glam::{IVec3, Vec3};
 use iced::advanced::text::Alignment;

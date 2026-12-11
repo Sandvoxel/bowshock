@@ -1,6 +1,5 @@
-//! The scorecard as a regression gate: no headline number may be worse than the stored baseline allows (`tests/data/validation/baseline.json`, written by
-//! `cargo run --release -p bowshock-sim --example scorecard -- --write-baseline`), training and holdout alike. Also checks the registry itself: every
-//! configuration loads, the split is declared consistently, and the holdout keeps its finned coverage (see `docs/validation.md`).
+//! The scorecard as a regression gate: no headline number may be worse than the baseline allows (`tests/data/validation/baseline.json`, written with `--write-baseline`),
+//! and the registry itself must load with a consistent split and finned holdout coverage.
 
 #[path = "scorecard/mod.rs"]
 mod scorecard;
@@ -64,10 +63,8 @@ fn no_headline_is_worse_than_the_baseline() {
     assert!(failures.is_empty(), "scorecard regression:\n{}\n(an intended change: rerun the scorecard example with --write-baseline)", failures.join("\n"));
 }
 
-/// The descent phase of the fixtures that log one (`measured.descent`): every block is consistent with the design it describes (the canopies it lists are the devices the
-/// flight flies, the apogee of the descent flight is the headline's: `descent::evaluate` errors otherwise), every number is finite, a device is scored only with a
-/// stated canopy, and the fixtures that carry no usable canopy or whose recovery failed are listed as unscored with a reason. This is a check of the harness and of the
-/// fixtures, not a gate on the model: the descent errors are reported in `docs/validation.md` and are not held to a baseline.
+/// The descent phase of fixtures that log one: every `measured.descent` block is consistent with its design, numbers are finite, a device is scored only with a stated canopy,
+/// and unusable ones are listed unscored. A harness check, not a model gate: descent errors are not held to a baseline.
 #[test]
 fn the_logged_descents_are_consistent_with_their_fixtures() {
     let run = Run::new().unwrap_or_else(|e| panic!("{e}"));
@@ -112,9 +109,8 @@ fn a_scored_descent_rate_has_a_band_around_the_models_rate_that_widens_with_the_
     assert!(row.devices.iter().all(|d| d.band.is_none() && d.band_previous.is_none()), "Run::new does not fly the bands");
     let share = row.band_job.as_ref().and_then(|j| j.drogue_canopy_share()).expect("a drogue");
     row.fill_bands(40);
-    // The canopy spread disperses the canopy's drag area only. Under the drogue the airframe adds a drag area of its own that it does not disperse (H1), so the drogue's
-    // rate moves with the canopy's share `s` of the total: a drag-area factor `f` of the canopy is `1 + s (f - 1)` of the total, and the rate goes as its power -1/2.
-    // The main's end-on airframe is a share too small to matter here, as before.
+    // The canopy spread disperses only the canopy's drag area; under the drogue the airframe adds an undispersed drag area, so with canopy share `s`
+    // a canopy factor `f` is `1 + s (f - 1)` of the total and the rate goes as its power -1/2. The main's airframe share is negligible.
     let rate_at = |canopy_factor: f64| (1.0 + share * (canopy_factor - 1.0)).powf(-0.5);
     let mut scored = 0;
     for d in &row.devices {

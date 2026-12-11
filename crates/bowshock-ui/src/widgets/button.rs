@@ -1,13 +1,5 @@
-//! Button (design/components/Button): primary, secondary and ghost weights plus the square icon-only button. 26 px high,
-//! square corners, 13 px Plex Sans 500 labels, an optional framed mono key (`F5`). Icon-only buttons always carry a
-//! tooltip with their shortcut. A disabled button is never hidden: it drops its fill, gets a dashed border, and its tooltip
-//! says why.
-//!
-//! ```ignore
-//! button("Simulate", Weight::Primary).icon(Mark::Play).key("F5").on_press(Message::Simulate)
-//! icon_button(Mark::Undo, "Undo").shortcut("Ctrl+Z").on_press(Message::Undo)
-//! button("Export…", Weight::Secondary).disabled("Run a simulation first")
-//! ```
+//! Button (design/components/Button): primary, secondary and ghost weights and the square icon-only button, 26 px high.
+//! A disabled button is never hidden: dashed border, and its tooltip says why.
 
 use iced::widget::{self, container, row, stack, text, tooltip};
 use iced::{Element, Length, Theme, Widget};

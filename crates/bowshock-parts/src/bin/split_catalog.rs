@@ -1,6 +1,5 @@
-//! `split_catalog <catalog.json> <data dir>`: turns the catalog pipeline's `catalog.json` into the bundled data: the parts rows
-//! per vendor in `<data dir>/parts`, and the motor rows as the offers in the sidecars of `<data dir>/motors` (see
-//! [`bowshock_parts::split`]). Prints what was kept, dropped and matched, and every motor row that matched no motor.
+//! `split_catalog <catalog.json> <data dir>`: writes the bundled parts rows and motor offers (see [`bowshock_parts::split`]),
+//! and reports what was kept, dropped and matched.
 
 use bowshock_motors::raw as motors;
 use bowshock_parts::{raw, split};

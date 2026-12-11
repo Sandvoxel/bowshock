@@ -1,21 +1,9 @@
-//! Speed of the array-op solver (f32, double-float) against the f64 CPU `Solver` on the cone grids of `cone_gpu --bench`
-//! (M = 2, 15 degree cone, minmod, MUSCL from the first iteration, from the free stream, best of 3).
-//!
-//! `cargo run --release -p bowshock-cfd --example bench [-- --quick] [--n 2000] [--sync 50] [--no-cpu] [--no-profile] [--profile-only]
-//! [--implicit] [--no-implicit] [--perf-json]`
-//!
-//! `--implicit` runs only the line-implicit section: us/iteration of `Scheme::Implicit` on the sting case and the base case (solid
-//! block) of `subsonic_case` (M = 0.5, tangent ogive, grid levels 0 and 1; 200 iterations from the free stream, the first 100 first order) for the CPU
-//! `Solver::step` and the lazy solver (`iterate_until_all` and `iterate_all` replay), and the per-kernel profile of one lazy implicit step at level 0.
-//! `--perf-json` additionally prints, per (case, precision) of the implicit section, one `PERF {json}` line (replay us/iteration; case `2d-implicit-{sting|base}-L{level}`; f64 only without `--no-cpu`) for `perfcheck`.
-//! `LUMA_TRIDIAGONAL=thomas|cyclic` forces the algorithm of the line solves. `--no-implicit` skips the section.
-//!
-//! `--quick` skips 400x200. Steady-state us/iteration excludes compilation: the first call of every loop form is run (and
-//! timed, reported separately as "first call") before the steady measurement starts.
+//! Speed of the array-op solver (f32, double-float) against the f64 CPU `Solver` on the cone grids of `cone_gpu --bench` (M = 2, 15 degree cone, minmod, from the free stream, best of 3), plus a line-implicit section (`Scheme::Implicit` on the sting and base cases of `subsonic_case`; `--perf-json` prints `PERF {json}` lines for `perfcheck`).
+//! `cargo run --release -p bowshock-cfd --example bench [-- --quick] [--n 2000] [--sync 50] [--no-cpu] [--no-profile] [--profile-only] [--implicit] [--no-implicit] [--perf-json]`; `LUMA_TRIDIAGONAL=thomas|cyclic` forces the line-solve algorithm.
 
 use bowshock_cfd::cases::cone::{build_solver, ConeCase};
 use bowshock_cfd::cases::subsonic::subsonic_case;
-use bowshock_cfd::engine::body_grid::Nose;
+use bowshock_cfd::engine::axisymmetric::body_grid::Nose;
 use bowshock_cfd::solver::gpu::Staging;
 use bowshock_gasdynamics::taylor_maccoll::solve_cone;
 use std::time::Instant;

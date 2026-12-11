@@ -1,29 +1,5 @@
-//! International Standard Atmosphere (ISA 1976, 0-84.852 km geopotential) with the launch site's own temperature.
-//!
-//! The site is described by its altitude above sea level and the ground temperature measured there. The air column above it is **hydrostatic**:
-//!
-//! * the pressure at the site is the ISA pressure of its altitude (the model has no barometer reading; a day's pressure is within about 1 % of it);
-//! * the temperature is the ISA temperature plus the site's offset (ground temperature less the ISA temperature at the site), and the offset **fades linearly with
-//!   geopotential height from the site to zero at the ISA tropopause, 11 km**; above it the temperature is the ISA's. Below the site the offset is the site's;
-//! * the pressure at every height follows from `dp = -rho g dz` through that temperature, layer by layer in closed form, and the density from the ideal gas law.
-//!
-//! Until 2026-12 the pressure was the ISA pressure of the geometric height whatever the temperature, and the offset applied at every altitude. That column is not
-//! hydrostatic: over a warm site the pressure aloft is higher than the ISA's (the scale height `R T / g` is larger), so the old density was too low everywhere above
-//! the ground, and the reverse on a cold day. Against 1 534 afternoon radiosondes of eight US stations (NOAA IGRA v2: Reno, Las Vegas, Santa Teresa, Denver, Bismarck,
-//! Buffalo, San Diego, Peachtree City; January, April, July and October 2010-2019, 00 UTC; `supersonic-gap/atmosphere_soundings.py`), with the station's own
-//! height and surface temperature as the site, the mean / rms density error at 5, 11 and 20 km above the site was:
-//!
-//! | ground against ISA | soundings | ISA pressure, offset at every height (before) | hydrostatic, offset at every height | hydrostatic, offset fading to 11 km (this model) |
-//! |---|---|---|---|---|
-//! | 10 K or more above | 715 | -5.3 / 5.8, -12.4 / 13.0, -11.5 / 12.1 % | -1.3 / 1.9, -2.5 / 3.1, +10.1 / 11.1 % | +1.2 / 1.5, -0.6 / 2.0, +0.4 / 2.3 % |
-//! | within 10 K | 703 | -0.0 / 2.1, -2.2 / 5.6, -2.3 / 4.7 % | +0.5 / 1.5, -0.9 / 3.4, +0.6 / 3.8 % | +0.8 / 1.6, -0.6 / 3.2, -0.7 / 2.3 % |
-//! | 10 K or more below | 116 | +7.4 / 8.0, +14.9 / 16.3, +12.7 / 13.7 % | +2.6 / 3.0, +1.8 / 4.8, -12.1 / 12.9 % | +0.2 / 1.4, +0.1 / 4.4, -1.8 / 2.7 % |
-//!
-//! A surface temperature anomaly is a property of the troposphere: the soundings' stratosphere does not follow it (holding the offset to 85 km puts the density 20-40 % off
-//! at 25-30 km on a desert afternoon), which is why the offset fades. The linear fade and its top at the ISA tropopause are **own choices** among the profiles scored
-//! (tops of 8, 11 and 15 km, and the offset held for the first 1.5 km: within 1-2 points of each other below 11 km). What is left: -5 % near 15 km on warm days (the real
-//! tropopause is higher and colder than the ISA's over a warm troposphere), and an early-morning ground temperature under an inversion reads the column 1-2 % too dense
-//! (1 538 soundings at 12 UTC).
+//! International Standard Atmosphere (ISA 1976, 0-84.852 km geopotential) with the launch site's own temperature: a hydrostatic column whose temperature offset
+//! fades linearly to zero at the 11 km ISA tropopause (own choice, scored against NOAA IGRA soundings).
 
 /// Specific gas constant of dry air (J/(kg K)).
 pub const R_AIR: f64 = 287.052_87;
@@ -74,7 +50,8 @@ pub struct Atmosphere {
     pub temperature_offset: f64,
 }
 
-/// Geopotential height (m) at which the site's temperature offset has faded to zero: the ISA tropopause. A site at or above it keeps its offset at every height.
+/// Geopotential height (m) at which the site's temperature offset has faded to zero: the ISA tropopause. A site at or above it keeps its offset at every
+/// height.
 pub const OFFSET_TOP: f64 = 11_000.0;
 
 /// Geopotential height (m) of the geometric height `h` (m above sea level), inside the range of the ISA tables.

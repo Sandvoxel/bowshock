@@ -1,6 +1,5 @@
-//! The separation inspector (design/components/Staging): where the rocket separates (read-only, found from the motor mounts),
-//! when it separates and when the next stage lights (both stored with the active configuration, so `PER CONFIG`), and the
-//! sequence of events, which is the staging timeline of `bowshock-sim`: the same rules the flight uses.
+//! The separation inspector: where the rocket separates (read-only), when it separates and the next stage lights (per
+//! configuration), and the event sequence from `bowshock-sim`'s staging rules.
 
 use std::cell::RefCell;
 
@@ -56,10 +55,8 @@ pub fn stage_name(index: usize, total: usize) -> String {
     }
 }
 
-/// The staging timeline of the whole stack in the active configuration (index `k` is stage `k + 1`) and which stages have a
-/// motor, from the simulation's own rules (see `bowshock_sim::staging`). `None` when the rocket cannot be simulated (a motor
-/// that is not in the database, no parts). Altitude triggers need a flight, so the timeline is remembered for as long as the
-/// vehicle is the same.
+/// The staging timeline of the stack in the active configuration (index `k` is stage `k + 1`) and which stages have a motor,
+/// from `bowshock_sim::staging`. `None` when the rocket cannot be simulated. Cached while the vehicle is the same.
 fn staging(rocket: &Rocket, motors: &MotorDb) -> Option<(Timeline, Vec<bool>)> {
     thread_local! {
         static CACHE: RefCell<Option<(Vehicle, Timeline)>> = const { RefCell::new(None) };
@@ -83,9 +80,8 @@ fn staging(rocket: &Rocket, motors: &MotorDb) -> Option<(Timeline, Vec<bool>)> {
     Some((times, has_motor))
 }
 
-/// The sequence of the separation of stage `n` from the stage above it: launch, the lower stage's ignition (when it is not at
-/// launch) and burnout, the separation, the upper stage's ignition and burnout, in time order. A time is `None` when it is
-/// unknown or never comes (no motor, a trigger that never fires).
+/// The events of stage `n`'s separation in time order: launch, lower ignition and burnout, separation, upper ignition and
+/// burnout. A time is `None` when unknown or never reached.
 pub fn sequence(rocket: &Rocket, motors: &MotorDb, stages: &[Stage], n: usize) -> Vec<SeqRow> {
     let total = stages.len();
     if n == 0 || n >= total {
@@ -151,9 +147,8 @@ pub fn title(n: usize, total: usize) -> String {
     format!("Separation · stage {n} / {total}")
 }
 
-/// The rows of one staging event: what it waits for, the altitude when that is the trigger, and the delay after it. `lower` is
-/// the name of the stage whose burnout the "burnout" choice means. With `badged` the numbers carry `PER CONFIG` themselves
-/// (outside a section that has the badge in its head).
+/// The rows of one staging event: trigger, altitude and delay. `lower` names the stage whose burnout "burnout" means; with
+/// `badged` the numbers carry `PER CONFIG` themselves.
 pub(super) fn timing_rows<'a>(form: &Form<'a>, config: &Configuration, stage: usize, kind: EventKind, lower: &str, badged: bool) -> Vec<Element<'a, Message>> {
     let event = config.event(stage, kind);
     let on = StageOn::of(event.trigger);

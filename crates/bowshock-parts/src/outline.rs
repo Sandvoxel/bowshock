@@ -1,7 +1,5 @@
-//! The outline of flat parts as SVG and as a printable PDF, both at 1:1 scale: what a user prints and cuts out by hand. Like the DXF
-//! ([`crate::dxf`]) these carry the outline only (closed polygons and round holes), in millimetres, nothing else.
-//!
-//! The shapes passed in are already laid out (see [`crate::dxf::placed`]): mm, y up.
+//! Flat-part outlines as SVG and as a printable 1:1 PDF, in millimetres: closed polygons and round holes only.
+//! The shapes are already laid out (see [`crate::dxf::placed`]).
 
 use std::fmt::Write;
 
@@ -111,10 +109,8 @@ pub fn pdf_page(shapes: &[Shape], paper: Paper) -> Option<Page> {
     Some(Page { size, offset: ((size.0 - (x1 - x0)) / 2.0 - x0, (size.1 - (y1 - y0)) / 2.0 - y0) })
 }
 
-/// `shapes` as a one page PDF at 1:1: the page is `paper` (either way up) if it holds the drawing with a [`PAGE_MARGIN`] around it,
-/// else the smallest other paper that does (a drawing larger than any gets a page of its size), the drawing centred on it. Print it at 100 %
-/// ("actual size", not "fit to page"). The page content is plain text, outlines as paths in millimetres under one scale of
-/// 72/25.4. `None` when there is nothing to draw.
+/// `shapes` as a one-page 1:1 PDF on `paper` (either way up) if the drawing fits with a [`PAGE_MARGIN`], else the smallest
+/// paper that does, centred; print at 100 %. `None` when there is nothing to draw.
 pub fn pdf(shapes: &[Shape], paper: Paper) -> Option<Vec<u8>> {
     let Page { size: (page_w, page_h), offset: (ox, oy) } = pdf_page(shapes, paper)?;
     let at = |(x, y): (f64, f64)| (num(x + ox), num(y + oy));

@@ -1,8 +1,5 @@
-//! Searches ThrustCurve.org and downloads the first result, printing what came back (a live check of the client).
-//!
-//! ```text
-//! cargo run -p bowshock-motors --features thrustcurve --example thrustcurve_search -- H128
-//! ```
+//! Searches ThrustCurve.org and downloads the first result (live check of the client).
+//! Run: `cargo run -p bowshock-motors --features thrustcurve --example thrustcurve_search -- H128`.
 
 use std::time::Instant;
 

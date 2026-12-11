@@ -1,14 +1,11 @@
-//! The Arcas supersonic fin increment, case by case (DESIGN3D L items 33-37): one line per run with every part of the axial force, for the grid variants of the
-//! Arcas sector (chordwise cells, tier, level, tip rows) and the fin section. `#[ignore]`d; the CPU is minutes per case, the GPU
-//! (`BOWSHOCK_WEDGE_BACKEND=gpu`) seconds.
-//!
+//! The Arcas supersonic fin increment, case by case: one line per run with every part of the axial force; `#[ignore]`d (CPU minutes per case, GPU seconds with `BOWSHOCK_WEDGE_BACKEND=gpu`).
 //! `STUDY_MACH=1.5 STUDY_TIER=coarse|fine|euler STUDY_LEVEL=0 STUDY_CHORD=32 STUDY_SPAN=0 STUDY_FINS=on|off STUDY_PROFILE=dw|blunt cargo test --release -p bowshock-cfd --test arcas_study -- --ignored --nocapture`
 
 #[path = "fin_gates/common.rs"]
 mod common;
 
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow};
-use bowshock_cfd::engine::grid3::Fins3;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow};
+use bowshock_cfd::engine::three_d::grid::Fins3;
 use bowshock_cfd::{AftSpec, BodySpec, FinProfile, NoseShape, NoseSpec};
 use bowshock_gasdynamics::arcas;
 use common::Session;
@@ -62,8 +59,7 @@ fn the_arcas_axial_force_by_part() {
             let z0: f64 = env("STUDY_Z0", 0.0);
             f.profile = FinProfile::Custom { section: vec![[0.0, z0], [le, 1.0], [1.0, 1.0]] };
         }
-        // STUDY_FIN_T=<t/d>, STUDY_FIN_CHORD=<c/d> (the span follows it), STUDY_FIN_DW=1: a thinner / shorter fin and a double-wedge section (DESIGN3D item 41: why the Finner's fin
-        // friction is below the flat plate where G-F1's is not)
+        // STUDY_FIN_T=<t/d>, STUDY_FIN_CHORD=<c/d> (the span follows it), STUDY_FIN_DW=1: a thinner / shorter fin and a double-wedge section
         if let Some(t) = std::env::var("STUDY_FIN_T").ok().and_then(|v| v.parse::<f64>().ok()) {
             f.thickness = t;
         }
@@ -92,7 +88,7 @@ fn the_arcas_axial_force_by_part() {
     if span > 0 {
         case.grid.span_cells = Some(span);
     }
-    let g = bowshock_cfd::engine::grid3::body_grid3(&case.grid).expect("grid");
+    let g = bowshock_cfd::engine::three_d::grid::body_grid3(&case.grid).expect("grid");
     let t0 = std::time::Instant::now();
     let r = Session::new(&case).and_then(|mut s| s.run(&case, false)).expect("run");
     let q = case.body.nose_to_largest_area();

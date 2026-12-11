@@ -1,15 +1,5 @@
-//! Crash recovery: a local copy of the open document, written after every action, so a crash loses nothing.
-//!
-//! While a document has unsaved changes, [`Recovery::update`] hands its rocket and undo history to a writer thread, which writes
-//! `<recovery dir>/<pid>-<time>.bowrec` atomically (the model's container, magic `BOWSHREC`; the body is CBOR, see
-//! [`crate::history`] for how steps are encoded once and reused). A clean document ([`Recovery::discard`]) and a normal quit
-//! ([`Recovery::shutdown`]) remove the file. After a crash it is still there at the next launch: [`orphans`] lists the files whose
-//! process is gone and [`restore`] turns one back into a dirty document with its undo history; the app does it silently.
-//!
-//! Which files belong to a live process: next to each `.bowrec` the writer holds an exclusive lock on `<same>.lock` for as long as
-//! the process lives (the operating system drops it when the process dies, however it dies), so a file whose lock can be taken is
-//! abandoned. The same writer thread writes the local undo history of saved documents ([`Recovery::save_history`], see
-//! [`crate::history`]) so a save stays responsive.
+//! Crash recovery: while a document has unsaved changes, [`Recovery::update`] hands it to a writer thread that writes `<recovery dir>/<pid>-<time>.bowrec`
+//! atomically (see [`crate::history`]); [`orphans`] lists files whose process is gone, held by an exclusive `<same>.lock`, and [`restore`] revives one.
 
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -168,9 +158,8 @@ impl Recovery {
         }
     }
 
-    /// Writes `doc`'s undo history for the next time its file is opened (see [`crate::history::apply_saved`]); call it after a
-    /// successful save. Does nothing without a history directory, or for a document that has no path, no id or no file hash (never
-    /// saved, an assembly).
+    /// Writes `doc`'s undo history for the next time its file is opened ([`crate::history::apply_saved`]); call after a successful save.
+    /// Does nothing without a history directory, or for a document with no path, id or file hash.
     pub fn save_history(&mut self, doc: &Document) {
         let Some(dir) = &self.history_dir else { return };
         let (Some(_), Some(saved_hash)) = (doc.path(), doc.file_hash()) else { return };
@@ -424,12 +413,8 @@ fn read_recovery(path: &Path) -> Result<(Document, Option<AssemblyDoc>, String),
     Ok((doc, body.assembly, body.title))
 }
 
-/// Reads the recovery file `path` back into a dirty document (and the assembly it was an editing session of, and the title it had),
-/// then deletes it and its lock. A file that cannot be read is deleted too, with the reason as the error (unless a newer Bowshock
-/// wrote it).
-///
-/// # Errors
-/// The file cannot be read, or is in use by a running Bowshock.
+/// Reads the recovery file `path` back into a dirty document (plus its assembly session and title), then deletes it and its lock; an unreadable file is deleted too.
+/// Errors when the file cannot be read or a running Bowshock uses it.
 pub fn restore(path: &Path) -> Result<(Document, Option<AssemblyDoc>, String), String> {
     // Taking the lock keeps a second launch from restoring the same file, and a live session's file from being taken.
     let lock = OpenOptions::new().read(true).write(true).open(lock_path(path)).ok();

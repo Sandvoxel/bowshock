@@ -11,9 +11,6 @@ static BUNDLED: LazyLock<Catalog> = LazyLock::new(|| store::from_bytes(BUNDLED_B
 
 impl Catalog {
     /// The catalog compiled into the binary, decoded once per process.
-    ///
-    /// # Panics
-    /// Never in practice: the bundled file is checked by the crate's tests.
     pub fn bundled() -> &'static Catalog {
         &BUNDLED
     }

@@ -1,15 +1,14 @@
-//! Fingerprints (FNV-1a of the node coordinates, the part flags and the solid boxes) of the grids of the gate rockets and the Basic Finner: the Coarse and Fine sector, the Lift half
-//! domain and the finless wedge, at a few Mach numbers. A mesher change that must leave those rockets' grids as they are is checked by running this before and after and comparing the
-//! `HASH` lines (DESIGN3D items 66 and 73). Mesher only, seconds: `cargo test --release -p bowshock-cfd --test grid_hashes -- --ignored --nocapture`.
+//! Fingerprints (FNV-1a of node coordinates, part flags, solid boxes) of the gate rockets' and the Basic Finner's grids (Coarse and Fine sector, Lift half domain, finless wedge); compare the `HASH` lines before and after a mesher change.
+//! Mesher only, seconds: `cargo test --release -p bowshock-cfd --test grid_hashes -- --ignored --nocapture`.
 
 #[path = "fin_gates/common.rs"]
 mod common;
 #[path = "fin_gates/rockets.rs"]
 mod rockets;
 
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow};
-use bowshock_cfd::engine::grid3::{body_grid3, Domain3, FinPhase};
-use bowshock_cfd::solver::grid3::{Grid3, Part};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow};
+use bowshock_cfd::engine::three_d::grid::{body_grid3, Domain3, FinPhase};
+use bowshock_cfd::solver::three_d::grid::{Grid3, Part};
 use bowshock_gasdynamics::{arcas, arcas_stab};
 use common::TierKind;
 use rockets::{arcas_rocket, grm_rocket, yuska_rocket, Rocket};
@@ -73,11 +72,11 @@ fn grid_hashes() {
     }
 }
 
-/// The Cancer Descending fixture's sector (DESIGN3D item 73) as the app builds it: three 61 degree rounded fins whose tip trailing edge is 0.42 d behind the root's (the root's is 0.84 d
+/// The Cancer Descending fixture's sector as the app builds it: three 61 degree rounded fins whose tip trailing edge is 0.42 d behind the root's (the root's is 0.84 d
 /// ahead of the base).
 fn cancer_sector() -> Grid3 {
-    use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-    use bowshock_cfd::engine::grid3::Fins3;
+    use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+    use bowshock_cfd::engine::three_d::grid::Fins3;
     use bowshock_cfd::FinProfile;
     let d = 6.0;
     let body = BaseBody::cylinder(Body { nose: Nose::TangentOgive { fineness: 4.0 } }, 85.0 / d);
@@ -106,7 +105,7 @@ fn min_ij_angle(g: &Grid3, i_lo: usize, i_hi: usize, j_lo: usize, j_hi: usize) -
     for k in 0..g.nk {
         for j in j_lo..j_hi {
             for i in i_lo..i_hi {
-                if g.part[g.cell(i, j, k)] != bowshock_cfd::solver::grid3::PART_FLUID {
+                if g.part[g.cell(i, j, k)] != bowshock_cfd::solver::three_d::grid::PART_FLUID {
                     continue;
                 }
                 let (mut ei, mut ej) = ([0.0; 3], [0.0; 3]);
@@ -130,9 +129,8 @@ fn min_ij_angle(g: &Grid3, i_lo: usize, i_hi: usize, j_lo: usize, j_hi: usize) -
     worst
 }
 
-/// A fin whose tip trailing edge is behind the root's (Cancer Descending, DESIGN3D item 73) leans its trailing-edge columns forward above the tip while the rows beside the edge fall
-/// to the nominal radius: with the fade of the leading-edge rules (4 + 4 columns) the cells above the tip were slivers of 6 degrees between the `i` and `j` edges (the app's Draft
-/// and Coarse points of this rocket were unsteady, C_D 1.47 at Mach 0.5 against 0.55 with the tip edge flush). The fade now keeps the angle above `OVERHANG_EDGE_ANGLE_DEG`.
+/// A fin whose tip trailing edge is behind the root's (Cancer Descending) leans its trailing-edge columns forward above the tip; the leading-edge fade of 4 + 4 columns left slivers of 6 degrees above the tip.
+/// The fade now keeps the angle above `OVERHANG_EDGE_ANGLE_DEG`.
 #[test]
 fn an_overhanging_trailing_edge_has_no_sliver_cells() {
     let g = cancer_sector();
@@ -156,7 +154,7 @@ fn an_overhanging_trailing_edge_has_no_sliver_cells() {
 #[test]
 #[ignore = "prints the grid quality of the Cancer Descending sector"]
 fn cancer_sector_quality() {
-    use bowshock_cfd::engine::grid3::print_quality;
+    use bowshock_cfd::engine::three_d::grid::print_quality;
     let g = cancer_sector();
     print_quality("cancer", &g);
     if let Ok(w) = std::env::var("QUAD") {

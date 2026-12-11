@@ -1,7 +1,7 @@
 //! Slender bodies of 40 to 100 nose diameters: a two-stage high-power rocket (38 mm sustainer on a 54 mm booster, 46 diameters) validates,
 //! its grids keep the axial resolution of a shorter body, and (slow test) its CFD drag agrees with the same body cut at 40 diameters.
 
-use bowshock_cfd::engine::case::Case;
+use bowshock_cfd::engine::axisymmetric::case::Case;
 use bowshock_cfd::{AftSpec, Analysis, Atmosphere, Backend, BodySpec, Error, FlightConditions, NoseShape, NoseSpec, Quality, Resolution, Wake};
 use std::time::Instant;
 
@@ -27,7 +27,7 @@ fn flight() -> FlightConditions {
 }
 
 /// Coarsest axial cell, in nose diameters, of the body surface (nose end to base) of the grid of `case`.
-fn coarsest_body_cell(case: &bowshock_cfd::engine::case::Case) -> f64 {
+fn coarsest_body_cell(case: &bowshock_cfd::engine::axisymmetric::case::Case) -> f64 {
     let solver = case.try_build_solver().unwrap();
     let j = solver.block().map_or(0, |b| b.j_end);
     let ln = case.body.body.nose_length();
@@ -54,9 +54,8 @@ fn cases(spec: &BodySpec, rans: bool, resolution: Resolution) -> Vec<Case> {
     analysis(spec, rans, resolution).engine_cases(&[0.5]).unwrap_or_else(|e| panic!("{resolution:?}: {e}"))
 }
 
-/// Coarsest cylinder cell of the longest body the solver took when the limit was 40 d: an ogive of fineness 1.5 and one 38.5 d tube with
-/// the cell counts of that time (40 cells per tube at level 0, 36 for the last tube of the sting grid; the largest cell of the clustered
-/// distribution is about 3 d, three times the mean, in the sting grid about 5 d, where the tube grows geometrically).
+/// Coarsest cylinder cell of the longest body the solver took when the limit was 40 d: an ogive of fineness 1.5 and one 38.5 d tube with the cell counts of that time (40 cells per tube at level 0, 36 on the sting grid).
+/// The largest cell of the clustered distribution is about 3 d (about 5 d on the sting grid).
 fn coarsest_cell_at_the_old_limit(rans: bool, resolution: Resolution) -> f64 {
     let spec = BodySpec { nose: NoseSpec { shape: NoseShape::TangentOgive, length: 1.5 * D, diameter: D }, aft: vec![AftSpec::Tube { length: 38.5 * D }] };
     let mut case = cases(&spec, rans, resolution).remove(0);
@@ -125,10 +124,8 @@ fn a_body_past_the_length_limit_is_refused_with_the_length_in_the_message() {
     assert!(Analysis::legacy(&two_stage(100.0)).is_ok());
 }
 
-/// The 46 d rocket and the same rocket cut at 40 d at Mach 0.5 and 2 (RANS, base wake, coarse grid, CPU): both converge, the forebody
-/// pressure drag (nose, transition) is the same to 1 %, and the extra 6 d of 54 mm tube add friction only, the total changes by the friction
-/// change within 0.02 (the base drag shifts by about 0.005 of the 0.2 to 0.3 the base contributes). Friction stays within 15 % of the
-/// flat-plate estimate over the wetted area, the same band as the G3 gate. About 100 s per Mach number.
+/// The 46 d rocket against the same rocket cut at 40 d at Mach 0.5 and 2 (RANS, base wake, coarse, CPU): both converge, the forebody pressure drag agrees to 1 %, and the extra 6 d of tube adds friction only (total within 0.02).
+/// Friction stays within 15 % of the flat-plate estimate, the band of the G3 gate; about 100 s per Mach number.
 #[test]
 #[ignore = "slow: two RANS solves per Mach number, about 100 s"]
 fn a_46_diameter_body_has_the_forebody_drag_of_the_40_diameter_one_plus_friction() {

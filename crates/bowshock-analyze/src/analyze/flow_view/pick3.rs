@@ -1,8 +1,5 @@
 //! What is under the pointer in the 3D scene: a ray from the camera against the wall triangles and the cut sheets, on the CPU.
-//!
-//! The GPU draws the same meshes once per tile (a copy of the solved domain); here the ray is mapped into the solved domain through each
-//! tile's inverse instead, so one triangle list serves every copy. Brute force over the triangles that are drawn (the wall faces of the
-//! vehicle, at most a few 10^5 triangles, and the sheets in view): about a millisecond in a release build for the finned level 0 grid.
+//! The ray goes into the solved domain through each tile's inverse, so one triangle list serves every copy; brute force, about a millisecond in release on the finned level 0 grid.
 
 use super::scene3::{Prepared3, SheetDraw, TileSel, Window};
 use bowshock_cfd::Tile;

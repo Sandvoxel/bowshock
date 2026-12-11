@@ -1,7 +1,5 @@
-//! The example rockets that ship with the app: File > EXAMPLES lists them, File > Open example (`⌘E` / `Ctrl+E`) opens [`DEFAULT`]
-//! (or the one `BOWSHOCK_EXAMPLE=<id>` names). Each file is generated from a builder written against the model API and kept in step
-//! with it by a test (`bowshock`'s `app/files.rs` and `app/examples_build.rs`): regenerate them with
-//! `BOWSHOCK_WRITE_EXAMPLE=1 cargo test -p bowshock --bin bowshock example`.
+//! The example rockets that ship with the app: File > EXAMPLES lists them, File > Open example opens [`DEFAULT`] (or `BOWSHOCK_EXAMPLE=<id>`).
+//! Regenerate with `BOWSHOCK_WRITE_EXAMPLE=1 cargo test -p bowshock --bin bowshock example`.
 
 /// One example rocket.
 #[derive(Debug)]

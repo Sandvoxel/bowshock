@@ -1,11 +1,5 @@
-//! Drawn glyphs: the CG and CP markers, the chip state icons and the few toolbar marks. They are canvas drawings
-//! (design/README.md §6: "CG/CP glyphs are drawn, not icon-fonted"), tinted by a [`Tone`] so they follow the theme.
-//!
-//! ```ignore
-//! use crate::widgets::glyph::{self, Tone};
-//! let cg = glyph::cg(12.0); // blue quartered circle
-//! let play = glyph::icon(glyph::Mark::Play, Tone::AccentInk, 12.0);
-//! ```
+//! Drawn glyphs: the CG and CP markers, chip state icons and toolbar marks, canvas drawings tinted by a [`Tone`] so they
+//! follow the theme.
 
 use std::f32::consts::{FRAC_PI_2, PI};
 

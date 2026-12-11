@@ -1,8 +1,5 @@
-//! The Cover (design/components/Cover): what the viewport shows while the document has no parts. The brand mark drawn large on
-//! the viewport ground — the 16 px grid (160 px major), the dashed axis, registration marks, a longer Von Kármán nose, the
-//! detached shock with two faint outer standoff lines — labelled `VON KÁRMÁN NOSE · DETACHED SHOCK · M 2.4`, with a quiet hint
-//! under it. There are no colour blocks. It hides as soon as a part is picked up from the bin, so the carried part lands on a
-//! clean drawing sheet, and stays gone once the rocket has a part.
+//! The Cover (design/components/Cover): the brand mark drawn on the viewport ground while the document has no parts.
+//! It hides as soon as a part is picked up from the bin and stays gone once the rocket has a part.
 
 use crate::build::BuildRef;
 use iced::widget::canvas::{Frame, Geometry, LineDash, Path, Stroke, Text};

@@ -1,22 +1,12 @@
-//! Subsonic Mach sweep (M = 0.1 ... 0.8) of a nose-cylinder body with and without a flat blunt base, plus validation against
-//! published data (NASA TM X-2439) and incompressible / Goethert-rule axisymmetric potential-flow theory.
-//!
-//! Usage: `cargo run --release -p bowshock-cfd --example subsonic -- [--body ogive|cone|karman|lvhaack|sqrt|parabola] [--level 0|1|2] [--quick]
-//!   [--mach 0.1,0.2,...] [--base on|off|both] [--warm] [--lowmach on|off] [--limiter vanalbada|minmod] [--scheme implicit|explicit]
-//!   [--max-iter N] [--drop <orders>] [--cyl <diameters>] [--domain <body lengths>] [--tag name]`
-//!
-//! Modes: default = Mach sweep -> `out/subsonic/sweep_<tag>.csv`, `tables_<tag>.md`, `cp_<tag>_M<m>_<base|nobase>.csv`,
-//! `residual_<tag>_M<m>_<base|nobase>.csv`; `--validate` = TM X-2439 configurations 4 (ogive) and 2 (cone) at M = 0.404, 0.608, 0.831
-//! -> `fox_*.csv`, `tables_validate.md`; `--validate --rans` = the same configurations with the Euler equations and with RANS
-//! (k-omega SST) side by side -> `tables_validate_rans.md`; `--lowmach-study` = low-Mach correction on/off at M = 0.1 ... 0.5 against
-//! potential theory -> `lowmach_<tag>.csv`, `tables_lowmach.md`.
+//! Subsonic Mach sweep (M = 0.1 ... 0.8) of a nose-cylinder body with and without a flat blunt base, plus validation against NASA TM X-2439 and Goethert-rule potential-flow theory; `--validate` (`--rans`: Euler and SST side by side) and `--lowmach-study` modes; output `out/subsonic/`.
+//! `cargo run --release -p bowshock-cfd --example subsonic -- [--body ogive|cone|karman|lvhaack|sqrt|parabola] [--level 0|1|2] [--quick] [--mach 0.1,0.2,...] [--base on|off|both] [--warm] [--lowmach on|off] [--limiter vanalbada|minmod] [--scheme implicit|explicit] [--max-iter N] [--drop <orders>] [--cyl <diameters>] [--domain <body lengths>] [--tag name]`
 
 use bowshock_cfd::cases::subsonic::{fox_tm_x2439 as fox, fox_wedge_case};
 use bowshock_cfd::cases::transonic::named_body;
 use bowshock_cfd::cases::wedge::{base_case, run_wedge_point, sting_case, WedgeResult};
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
 use bowshock_cfd::engine::result::wall_cp_at;
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow};
 use bowshock_cfd::solver::limiter::Limiter;
 use bowshock_gasdynamics::potential::{nose_cylinder_body, solve, solve_compressible, PotentialSolution};
 use std::fmt::Write as _;

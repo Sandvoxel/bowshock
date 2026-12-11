@@ -1,10 +1,5 @@
-//! The inspector's inline health chips: the checks specific to the selected part (design/components/WarningChip). Fin flutter
-//! (Martin, NACA TN 4197, through [`bowshock_app_core::flutter`]: the same margin the Analyze screen shows), parachute descent rate, whether
-//! a recovery device packs in its tube, and whether the motor fits its mount. A check is plain data ([`Check`]) so it can be
-//! tested; the view turns it into a chip.
-//!
-//! The flutter and descent chips need a flight ([`Flight`]: the margin along it, the descent rate), which
-//! [`Physics`](bowshock_app_core::physics::Physics) keeps for the document revision.
+//! The inspector's inline health chips: fin flutter, parachute descent rate, device fit and motor fit. A [`Check`] is plain data;
+//! flutter and descent need the [`Flight`] that `Physics` keeps for the revision.
 
 use bowshock_model::{InternalKind, PartId, PartRef, Rocket};
 use bowshock_sim::flutter::FlutterWarning;
@@ -28,11 +23,8 @@ pub struct Check {
     pub row: &'static str,
 }
 
-/// The flutter check of fin group `id`: `None` for anything that is not a fin or when there is no flight to judge against. The
-/// margin is the lowest of `V_f / V` over the whole flight up to apogee for the group's fins (each copy with its own overrides
-/// counts), the same number the Analyze screen shows for the rocket when this group governs. The message names the cause and
-/// the cheapest fix: the thickness that reaches the flutter minimum (`V_f` grows with `t^1.5`). `None` while the flutter check is
-/// off.
+/// The flutter check of fin group `id`: the lowest `V_f / V` up to apogee over the group's copies. `None` for a non-fin, without
+/// a flight, or while the check is off. The message names the thickness that reaches the minimum (`V_f` grows with `t^1.5`).
 pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Option<Check> {
     let min = ctx.effective_checks().flutter_min();
     ctx.effective_checks().on(Id::Flutter).then_some(())?;

@@ -1,27 +1,15 @@
-//! Accuracy of the explicit scheme of the 3D array-op solver (`bowshock_cfd::solver::gpu::{f32s, df32s}::LazySolver3`, every `Staging`) against the f64 CPU
-//! `Solver3`, and of the `GpuSolver3` handle: the CPU and the GPU solver start from the same state, run the same iterations, and the conserved state
-//! and the density residual history are compared,
-//!
-//! ```text
-//! state:    max over cells and components of |dU| / (1 + |U_cpu|)
-//! residual: max over iterations of |r_gpu - r_cpu| / r_cpu
-//! ```
-//!
-//! The set-up is the tiny ANF-like case of the 3D plan (`body_grid3`: cone-cylinder with four square fins of chord 1, span 1, thickness 0.08 on the
-//! sting grid with `n_up 10, n_nose 16, n_seg [12], n_ext 10, nj 24`, `nk` 8, flush fins), M = 0.5 (van Albada, low-Mach correction) and M = 2
-//! (minmod) at 2 degrees, 30 iterations (the first 5 first order) from the free stream and from a CPU state advanced 150 iterations.
-//! Targets: f32 state < 1e-5, double-float state < 3e-7 (the 2D `explicit.rs` tolerances). The numbers are printed
-//! (`cargo test --release -- --nocapture`) whether or not they meet the targets.
+//! Accuracy of the explicit scheme of the 3D array-op solver (`LazySolver3`, every `Staging`) and of the `GpuSolver3` handle against the f64 CPU `Solver3` from the same state: max `|dU| / (1 + |U_cpu|)` and the density residual history.
+//! Tiny ANF-like case at M 0.5 and 2, 2 degrees, 30 iterations; targets f32 state < 1e-5, double-float < 3e-7 (as `explicit.rs`); the numbers are printed (`--nocapture`) whether or not they meet them.
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, LargeGridParams, Nose};
-use bowshock_cfd::engine::grid3::{body_grid3, Fins3, Grid3Params};
-use bowshock_cfd::solver::gas3::{freestream3, prim_to_cons3, Cons3};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, LargeGridParams, Nose};
+use bowshock_cfd::engine::three_d::grid::{body_grid3, Fins3, Grid3Params};
+use bowshock_cfd::solver::axisymmetric::grid::Grid;
 use bowshock_cfd::solver::gpu::{GpuSolver3, Precision, Staging};
-use bowshock_cfd::solver::grid::Grid;
-use bowshock_cfd::solver::grid3::{revolve, Grid3};
 use bowshock_cfd::solver::implicit_params::{ImplicitParams, KCap, LineSolve3};
 use bowshock_cfd::solver::limiter::Limiter;
-use bowshock_cfd::solver::solver3::{Config3, Scheme3, Solver3};
+use bowshock_cfd::solver::three_d::gas::{freestream3, prim_to_cons3, Cons3};
+use bowshock_cfd::solver::three_d::grid::{revolve, Grid3};
+use bowshock_cfd::solver::three_d::solver::{Config3, Scheme3, Solver3};
 use bowshock_cfd::FinProfile;
 
 /// The tiny ANF-like grid of the plan: 10 degree cone nose, tube to 10 diameters, four square fins (chord 1, span 1, thickness 0.08) flush with
@@ -177,11 +165,8 @@ fn tiny_anf_implicit_state_after_30_iterations_matches_cpu() {
     report("tiny ANF, implicit, 30 iterations", &rows);
 }
 
-/// The diagonalised scheme with one defect-correction pass (`LineSolve3::DiagonalCorrected`, what `Numerics3::auto` selects) on the tiny ANF case against
-/// the CPU solver with the same parameters, 20 iterations from the free stream (the first 5 first order), M = 0.5 and M = 2, the `Numerics3::auto` ramp
-/// and the steep one, `Fluxes` staging, both precisions. The f32 target is 1e-2, not the 1e-3 of the block scheme: the correction pass amplifies the f32
-/// rounding of the left-hand side on the steep ramp (CFL 3 -> 10 in 20 iterations; measured 6.0e-3 at M 0.5 and 1.1e-3 at M 2; the other f32 rows and
-/// all df32 rows are within 1e-3 / 1e-4).
+/// The diagonalised scheme with one defect-correction pass (`LineSolve3::DiagonalCorrected`, what `Numerics3::auto` selects) against the CPU solver on the tiny ANF case: 20 iterations, M 0.5 and 2, two ramps, `Fluxes` staging.
+/// The f32 target is 1e-2, not the block scheme's 1e-3: the correction pass amplifies the f32 left-hand side rounding on the steep ramp (measured 6.0e-3 at M 0.5, 1.1e-3 at M 2).
 #[test]
 fn tiny_anf_diag_state_after_20_iterations_matches_cpu() {
     const DIAG: Targets = (1e-2, 1e-4);
@@ -198,10 +183,8 @@ fn tiny_anf_diag_state_after_20_iterations_matches_cpu() {
     report("tiny ANF, diagonalised implicit, 20 iterations", &rows);
 }
 
-/// DDADI (`ImplicitParams::ddadi`: the full diagonal `D` in every factor and between them, the correction times `omega`) and `lhs_dis_boost` of the block scheme on the tiny ANF
-/// case (fins: lines cut by solid cells in three directions) against the CPU solver with the same parameters, 30 iterations from the free stream (the first 5 first order), M = 0.5
-/// (van Albada, low-Mach correction) and M = 2 (minmod), the steep ramp (CFL 3 -> 10), `Fluxes` staging, both precisions: `omega` 1 and 0.5 with the boost 0.35, and the boost
-/// alone. The targets are those of the plain block scheme.
+/// DDADI (`ImplicitParams::ddadi`) and `lhs_dis_boost` of the block scheme on the tiny ANF case against the CPU solver: 30 iterations, M 0.5 and 2, the steep ramp (CFL 3 -> 10), `Fluxes` staging, both precisions.
+/// `omega` 1 and 0.5 with boost 0.35, and the boost alone; the targets are those of the plain block scheme.
 #[test]
 fn tiny_anf_ddadi_state_after_30_iterations_matches_cpu() {
     let grid = tiny_anf_grid();
@@ -216,10 +199,8 @@ fn tiny_anf_ddadi_state_after_30_iterations_matches_cpu() {
     report("tiny ANF, DDADI and dissipation boost, 30 iterations", &rows);
 }
 
-/// `ImplicitParams::dt_k_cap` (`dt = CFL V / (L_i + L_j + min(L_k, cap (L_i + L_j)))` from iteration `from_iter` on at `cfl_max` at most the cap's, DESIGN3D item 60) against the CPU solver
-/// with the same parameters on the tiny ANF case, DDADI and the boost 0.35, 30 iterations from the free stream, the steep ramp, `Fluxes` staging, both precisions: M 0.5 with the cap 1
-/// from the start and from iteration 12 at `cfl_max` 6 (the switch inside the run: a ramp at 9.3 falls to 6), M 2 with the cap 1 from the start. The cap must act on this grid (the
-/// azimuthal cells next to the axis make `L_k` the largest rate): the CPU state after 30 iterations differs from that without the cap.
+/// `ImplicitParams::dt_k_cap` (`dt = CFL V / (L_i + L_j + min(L_k, cap (L_i + L_j)))` from iteration `from_iter` at `cfl_max` at most the cap's) against the CPU solver on the tiny ANF case with DDADI and boost 0.35.
+/// M 0.5 with the cap 1 from the start and from iteration 12 at `cfl_max` 6, M 2 with the cap 1; the cap must act on this grid: the CPU state differs from that without the cap.
 #[test]
 fn tiny_anf_dt_k_cap_state_after_30_iterations_matches_cpu() {
     let grid = tiny_anf_grid();
@@ -256,14 +237,8 @@ fn tiny_anf_dt_k_cap_state_after_30_iterations_matches_cpu() {
     assert!(inert.is_empty(), "the cap changes nothing on this grid: {inert:?}");
 }
 
-/// The implicit scheme on every solid-face pattern of `solid_box_patterns_match_cpu` (lines cut by the solid cells in all three directions, the first
-/// and last cell of a line next to a solid cell, a half layer against the symmetry plane), M = 2. Two runs on the three boxes, each box alone and
-/// together:
-///
-/// * the steep ramp, 30 iterations, with the ghost Jacobians frozen (`implicit_bc = false`): the solid-wall folds and the identity rows are checked
-///   without any ghost Jacobian (the characteristic far field is always frozen, `T = 0`, on both sides; only the wall and symmetry reflections
-///   are switched by `implicit_bc`);
-/// * the `Numerics3::auto` ramp for 3 iterations with the wall / symmetry ghost Jacobians on.
+/// The implicit scheme on every solid-face pattern of `solid_box_patterns_match_cpu` at M 2, each box alone and together: the steep ramp for 30 iterations with frozen ghost Jacobians (`implicit_bc = false`),
+/// and the `Numerics3::auto` ramp for 3 iterations with the wall / symmetry ghost Jacobians on.
 #[test]
 fn solid_box_patterns_implicit_match_cpu() {
     let mut rows = Vec::new();
@@ -317,7 +292,7 @@ fn far_field_box_grid(ni: usize, nj: usize, nk: usize) -> Grid3 {
         })
         .collect();
     let mut g3 = revolve(&g2, nk, &theta).unwrap();
-    g3.axis = vec![bowshock_cfd::solver::grid3::AxisRun { j: 0, i: 0..ni }];
+    g3.axis = vec![bowshock_cfd::solver::three_d::grid::AxisRun { j: 0, i: 0..ni }];
     g3
 }
 
@@ -456,22 +431,20 @@ fn tiny_anf_step_profile() {
     }
 }
 
-/// The tiny grid with a revolved far-field box and three solid boxes (every solid-face pattern of `Family::fluxes`): a one-cell-wide box (`i` 4..5, so
-/// the face before and the face after it see the solid cell as `m1`/`p0` and as the outer stencil cell on the same face line), two one-cell layers in
-/// `k` with one fluid cell between them (the faces next to the gap see a solid cell on both sides of the stencil), a wider box, and a half layer at
-/// `k = nk - 1` against the symmetry plane.
+/// The tiny grid with a revolved far-field box and three solid boxes covering every solid-face pattern of `Family::fluxes`: a one-cell-wide box, two one-cell layers in `k` with a fluid cell between them,
+/// a wider box, and a half layer at `k = nk - 1` against the symmetry plane.
 fn solid_pattern_grid(boxes: &[usize]) -> Grid3 {
     let (ni, nj, nk) = (12, 10, 8);
     let mut grid = far_field_box_grid(ni, nj, nk);
     // no axis run: the whole `j = 0` plane of the revolved box (zero-area faces on the axis) is the slip-wall branch; the solid boxes stay off it
     grid.axis.clear();
     let all = [
-        bowshock_cfd::solver::grid3::SolidBox { i: 4..5, j: 2..6, k: 2..3 },
-        bowshock_cfd::solver::grid3::SolidBox { i: 4..7, j: 2..6, k: 4..5 },
-        bowshock_cfd::solver::grid3::SolidBox { i: 8..10, j: 3..7, k: nk - 1..nk },
+        bowshock_cfd::solver::three_d::grid::SolidBox { i: 4..5, j: 2..6, k: 2..3 },
+        bowshock_cfd::solver::three_d::grid::SolidBox { i: 4..7, j: 2..6, k: 4..5 },
+        bowshock_cfd::solver::three_d::grid::SolidBox { i: 8..10, j: 3..7, k: nk - 1..nk },
     ];
     for &b in boxes {
-        grid.mark_solid(all[b].clone(), Some(bowshock_cfd::solver::grid3::Part::Fin(0)));
+        grid.mark_solid(all[b].clone(), Some(bowshock_cfd::solver::three_d::grid::Part::Fin(0)));
     }
     grid
 }

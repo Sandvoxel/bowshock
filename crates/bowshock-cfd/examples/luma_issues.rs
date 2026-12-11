@@ -1,22 +1,11 @@
-//! What still applies of the Luma problems met while writing the solver (see README, "Luma issues"). The four bugs of the first
-//! version of this file (Df32 comparison kernels, the Df32 -> f32 cast, the input-buffer count after an evaluation, threads on
-//! `default_context()`) are fixed in Luma and have their regression tests there. Two observations remain:
-//!
-//! 1. ghost layers written as region assigns into a lazy padded array are computed at every cell that reads them, so the
-//!    operation count of the kernel that reads the array grows with the size of the ghost expressions and the fusion limits cut it;
-//! 2. building a lazy expression costs about half a microsecond per operation, which is what the `eval` loop form spends
-//!    (1.5 of 1.7 ms per iteration) on;
-//! 3. region assigns of the solid block into the lazy residual, flux and ghost expressions of the explicit solver (case 3
-//!    below): launches, fusion cuts and GPU time of one SSP-RK3 step with and without the block on the same grid.
-//!
-//! `cargo run --release --example luma_issues [-- 3]` (`3`: only case 3; `LUMA_ISSUES_ONLY=<grid>:<staging>:<prec>:<yes|no>` limits it to
-//! the rows starting so, `LUMA_ISSUES_KERNELS=1` lists the kernels of the `eval` step)
+//! What still applies of the Luma problems met while writing the solver (README, "Luma issues"): (1) ghost layers written as region assigns into a lazy padded array are recomputed at every reading cell, (2) building a lazy expression costs about half a microsecond per operation, (3) solid-block region assigns in the explicit solver (case 3).
+//! `cargo run --release --example luma_issues [-- 3]` (`3`: only case 3; `LUMA_ISSUES_ONLY=<grid>:<staging>:<prec>:<yes|no>` limits the rows, `LUMA_ISSUES_KERNELS=1` lists the kernels of the `eval` step)
 
 use bowshock_cfd::cases::cone::{build_solver, ConeCase};
 use bowshock_cfd::cases::subsonic::{fox_case, subsonic_case};
-use bowshock_cfd::engine::body_grid::Nose;
+use bowshock_cfd::engine::axisymmetric::body_grid::Nose;
+use bowshock_cfd::solver::axisymmetric::solver::Scheme;
 use bowshock_cfd::solver::gpu::Staging;
-use bowshock_cfd::solver::solver::Scheme;
 use bowshock_gasdynamics::taylor_maccoll::solve_cone;
 use luma::{Array, Fields, PadMode};
 use std::time::Instant;
@@ -54,9 +43,8 @@ fn cuts(p: &luma::Profile) -> String {
     seen.iter().map(|(t, n)| format!("      cut x{n}: {t}\n")).collect()
 }
 
-/// One SSP-RK3 step of the explicit solver, per grid (with the solid block and the same grid without it), staging and
-/// precision. `replay`: launches and GPU time per step of the `iterate_all` replay; `eval`: launches, cuts and GPU time of one
-/// step in the `eval` loop form (the cuts are made while the step is built, which the replay does once).
+/// One SSP-RK3 step of the explicit solver per grid (with and without the solid block), staging and precision: launches and GPU time per step of the `iterate_all` replay,
+/// and launches, cuts and GPU time of one step in the `eval` loop form (the cuts are made while the step is built).
 fn case3(ctx: &luma::Context) {
     println!("== 3. the explicit solver with a solid block (region assigns for ghosts, fluxes, zero residual / time step) against the same grid without it");
     println!("   cost model: {:?}", ctx.cost_model());
@@ -65,7 +53,7 @@ fn case3(ctx: &luma::Context) {
         "grid", "staging", "prec", "block", "replay L", "replay us", "eval L", "eval us", "cuts"
     );
     // the two block grids, and a block-free cone grid of the base grid's size (the reference of the issue list)
-    let solid = |label: &'static str, mut case: bowshock_cfd::engine::case::Case| {
+    let solid = |label: &'static str, mut case: bowshock_cfd::engine::axisymmetric::case::Case| {
         case.numerics.scheme = Scheme::Explicit;
         let mut host = case.build_solver();
         if host.scheme() != Scheme::Explicit {

@@ -85,9 +85,8 @@ fn a_pod_with_a_nose_a_bulkhead_or_a_transition_is_a_body() {
     assert!(!nosed.is_open_tube(), "an empty body is not a tube");
 }
 
-/// Hand calculation of the tube fin normal force for three tubes of 0.15 m, r_out 12.7 mm, r_in 11.7 mm: AR = 0.156,
-/// AR' = 0.0993127, per tube `CN_alpha A_ref` = 2 (AR'/(1+AR')) pi^2 r_in L = 3.12961e-3 m^2; A_ref = pi 0.0381^2 = 4.5604e-3,
-/// so 0.686263 per tube and 2.058789 for three (no Mach dependence, no body interference factor). CP at the quarter chord.
+/// Hand calculation of the tube fin normal force, three tubes of 0.15 m, r_out 12.7 mm, r_in 11.7 mm: CN_alpha A_ref = 2 (AR'/(1+AR')) pi^2 r_in L per tube,
+/// 0.686263 per tube and 2.058789 for three over A_ref = 4.5604e-3 m^2; CP at the quarter chord.
 #[test]
 fn normal_force_and_cp_match_hand_calc() {
     let (r, _) = with_tubes(3);
@@ -115,10 +114,8 @@ fn open_tubes_move_the_cp_aft() {
     assert!((after.cp - expected).abs() < 1e-4, "CP {} vs {expected}", after.cp);
 }
 
-/// Pressure drag of the three tubes by `TubeCalc`/`TubeFinSetCalc` at Mach 0.3 (stagnation 0.869297, base 0.1317): bore
-/// f L/D = 0.026155 (0.15/0.0234) = 0.167658 on 4.2999e-4 m^2, annular face 7.6655e-5 m^2 at 0.7 (stag + base), interstice
-/// 4.5281e-5 m^2 at (stag + base), over A_ref (0.112583 for the three tubes at the 60 um bore this was first written for; the bore friction follows the default finish). Friction: the C_f of the
-/// rocket, the larger of the smooth turbulent value and the roughness-limited one (0.032 (eps/L)^0.2 (1 - 0.1 M^2), eps = the default finish's roughness, L = rocket length), times the outer wetted 4.0593e-3 m^2 per tube.
+/// Pressure drag of three tubes by `TubeCalc`/`TubeFinSetCalc` at Mach 0.3 (stagnation 0.869297, base 0.1317): bore, annular face and interstice over A_ref;
+/// friction uses the rocket's C_f (larger of smooth turbulent and roughness-limited) times the outer wetted 4.0593e-3 m^2 per tube.
 #[test]
 fn drag_matches_hand_calc_and_an_open_tube_has_no_base() {
     let (plain, _) = core();

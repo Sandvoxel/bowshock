@@ -1,67 +1,5 @@
-//! Import of OpenRocket `.ork` designs into a [`Rocket`] document.
-//!
-//! An `.ork` is XML (`<openrocket><rocket>…</rocket><simulations>…</simulations></openrocket>`), normally stored as the
-//! `rocket.ork` entry of a ZIP archive; older files are a bare XML or gzip stream. [`import`] reads all three. Everything the
-//! document model can express is mapped; everything else becomes an entry of [`OrkImport::warnings`] (nothing is dropped
-//! silently).
-//!
-//! # Mapping
-//!
-//! * **Stages.** OpenRocket stacks `<stage>`s, each a list of body components. The model has one stack and derives its stages
-//!   from the motor mounts, so every stage's nose cone, body tubes and transitions are concatenated, top stage first. Stage
-//!   *separation* and motor *ignition* events become the configurations' [`StageEvent`]s: `burnout` / `ejection` (burnout plus
-//!   the motor's ejection delay) / `launch` / `automatic`; `upperignition` separation is approximated by burnout.
-//! * **Body.** Nose cones (ogive with parameter 1, conical, ellipsoid, power, parabolic, Haack), body tubes, conical
-//!   transitions, with wall thickness (`filled` is solid), shoulders and finish. The finish keeps OpenRocket's own roughness
-//!   exactly: `rough` 500 µm, `unfinished` 150 µm and `smooth` 20 µm are Bowshock's Rough, Unfinished and Regular paint (same values), `normal` (regular
-//!   paint, 60 µm) and `polished` (2 µm) have no Bowshock preset with that value and become a [`Finish::Custom`](crate::Finish::Custom) of it.
-//! * **Radial parts.** Trapezoidal, elliptical and freeform fin sets (count, cant, cross-section, thickness, fillet, through-the-wall
-//!   tab, position),
-//!   launch lugs and rail buttons (linear `instancecount`/`instanceseparation` instances become one group each), pod sets and
-//!   parallel stages (as pods), tube fin sets (as a pod of one open tube).
-//! * **Internal parts.** Inner tubes (motor mounts with their overhang and their cluster: `double`, `n-row`, `n-ring`, `n-star`, `9-grid`, with scale
-//!   and rotation, as a [`MotorCluster`](crate::MotorCluster); an engine block or other part inside a clustered tube weighs its count times; a body tube that is its own motor mount gets a massless
-//!   inner tube of its bore and length to hold the motor, with a warning), centering rings, bulkheads, tube couplers, engine
-//!   blocks, parachutes, streamers, shock cord and mass components, placed exactly where OpenRocket puts them (the part's OpenRocket
-//!   parent keeps it, even when it overhangs a joint).
-//! * **Materials.** The model's material table is fixed. A part takes the table entry of the same *family* by the words in its name
-//!   (`Aircraft plywood (LOC)` is plywood, so it keeps a plywood's shear modulus for fin flutter), else the entry of the same kind
-//!   nearest in density; when the densities differ the part's mass is *overridden* with OpenRocket's mass (`density × the model's own
-//!   volume`), so mass and CG match. Components with an OpenRocket mass override carry it (a group's override is for the whole group; with
-//!   "override subcomponents" the children are zeroed). CG overrides carry over too.
-//! * **Configurations.** Each OpenRocket flight configuration becomes a [`Configuration`](crate::Configuration) (motor
-//!   designation and manufacturer, ejection delay, `none` is a plugged motor, ignition and separation events, per-configuration
-//!   recovery deployment). Thrust curves are not in the design XML; the motors are listed in [`OrkImport::motors`] to be resolved
-//!   against a motor database.
-//! * **Simulations.** Each stored simulation becomes a [`FlightDef`] (rail, wind, site, turbulence) and an [`OrkSimulation`] with
-//!   the values the model has no field for, plus OpenRocket's stored result summary.
-//!
-//! * **Thrust curves.** Older files carry none. OpenRocket 26.xx snapshots (file version 1.11) store user-defined curves inside the
-//!   ZIP as `thrustcurves/<digest>.rse` (RockSim engine XML) beside `rocket.ork`, and each `<motor>` element names its curve by
-//!   `<digest>`. [`import`] returns the entries raw in [`OrkImport::embedded_curves`] (this crate does not read motor files) and each
-//!   motor reference's digest in [`OrkImport::motor_digests`]; one digest may carry several designations. A caller resolves
-//!   them against the curves. Bare-XML and gzip files have none; an unreadable entry is a warning.
-//!
-//! Not modelled (reported as warnings): clusters of a pattern OpenRocket has no name for (on export: a ring of seven; OpenRocket's own thirteen
-//! patterns all import as a [`MotorCluster`](crate::MotorCluster)), secant ogives, non-conical transitions,
-//! motor mounts in body tubes, drag overrides on internal components, custom reference lengths, "never" deployment/ignition.
-//!
-//!
-//! # Export
-//!
-//! [`export`] is the inverse: it writes a [`Rocket`] as an OpenRocket 1.9 design (the format of OpenRocket 23.09, which later versions read) in a ZIP's
-//! `rocket.ork`. Stages are cut at the model's separation joints; nose cones, tubes, conical transitions with shoulders, trapezoidal, elliptical and
-//! freeform fin sets (section, cant, fillet, tab), launch lugs and rail buttons (one element per copy around the body), pod sets, inner tubes with the
-//! motors of every configuration (designation, manufacturer, size, delay, ignition), centering rings, bulkheads, couplers, parachutes, streamers, shock
-//! cord and mass components, with materials, finish, mass, CG and drag overrides, the staging and deployment events of each configuration, and the
-//! document's flights as stored simulations (rail, wind, turbulence, site, atmosphere). With [`ExportOptions::pin_masses`] (the default) every component
-//! carries the document's own mass and CG as overrides, so OpenRocket's totals are the document's. What OpenRocket cannot hold is listed in
-//! [`OrkExport::warnings`]: a blunt nose tip, sharp fin sections (written as an airfoil), a roughness other than its nine finishes (the nearest is
-//! written), a bulkhead's cup or step (the disc is written), unevenly spaced fins, per-copy overrides, an ejection charge (a plain mass), a
-//! deployment by speed or tilt, wind profiles and air starts, and the thrust curves themselves (OpenRocket finds a motor by name in its own database).
-//!
-//! References: the OpenRocket file format (`net.sf.openrocket.file.openrocket`), Niskanen (2013) *OpenRocket technical
-//! documentation* for the component definitions.
+//! OpenRocket `.ork` designs: [`import`] reads a ZIP, gzip or bare XML file into a [`Rocket`] and [`export`] writes OpenRocket 1.9 XML in a ZIP.
+//! What the document model cannot hold is reported in [`OrkImport::warnings`] / [`OrkExport::warnings`]; Niskanen (2013) defines the components.
 
 mod builder;
 mod cluster;
@@ -225,9 +163,6 @@ pub fn import(bytes: &[u8]) -> Result<OrkImport, OrkError> {
     Ok(OrkImport { rocket, warnings, motors, simulations, config_ids, motor_digests, embedded_curves })
 }
 
-// ---- containers ---------------------------------------------------------------------------------------------------------
-// ---- builder ------------------------------------------------------------------------------------------------------------
-
 /// Where a component's children are placed: the axial part that holds them in the model, and the span of the OpenRocket parent.
 #[derive(Clone, Copy, Debug)]
 struct Parent {
@@ -297,7 +232,7 @@ struct Builder<'w> {
     reported: Vec<String>,
 }
 
-/// Per-simulation context of an import.
+/// State of one import.
 struct Import<'w> {
     b: Builder<'w>,
     /// OpenRocket configuration ids in file order.

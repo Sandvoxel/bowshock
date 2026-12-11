@@ -1,18 +1,13 @@
-//! Cone case runners (CPU reference loop and GPU loop with identical convergence criteria),
-//! post-processing and CPU/GPU comparison metrics.
-//!
-//! The convergence criteria are those of `bowshock_cfd::cases::cone::run_cone` (density-residual drop of
-//! `drop_orders` from its maximum after iteration 20, plateau test from iteration 8000, max
-//! iterations, non-finite). The CPU loop here uses the public `Solver::step` so that the final
-//! state is available for the field comparison; the criteria are in [`Monitor`].
+//! Cone case runners (CPU reference loop and GPU loop, same convergence criteria as `cases::cone::run_cone`, see [`Monitor`]), post-processing and CPU/GPU
+//! comparison metrics; the CPU loop uses the public `Solver::step` so the final state is available.
 
 use crate::cases::cone::{build_solver, ConeCase};
 use crate::engine::result::StopReason;
 pub use crate::gpu_cases::run::Monitor;
 use crate::gpu_cases::run::{cpu_loop, field_diff, gpu_loop, Run};
-use crate::solver::gas::cons_to_prim;
+use crate::solver::axisymmetric::gas::cons_to_prim;
+use crate::solver::axisymmetric::grid::Grid;
 use crate::solver::gpu::{GpuSolver, Precision, Result};
-use crate::solver::grid::Grid;
 use bowshock_gasdynamics::taylor_maccoll::ConeSolution;
 
 /// Surface and integral results of a converged (or stopped) state.
@@ -192,10 +187,8 @@ pub fn compare(case: &ConeCase, fs: &[f64; 4], gpu: &RunResult, cpu: &RunResult)
     }
 }
 
-/// Roundoff floor of the f32 residual: uploads a (converged) CPU f64 state, runs `n` iterations
-/// without limiter start-up phase and returns the density residuals. For a state that is converged
-/// to 1e-6 the f64 residual is ~1e-6; the f32 evaluation of the very same field is dominated by
-/// rounding noise.
+/// Roundoff floor of the f32 residual: uploads a converged CPU f64 state, runs `n` iterations without limiter start-up and returns the density residuals
+/// (f64 ~1e-6 at convergence; the f32 evaluation of the same field is rounding noise).
 pub fn residual_on_state(case: &ConeCase, tm: &ConeSolution, u: &[[f64; 4]], n: usize, prec: Precision) -> Result<Vec<f64>> {
     let host = build_solver(case, tm.beta);
     let mut g = GpuSolver::new(&luma::default_context()?, &host.grid, &host.cfg, prec)?;

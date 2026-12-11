@@ -1,13 +1,5 @@
-//! References between fields (design/components/UnitInput, *References*): the app-level pick mode and the helpers that turn a
-//! field reference into what the user sees.
-//!
-//! A field that gets a `{` is in pick mode: [`Ui::picking`] holds it as the `target` (`Picking { target }`), every other
-//! numeric field of the inspector draws as a pick target, and the viewport and Station Lanes pick parts: a click on a part does
-//! not select it but opens [`PartMenu`], a small list of that part's values (outer and inner Ø, length, wall, offset…).
-//! Whatever is picked (a field, or a row of the menu) arrives as `inspector::Message::PickField` and becomes an [`Insert`],
-//! which the target field's widget turns into a chip.
-//!
-//! The formulas themselves live in the document (`bowshock_model::Formula`), so undo covers them.
+//! References between fields: the app-level pick mode ([`Ui::picking`]) and the helpers that turn a field reference into what the user sees.
+//! A picked field or [`PartMenu`] row becomes an [`Insert`] the target field turns into a chip; formulas live in the document (`bowshock_model::Formula`).
 
 use bowshock_model::{Dim, FieldRef, PartId, Rocket};
 use iced::{Color, Point};

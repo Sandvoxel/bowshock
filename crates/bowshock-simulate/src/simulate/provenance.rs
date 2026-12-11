@@ -83,9 +83,8 @@ pub fn detail(source: &ValueSource, clock: Clock) -> String {
     out
 }
 
-/// The lines under the wind row for `provenance`: one when every group has the same source, else one per source with the groups it
-/// covers in front (`Wind: Typed`, `Site, temperature: Imported from OpenRocket`). Each is the text and its tip. Empty when nothing
-/// is recorded.
+/// Lines under the wind row: one when all groups share a source, else one per source prefixed with its groups
+/// (`Wind: Typed`). Each is text plus tip; empty when nothing is recorded.
 pub fn lines(provenance: &Provenance, clock: Clock) -> Vec<(String, String)> {
     let groups = [("Site", &provenance.site), ("Wind", &provenance.wind), ("Temperature", &provenance.temperature)];
     let mut distinct: Vec<(Vec<&str>, &ValueSource)> = Vec::new();

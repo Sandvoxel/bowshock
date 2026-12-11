@@ -1,36 +1,17 @@
-//! The uncertainty band of a flight's headline numbers: the 90 % interval of apogee, peak speed, peak Mach, landing distance and the
-//! descent rate under each canopy over a Monte Carlo of the flight, computed off the UI thread after the flight itself has landed.
-//!
-//! It is the Analyze screen's dispersion ([`crate::aero::dispersion`]) flown on the Simulate flight's own input, with a smaller
-//! default sample ([`RUNS`]) so it comes back about as quickly as a few flights. What it varies: motor thrust (3 %), dry mass
-//! (2 %), the aerodynamic model-form uncertainty (drag, normal force and centre of pressure per Mach band, `docs/aero-calibration.md`),
-//! the ground wind (1 m/s and 10 degrees around the flight's own), the rail tilt (1 degree), each canopy's drag area
-//! ([`bowshock_sim::CANOPY_CDA_SIGMA`], 20 %, sized from published descent data: `docs/aero-calibration.md`, "Parachute drag") and the
-//! altitude of an altitude deployment (10 m). What it does not: the flown mass of an unweighed design (published as-built mass runs
-//! well above the design file, `docs/accuracy.md`, "Against real flights"), anything the model has no data for (`crate::envelope`), a wind
-//! profile that differs from the one set, and the descent, which is checked against logged descent rates and times only on a few
-//! flights (`docs/validation.md`, "Descent rate and descent time"; not drift or landing point), so the landing band is the model's
-//! spread, not a measured one.
-//!
-//! How well the apogee band is calibrated: with the same draw, 76 % of the 50 measured flights of the registry (those that fly on the
-//! bundled motor catalogue; 67 % / 87 % of the 30 holdout flights) lie inside the central 68 % interval and 92 % inside the 90 % one
-//! (`docs/accuracy.md`, "Against real flights", "Coverage of the uncertainty band"; Level 3 of the scorecard). That test flies 400 runs with wind, rail, canopy and deployment draws off, since they do not move a vertical
-//! flight's apogee. The descent-rate band is checked the same way against the logged descents of the scorecard (`docs/validation.md`,
-//! "Descent rate and descent time", the coverage table).
+//! The uncertainty band of a flight's headline numbers: the 90 % interval of apogee, peak speed, peak Mach, landing distance and descent rate under each canopy,
+//! from [`crate::aero::dispersion`] flown on the Simulate flight's input with [`RUNS`] samples, off the UI thread. Calibration: `docs/accuracy.md`, `docs/validation.md`.
 
 use bowshock_sim::{monte_carlo, MonteCarloRun, SimInput};
 
-/// Runs of a band. The interval's ends are the 5th and 95th percentile of this many flights, so each end rests on the few runs
-/// nearest it; [`bowshock_sim::monte_carlo`] derives every draw from the flight's seed, so the same flight always gets the same
-/// band.
+/// Runs of a band. The ends are the 5th and 95th percentile, so each rests on few runs; [`bowshock_sim::monte_carlo`] seeds every draw from the flight,
+/// so the same flight always gets the same band.
 pub const RUNS: usize = 100;
 
 /// The central probability of a band.
 pub const COVERAGE: f64 = 0.90;
 
-/// The angle of attack (rad, 45 degrees) a flight must exceed between rail exit and apogee, at 30 m/s or more, to count as having lost
-/// stability ([`bowshock_sim::Summary::peak_angle_of_attack`]): a wind or a gust gives a few degrees to a stable rocket; a rocket whose
-/// centre of pressure has crossed its centre of gravity turns over within a fraction of a second and passes this at once.
+/// The angle of attack (rad, 45 degrees) a flight must exceed between rail exit and apogee, at 30 m/s or more, to count as unstable
+/// ([`bowshock_sim::Summary::peak_angle_of_attack`]): a gust gives a stable rocket a few degrees; a CP past the CG passes this at once.
 pub const LOST_STABILITY_ANGLE: f64 = std::f64::consts::FRAC_PI_4;
 
 /// What the hover tip of a band says it varies. Kept beside [`crate::aero::dispersion`], whose sigmas it lists.
@@ -96,9 +77,8 @@ pub struct Band {
     /// How many of the [`runs`](Self::runs) lost stability ([`LOST_STABILITY_ANGLE`]): their apogee is the tumble's, not a spread of the
     /// design's, and it is what drags the low end of the apogee interval down.
     pub unstable: usize,
-    /// The descent rate under each canopy, `(device name, rate m/s)` in the order of the flight's [`bowshock_sim::Summary::descent_rates`]: the
-    /// dispersed flights' rates under the device that sits at that position with that name (a run in which it is not the same device leaves
-    /// that run out). Empty for a flight with no canopy.
+    /// The descent rate under each canopy, `(device name, rate m/s)` in the order of [`bowshock_sim::Summary::descent_rates`]; a run where
+    /// that position holds another device leaves it out. Empty without a canopy.
     pub descent: Vec<(String, Interval)>,
 }
 
@@ -217,9 +197,8 @@ mod tests {
         assert_eq!(band(&input, 20), band(&input, 20));
     }
 
-    /// The descent rate of a flight under a canopy of drag area `Cd A` goes as `(Cd A)^-1/2`, so a drag-area spread of
-    /// [`bowshock_sim::CANOPY_CDA_SIGMA`] gives a 90 % interval of `(1 + 1.645 s)^-1/2` to `(1 - 1.645 s)^-1/2` of the nominal rate (-13 % to +22 %
-    /// at 0.2): the interval of the example flight's descent has that width and brackets the nominal rate.
+    /// Descent rate goes as `(Cd A)^-1/2`, so a drag-area spread of [`bowshock_sim::CANOPY_CDA_SIGMA`] gives a 90 % interval of
+    /// `(1 + 1.645 s)^-1/2` to `(1 - 1.645 s)^-1/2` of nominal (-13 % to +22 % at 0.2); the example flight's interval has that width.
     #[test]
     fn the_descent_band_of_the_example_flight_follows_the_canopy_spread() {
         let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();

@@ -1,19 +1,5 @@
-//! The staging timeline: when each stage lights, burns out and separates, and when its ejection charge fires, worked out from the
-//! [`Timing`](crate::vehicle::Timing)s of a [`Vehicle`].
-//!
-//! The flight simulation and the builder's sequence list both use [`Timeline::resolve`], so they cannot disagree. A stage's events
-//! only depend on stages at or below it, so one pass in firing order is the whole fixed point:
-//!
-//! * ignition of stage `k`: [`Trigger::Launch`] is `delay`; [`Trigger::Burnout`] is the burnout of stage `k - 1` plus `delay`;
-//!   [`Trigger::Separation`] is the separation of stage `k - 1` plus `delay`; [`Trigger::Altitude`] is the time the rocket
-//!   climbed through that altitude plus `delay` (known only from a flight);
-//! * burnout of stage `k`: its ignition plus the burn time of its motor (a stage without a motor ignites and "burns out" when the
-//!   stage below burns out);
-//! * separation of stage `k` from the stage above: [`Trigger::Burnout`] (or `Separation`) is the burnout of stage `k` plus `delay`,
-//!   `Launch` is `delay` after launch, `Altitude` as for ignition;
-//! * ejection of stage `k`: its burnout plus the motor's ejection delay.
-//!
-//! Times that depend on something unknown (an altitude not yet reached) are `None`, and so is everything that depends on them.
+//! The staging timeline: when each stage lights, burns out and separates and when its ejection charge fires, from the [`Timing`](crate::vehicle::Timing)s of a
+//! [`Vehicle`]. Shared by the flight and the builder's sequence list; times that depend on an unreached altitude are `None`.
 
 use crate::flight::{build_aeros, run, EventKind, SimInput, Tweaks};
 use crate::vehicle::{Trigger, Vehicle};
@@ -110,9 +96,8 @@ pub fn has_altitude_trigger(v: &Vehicle) -> bool {
         .any(|s| matches!(s.separation.trigger, Trigger::Altitude(_)) || s.motor.as_ref().is_some_and(|m| matches!(m.ignition.trigger, Trigger::Altitude(_))))
 }
 
-/// The staging timeline of `input`'s vehicle. Without altitude triggers this is [`Timeline::of`]; with them the times come from a
-/// coarse flight (5 ms step, no recovery, the upper stack only: no dropped stage is flown) of up to two minutes, whose events are
-/// the same ones [`simulate`](crate::flight::simulate) reports.
+/// The staging timeline of `input`'s vehicle: [`Timeline::of`] without altitude triggers; with them the times come from a coarse flight
+/// (5 ms step, no recovery, upper stack only, up to two minutes) whose events match [`simulate`](crate::flight::simulate)'s.
 pub fn staging_times(input: &SimInput) -> Timeline {
     let v = &input.vehicle;
     if !has_altitude_trigger(v) {

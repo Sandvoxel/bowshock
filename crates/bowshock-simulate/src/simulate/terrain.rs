@@ -1,14 +1,5 @@
-//! Terrain elevation round each launch site: the ground the Simulate flights land on and the 3D replay draws, for flights whose
-//! site has a latitude and longitude (Preferences > Appearance > Terrain).
-//!
-//! Elevations come from the AWS Terrain Tiles (Mapzen's Terrarium PNG tiles, global, no key: height = R × 256 + G + B / 256 −
-//! 32768 m), fetched like the satellite imagery ([`super::imagery`]: worker threads, the same cap on fetches at once, the same
-//! disk cache, never in a headless drive or a test). Round the pad, four nested squares 2 km, 8 km, 32 km and 128 km across
-//! are covered by tiles of the zoom whose pixels come nearest 4 m, 16 m, 64 m and 256 m (USGS 3DEP in the United States, SRTM and
-//! others elsewhere). Once every tile a site needs has arrived (or is known missing, or failed), its [`Terrain`] is built on a
-//! worker thread: the finest square that has data at a point gives its height there (blended into the next coarser one towards
-//! its edge, the coarsest into flat ground), sampled at the polar heightfield's points, relative to the pad's own height (which is
-//! also offered as the site's altitude). Until then a flight at that site flies over flat ground.
+//! Terrain elevation round each launch site (AWS Terrarium tiles: height = R*256 + G + B/256 - 32768 m), fetched like [`super::imagery`].
+//! Four nested squares (2, 8, 32, 128 km) are blended finest-to-coarsest into a [`Terrain`] relative to the pad; flat ground until built.
 
 use std::collections::HashMap;
 use std::path::Path;

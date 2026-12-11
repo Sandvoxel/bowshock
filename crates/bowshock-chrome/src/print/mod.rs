@@ -1,8 +1,5 @@
-//! File > *Print / export PDF…*: the dialog and the build of the PDF. The design report and the parts list ([`report`]) and the
-//! full-size templates ([`templates`]) are drawn with a small writer ([`pdf`]). Building runs on a worker thread, because the
-//! report flies every flight of the document fresh.
-//!
-//! `BOWSHOCK_EXPORT_FILE=<path>` skips the file dialog (headless `drive` runs cannot answer one).
+//! File > *Print / export PDF…*: the dialog and the PDF build. The design report ([`report`]) and templates ([`templates`]) are
+//! drawn with a small writer ([`pdf`]) on a worker thread. `BOWSHOCK_EXPORT_FILE=<path>` skips the file dialog.
 
 pub mod pdf;
 pub mod report;

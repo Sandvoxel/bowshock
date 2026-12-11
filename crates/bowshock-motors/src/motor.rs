@@ -37,9 +37,8 @@ pub struct ThrustCurveInfo {
     pub data_source: String,
     /// Reload case, e.g. `RMS-29/180` (empty for single-use motors).
     pub case_info: String,
-    /// ThrustCurve's `delayAdjustable` flag: the listed [`Motor::delays`] are one supplied delay element drilled shorter (an
-    /// AeroTech DMS or a Cesaroni Pro-X reload) rather than separate products. Note [`Motor::delay_adjustable`] also covers
-    /// the AeroTech RMS reloads, which ThrustCurve does not flag.
+    /// ThrustCurve's `delayAdjustable` flag: the listed [`Motor::delays`] are one delay element drilled shorter; [`Motor::delay_adjustable`]
+    /// also covers AeroTech RMS reloads, which ThrustCurve does not flag.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub delay_adjustable: bool,
     /// Propellant, e.g. `White Lightning`.
@@ -94,8 +93,7 @@ fn is_one(n: &u32) -> bool {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Motor {
     /// Stable identity, unique within a [`MotorDb`](crate::MotorDb): `tc:<motorId>` for a ThrustCurve.org motor, `eng:<hash>`
-    /// (of the curve, see [`Motor::content_hash`]) for one read from a file. Two motors with the same designation but
-    /// different curves have different ids, so both can be chosen and flown.
+    /// (see [`Motor::content_hash`]) for one read from a file; same designation with different curves gives different ids.
     pub id: String,
     /// ThrustCurve.org metadata, when the motor came from there.
     pub thrustcurve: Option<ThrustCurveInfo>,
@@ -135,10 +133,8 @@ impl Motor {
         self.id.strip_prefix(THRUSTCURVE_ID_PREFIX)
     }
 
-    /// A 64-bit FNV-1a hash of what makes the curve this curve: the designation (case-insensitive), dimensions, masses and
-    /// every point, each number at `f32` precision (the precision of the binary catalogue, so a catalogue motor and the same
-    /// data read from a file hash alike). Equal for the same data read from two files, whatever the comments or manufacturer
-    /// spelling; stable across runs and builds (it names file motors in saved documents).
+    /// A 64-bit FNV-1a hash of the designation (case-insensitive), dimensions, masses and every point at `f32` precision;
+    /// equal for the same data from two files, stable across runs and builds (it names file motors in saved documents).
     pub fn content_hash(&self) -> u64 {
         const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
         const PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -165,9 +161,8 @@ impl Motor {
         format!("{FILE_ID_PREFIX}{:016x}", self.content_hash())
     }
 
-    /// This motor under another name: `designation` and `manufacturer` replaced, [`common_name`](Self::common_name) and
-    /// [`id`](Self::id) (the [`file_id`](Self::file_id) of the renamed curve) following. How a design's own name for a curve
-    /// stored in its file (OpenRocket names it by digest, with whatever designation the user typed) becomes a motor.
+    /// This motor under another name: `designation` and `manufacturer` replaced, [`common_name`](Self::common_name) and [`id`](Self::id)
+    /// ([`file_id`](Self::file_id) of the renamed curve) following.
     pub fn renamed(&self, designation: &str, manufacturer: &str) -> Motor {
         let designation = designation.trim().to_string();
         let mut motor = Motor { common_name: common_name(&designation), designation, manufacturer: manufacturer.trim().to_string(), ..self.clone() };
@@ -190,18 +185,8 @@ impl Motor {
         self.points.last().map_or(0.0, |p| p.0)
     }
 
-    /// Whether the motor's ejection delay can be drilled shorter than supplied, so that [`delays`](Self::delays) are the
-    /// delays one supplied element can be cut down to (the longest is the as-supplied one, [`shipped_delay`](Self::shipped_delay)).
-    ///
-    /// True for a motor ThrustCurve flags `delayAdjustable` (AeroTech DMS "adjustable delay" single-use motors, whose
-    /// universal drilling tool removes 4 or 8 s, or 2 or 6 s with its washer; Cesaroni Pro-X reloads, whose ProDAT tool
-    /// removes fixed amounts on Pro38 and a vernier 0 to 10 s on Pro54) and for any AeroTech RMS reload, which the RMS delay
-    /// drilling tool shortens in the same 2 s steps (never below 4 s) but which ThrustCurve leaves unflagged. A motor read
-    /// from a file carries no such information and is not adjustable, and neither is one with no listed delay (plugged only).
-    ///
-    /// Sources: AeroTech DMS instructions (<https://www.rocketryworks.com/content/PDF/DMS%20Delay%20Adjustment%20Instructions.pdf>);
-    /// RMS Delay Drilling Tool (<https://www.rocketarium.com/RMS/Accessories/Delay-Drilling-Tool-18-38>); Cesaroni ProDAT
-    /// (<https://pro38.com/frequently-asked-questions>); ThrustCurve `delayAdjustable` (<https://www.thrustcurve.org/info/api.html>).
+    /// Whether the ejection delay can be drilled shorter than supplied, so [`delays`](Self::delays) are the cut-down options (longest = [`shipped_delay`](Self::shipped_delay)).
+    /// True for ThrustCurve `delayAdjustable` motors and AeroTech RMS reloads (which it leaves unflagged); false for file motors and plugged-only ones.
     pub fn delay_adjustable(&self) -> bool {
         let Some(info) = &self.thrustcurve else {
             return false;
@@ -222,14 +207,8 @@ impl Motor {
         self.file_impulse_to(f64::INFINITY)
     }
 
-    /// The factor on the file's thrust that makes the motor deliver its certified total impulse: `listed_impulse / file_impulse()`.
-    ///
-    /// The listing is the certifier's measured mean (NFPA 1125: the printed total impulse is the mean measured value); the data file is one trace, and for
-    /// some motors a trace of an older test (the bundled AeroTech J570W file is Tripoli's 1998 test, 1033.8 N·s; the motor was re-tested in 2003 at
-    /// 973.1 N·s with 3.5 % less propellant, and that is what has been sold since). The motor is therefore the file's shape at the certified impulse:
-    /// every figure of this type but [`points`](Self::points) and [`file_impulse`](Self::file_impulse) is scaled by it, so what is shown is what flies.
-    /// `1.0` when the motor has no listing (a motor read from a user's file), or when file and listing differ by more than [`CERTIFIED_SCALE_LIMIT`]:
-    /// beyond that one of the two is a data error (`data/motors/AUDIT.md`), not a test-to-test difference, and the file is flown as it is.
+    /// The factor on the file's thrust that delivers the certified total impulse: `listed_impulse / file_impulse()`; every figure but [`points`](Self::points) and [`file_impulse`](Self::file_impulse) is scaled by it.
+    /// `1.0` with no listing, or when file and listing differ by more than [`CERTIFIED_SCALE_LIMIT`] (a data error, `data/motors/AUDIT.md`).
     pub fn certified_scale(&self) -> f64 {
         let (listed, file) = (self.thrustcurve.as_ref().map_or(0.0, |i| i.listed_impulse), self.file_impulse());
         if listed <= 0.0 || file <= 0.0 {

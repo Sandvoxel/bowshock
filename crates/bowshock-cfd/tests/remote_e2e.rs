@@ -1,8 +1,5 @@
-//! End to end over real ssh. Needs `BOWSHOCK_REMOTE_TEST_HOST=user@host` (a machine with a GPU and key-based ssh):
-//!
+//! End to end over real ssh; needs `BOWSHOCK_REMOTE_TEST_HOST=user@host` (a machine with a GPU and key-based ssh). The tests delete `~/.cache/bowshock/worker` there first (`BOWSHOCK_REMOTE_TEST_KEEP=1` keeps it).
 //! `BOWSHOCK_REMOTE_TEST_HOST=sandvoxel@192.168.1.88 cargo test --release -p bowshock_cfd::remote --test remote_e2e -- --ignored --nocapture --test-threads=1`
-//!
-//! The tests delete `~/.cache/bowshock/worker` on that machine first (set `BOWSHOCK_REMOTE_TEST_KEEP=1` to keep it).
 
 use bowshock_cfd::remote::provision::{sh_command, NO_PREBUILT_ENV};
 use bowshock_cfd::remote::{Remote, RemoteError, RemoteHost, SetupStatus};

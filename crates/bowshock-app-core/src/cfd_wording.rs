@@ -1,10 +1,5 @@
-//! What the screens say about what the CFD table is made of, in one place.
-//!
-//! One solve gives the drag table (zero incidence) and, unless it is left out, the normal force and centre of pressure at an angle
-//! of attack. What each part comes from is the engine's business and changes when the engine does: **this file is the only place
-//! that names it**. Today the zero-incidence drag is the axisymmetric solver's and the angles are a 3D Euler solve; the fins' drag in
-//! the table is the empirical model's. When the engine swap makes one 3D viscous solver do all of it, the strings that say otherwise
-//! are the ones to change here (each constant below says what it claims); nothing else in the app describes the solver.
+//! What the screens say about what the CFD table is made of; the only place that names the engine behind each part.
+//! Each constant says what it claims, so an engine swap changes only this file.
 
 use bowshock_cfd as solver;
 use bowshock_model::{CfdLiftTable, CfdTable};
@@ -15,9 +10,8 @@ fn solver3() -> bool {
     solver::Engine::from_env() == solver::Engine::Solver3
 }
 
-/// The strings that name what the CFD table is made of, for one engine: `Words(false)` is the legacy pair (the axisymmetric drag solver and the sting-grid 3D Euler
-/// solve at angles of attack, the fins' drag from the empirical model), `Words(true)` the 3D engine (one solver on the base-wake grid for both: the fins and the
-/// base are solved). At the engine swap `Words(false)` and the branches that serve it are deleted.
+/// The strings naming what the CFD table is made of: `Words(false)` is the legacy pair (axisymmetric drag, sting-grid 3D Euler angles),
+/// `Words(true)` the 3D engine (one solver for both). At the engine swap `Words(false)` is deleted.
 #[derive(Clone, Copy)]
 pub struct Words(pub bool);
 

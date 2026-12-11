@@ -1,25 +1,16 @@
-//! `plates_gpu`: the plate gates of `bowshock_cfd::solver::plate3` (G-V1 laminar plate, G-V2 turbulent plate, the `y+` sweep, G2r rough plate) on the GPU: the viscous SST
-//! step of stage S5b (`Case`s of `plate3`, thin 3D box grids, `LineSolve3::Block`), through gpuq.
-//!
-//! ```text
-//! cargo run --release -p bowshock-cfd --example plates_gpu -- --case g1|g2|g2r|yplus:5 [--precision f32|df32] [--max-iter N]
-//! ```
-//!
-//! The iteration is the stop rule of the CPU tests: the density residual `drop` orders below its peak (after iteration 20; 4 orders, 5 for G1) or `cf` at the gate
-//! station stationary to `1e-5` per 250 iterations (G1 and the sweep points). One line per station: `cf`, the reference (Blasius, `0.37 / log10(5e6 x)^2.584`,
-//! Mills & Hang) and the difference; the first-cell `y+`; iterations and wall time. `cf` is the traction of the no-slip wall faces from the viscous face fluxes
-//! of the device state (`GpuSolver3::viscous_flux`, `viscous3::wall_tractions`).
+//! `plates_gpu`: the plate gates (G-V1 laminar, G-V2 turbulent, `y+` sweep, G2r rough) of `solver::three_d::plate` on the GPU (viscous SST step on thin 3D box grids, `LineSolve3::Block`), through gpuq; stop rule of the CPU tests (residual `drop` orders or stationary `cf`);
+//! one line per station (`cf`, reference, difference, first-cell `y+`); `cargo run --release -p bowshock-cfd --example plates_gpu -- --case g1|g2|g2r|yplus:5 [--precision f32|df32] [--max-iter N]`
 
 use bowshock_cfd::solver::gpu::{GpuSolver3, Precision};
 use bowshock_cfd::solver::implicit_params::{ImplicitParams, LineSolve3};
-use bowshock_cfd::solver::plate3::{blasius, mills_hang, plate_solver3, turbulent_correlation, PlateCase};
-use bowshock_cfd::solver::viscous3::wall_tractions;
+use bowshock_cfd::solver::three_d::plate::{blasius, mills_hang, plate_solver3, turbulent_correlation, PlateCase};
+use bowshock_cfd::solver::three_d::viscous::wall_tractions;
 use std::time::Instant;
 
-/// `cf` and the first-cell `y+` of the plate face nearest to `x_target` (`plate3::station` from the device state).
+/// `cf` and the first-cell `y+` of the plate face nearest to `x_target` (`plate::station` from the device state).
 fn station(
     gpu: &GpuSolver3,
-    host: &bowshock_cfd::solver::solver3::Solver3,
+    host: &bowshock_cfd::solver::three_d::solver::Solver3,
     case: &PlateCase,
     solid: &[bool],
     x_target: f64,
@@ -42,8 +33,8 @@ fn station(
     let c = g.cell(i, j, k);
     let q = 0.5 * host.cfg.freestream[0] * case.mach * case.mach;
     let u = gpu.state_f64().map_err(|e| e.to_string())?[c];
-    let (rho, p) = (u[0], (bowshock_cfd::solver::gas3::GAMMA - 1.0) * (u[4] - 0.5 * (u[1] * u[1] + u[2] * u[2] + u[3] * u[3]) / u[0]));
-    let nu = case.viscous().mu(bowshock_cfd::solver::gas3::GAMMA * p / rho) / rho;
+    let (rho, p) = (u[0], (bowshock_cfd::solver::three_d::gas::GAMMA - 1.0) * (u[4] - 0.5 * (u[1] * u[1] + u[2] * u[2] + u[3] * u[3]) / u[0]));
+    let nu = case.viscous().mu(bowshock_cfd::solver::three_d::gas::GAMMA * p / rho) / rho;
     let d = if r.dwall.is_empty() { (g.xc[c][1] - face.c[1]).abs() } else { r.dwall[c] };
     Ok((face.c[0], t.tau[0] / q, d * (t.tau[0].abs() / rho).sqrt() / nu))
 }
@@ -68,7 +59,7 @@ fn main() -> Result<(), String> {
     if args.iter().any(|a| a == "--cpu") {
         return run_cpu(&which, &case, drop, max_iter, host);
     }
-    let solid: Vec<bool> = host.grid.part.iter().map(|&p| p != bowshock_cfd::solver::grid3::PART_FLUID).collect();
+    let solid: Vec<bool> = host.grid.part.iter().map(|&p| p != bowshock_cfd::solver::three_d::grid::PART_FLUID).collect();
     let ctx = luma::Context::new().map_err(|e| e.to_string())?;
     let t0 = Instant::now();
     let mut gpu = GpuSolver3::from_host(&ctx, &host, prec).map_err(|e| e.to_string())?;
@@ -149,14 +140,14 @@ fn table(which: &str, case: &PlateCase, mut at: impl FnMut(f64) -> Result<(f64, 
     Ok(())
 }
 
-/// The same run on the CPU (`plate3::run`, the stop rule of the CPU gates), for the table next to the GPU one.
-fn run_cpu(which: &str, case: &PlateCase, drop: f64, max_iter: usize, mut host: bowshock_cfd::solver::solver3::Solver3) -> Result<(), String> {
+/// The same run on the CPU (`plate::run`, the stop rule of the CPU gates), for the table next to the GPU one.
+fn run_cpu(which: &str, case: &PlateCase, drop: f64, max_iter: usize, mut host: bowshock_cfd::solver::three_d::solver::Solver3) -> Result<(), String> {
     let t = Instant::now();
-    let info = bowshock_cfd::solver::plate3::run(&mut host, drop, max_iter, 0, |_, _| false);
+    let info = bowshock_cfd::solver::three_d::plate::run(&mut host, drop, max_iter, 0, |_, _| false);
     let wall = t.elapsed().as_secs_f64();
     println!("{which} (CPU): {} iterations, {wall:.1} s, drop {:.2} orders, converged {}", info.iters, info.drop_orders(), info.converged);
     table(which, case, |xt| {
-        let s = bowshock_cfd::solver::plate3::station(&host, case, xt);
+        let s = bowshock_cfd::solver::three_d::plate::station(&host, case, xt);
         Ok((s.x, s.cf, s.y_plus))
     })
 }

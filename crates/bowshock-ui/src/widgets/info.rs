@@ -1,13 +1,5 @@
-//! Info popover: a small `i` mark that opens a short paragraph beside it. It replaces help text that sat permanently in the
-//! layout; the paragraph appears on click and closes on a second click on the mark or a click anywhere else.
-//!
-//! Which popover is open is screen state, because iced draws a popover from the view. One [`Infos`] per screen serves every
-//! mark on it (only one is open at a time):
-//!
-//! ```ignore
-//! // state: infos: Infos       message: Info(info::Message) -> self.infos.update(m)
-//! self.infos.view("flutter_method", "Martin's NACA TN 4197 method, clamped root.", Message::Info)
-//! ```
+//! Info popover: a small `i` mark that opens a short paragraph beside it; a second click or a click elsewhere closes it.
+//! One [`Infos`] per screen holds which popover is open.
 
 use std::borrow::Cow;
 

@@ -1,6 +1,5 @@
-//! The Map view of the Simulate screen: the ground track at full size (every flight on show, the bodies they release, the wind arrow
-//! and the field ring) over the site's satellite imagery when it has a location, and the link to Analyze's dispersion study. The
-//! track carries no text the conditions already hold (the wind, the field radius), names a landing on hover and keeps one scale.
+//! The Simulate Map view: full-size ground track (flights, released bodies, wind arrow, field ring) over site imagery,
+//! and the link to Analyze's dispersion study.
 
 use iced::widget::{column, container, row, text, Space};
 use iced::{Element, Fill, Widget};

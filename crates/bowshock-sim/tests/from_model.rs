@@ -298,9 +298,8 @@ struct TwoStage {
     booster_tube: PartId,
 }
 
-/// Nose + 600 mm sustainer tube (G40W) + 500 mm booster (H128W, fins), 29 mm mounts; the sustainer lights 0.5 s after the
-/// booster separates, which itself happens 0.25 s after the booster's burnout. A streamer rides in the booster, a parachute in
-/// the sustainer.
+/// Nose + 600 mm sustainer (G40W) + 500 mm booster (H128W, fins), 29 mm mounts; sustainer lights 0.5 s after separation, 0.25 s after booster burnout.
+/// A streamer rides in the booster, a parachute in the sustainer.
 fn two_stage() -> TwoStage {
     let mut r = Rocket::default();
     r.insert(0, PartKind::NoseCone { shape: NoseShape::VonKarman, length: NOSE, diameter: BODY, tip_radius: 0.0 }).unwrap();
@@ -639,12 +638,8 @@ fn fin_angles_and_free_form_mid_chord_reach_the_vehicle() {
     assert_eq!((three.parent, three.mid_chord_cos, three.root_extent), (free.parent, None, None));
 }
 
-/// The freeform plywood fins of a 4 in L2 rocket (HYPERLOC): 3 mm 'aircraft plywood', a swept outline (root 330.2 mm, tip 52.7 mm,
-/// 107.95 mm span, 234.95 mm sweep) with rounded edges. Hand calculation of Martin's estimate (NACA TN 4197, in the form of Bennett 2023):
-///   S = (330.2 + 52.705)/2 · 107.95 = 20 667 mm², AR = b²/S = 0.5638, λ = c_t/c_r = 0.1596,
-///   C_x = [m (c_r + 2 c_t) + c_r² + c_r c_t + c_t²] / [3 (c_r + c_t)] = 201.58 mm, ε = C_x/c_r − 1/4 = 0.3605,
-///   D_N = 24 ε κ p0/π = 390.65 kPa, t = t₀ (1 − (1 − π/4) t₀/c̄) = 2.9897 mm for rounded edges, t/c_r = 0.009054,
-///   V_f = a √(G / (D_N AR³/((t/c)³ (AR+2)) · (λ+1)/2 · p/p0)) = 340.29 √(0.85e9 / 2.092e10) = 67.9 m/s at sea level.
+/// The freeform plywood fins of a 4 in L2 rocket (HYPERLOC): 3 mm plywood, root 330.2 mm, tip 52.7 mm, span 107.95 mm, sweep 234.95 mm.
+/// Hand calculation of Martin's estimate (NACA TN 4197, Bennett 2023): V_f = 67.9 m/s at sea level.
 #[test]
 fn a_swept_freeform_plywood_fin_flutters_where_the_hand_calculation_says() {
     use bowshock_model::FinSection;
@@ -735,9 +730,8 @@ fn a_fin_tab_to_the_motor_mount_is_checked_by_the_health_list() {
     assert_eq!(vehicle(&r, &db, Phase::Full).unwrap().fin_sets, flat.fin_sets);
 }
 
-/// A nose with a tip sphere reaches the sim as the same outline: the segment keeps the length as built and the tip radius, and
-/// where the sim's family is the model's (cone, tangent ogive, Von Karman) its radius agrees with the model's everywhere; a nose
-/// without a tip radius is the sharp segment as before.
+/// A nose with a tip sphere reaches the sim as the same outline: built length and tip radius kept, and the radius agrees with the model's
+/// where the families match; a nose without a tip radius is the sharp segment.
 #[test]
 fn a_blunted_nose_is_the_same_outline_in_the_sim() {
     let db = MotorDb::bundled();

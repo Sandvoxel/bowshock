@@ -197,9 +197,8 @@ fn point_mass_still_weathercocks_perfectly() {
 
 #[test]
 fn the_angle_of_attack_swings_are_damped_by_the_design() {
-    // Same rocket, but the swings after rail exit decay faster with the fins' damping than they would undamped: the ratio of the
-    // second to the first AoA peak is well below 1. A rocket with nearly no body to damp (CG far forward, short lever arm
-    // changes the frequency) still decays, so compare against the undamped limit exp(0) = 1.
+    // The swings after rail exit decay faster with fin damping than undamped: the second/first AoA peak ratio is well below 1
+    // (the undamped limit is exp(0) = 1).
     let r = fly(rocket(0.62, 0.0), 5.0, 0.0, FlightModel::RigidBody);
     let exit = event_time(&r, EventKind::RailExit);
     let v: Vec<f64> = r.trajectory.samples.iter().filter(|s| s.t >= exit && s.t <= exit + 1.2).map(|s| s.angle_of_attack).collect();
@@ -279,9 +278,8 @@ fn the_summary_reports_the_peak_burnout_and_apogee_spin_of_canted_fins() {
 
 #[test]
 fn a_spin_that_outruns_the_pitch_frequency_crosses_it_while_spinning_up() {
-    // The pitch frequency of this rocket peaks near 36 rad/s. One degree of cant spins it at about 0.6 of the pitch frequency all
-    // the way (both follow the airspeed): no meeting. Three degrees spins it at about 1.8 times: it passes through while
-    // the rocket accelerates off the rail.
+    // The pitch frequency peaks near 36 rad/s; 1° of cant spins at ~0.6 of it (no meeting), 3° at ~1.8 times,
+    // so it passes through while the rocket accelerates off the rail.
     let gentle = fly(rocket(0.62, 1.0_f64.to_radians()), 0.0, 0.0, FlightModel::RigidBody);
     assert_eq!(gentle.summary.roll_resonance, None);
     let hard = fly(rocket(0.62, 3.0_f64.to_radians()), 0.0, 0.0, FlightModel::RigidBody);

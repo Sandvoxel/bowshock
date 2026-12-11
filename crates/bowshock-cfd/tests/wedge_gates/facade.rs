@@ -1,25 +1,10 @@
-//! The wedge runner THROUGH THE FACADE: the same gates as `gpu.rs` (`gpu3d`'s direct GPU runner) and `cpu_wedge` (`solver3d`'s direct CPU runner), with the numbers
-//! coming from `Analysis::engine(Engine::Solver3).run(..)`: the route of `analysis/solver3.rs` (the base-wake wedge, the class forces, the reference-area factor,
-//! the guards). Selected by `BOWSHOCK_WEDGE_BACKEND=facade`; the backend of the facade runs is `BOWSHOCK_FACADE_BACKEND=cpu|gpu` (default: the GPU when the
-//! `gpu` feature is on). GPU solver runs go through `gpuq`:
-//!
-//! ```text
-//! gpuq/gpuq submit --host local --name wedge-gates-facade -- env BOWSHOCK_WEDGE_BACKEND=facade \
-//!     cargo test --release -p bowshock-cfd --test wedge_gates -- --ignored --nocapture --test-threads=1 gate_w1 gate_w4
-//! ```
-//!
-//! * `facade_case` (G-W1): the fixture case as an `Analysis` of its body (default reference diameter), Mach number and resolution on the base-wake grid (the sting
-//!   grid when the fixture case has one). The facade's coefficients are on the largest cross-section, the unit of the fixture.
-//! * `ogive_forebody_cd` (G-W4): the fineness-3 tangent ogive and 6 d cylinder as an `Analysis` at `level`.
-//! * `case2d` (G-W4 smoke cases): the body and Mach number as an `Analysis`, the grid counts and iteration limits of the `bowshock_cfd::cases` builder given to the
-//!   route through `case3_hook` (a function pointer: the parameters are in a thread-local). The facade does not expose the extremes of the state: a point that is
-//!   not `Quality::Failed` has a positive density and pressure everywhere, which is what `min_rho` and `min_p` gate.
-//! * `cone`: a bare meridian grid revolved into the wedge, not an `Analysis`: it delegates to the direct runner (`gpu.rs` on the GPU, `cpu_wedge` on the CPU).
+//! The wedge runner through the facade (`BOWSHOCK_WEDGE_BACKEND=facade`): the numbers come from `Analysis::engine(Engine::Solver3).run(..)`; the facade backend is `BOWSHOCK_FACADE_BACKEND=cpu|gpu` (default GPU with the `gpu` feature).
+//! Facade coefficients are on the largest cross-section (the fixture's unit); `cone` delegates to the direct runner and `case2d` passes the grid counts through `case3_hook`.
 
 use super::*;
-use bowshock_cfd::engine::body_grid::{BaseGridParams, LargeGridParams};
-use bowshock_cfd::engine::case3::Case3;
-use bowshock_cfd::{AftSpec, Analysis, Backend, Engine, NoseShape, NoseSpec, Wake};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseGridParams, LargeGridParams};
+use bowshock_cfd::engine::three_d::case::Case3;
+use bowshock_cfd::{AftSpec, Analysis, Backend, BodySpec, Engine, NoseShape, NoseSpec, Resolution, Wake};
 use serde_json::json;
 use std::cell::RefCell;
 
@@ -136,13 +121,15 @@ impl WedgeRunner for FacadeWedge {
         let (case2, body) = match s(&i["builder"]).as_str() {
             "transonic_case" => {
                 let fineness = num(&i["nose"]["cone_fineness"]);
-                let nose = bowshock_cfd::engine::body_grid::Body { nose: bowshock_cfd::engine::body_grid::Nose::Cone { half_angle: (0.5 / fineness).atan() } };
+                let nose = bowshock_cfd::engine::axisymmetric::body_grid::Body {
+                    nose: bowshock_cfd::engine::axisymmetric::body_grid::Nose::Cone { half_angle: (0.5 / fineness).atan() },
+                };
                 let case2 = bowshock_cfd::cases::transonic::transonic_case(mach, level, nose, cyl);
                 (case2, BodySpec { nose: NoseSpec { shape: NoseShape::Cone, length: fineness, diameter: 1.0 }, aft: vec![AftSpec::Tube { length: cyl }] })
             }
             "subsonic_case" => {
                 let fineness = num(&i["nose"]["tangent_ogive_fineness"]);
-                let nose = bowshock_cfd::engine::body_grid::Nose::TangentOgive { fineness };
+                let nose = bowshock_cfd::engine::axisymmetric::body_grid::Nose::TangentOgive { fineness };
                 let case2 = bowshock_cfd::cases::subsonic::subsonic_case(mach, nose, level, i["base"].as_bool().unwrap_or(false));
                 (
                     case2,

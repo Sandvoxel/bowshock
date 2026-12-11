@@ -1,41 +1,5 @@
-//! The air pressure of a vented bay along a flight: how far it lags the ambient air, and so the over-pressure that pushes on the
-//! bulkhead of a joint (see [`crate::joint_load`]).
-//!
-//! # Model
-//!
-//! The bay is a closed volume `V` of air, at the ambient pressure on the pad, with `N` drilled holes of total area `A` open to
-//! the air outside. The air in it is isothermal at the ground temperature (the bay is a slow, well-mixed volume with thin
-//! walls; the adiabatic limit, where it cools as it vents, differs in the pressure by under a quarter and only while the
-//! outflow is fast), so its mass is `m = P V / (R T)` and
-//!
-//! ```text
-//! dP/dt = -(R T / V) mdot_out
-//! ```
-//!
-//! The holes pass air as a sharp-edged orifice, `mdot = Cd A P_up sqrt(...)` of the compressible isentropic orifice flow. With
-//! the pressure ratio `r = P_down / P_up` it is subsonic for `r > r*` and choked for `r <= r*`, `r* = (2 / (g + 1))^(g / (g - 1))`
-//! (0.528 for air):
-//!
-//! ```text
-//! subsonic: mdot = Cd A P_up sqrt( 2 g / ((g - 1) R T) * (r^(2/g) - r^((g+1)/g)) )
-//! choked:   mdot = Cd A P_up sqrt( g / (R T) ) * (2 / (g + 1))^((g + 1) / (2 (g - 1)))
-//! ```
-//!
-//! The air flows out while the bay is above the ambient pressure (climb) and in while it is below (descent). The discharge
-//! coefficient is [`DISCHARGE`]. The joint itself is not airtight either: its fit leaks through the seam, the tape and the
-//! fastener holes, which the caller adds to the vent holes as an equivalent area (`bowshock_model::leak_area`, an estimate: a tenth
-//! of the joint's circumference open with a gap of 0.03 to 0.2 mm by how snug the fit is) and which flows by the same orifice law.
-//! That law is the one for a hole; a real gap is a long narrow slot that leaks far less than a hole of its area, which the share
-//! of the circumference in the estimate stands for.
-//!
-//! The ambient pressure is the flight's own, piecewise linear between its samples. The bay's time constant can be milliseconds
-//! for big holes, so each step is split into sub-steps of at most [`SUBSTEP`] and each sub-step is backward Euler, solved by
-//! bisection (the outflow only grows with the bay's pressure, so the root is unique and between the bay's and the ambient
-//! pressure): stable however stiff, and the same numbers every time.
-//!
-//! Sources: Cd of 0.6 to 0.65 is the usual figure for a sharp-edged round hole (Idelchik, *Handbook of Hydraulic Resistance*;
-//! Crane TP-410); the orifice formulas are the textbook ones (Anderson, *Modern Compressible Flow*). The altimeter vent-hole
-//! rule of thumb (Knowles) sizes against the altimeter's pressure lag, a different question from this over-pressure.
+//! The air pressure of a vented bay along a flight: how far it lags the ambient air, and so the over-pressure on a joint's bulkhead ([`crate::joint_load`]).
+//! Isothermal bay, sharp-edged isentropic orifice flow ([`DISCHARGE`]; Anderson), backward Euler in sub-steps of at most [`SUBSTEP`], solved by bisection.
 
 use crate::atmosphere::{Atmosphere, GAMMA, R_AIR};
 use crate::flight::Sample;
@@ -104,9 +68,8 @@ fn step(p0: f64, ambient: f64, h: f64, bay: Bay, t: f64) -> f64 {
     0.5 * (lo + hi)
 }
 
-/// The over-pressure of the bay (Pa, the bay's pressure less the ambient one; negative on descent) at each of `samples` up to
-/// time `until`, from the pressure of the ambient air at the first sample. A bay with no holes (or no volume) keeps that
-/// pressure. The bay's air is at the ground temperature.
+/// The over-pressure of the bay (Pa; negative on descent) at each of `samples` up to time `until`, from the ambient pressure at the first sample.
+/// A bay with no holes (or no volume) keeps that pressure; the air is at the ground temperature.
 pub fn overpressure(samples: &[Sample], until: f64, bay: Bay) -> Vec<f64> {
     let Some(first) = samples.first() else { return Vec::new() };
     let kept: Vec<&Sample> = samples.iter().take_while(|s| s.t <= until).collect();
@@ -147,9 +110,8 @@ pub fn peak(samples: &[Sample], delta: &[f64]) -> (f64, f64) {
     best
 }
 
-/// The fewest holes of `diameter` (m) that keep the bay's over-pressure at or under `limit` (Pa) over the flight up to `until`,
-/// by bisection on the count (the peak only falls with more holes); `base_area` (m^2) is the leak of the joint that is there
-/// whatever the holes. `Some(0)` when the leak alone keeps it under, `None` when even `max` holes do not.
+/// The fewest holes of `diameter` (m) that keep the over-pressure at or under `limit` (Pa) up to `until`, by bisection on the count; `base_area` (m^2) is the
+/// joint's own leak. `Some(0)` when the leak alone suffices, `None` when even `max` holes do not.
 pub fn holes_for_limit(samples: &[Sample], until: f64, volume: f64, base_area: f64, diameter: f64, limit: f64, max: u32) -> Option<u32> {
     let area = |n: u32| base_area + f64::from(n) * std::f64::consts::FRAC_PI_4 * diameter * diameter;
     let ok = |n: u32| peak(samples, &overpressure(samples, until, Bay { volume, vent_area: area(n) })).0 <= limit;

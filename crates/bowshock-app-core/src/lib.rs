@@ -1,6 +1,5 @@
-//! The state of the open rocket that every screen of the Bowshock app shares: the document and its physics, the selection,
-//! settings and checks, the analyses' compute, and the `Request`/`Action` a screen hands the router. Nothing here knows the
-//! screens or the app's message.
+//! The state of the open rocket every screen shares: document, physics, selection, settings, checks, analysis compute and the
+//! `Request`/`Action` a screen hands the router. Knows no screens.
 
 // wgpu-core's auto-trait chain (the render pipeline: Sync -> ... -> Hub: Send) exceeds the default depth on current nightly.
 #![recursion_limit = "256"]

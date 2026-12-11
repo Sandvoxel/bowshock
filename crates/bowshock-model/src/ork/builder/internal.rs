@@ -1,15 +1,15 @@
 use roxmltree::Node;
 
-use super::super::xml::*;
-use super::super::{Builder, IgnitionSpec, MotorSpec, MountRec, Parent, RecoveryRec};
 use crate::bulkhead::{Bulkhead, Cup, Hole, Stepped};
 use crate::config::MotorRef;
 use crate::internal::{DeployEvent, Deployment, InternalKind, InternalPart, MassRole};
 use crate::material::{MaterialId, MaterialKind};
+use crate::ork::xml::*;
+use crate::ork::{Builder, IgnitionSpec, MotorSpec, MountRec, Parent, RecoveryRec};
 use crate::PartId;
 
-/// The largest drag coefficient a canopy has on its nominal (cloth) diameter: a flat circular canopy is 0.75-0.80 and 1.0 is a good round one (Knacke, NWC TP 6575,
-/// Table 5-1). A parachute that states more has it on its projected area (see `canopy_cd_warnings`).
+/// The largest drag coefficient a canopy has on its nominal (cloth) diameter: flat 0.75-0.80, a good round one 1.0 (Knacke, NWC TP 6575, Table 5-1).
+/// A parachute that states more has it on its projected area.
 const MAX_NOMINAL_CD: f64 = 1.3;
 
 /// The hole of an imported ring: the file's inner diameter, automatic when it gives none, solid when it is zero.
@@ -18,6 +18,15 @@ fn hole_of(inner: Option<f64>) -> Hole {
         None => Hole::Auto,
         Some(d) if d <= 0.0 => Hole::Solid,
         Some(d) => Hole::Custom(d),
+    }
+}
+
+/// The outer diameter of a disc-like part: `auto` follows the OpenRocket parent's bore, inside an inner tube that tube's (the model's own `auto`
+/// would take the airframe's: a block as wide as the airframe).
+fn disc_outer_diameter(n: Node, p: &Parent) -> Option<f64> {
+    match dim(n, "outerradius") {
+        Some(Dim::Auto(_)) | None if p.internal => Some(p.bore),
+        d => d.and_then(Dim::value).map(|r| 2.0 * r),
     }
 }
 
@@ -76,7 +85,7 @@ impl<'w> Builder<'w> {
         let overhang = mount.and_then(|m| num(m, "overhang")).unwrap_or(0.0);
         let label = name_of(n).unwrap_or_else(|| "Inner tube".to_string());
         let cluster_name = text(n, "clusterconfiguration").unwrap_or("single");
-        let cluster = match super::super::cluster::from_ork(cluster_name, num(n, "clusterscale").unwrap_or(1.0), num(n, "clusterrotation").unwrap_or(0.0)) {
+        let cluster = match crate::ork::cluster::from_ork(cluster_name, num(n, "clusterscale").unwrap_or(1.0), num(n, "clusterrotation").unwrap_or(0.0)) {
             Ok(cluster) => cluster,
             Err(()) => {
                 self.warn(format!("{label}: cluster \"{cluster_name}\" is not a pattern the model has; imported as a single tube (only one motor flies)"));
@@ -111,9 +120,8 @@ impl<'w> Builder<'w> {
         top + len
     }
 
-    /// A body tube that is its own motor mount. The model keeps motors in inner tubes, so the mount becomes an inner tube of
-    /// the body tube's bore and length, wall thickness 0 and no mass (the body tube already carries the wall), with the
-    /// mount's overhang and motors.
+    /// A body tube that is its own motor mount: the model keeps motors in inner tubes, so it gets a massless inner tube of its bore and length
+    /// with the mount's overhang and motors.
     pub(in crate::ork) fn body_tube_mount(&mut self, label: &str, p: &Parent, m: Node) {
         let overhang = num(m, "overhang").unwrap_or(0.0);
         let kind = InternalKind::InnerTube { outer_diameter: p.bore, thickness: 0.0, length: p.len, motor_mount: true, overhang };
@@ -178,11 +186,7 @@ impl<'w> Builder<'w> {
     pub(in crate::ork) fn disc(&mut self, n: Node, p: &Parent, after: f64, ring: bool) -> f64 {
         let len = num(n, "length").unwrap_or(0.0);
         let top = self.place(n, p, len, after);
-        // `auto` follows the OpenRocket parent: an airframe tube's bore, or (inside an inner tube or coupler) that tube's bore.
-        let outer = match dim(n, "outerradius") {
-            Some(Dim::Auto(_)) | None if p.internal => Some(p.bore),
-            d => d.and_then(Dim::value).map(|r| 2.0 * r),
-        };
+        let outer = disc_outer_diameter(n, p);
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
         // Imported discs are never stepped or cupped: the file's mass is the disc alone.
         let disc = Bulkhead { outer_diameter: outer, ..Bulkhead::new(len).with_stepped(Stepped::Off).with_cup(Cup::Off) };
@@ -207,12 +211,7 @@ impl<'w> Builder<'w> {
         let len = num(n, "length").unwrap_or(0.0);
         let top = self.place(n, p, len, after);
         let thickness = num(n, "thickness").unwrap_or(0.002);
-        // `auto` follows the OpenRocket parent, as for a ring: inside an inner tube that is the tube's bore (not the airframe's, which the model's
-        // `auto` would take for a disc standing on the body tube: a block as wide as the airframe and 15 times the mass).
-        let outer = match dim(n, "outerradius") {
-            Some(Dim::Auto(_)) | None if p.internal => Some(p.bore),
-            d => d.and_then(Dim::value).map(|r| 2.0 * r),
-        };
+        let outer = disc_outer_diameter(n, p);
         let inner = (outer.unwrap_or(p.bore) - 2.0 * thickness).max(0.0);
         let (material, scale) = self.material(n, "material", MaterialKind::Bulk, MaterialId::BIRCH_PLYWOOD);
         // An engine block is only a ring of mass in the simulation: import it as a centering ring.
@@ -261,8 +260,8 @@ impl<'w> Builder<'w> {
         let line_length = num(n, "linelength").unwrap_or(0.3);
         let (material, _) = self.material(n, "material", MaterialKind::Surface, MaterialId::RIPSTOP_NYLON);
         let (line_material, _) = self.material(n, "linematerial", MaterialKind::Line, MaterialId::BRAIDED_NYLON_2MM);
-        let surface = child(n, "material").and_then(|m| m.attribute("density")).and_then(|d| d.parse::<f64>().ok()).unwrap_or(material.density());
-        let line_density = child(n, "linematerial").and_then(|m| m.attribute("density")).and_then(|d| d.parse::<f64>().ok()).unwrap_or(line_material.density());
+        let surface = stated_density(n, "material").unwrap_or(material.density());
+        let line_density = stated_density(n, "linematerial").unwrap_or(line_material.density());
         let deploy = self.deployment(&label, n);
         let kind = InternalKind::Parachute {
             diameter,
@@ -281,10 +280,8 @@ impl<'w> Builder<'w> {
         top + len
     }
 
-    /// Two things a canopy's drag coefficient can be that the model cannot take at face value: OpenRocket's `auto` (its default 0.8, a figure of no canopy), and a
-    /// coefficient above [`MAX_NOMINAL_CD`], which a flat or round canopy of the nominal (cloth) diameter does not reach: makers quote such a figure on the
-    /// projected area of the inflated canopy (Knacke, NWC TP 6575, p. 5-2: a flat circular canopy inflates to 0.67-0.70 of its nominal diameter, so the same drag is
-    /// about twice the coefficient on the projected area), while the model takes `Cd π D² / 4` of the diameter the file gives.
+    /// Warns about a drag coefficient the model cannot take at face value: OpenRocket's `auto` (a default, not a canopy's figure) or one above
+    /// [`MAX_NOMINAL_CD`], which is quoted on the inflated projected area (Knacke p. 5-2: 0.67-0.70 of the nominal diameter), not on `π D² / 4`.
     fn canopy_cd_warnings(&mut self, label: &str, stated: Option<Dim>, cd: f64, diameter: f64) {
         match stated {
             Some(Dim::Auto(_)) => self.warn(format!(
@@ -310,7 +307,7 @@ impl<'w> Builder<'w> {
         let (length, width) = (num(n, "striplength").unwrap_or(0.5), num(n, "stripwidth").unwrap_or(0.05));
         let cd = dim(n, "cd").and_then(Dim::explicit).unwrap_or(0.8);
         let (material, _) = self.material(n, "material", MaterialKind::Surface, MaterialId::MYLAR);
-        let surface = child(n, "material").and_then(|m| m.attribute("density")).and_then(|d| d.parse::<f64>().ok()).unwrap_or(material.density());
+        let surface = stated_density(n, "material").unwrap_or(material.density());
         let deploy = self.deployment(&label, n);
         let id = self.push_internal(n, p, top, InternalKind::Streamer { length, width, cd, deploy }, material);
         self.settle_mass(id, n, 1.0, Some(length * width * surface));
@@ -323,7 +320,7 @@ impl<'w> Builder<'w> {
         let top = self.place(n, p, len, after);
         let length = num(n, "cordlength").unwrap_or(0.0);
         let (material, _) = self.material(n, "material", MaterialKind::Line, MaterialId::BRAIDED_NYLON_3MM);
-        let density = child(n, "material").and_then(|m| m.attribute("density")).and_then(|d| d.parse::<f64>().ok()).unwrap_or(material.density());
+        let density = stated_density(n, "material").unwrap_or(material.density());
         let id = self.push_internal(n, p, top, InternalKind::ShockCord { length, packed_length: len }, material);
         self.settle_mass(id, n, 1.0, Some(length * density));
         top + len
@@ -332,16 +329,14 @@ impl<'w> Builder<'w> {
     pub(in crate::ork) fn mass_component(&mut self, n: Node, p: &Parent, after: f64) -> f64 {
         let len = num(n, "packedlength").unwrap_or(0.0);
         let top = self.place(n, p, len, after);
-        // A generic mass the designer named as the flight electronics is one: OpenRocket users often leave the type at "mass
-        // component", and the role is what makes its coupler an avionics bay for the recovery plan.
+        // A generic mass named as flight electronics is one (users often leave the type at "mass component"); the role makes its coupler an avionics bay.
         let avionics = || text(n, "name").is_some_and(|s| ["avionic", "altimeter", "flight computer"].iter().any(|w| s.to_lowercase().contains(w)));
         let role = match text(n, "masscomponenttype") {
             Some("altimeter") | Some("flightcomputer") => MassRole::Altimeter,
             Some("battery") => MassRole::Battery,
             Some("payload") => MassRole::Payload,
             Some("masscomponent") | None if avionics() => MassRole::Altimeter,
-            Some("deploymentcharge") | Some("recoveryhardware") | Some("masscomponent") | None => MassRole::Generic,
-            Some(_) => MassRole::Generic,
+            _ => MassRole::Generic,
         };
         let kind =
             InternalKind::MassComponent { mass: num(n, "mass").unwrap_or(0.0).max(0.0), length: len, diameter: num(n, "packedradius").map(|r| 2.0 * r), role };

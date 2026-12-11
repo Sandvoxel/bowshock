@@ -1,7 +1,5 @@
-//! Supersonic nose pressure drag against published data: the exact Taylor-Maccoll cone (Sims, NASA SP-3004), the free-flight and
-//! wind-tunnel nose drags of NASA TR R-100 (Stoney) and the measured pressure distributions on tangent ogives of NACA Report
-//! 1328 (Syvertson and Dennis). The data are committed in `tests/data/` with their sources and reading uncertainties; run with
-//! `-- --nocapture` for the comparison tables.
+//! Supersonic nose pressure drag against Taylor-Maccoll cones (Sims, NASA SP-3004), NASA TR R-100 (Stoney) and NACA Report 1328 ogive pressures;
+//! data in `tests/data/` with sources; run with `-- --nocapture` for tables.
 
 use bowshock_sim::{Aero, BodyKind, BodySegment, Labels, NoseShape, Vehicle};
 
@@ -61,9 +59,8 @@ fn pressure(v: &Vehicle, m: f64) -> f64 {
 /// The Mach numbers at which the nose table is built from the theory (`aero::tables::THEORY_MACH`): the table is exact there.
 const GRID: &[f64] = &[1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 10.0];
 
-/// The nose pressure drag of a cone-only vehicle is the Taylor-Maccoll surface pressure coefficient (a cone's pressure drag on
-/// its base area is its surface Cp). Sims' printed values sit 2e-5 (Mach 1.5) to 5e-6 (Mach 4) above a converged integral of the
-/// same equation (0.2 % of Cp at 2.5 degrees, 0.02 % at 10 degrees), so the tolerance is 3e-5 + 2e-4 Cp.
+/// The nose pressure drag of a cone-only vehicle is the Taylor-Maccoll surface Cp; Sims' values sit 2e-5 to 5e-6 above a converged integral,
+/// so the tolerance is 3e-5 + 2e-4 Cp.
 #[test]
 fn cone_pressure_drag_is_the_taylor_maccoll_surface_pressure() {
     let (mut n, mut worst) = (0, 0.0f64);
@@ -88,12 +85,8 @@ fn cone_pressure_drag_is_the_taylor_maccoll_surface_pressure() {
     assert!(n > 80 && failures.is_empty());
 }
 
-/// Stoney's nose pressure drags, fineness ratio 3. Tolerances (`0.004 + 10 %` above Mach 1.2): the free-flight values are the measured total drag less friction,
-/// base and afterbody-and-fin drag (the report: CD and M accurate to 0.01), the figure is read to 0.004; above Mach 1.2 the
-/// tolerance is 0.004 + 10 % of the value (the second-order method itself is within about 8 % of the second-order theory and the
-/// wind tunnel at fineness 3), in the drag rise (Mach 0.9 to 1.2, where the curves move by 0.1 in CD per 0.1 in Mach and the
-/// Mach reading is uncertain by 0.01) 0.02 + 15 %. The shapes of the sim map onto the report's as: cone, K = 1 parabola
-/// for the tangent ogive (tip angles 18.4 and 18.9 degrees), K = 1/2 parabola, von Karman, ellipsoid.
+/// Stoney's nose pressure drags, fineness ratio 3: tolerance 0.004 + 10 % above Mach 1.2 and 0.02 + 15 % in the drag rise (Mach 0.9-1.2);
+/// free-flight values are total drag less friction, base and afterbody/fin drag.
 #[test]
 fn nose_pressure_drag_follows_stoney_tr_r100() {
     let shapes = [
@@ -126,11 +119,8 @@ fn nose_pressure_drag_follows_stoney_tr_r100() {
     assert_eq!(failures, 0);
 }
 
-/// The pressure drag of a tangent ogive integrated from the surface pressures measured on it (NACA Report 1328 Fig. 6,
-/// five pressure taps per model, Cp linear between them, `integral of Cp d(r^2/R^2)` with the circular-arc profile) against the
-/// nose drag of the sim. The integral from five taps is good to about 3 %, the laminar low-Reynolds-number tunnel tests carry a viscous
-/// pressure rise that the inviscid method does not (tolerance 0.004 + 5 %); Mach 4.24 and 5.05 lie between the Mach numbers at which
-/// the table is built (linear interpolation).
+/// Pressure drag of a tangent ogive integrated from NACA Report 1328 Fig. 6 taps (Cp linear between five taps) against the sim's nose drag; tolerance 0.004 + 5 %
+/// (laminar tunnel viscous rise, ~3 % tap integral); Mach 4.24 and 5.05 are interpolated.
 #[test]
 fn tangent_ogive_drag_matches_the_pressure_integral_of_the_ames_tests() {
     let data = rows(SD_FIG_6);

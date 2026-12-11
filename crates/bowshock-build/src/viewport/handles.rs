@@ -1,8 +1,5 @@
 //! Where the handles of a selected part sit on screen, and how a drag of each maps to its dimension (design kit, DirectEdit).
-//!
-//! The model lists *what* can be edited ([`Rocket::handle_specs`]); this module places each handle for the current camera and
-//! says how screen movement turns into a value: along a line (lengths, diameters, positions), around a centre (angles), or in
-//! the plane of a fin (a freeform vertex). Handles keep a constant pixel size, so only their positions follow the camera.
+//! Handles keep a constant pixel size; only their positions follow the camera.
 
 use bowshock_model::{Dim, HandleKind, HandleSpec, HandleView, PartKind, PartRef, RadialKind, Rocket};
 use glam::Vec3;
@@ -128,9 +125,8 @@ pub struct Context<'a> {
     pub avoid: Vec<Rectangle>,
 }
 
-/// The inset for radial part `id`: a panel at one of the viewport's corners, like the kit's AFT VIEW panel. It prefers the top
-/// right (under the ViewCube in 3D, else under the way back) and moves to the next corner (bottom right, top left under the
-/// toolbar, bottom left) when that would sit over the part or its handles.
+/// The aft-view inset for radial part `id`: a corner panel, preferring top right (under the ViewCube, else the way back) and moving
+/// to the next corner (bottom right, top left, bottom left) when that would cover the part or its handles.
 pub fn inset(cx: &Context, id: PartId) -> Option<Inset> {
     let r = cx.rocket.radial(id)?;
     let place = pick::placement(cx.rocket, r, cx.instance)?;
@@ -435,10 +431,8 @@ pub fn in_inset(spec: &HandleSpec) -> bool {
     spec.view == HandleView::Aft
 }
 
-/// The end-on outline of a canted fin of `kind` at `angle` in the aft inset, seen from behind: its planform with every point
-/// turned about the span line through the root's leading edge, so a point `z` behind the leading edge moves `z sin(cant)`
-/// towards the fin's `-tangent` (the side its angle decreases): the trailing edge of a fin with positive cant leans against the
-/// way the rocket spins, and the air pushes the plate the other way. `None` for a part that is not a fin.
+/// The end-on outline of a canted fin of `kind` at `angle` in the aft inset, seen from behind: each planform point is turned about
+/// the span line through the root's leading edge, so a point `z` behind it moves `z sin(cant)` towards the fin's `-tangent`. `None` if not a fin.
 pub fn canted_outline(ins: &Inset, kind: &RadialKind, angle: f64, cant: f64) -> Option<Vec<Point>> {
     let planform = kind.planform().filter(|_| kind.is_fin())?;
     let (radial, tangent) = (arc_dir(angle), arc_dir(angle + std::f64::consts::FRAC_PI_2));
@@ -452,9 +446,8 @@ pub fn spin_sense(radial: &bowshock_model::RadialPart) -> Option<bool> {
     (net.abs() > 1e-9).then_some(net > 0.0)
 }
 
-/// The spin arrow of the aft-view inset: a 270° arc of radius `r` about `centre` and an arrow head at its end, running the way the
-/// rocket turns seen from behind (clockwise on screen when `clockwise`, the way angles increase in the inset). The head is the
-/// triangle `[tip, left, right]`.
+/// The aft-view spin arrow: a 270° arc of radius `r` about `centre` with a head `[tip, left, right]` at its end, running the way the
+/// rocket turns seen from behind (`clockwise` on screen is the way angles increase in the inset).
 pub fn spin_arrow(centre: Point, r: f32, clockwise: bool) -> (Vec<Point>, [Point; 3]) {
     const STEPS: usize = 18;
     let (start, sweep) =

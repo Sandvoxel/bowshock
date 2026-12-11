@@ -1,6 +1,5 @@
-//! The stability thresholds of a document (the StabilityGauge's bands, "user-configurable in project settings"): below
-//! `marginal` the rocket is unstable, up to `stable` marginal, above `stable` stable, and above `over` over-stable. Stored with
-//! the document, so the gauge, the status strip, the Analyze reference lines and the health warnings all read the same numbers.
+//! The stability thresholds of a document (the gauge's bands): below `marginal` unstable, up to `stable` marginal, above `stable` stable, above `over`
+//! over-stable. Stored with the document so the gauge, status strip, Analyze reference lines and health warnings read the same numbers.
 
 use serde::{Deserialize, Serialize};
 

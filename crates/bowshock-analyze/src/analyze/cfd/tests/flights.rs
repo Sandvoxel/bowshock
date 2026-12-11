@@ -1,20 +1,5 @@
-//! Flight-data validation (DESIGN3D item 56): public rockets with full geometry, a motor and a measured apogee, flown through the app's own flight simulator on the drag
-//! of the 3D engine, of the legacy engine and of the build-up (no table).
-//!
-//! The rockets are `assets/validation/flights/*.json` (inches and pounds; sources and licence notes in the `README.md` there). The
-//! stored drag tables are `assets/validation/flights/tables/<id>.<engine>.json`: the `CfdTable` the app's `solve` made for the rocket, with the whole app path (the plan,
-//! the full Coarse solve with its angle-of-attack points, the build-up for what the solver does not model).
-//!
-//! The ids of the `sealed` list of `bowshock-sim/tests/data/validation/flights.toml` are skipped by every test here (`fixtures`): they are flown only by `scorecard --sealed`.
-//!
-//! * `flight_fixtures_build_and_fly` (CPU, every run) checks that every rocket builds a vehicle, a plan and a flight.
-//! * `flight_validation` (ignored) prints the table. `FLIGHTVAL_SOLVE=1` solves the tables first (GPU; the engine is `BOWSHOCK_ENGINE`: `3d`, or unset for the legacy
-//!   engine) for the rockets of `FLIGHTVAL_CASES` (comma separated ids, default all) and stores them:
-//!   `gpuq/gpuq submit --host any --name flightval -- env BOWSHOCK_ENGINE=3d FLIGHTVAL_SOLVE=1 FLIGHTVAL_OUT=out cargo nextest run --release -p bowshock flight_validation --run-ignored only --no-capture`.
-//!   Without it the stored tables are flown (seconds, CPU). A queue job sets `FLIGHTVAL_OUT=out` and copies the tables from `~/.cache/bowshock-gpuq/done/<id>/out`.
-//!   A stored table's `other` column (rail buttons and lugs, the build-up's) is re-derived from the fixture when it is loaded (`refresh_other`); the last columns of the printed
-//!   table read the geometric apogee as a barometric altimeter would (`indicated_above_pad`), as all six measured altitudes are barometric.
-//! * `gap` (ignored tests `apogee_gap*`, CPU) decomposes the gap to the measured apogees on the stored tables, DESIGN3D item 74.
+//! Flight-data validation: public rockets (`assets/validation/flights/*.json`, stored tables `tables/<id>.<engine>.json`) with a motor and a measured apogee, flown through the app's simulator on 3D-engine, legacy and build-up drag; the `sealed` ids of `bowshock-sim/tests/data/validation/flights.toml` are skipped.
+//! `flight_fixtures_build_and_fly` (CPU) checks every rocket builds; `flight_validation` (ignored) prints the table (`FLIGHTVAL_SOLVE=1` solves first on the GPU, `FLIGHTVAL_CASES`, `FLIGHTVAL_OUT`); `apogee_gap*` (ignored) decomposes the gap to the measured apogees.
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -135,9 +120,8 @@ fn fixtures() -> Vec<Fixture> {
     if let Some(blunt) = std::env::var("FLIGHTVAL_BLUNT_IN").ok().and_then(|v| v.parse().ok()) {
         all.iter_mut().for_each(|f| f.nose.blunt_radius = blunt);
     }
-    // `FLIGHTVAL_SHOULDER=0` merges the body sections into one tube of the first section's diameter (no fin can, no conical shoulder); `FLIGHTVAL_FIN_THICK_IN`,
-    // `FLIGHTVAL_SPAN_IN`, `FLIGHTVAL_SWEEP_IN` set the fin's thickness, span and sweep, `FLIGHTVAL_TE_IN` the distance of the root trailing edge ahead of the base,
-    // `FLIGHTVAL_ROOT_IN` the root chord
+    // `FLIGHTVAL_SHOULDER=0` merges the body sections into one tube of the first section's diameter (no fin can, no conical shoulder); `FLIGHTVAL_FIN_THICK_IN`, `FLIGHTVAL_SPAN_IN`,
+    // `FLIGHTVAL_SWEEP_IN`, `FLIGHTVAL_TE_IN` (root trailing edge ahead of the base) and `FLIGHTVAL_ROOT_IN` set the fin
     if std::env::var("FLIGHTVAL_SHOULDER").is_ok_and(|v| v == "0") {
         for f in &mut all {
             let (d, l) = (f.body[0].fore_diameter, f.body.iter().map(|s| s.length).sum());
@@ -155,9 +139,8 @@ fn fixtures() -> Vec<Fixture> {
             f.fins.section = s;
         }
     }
-    // The validation flies every rocket at the app's default finish (`Finish::default`, regular paint, 20 um since the 2026-12 finish revision; the stored 3D and legacy tables are solved at 60 um): the files' own design file's own setting (`roughness_in`, kept for
-    // reference) says what the design run was told, not what the rocket was. `FLIGHTVAL_ROUGH_UM=file`
-    // flies the files' setting, a number that roughness (um).
+    // The validation flies every rocket at the app's default finish (`Finish::default`, 20 um; the stored 3D and legacy tables were solved at 60 um): the file's own `roughness_in` records what the design run
+    // was told, not the rocket. `FLIGHTVAL_ROUGH_UM=file` flies the file's setting, a number that roughness (um).
     match std::env::var("FLIGHTVAL_ROUGH_UM").ok().as_deref() {
         Some("file") => {}
         other => {
@@ -436,17 +419,7 @@ fn flight_validation() {
         if solve_now {
             let p = plan_of(&v).unwrap_or_else(|e| panic!("{}: {e}", f.id));
             println!("{}: {engine} plan notes {:?}", f.id, p.notes);
-            let job = Job {
-                plan: p,
-                altitude: f.site.altitude_ft * FT,
-                nodes: job_nodes().0,
-                stage: 1,
-                grid: CfdGrid::Coarse,
-                compute: Default::default(),
-                cpu_only: false,
-                stability: job_nodes().1,
-                power_on: Vec::new(),
-            };
+            let job = Job { stability: job_nodes().1, ..job_for(p, f.site.altitude_ft * FT, job_nodes().0, CfdGrid::Coarse) };
             let t0 = Instant::now();
             // a rocket the 3D engine cannot solve says so and the others go on (the app then keeps the legacy table)
             let table = match solve(&job, &Arc::new(AtomicBool::new(false)), log_points(f.id.clone())) {
@@ -472,9 +445,8 @@ fn flight_validation() {
     print_table(&fixtures(), &db);
 }
 
-/// The table's `other` column (what the solver does not take: rail buttons and lugs, the build-up's) re-derived for the vehicle the fixture says now. The column is the
-/// build-up's whatever the solve was (`run::solve`: `built_up(plan, mach, altitude)`), so a stored table whose fixture got a rail guide afterwards is brought up to it
-/// without solving again.
+/// The table's `other` column (what the solver does not take: rail buttons and lugs, the build-up's) re-derived for the vehicle the fixture says now. The column is the build-up's whatever the solve
+/// was (`built_up(plan, mach, altitude)`), so a stored table whose fixture got a rail guide afterwards is brought up to it without solving again.
 fn refresh_other(f: &Fixture, v: &Vehicle, table: &CfdTable) -> CfdTable {
     let plan = plan_of(v).unwrap();
     let mut t = table.clone();
@@ -582,10 +554,8 @@ fn print_table(fixtures: &[Fixture], db: &MotorDb) {
     }
 }
 
-/// A rocket with two real diameter steps solved on the GPU by the 3D engine (DESIGN3D item 56, `BOWSHOCK_ENGINE=3d`): the Rabia short-fin-can rocket with a 3.0 in nose behind
-/// which the 3.126 in airframe starts (a shoulder step) and with its 3.19 in fin can stepping out abruptly 6 in (2 calibres) ahead of the fin root instead of the conical shoulder
-/// 1 in ahead of it. Prints the table and the point qualities; every point must have settled or converged, none failed.
-/// `gpuq/gpuq submit --host any --name stepped -- env BOWSHOCK_ENGINE=3d cargo nextest run --release -p bowshock stepped_rocket_solves_and_settles --run-ignored only --no-capture`.
+/// A rocket with two real diameter steps solved on the GPU by the 3D engine (`BOWSHOCK_ENGINE=3d`): the Rabia short-fin-can rocket with a 3.0 in nose behind which the 3.126 in airframe starts (a shoulder step) and its
+/// 3.19 in fin can stepping out abruptly 6 in (2 calibres) ahead of the fin root instead of the conical shoulder 1 in ahead of it. Prints the table and point qualities; every point must have settled or converged.
 #[test]
 #[ignore = "BOWSHOCK_ENGINE=3d: solves a stepped rocket's table and angles on the GPU"]
 fn stepped_rocket_solves_and_settles() {
@@ -601,17 +571,7 @@ fn stepped_rocket_solves_and_settles() {
     assert_eq!(steps, 2, "{:?}", p.body.aft);
     assert!(p.fins.is_some(), "the fins stand behind both steps: {:?}", p.notes);
     println!("plan: {:?} notes {:?}", p.body.aft, p.notes);
-    let job = Job {
-        plan: p,
-        altitude: stepped.site.altitude_ft * FT,
-        nodes: job_nodes().0,
-        stage: 1,
-        grid: CfdGrid::Coarse,
-        compute: Default::default(),
-        cpu_only: false,
-        stability: job_nodes().1,
-        power_on: Vec::new(),
-    };
+    let job = Job { stability: job_nodes().1, ..job_for(p, stepped.site.altitude_ft * FT, job_nodes().0, CfdGrid::Coarse) };
     let t0 = Instant::now();
     let table = solve(&job, &Arc::new(AtomicBool::new(false)), log_points("stepped".into())).expect("the stepped rocket solves");
     println!(

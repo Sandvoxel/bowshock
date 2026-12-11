@@ -1,16 +1,14 @@
-//! The grids of the example rocket and of the validation rockets are untouched by the swept flat-face rule (DESIGN3D item 72, `Grid3Params::fin_across_swept`): the FNV hash of
-//! the node coordinates with the rule on equals the hash with it off (which is the mesher before the rule) for the Coarse and Fine sector, the Coarse and Fine wedge and the
-//! Lift half domain of the example rocket, the Basic Finner, Arcas, Yuska and the AEDC GRM, and the rule does change Byrum's. Mesher only, seconds.
-//! `cargo test --release -p bowshock-cfd --test grid_hash -- --ignored --nocapture`.
+//! The grids of the example rocket and the validation rockets are untouched by the swept flat-face rule (`Grid3Params::fin_across_swept`): the FNV hash of the node coordinates with the rule on equals the hash with it off, and the rule does change Byrum's.
+//! Mesher only, seconds: `cargo test --release -p bowshock-cfd --test grid_hash -- --ignored --nocapture`.
 
 #[path = "fin_gates/common.rs"]
 mod common;
 #[path = "fin_gates/rockets.rs"]
 mod rockets;
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
-use bowshock_cfd::engine::grid3::{body_grid3, Domain3, FinPhase, Fins3};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier, WallFlow, SUTHERLAND_SEA_LEVEL};
+use bowshock_cfd::engine::three_d::grid::{body_grid3, Domain3, FinPhase, Fins3};
 use bowshock_cfd::FinProfile;
 use bowshock_gasdynamics::{arcas, yuska};
 use common::TierKind;

@@ -1,9 +1,8 @@
 //! Per-OS glue around the application icon, the console and documents the OS opens in the app. Everything here is a no-op on the
 //! other platforms.
 
-/// macOS: shows the Bowshock logo in the Dock and the Cmd-Tab switcher of a process that is not in an app bundle (`cargo run`,
-/// a bare binary); inside `Bowshock.app` the bundle's `.icns` does that and nothing is set. Call on the main thread once the event
-/// loop exists (iced boots the program after winit has created the `NSApplication`).
+/// macOS: shows the logo in the Dock and Cmd-Tab for a process outside an app bundle (`cargo run`); inside `Bowshock.app` the `.icns` does that.
+/// Call on the main thread once the event loop exists (iced boots after winit has created the `NSApplication`).
 #[cfg(target_os = "macos")]
 pub fn set_dock_icon() {
     use objc2::AnyThread;
@@ -43,9 +42,8 @@ mod opened {
     static QUEUE: Mutex<VecDeque<PathBuf>> = Mutex::new(VecDeque::new());
     static WAKER: AtomicWaker = AtomicWaker::new();
 
-    /// `-[NSObject application:openURLs:]`, what `NSApplication` sends its delegate for the documents of an Apple Event `odoc`.
-    /// Runs on the main thread, during launch for a cold start; queues the file URLs and wakes the stream of [`files`].
-    /// Must not panic: it is called from Objective-C.
+    /// `-[NSObject application:openURLs:]`: `NSApplication` sends it for the documents of an Apple Event `odoc`. Main thread; queues the URLs and
+    /// wakes the stream of [`files`]. Must not panic: it is called from Objective-C.
     extern "C" fn open_urls(_this: &AnyObject, _cmd: Sel, _app: &AnyObject, urls: &NSArray<NSURL>) {
         let mut queue = QUEUE.lock().unwrap_or_else(PoisonError::into_inner);
         for index in 0..urls.count() {
@@ -59,10 +57,8 @@ mod opened {
     }
 
     pub fn accept() {
-        // winit installs its own `NSApplicationDelegate` when the event loop is created and does not implement this message, so
-        // macOS refuses the document ("cannot open files in the format"). The delegate class does not exist yet, and `NSApplication`
-        // sends the launch documents before `applicationDidFinishLaunching:`, so the method goes onto `NSObject`, which every
-        // delegate inherits from; nothing else sends `application:openURLs:` to other objects.
+        // winit's delegate does not implement this message, so macOS refuses the document; the delegate class does not exist yet and launch documents
+        // arrive before `applicationDidFinishLaunching:`, so the method goes onto `NSObject`, which every delegate inherits.
         let Some(class) = AnyClass::get(c"NSObject") else { return };
         // SAFETY: `open_urls` has the signature of the message (`v@:@@`: void, self, _cmd, the application, the array of URLs);
         // the Objective-C runtime only reads the class and is thread-safe.

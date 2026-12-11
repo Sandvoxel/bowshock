@@ -1,25 +1,14 @@
-//! The Analyze screen (design/components/AnalyzeScreen): analyses list, method and conditions on the left, linked plots in
-//! the centre, values at the cursor on the right.
-//!
-//! The physics lives in [`compute`] (pure; runs on a worker thread so the UI never waits), the "values at cursor" in
-//! [`readout`], the plot data in [`plots`] and the drawing in `view`. [`State::refresh`] is the one hook the app calls after
-//! every message while Analyze is showing: it starts a new computation when the document, the analysis, the method or a
-//! condition changed, and rebuilds the plots when a result arrived or the unit system changed.
-//!
-//! Module contract (see `ARCHITECTURE.md`): [`State`] is this module's state, [`Message`] its messages; the app calls
-//! [`State::update`], [`State::view`], [`State::on_key`], [`State::tick`] and [`State::animating`] with the shared [`Ctx`].
-//! Plot zoom keys (`Enter`, `Esc`) are handled by the plots themselves while the pointer is over them.
+//! The Analyze screen (design/components/AnalyzeScreen): analyses and conditions on the left, linked plots in the centre, values at the cursor on the right.
+//! [`State`] and [`Message`] follow the module contract (`ARCHITECTURE.md`); [`State::refresh`] is the hook the app calls after every message while Analyze is showing.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use bowshock_app_core::worker;
 use bowshock_sim::from_model::Phase;
 use iced::{keyboard, Element, Task};
 
 use bowshock_app_core::aero::{self, Analysis, Conditions, FinishChoice, Method};
-use bowshock_app_core::checks::Id;
 use bowshock_app_core::{Action, Ctx, Mode, Request};
 #[cfg(feature = "cfd")]
 use bowshock_model::CfdGrid;
@@ -33,6 +22,7 @@ use bowshock_ui::widgets::plot::{PlotMessage, PlotState};
 pub mod cfd;
 #[cfg(feature = "cfd")]
 mod cfd_state;
+mod export;
 #[cfg(feature = "cfd")]
 pub mod flow_view;
 pub mod import;
@@ -43,6 +33,7 @@ pub mod optimize_view;
 pub mod overlay;
 mod plots;
 pub mod readout;
+mod refresh;
 #[cfg(feature = "cfd")]
 pub mod solve;
 #[cfg(feature = "cfd")]
@@ -55,6 +46,7 @@ mod view;
 use cfd_state::uses_cfd;
 #[cfg(feature = "cfd")]
 pub(crate) use cfd_state::{Cfd, Stopped};
+use export::cdx1_notice;
 
 /// Which of the Mach fields a text edit belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -514,208 +506,6 @@ impl State {
         self.mach_text = [mach_text(self.cond.mach.0), mach_text(self.cond.mach.1), mach_text(self.cond.mach_fixed)];
     }
 
-    fn export(&self, ctx: &Ctx) -> Task<Action<Message>> {
-        let Some(out) = self.output() else {
-            return Task::none();
-        };
-        let csv = out.table(ctx.units).csv();
-        let name = format!("{}-{}.csv", ctx.doc.title(), out.analysis.name().to_lowercase().replace(' ', "-"));
-        bowshock_app_core::dialogs::save_file(ctx.env.export_file.clone(), "Export analysis", name, ("CSV", &["csv"]), move |path| {
-            let res = match path {
-                Some(p) => std::fs::write(&p, &csv).map(|()| Some(p)).map_err(|e| e.to_string()),
-                None => Ok(None),
-            };
-            Action::Own(Message::Exported(res))
-        })
-    }
-
-    /// Export > *RASAero .CDX1*: the airframe as a RASAero II file ([`bowshock_model::cdx1`]). The nozzle exit diameters are the motors' (the
-    /// estimate the drag uses), top stage first. What RASAero II cannot hold is in the notice and in the file's Comments.
-    fn export_cdx1(&self, ctx: &Ctx) -> Task<Action<Message>> {
-        let rocket = ctx.doc.rocket();
-        let nozzle_exit = bowshock_sim::from_model::vehicle(rocket, ctx.physics.motors(), Phase::Full)
-            .map(|v| v.stages.iter().rev().map(|s| s.motor.as_ref().map_or(0.0, |m| m.curve.nozzle_exit_diameter())).collect())
-            .unwrap_or_default();
-        let export = match bowshock_model::cdx1::export(rocket, &bowshock_model::cdx1::Options { nozzle_exit, ..Default::default() }) {
-            Ok(e) => e,
-            Err(e) => {
-                return Task::done(Action::Own(Message::ExportedCdx1(Err(e))));
-            }
-        };
-        let name = format!("{}.CDX1", ctx.doc.title());
-        bowshock_app_core::dialogs::save_file(ctx.env.export_file.clone(), "Export RASAero II file", name, ("RASAero II", &["CDX1", "cdx1"]), move |path| {
-            let res = match path {
-                Some(p) => std::fs::write(&p, &export.xml).map(|()| Some((p, export.warnings))).map_err(|e| e.to_string()),
-                None => Ok(None),
-            };
-            Action::Own(Message::ExportedCdx1(res))
-        })
-    }
-
-    /// Called by the app after every message while Analyze is showing: starts a computation when what is wanted changed and
-    /// brings the plots and table up to date. The returned task carries the result back as [`Message::Done`].
-    pub fn refresh(&mut self, ctx: &Ctx) -> Task<Action<Message>> {
-        #[cfg(feature = "cfd")]
-        if !ctx.cfd_enabled() {
-            self.drop_cfd();
-        }
-        if self.analysis == Analysis::Optimize {
-            // The optimiser owns its state and worker: nothing to compute for the plots.
-            self.optimize.sync(ctx);
-            return Task::none();
-        }
-        let phase = ctx.physics.phase();
-        #[cfg(feature = "cfd")]
-        let (mut task, cfd) = (self.refresh_cfd(ctx, phase), self.cfd_inputs(ctx, phase));
-        #[cfg(not(feature = "cfd"))]
-        let mut task = Task::none();
-        #[cfg(feature = "cfd")]
-        let method = if self.method == Method::CfdTable && cfd.none { self.base_method } else { self.method };
-        #[cfg(not(feature = "cfd"))]
-        let method = self.method;
-        let method = if self.analysis == Analysis::Altitude { Method::Extended } else { method };
-        let key = Key {
-            revision: ctx.doc.revision(),
-            phase,
-            analysis: self.analysis,
-            method,
-            conditions: self.conditions(ctx),
-            serial: self.serial,
-            #[cfg(feature = "cfd")]
-            cfd: if method == Method::CfdTable { cfd.stamp() } else { None },
-            #[cfg(feature = "cfd")]
-            stage_tables: if method == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
-        };
-        if let Some(Comparison::Method(m)) = self.compare {
-            let wants = has_method(key.analysis, ctx.cfd_enabled());
-            // Comparing with the CFD table needs one to compare with.
-            #[cfg(feature = "cfd")]
-            let ready = m != Method::CfdTable || !cfd.none;
-            #[cfg(not(feature = "cfd"))]
-            let ready = true;
-            let ckey = Key {
-                method: m,
-                #[cfg(feature = "cfd")]
-                cfd: if m == Method::CfdTable { cfd.stamp() } else { None },
-                #[cfg(feature = "cfd")]
-                stage_tables: if m == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
-                ..key.clone()
-            };
-            if wants && ready && self.wanted_cmp.as_ref() != Some(&ckey) {
-                self.wanted_cmp = Some(ckey.clone());
-                if let Ok((jobs, _)) = aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), ckey.phase) {
-                    let request = aero::Request {
-                        analysis: ckey.analysis,
-                        method: m,
-                        conditions: ckey.conditions,
-                        jobs,
-                        bands: ctx.doc.rocket().stability_bands(),
-                        #[cfg(feature = "cfd")]
-                        cfd: if m == Method::CfdTable { cfd.table.clone() } else { None },
-                        #[cfg(feature = "cfd")]
-                        drag_tables: if m == Method::CfdTable && ckey.analysis == Analysis::Dispersion { cfd.stage_tables.clone() } else { Vec::new() },
-                    };
-                    task = Task::batch([task, spawn(request, ckey, true)]);
-                }
-            } else if wants && !ready && self.wanted_cmp.take().is_some() {
-                self.compare_out = None;
-                self.compare_rev += 1;
-            }
-        }
-        if self.wanted.as_ref() != Some(&key) {
-            self.wanted = Some(key.clone());
-            match aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), key.phase) {
-                Ok((jobs, left)) => {
-                    self.error = None;
-                    self.omitted = left.over_limit;
-                    self.skipped_note = left.skipped_note();
-                    self.pending = true;
-                    let request = aero::Request {
-                        analysis: key.analysis,
-                        method: key.method,
-                        conditions: key.conditions,
-                        jobs,
-                        bands: ctx.doc.rocket().stability_bands(),
-                        #[cfg(feature = "cfd")]
-                        cfd: if key.method == Method::CfdTable { cfd.table } else { None },
-                        #[cfg(feature = "cfd")]
-                        drag_tables: if key.method == Method::CfdTable && key.analysis == Analysis::Dispersion { cfd.stage_tables.clone() } else { Vec::new() },
-                    };
-                    task = Task::batch([task, spawn(request, key, false)]);
-                }
-                Err(e) => {
-                    self.error = Some(e);
-                    self.pending = false;
-                    self.done = None;
-                    self.built = None;
-                    self.built_for = None;
-                }
-            }
-        }
-        #[cfg(feature = "cfd")]
-        self.sync_flow();
-        self.sync_view(ctx);
-        task
-    }
-
-    /// The conditions a computation is asked for: the screen's, and for the Altitude analysis the launch site of the selected flight (else the first one), so that
-    /// editing the site on the Simulate screen redraws the curves. Other analyses do not depend on it.
-    fn conditions(&self, ctx: &Ctx) -> aero::Conditions {
-        let mut cond = self.cond;
-        if self.analysis == Analysis::Altitude {
-            let rocket = ctx.doc.rocket();
-            let flight = ctx.selected_flight.and_then(|id| rocket.flights().iter().find(|d| d.id == id)).or_else(|| rocket.flights().first());
-            cond.site = flight.map(|d| (d.conditions.site_altitude, d.conditions.temperature));
-        }
-        cond
-    }
-
-    fn sync_view(&mut self, ctx: &Ctx) {
-        let Some(out) = self.done.clone() else {
-            self.readout = None;
-            return;
-        };
-        let flutter_min = ctx.effective_checks().on(Id::Flutter).then(|| ctx.effective_checks().flutter_min());
-        let stamp = (self.generation, ctx.units, self.compare_rev, self.show_cpcg, flutter_min.map(f64::to_bits));
-        if self.built_for != Some(stamp) {
-            let active = ctx.doc.rocket().active_config_id();
-            self.overlay = match &self.compare {
-                Some(Comparison::File { data, .. }) => Some(data.overlay(out.conditions.alpha, out.conditions.mach_fixed)),
-                Some(Comparison::Method(m)) => {
-                    self.compare_out.as_ref().filter(|c| c.analysis == out.analysis).and_then(|c| overlay::Overlay::from_output(c, active, m.name()))
-                }
-                None => None,
-            };
-            let built = plots::build(&out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg, flutter_min);
-            self.plot.set_full(built.group.x_extent());
-            self.table = Some(out.table(ctx.units));
-            self.built = Some(built);
-            self.built_for = Some(stamp);
-        }
-        let (Some(scale), true) = (self.built.as_ref().map(|b| b.scale), out.analysis == self.analysis) else {
-            self.readout = None;
-            return;
-        };
-        // The crosshair starts at the cursor's default (the flight's maximum Mach) and returns there when the pointer leaves.
-        let active = ctx.doc.rocket().active_config_id();
-        let previous = self.default_x;
-        self.default_x = (out.analysis != Analysis::Dispersion).then(|| readout::default_cursor(&out, active) / scale.x_si);
-        if self.plot.hover_x().is_none() || self.plot.hover_x() == previous {
-            self.plot.set_hover(self.default_x);
-        }
-        // The right panel's rows at the crosshair, and the comparison's beside them.
-        let hover = self.plot.hover_x().map(|x| scale.to_si(x));
-        let mut readout = readout::readout(&out, hover, active, ctx.units, self.show_cpcg, flutter_min);
-        readout.sections.extend(self.overlay.as_ref().and_then(|o| readout::compare_section(&out, o, hover, active, ctx.units)));
-        // What was open is gone (the comparison ended, another configuration's sections): the first section opens.
-        let key = accordion_key(self.analysis);
-        let first = readout.sections.first().map(|s| s.id);
-        if self.accordion.open(key, first).is_some_and(|id| !readout.sections.iter().any(|s| s.id == id)) {
-            self.accordion.update(accordion::Message::Set { key, open: first });
-        }
-        self.readout = Some(readout);
-    }
-
     /// The shortcut `key` maps to on this screen, if any. Only called for keys no widget handled.
     pub fn on_key(&self, _key: &keyboard::Key, _modifiers: keyboard::Modifiers, _ctx: &Ctx) -> Option<Message> {
         None
@@ -809,26 +599,5 @@ fn compare_from_path(path: &str) -> Option<Comparison> {
             eprintln!("BOWSHOCK_COMPARE_FILE: {e}");
             None
         }
-    }
-}
-
-/// Runs `request` on its own thread and delivers the result as [`Message::Done`] (or [`Message::CompareDone`] when `compare`).
-fn spawn(request: aero::Request, key: Key, compare: bool) -> Task<Action<Message>> {
-    worker::perform(
-        move || Arc::new(aero::compute(&request)),
-        move |out| {
-            let key = key.clone();
-            Action::Own(if compare { Message::CompareDone(key, out) } else { Message::Done(key, out) })
-        },
-    )
-}
-
-/// The status line after a `.CDX1` export (the strip is narrow: the file's name, then how many things RASAero II could not hold and the first of them; all
-/// are in the file's Comments, *Options > Comments* in RASAero II).
-fn cdx1_notice(path: &std::path::Path, warnings: &[String]) -> String {
-    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-    match warnings.first() {
-        None => format!("Wrote {name}"),
-        Some(first) => format!("Wrote {name}; {} not carried over (listed in its Comments): {first}", warnings.len()),
     }
 }

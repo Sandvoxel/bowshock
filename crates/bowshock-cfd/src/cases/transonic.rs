@@ -1,12 +1,8 @@
-//! Transonic case runner: nose-cylinder body on the large-domain grid (`body_grid`), characteristic far-field BCs
-//! (`bc`), steady-state iteration with optional warm start from the previous Mach number, and wall-pressure
-//! post-processing (forebody pressure drag referenced to the base area).
-//!
-//! Boundary set-up: inflow plane and outer boundary `Bc::Characteristic`; outflow plane `Bc::Characteristic` (default)
-//! or `Bc::PressureOutflow`; axis/body `Bc::SlipWall`. Lengths are in body diameters.
+//! Transonic case runner: nose-cylinder body on the large-domain grid (`body_grid`), characteristic far field (`Bc::Characteristic`, outflow optionally
+//! `Bc::PressureOutflow`), warm start from the previous Mach number, and forebody pressure-drag post-processing (base-area reference). Lengths in diameters.
 
-use crate::engine::body_grid::{BaseBody, Body, Nose};
-use crate::engine::case::Case;
+use crate::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use crate::engine::axisymmetric::case::Case;
 use crate::engine::meshing::Wake;
 use crate::engine::numerics::Numerics;
 
@@ -17,22 +13,12 @@ pub fn transonic_case(mach: f64, level: u32, body: Body, cyl_length: f64) -> Cas
 }
 
 /// [`transonic_case`] on the single-cell wedge of the 3D engine ([`bowshock_cfd::cases::wedge::sting_case`]): the same nose + cylinder on the sting grid at grid `level`.
-pub fn transonic_wedge_case(mach: f64, level: u32, body: Body, cyl_length: f64) -> crate::engine::case3::Case3 {
+pub fn transonic_wedge_case(mach: f64, level: u32, body: Body, cyl_length: f64) -> crate::engine::three_d::case::Case3 {
     crate::cases::wedge::sting_case(mach, BaseBody::cylinder(body, cyl_length), level)
 }
 
-/// Published free-flight nose pressure-drag data, zero lift, fineness-ratio-3 noses on a cylinder.
-///
-/// Source: W. E. Stoney Jr., "Transonic Drag Measurements of Eight Body-Nose Shapes", NACA RM L53K17 (Langley, 1954),
-/// NTRS 19930087953, Fig. 5 (p. 14): nose pressure-drag coefficient `CD` (reference area = maximum frontal area, i.e. the
-/// base-area reference used here) vs Mach number. **The numbers are digitised by eye from a poor-quality scan of the plot
-/// (they are not tabulated in the report): read-off uncertainty about +-0.01 in `CD` and +-0.01 in `M`** (`READ_UNCERTAINTY`).
-/// The nose pressure drag is itself a derived quantity: free-flight total CD minus a tare (afterbody + fins + base,
-/// 0.025 subsonic, about 0.065 supersonic, anchored at M = 1.2 on the Taylor-Maccoll cone drag; Fig. 4) minus the calculated
-/// fully turbulent skin friction; the tare alone is uncertain by about +-0.01, the report states +-0.008 in total CD and +-0.005
-/// in M. Free flight, Re = 8e6 .. 15e6 (body length), fully turbulent boundary layer (inferred by the author). Beyond
-/// M ~ 1.225 the plotted curves are fairings to the Ames data (NACA Rep. 1386) and second-order theory, not new measurements.
-/// Models: nose (l/d = 3), cylinder (l/d = 4), conical afterbody (l/d = 5, cut-off base), swept fins.
+/// Stoney, NACA RM L53K17 (1954), Fig. 5: free-flight nose pressure-drag `CD` (base-area reference) of fineness-3 noses on a cylinder vs Mach; digitised by eye
+/// from a poor scan (`READ_UNCERTAINTY` +-0.01 in `CD` and `M`), derived as total CD minus a tare and fully turbulent friction; Re 8e6-15e6.
 pub mod stoney {
     pub const READ_UNCERTAINTY: f64 = 0.01;
     /// Largest Mach number of the "present tests" (the curves beyond it are faired).
@@ -77,10 +63,8 @@ pub fn named_body(name: &str) -> Option<(Body, Option<&'static [(f64, f64)]>)> {
     })
 }
 
-/// Tangent-cone estimate of the forebody CD (base-area reference): `int Cp_TM(local slope) d(r^2/R^2)` over the nose,
-/// `Cp_TM` the Taylor-Maccoll surface Cp of the cone whose half angle equals the local slope (linearly scaled with the slope
-/// below 1 deg). NaN if any local slope is beyond the attached-shock limit (e.g. subsonic/transonic Mach, rounded tips).
-/// For a cone body this is the exact Taylor-Maccoll cone drag `Cp_cone`.
+/// Tangent-cone estimate of the forebody CD (base-area reference): `int Cp_TM(local slope) d(r^2/R^2)` with the Taylor-Maccoll Cp of the cone of the local slope
+/// (linearly scaled below 1 deg); NaN beyond the attached-shock limit; for a cone body the exact cone drag.
 pub fn tangent_cone_cd(body: &Body, mach: f64) -> f64 {
     let n = 400;
     let (ln, rb2) = (body.nose_length(), body.radius().powi(2));
@@ -110,18 +94,8 @@ pub fn tangent_cone_cd(body: &Body, mach: f64) -> f64 {
     cd
 }
 
-/// Published wind-tunnel surface pressures, zero angle of attack, 3-caliber tangent-ogive cylinder (the `ogive` body of
-/// [`named_body`]).
-///
-/// Source: K. R. Czarnecki and W. J. Monta, "Pressure Distributions Due to Two-Dimensional Fabrication-Type Surface Roughness on an
-/// Ogive Cylinder at Transonic Speeds", NASA TN D-3516 (Langley, 1966), NTRS 19660024157, Fig. 5 (report p. 27): the "basic smooth
-/// model". Model (Fig. 1, Table II): tangent ogive nose 12.29 in = 3.00 d, ogive radius 37.89 in, d = 4.096 in, total length 50 in
-/// (12.2 d), sting mounted (sting not shown in the figure). Langley 8-ft transonic pressure tunnel (slotted), fully turbulent
-/// (No. 60 carborundum 0.75 in from the tip), Re per ft about 1e6 .. 6e6, no Reynolds-number effect on Cp reported, no wall corrections.
-/// Empty-tunnel Mach non-uniformity about +-0.005 (subsonic) .. +-0.02 (highest M). **The Cp values are digitised from the plot
-/// (not tabulated): +-0.01 for x >= 6 in, about +-0.02 for x < 5 in, about +-0.015 within 1 in of a shock; the last point (x = 49.62 in,
-/// near the base/sting) +-0.02.** Slotted-wall shock reflections are stated by the authors: the reflected nose shock hits the body at
-/// x ~ 30 in at M = 1.1 and x ~ 48 in at M = 1.2 (tunnel artefact, not present in free air).
+/// Czarnecki & Monta, NASA TN D-3516 (1966), Fig. 5: surface pressures on the smooth 3-caliber tangent-ogive cylinder (12.2 d, sting mounted) at zero angle of attack,
+/// Langley 8-ft slotted tunnel, fully turbulent; digitised from the plot (+-0.01 to +-0.02 in Cp), slotted-wall shock reflections near x ~ 30 in (M 1.1) are a tunnel artefact.
 pub mod czarnecki_monta {
     pub const D_IN: f64 = 4.096;
     pub const MACH: [f64; 5] = [0.7, 0.9, 1.0, 1.1, 1.2];
@@ -187,11 +161,11 @@ pub mod czarnecki_monta {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::run::run_cold;
-    use crate::solver::gas::{cons_to_prim, freestream, prim_to_cons};
-    use crate::solver::grid::Grid;
+    use crate::engine::axisymmetric::run::run_cold;
+    use crate::solver::axisymmetric::gas::{cons_to_prim, freestream, prim_to_cons};
+    use crate::solver::axisymmetric::grid::Grid;
+    use crate::solver::axisymmetric::solver::{Bc, Config, Solver};
     use crate::solver::limiter::Limiter;
-    use crate::solver::solver::{Bc, Config, Solver};
 
     /// Smoothly curved, non-uniform grid with the lower boundary on the axis r=0.
     fn curved_grid(ni: usize, nj: usize) -> Grid {
@@ -237,9 +211,7 @@ mod tests {
         }
     }
 
-    /// An acoustic/entropy perturbation introduced in the interior must leave a subsonic domain through the
-    /// characteristic BCs (the residual of the perturbation decays), while it is reflected / trapped less than with
-    /// a fixed free stream. Here: Gaussian pressure pulse, M = 0.5, the perturbation energy must drop by > 90 %
+    /// A perturbation in a subsonic domain must leave through the characteristic BCs: Gaussian pressure pulse at M = 0.5, perturbation energy drops by > 90 %
     /// within a few domain crossing times.
     #[test]
     fn characteristic_farfield_lets_a_pressure_pulse_out() {

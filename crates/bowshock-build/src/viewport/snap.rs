@@ -1,6 +1,5 @@
-//! Snapping of a handle drag (design kit, Snapping): the grid step of a plain drag, the coarse step of Ctrl/Cmd, and with
-//! Shift the catch of the nearest target within 8 screen px. The targets come from the model once at drag start
-//! ([`Rocket::snap_targets`](bowshock_model::Rocket::snap_targets)); this module only decides which one catches.
+//! Snapping of a handle drag (design kit, Snapping): the grid step, the coarse Ctrl/Cmd step, and with Shift the nearest target
+//! within 8 px ([`Rocket::snap_targets`](bowshock_model::Rocket::snap_targets)).
 
 use bowshock_model::{Dim, Target};
 
@@ -9,9 +8,8 @@ pub const CATCH_PX: f32 = 8.0;
 /// Ticks are drawn for targets within this many screen px of the handle.
 pub const TICK_RANGE_PX: f32 = 220.0;
 
-/// The grid step of `dim` in its own unit (metres, radians, or the shape parameter): `grid` is the toolbar's step in metres.
-/// Lengths and positions take the toolbar step (5 mm coarse); diameters and thicknesses a tenth of it (1 mm coarse); angles
-/// 1 degree (15 coarse); the shape parameter 0.01 (0.05 coarse).
+/// The grid step of `dim` in its own unit; `grid` is the toolbar's step in metres. Lengths and positions use it (5 mm coarse),
+/// diameters and thicknesses a tenth (1 mm), angles 1° (15°), the shape parameter 0.01 (0.05).
 pub fn step(dim: Dim, grid: f64, coarse: bool) -> f64 {
     match dim {
         Dim::Cant | Dim::Angle => (if coarse { 15.0_f64 } else { 1.0 }).to_radians(),
@@ -48,9 +46,8 @@ pub fn quantize(value: f64, step: f64) -> f64 {
     }
 }
 
-/// The index of the target that catches `raw`: the nearest within [`CATCH_PX`], where `px_per_unit` converts a value
-/// difference to screen px; ties (within half a pixel) go to the higher priority. A priority-0 target (a motor mount flush
-/// with its tube's end) within reach beats every other, however near.
+/// The index of the target that catches `raw`: nearest within [`CATCH_PX`] (`px_per_unit` converts to px); ties within half a pixel go
+/// to the higher priority. A priority-0 target within reach beats every other.
 pub fn catch(targets: &[Target], raw: f64, px_per_unit: f32) -> Option<usize> {
     let px = |t: &Target| ((t.value - raw).abs() * f64::from(px_per_unit.abs())) as f32;
     let flush = targets.iter().any(|t| t.priority == 0 && px(t) <= CATCH_PX);

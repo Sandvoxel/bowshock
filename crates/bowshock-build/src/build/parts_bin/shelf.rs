@@ -1,22 +1,5 @@
-//! The saved shelf at the foot of the parts bin (design/components/PartsBin, `Saved shelf`): the assemblies of the open document and
-//! of the library as ruled tiles, under the part list. Closed it is one line (`SAVED`, how many it holds); the help for grouping is
-//! that line's tooltip.
-//!
-//! The shelf is a list of [`Section`]s, each a heading over its tiles: `This rocket` (the document's own definitions, in
-//! `Rocket::assemblies()` order) and, under it, `Library` (the files of the assemblies library, by name). An assembly in both is listed
-//! in both. Its body has a bounded height with a scrollbar of its own ([`body_height`]), so the list above keeps its room.
-//!
-//! * **A tile** is a row like the bin's: a small silhouette, the name, a second line (`Stack · 3 parts`) and, at the right of a
-//!   `This rocket` tile, how many instances are placed (`x2`, or `unused`) and, when the library holds a newer version, the mark
-//!   `● update` over it. A press that moves past the drag slop carries a new instance off the shelf (`drag::start_assembly`; from a
-//!   `Library` tile the rocket gets the definition first, in the same undo step); one that does not is a click, which only picks the
-//!   instance up when clicking to place.
-//! * **A drop target.** Over the shelf ([`Message::ShelfHover`], `ctx.over_shelf`) a carried part or instance is *saved*, not
-//!   deleted: the bin's cue says `Drop to save`.
-//! * **The tile menu** (right click) opens inside the bin, at the cursor: `Update` (a newer library version), `Edit`, `Rename` (the
-//!   tile's name becomes a text field; Enter applies, Esc or a click elsewhere in the bin cancels), `Duplicate as new assembly`,
-//!   `Add to my library` (a `This rocket` tile the library lacks) and `Delete`, which on a `This rocket` tile is disabled with the
-//!   hint `Used 2 times` while instances use the assembly and on a `Library` tile deletes the file at once.
+//! The saved shelf at the foot of the parts bin: `This rocket` and `Library` assemblies as ruled tiles in [`Section`]s, one line when closed.
+//! Tiles drag out new instances, a part dropped on the shelf is saved, and a right click opens the tile menu.
 
 use crate::build::{BuildCtx, BuildRef};
 use bowshock_model::{AssemblyDef, AssemblyId, FragmentKind};
@@ -95,9 +78,8 @@ impl MenuRow {
     }
 }
 
-/// The rows of the menu of a tile in section `side`, whose assembly is used by `used` instances of this rocket. `update`: the library
-/// holds a newer version (`Update` comes first). `add`: the library lacks the assembly (`Add to my library`). On a `This rocket` tile
-/// `Delete` is disabled, with the hint `Used 2 times`, while instances use the assembly; on a `Library` tile it always works.
+/// The menu rows of a tile in section `side` used by `used` instances. `update`: a newer library version; `add`: the library lacks
+/// it. `Delete` is disabled (`Used 2 times`) on a `This rocket` tile while in use; on a `Library` tile it always works.
 fn menu_rows(side: Side, used: usize, update: bool, add: bool) -> Vec<MenuRow> {
     let item = |label, action| MenuRow::Item { label, hint: None, action, danger: false, enabled: true };
     let mut rows = Vec::new();
@@ -315,9 +297,8 @@ impl State {
         }
     }
 
-    /// Right click on tile `id` of section `side`: its menu opens at the cursor (window coordinates less the top bar: the bin is the
-    /// window's left column). Nothing opens while a part is in hand. The library is looked at again first, so the menu says what is
-    /// true now.
+    /// Right click on tile `id` of section `side`: its menu opens at the cursor (window coordinates less the top bar). Nothing opens
+    /// while a part is in hand; the library is re-read first.
     pub fn open_menu(&mut self, ctx: &mut BuildCtx<'_>, side: Side, id: AssemblyId) {
         ctx.library.refresh();
         if ctx.drag.in_hand() || def_of(ctx, side, &id).is_none() {

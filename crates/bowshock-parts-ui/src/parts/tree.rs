@@ -1,7 +1,5 @@
-//! The left column: the parts the design needs, by group. Each row is the part's name and requirement, what it costs or how many
-//! products fit, and its status square; the selected row has the accent edge. Hovering a row outlines the part on the profile.
-//! An avionics bay is one row (how many of its components have a source) that opens to its components, indented under it: the bay
-//! is one part of the design, but what you buy or make is its components.
+//! The left column: the parts the design needs by group, with requirement, cost or fit count, and status square; a bay opens
+//! to its components.
 
 use std::collections::BTreeSet;
 

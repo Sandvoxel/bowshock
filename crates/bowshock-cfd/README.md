@@ -809,7 +809,7 @@ implicit df32 rows are 1e-7, not 1e-14: the f32 left-hand side steers the update
 total CD 0.21300 on all three (f32 +0.001 %, df32 -0.000 %), `cd_friction` 0.09003, `cd_base` 0.12257, `cp_base` -0.1226, `y+` max 0.648, each equal to the printed digits;
 through the facade (`crates/bowshock-cfd/tests/viscous.rs::g3_gpu_matches_cpu`, `Analysis` on `Backend::Cpu` and `Backend::Gpu`) the same numbers.
 
-**Wall roughness** (`Viscous::roughness` = equivalent sand grain `ks` in nose diameters, `0` = smooth, bit-identical to before): the cells above the rough wall (the body surface; the base wall and the sting stay smooth) take the Aupoix (2015) "Colebrook" wall state `aupoix_wall(nu, |u_c|, d, ks)` (`turbulence.rs`, mirrored in `src/gpu/turbulence.rs`): `k_w = k_w+ u_tau^2`, `omega_w = min(omega_w+ u_tau^2 / nu, 60 nu / (0.075 d^2))`, `nu_t,w = min(k_w / omega_w, 1e5 nu)`, with `u_tau^2 = (nu + nu_t,w) |u_c| / d` found by 16 fixed-point iterations per cell. The `k` / `omega` ghosts are `2 k_w - k_c`, `2 omega_w - omega_c`, the face eddy viscosity of a no-slip face is `mu_t,w = rho nu_t,w` (`Solver::rough_wall`, read by `viscous::face_mu`; on the GPU `VFlow::rough`), so the discrete wall shear is `(mu + mu_t,w) u_c / d` (also in `bowshock_cfd::engine::run::friction`). The roughness is phased in over the first 8 wall cells (`ks min(1, (i + 1 - wall_i_start) / 8)`). Three things were needed for the solver to converge with it (found on the G2r plate and the ogive-cylinder at Coarse, Mach 0.3-3, 60 um, `ks / d` 6e-4): (1) 4 fixed-point iterations leave the start error of `u_tau^2` (up to `1 + nu_t,w / nu`) unresolved and the plate's residual stuck at 0.5-1 (5 or more converge); (2) on the base wall (cells 1.5e-2 thick against `ks`) the smooth `omega_w` bound is active, `nu_t,w ~ u_tau^2` and the iteration diverges (`mu_t,w / mu` 1e31 in the first step): the rough state is for the body surface only and `nu_t,w` is capped; (3) a roughness that starts as a step at the wall start feeds `k_w` with the low rough `omega_w` into the slip cells ahead of it (a column of `mu_t / mu` 15-45 against 3 smooth) and that column oscillates with period 2 at M 0.9-1.3 (80 000 iterations, stalled): ramps of 2 and 3 cells still do, 4 and 16 do not. Not the cause (tested): lagging the wall state (0.2 under-relaxation), under-relaxing `mu_t`, `lam` x2, the implicit operators (all of them already read the face `mu_t,w`). G2r (`sst_rough_flat_plate_cf`, ignored, G2 plate with `ks = 1e-3 x`, `x = 0.97`; the residual drops 4 orders in 350 iterations): local `cf` 5.409e-3, `ks+` 250, against Mills & Hang (1983) `(3.476 + 0.707 ln(x / ks))^-2.46` = 5.398e-3 (+0.2 %; Schlichting's fully rough formula, 6.272e-3, reads 14 % higher). Transitional trend of `cf(0.97)` (smooth 2.617e-3, `sst_rough_flat_plate_trend`, ignored): `ks/x` 1e-5 (`ks+` 1.8) 2.830e-3, 1e-4 (`ks+` 20.3, `k_w+` 0.36, `omega_w+` 4.73, `nu_t,w/nu` 0.075) 3.553e-3. GPU body check (Coarse ogive-cylinder + transition, `Backend::Gpu`, 60 um): all 13 Mach numbers 0.3-3 end `Stationary` in 4000-10 000 iterations (smooth 4000-5000, 14 050 at M 3), total CD 0.193 (M 0.8) / 0.288 (M 2.3) against 0.142 / 0.258 smooth (friction 0.089 -> 0.139 and 0.057 -> 0.090, base 0.0228 -> 0.0226 and 0.0798 -> 0.0755). The GPU port is checked against the CPU on the rough plate by `sst_rough_plate_state_matches_cpu_{f32,df32}` (same tolerances as the smooth plate; df32 state max 1.7e-7, f32 3.0e-5).
+**Wall roughness** (`Viscous::roughness` = equivalent sand grain `ks` in nose diameters, `0` = smooth, bit-identical to before): the cells above the rough wall (the body surface; the base wall and the sting stay smooth) take the Aupoix (2015) "Colebrook" wall state `aupoix_wall(nu, |u_c|, d, ks)` (`turbulence.rs`, mirrored in `src/gpu/turbulence.rs`): `k_w = k_w+ u_tau^2`, `omega_w = min(omega_w+ u_tau^2 / nu, 60 nu / (0.075 d^2))`, `nu_t,w = min(k_w / omega_w, 1e5 nu)`, with `u_tau^2 = (nu + nu_t,w) |u_c| / d` found by 16 fixed-point iterations per cell. The `k` / `omega` ghosts are `2 k_w - k_c`, `2 omega_w - omega_c`, the face eddy viscosity of a no-slip face is `mu_t,w = rho nu_t,w` (`Solver::rough_wall`, read by `viscous::face_mu`; on the GPU `VFlow::rough`), so the discrete wall shear is `(mu + mu_t,w) u_c / d` (also in `bowshock_cfd::engine::axisymmetric::run::friction`). The roughness is phased in over the first 8 wall cells (`ks min(1, (i + 1 - wall_i_start) / 8)`). Three things were needed for the solver to converge with it (found on the G2r plate and the ogive-cylinder at Coarse, Mach 0.3-3, 60 um, `ks / d` 6e-4): (1) 4 fixed-point iterations leave the start error of `u_tau^2` (up to `1 + nu_t,w / nu`) unresolved and the plate's residual stuck at 0.5-1 (5 or more converge); (2) on the base wall (cells 1.5e-2 thick against `ks`) the smooth `omega_w` bound is active, `nu_t,w ~ u_tau^2` and the iteration diverges (`mu_t,w / mu` 1e31 in the first step): the rough state is for the body surface only and `nu_t,w` is capped; (3) a roughness that starts as a step at the wall start feeds `k_w` with the low rough `omega_w` into the slip cells ahead of it (a column of `mu_t / mu` 15-45 against 3 smooth) and that column oscillates with period 2 at M 0.9-1.3 (80 000 iterations, stalled): ramps of 2 and 3 cells still do, 4 and 16 do not. Not the cause (tested): lagging the wall state (0.2 under-relaxation), under-relaxing `mu_t`, `lam` x2, the implicit operators (all of them already read the face `mu_t,w`). G2r (`sst_rough_flat_plate_cf`, ignored, G2 plate with `ks = 1e-3 x`, `x = 0.97`; the residual drops 4 orders in 350 iterations): local `cf` 5.409e-3, `ks+` 250, against Mills & Hang (1983) `(3.476 + 0.707 ln(x / ks))^-2.46` = 5.398e-3 (+0.2 %; Schlichting's fully rough formula, 6.272e-3, reads 14 % higher). Transitional trend of `cf(0.97)` (smooth 2.617e-3, `sst_rough_flat_plate_trend`, ignored): `ks/x` 1e-5 (`ks+` 1.8) 2.830e-3, 1e-4 (`ks+` 20.3, `k_w+` 0.36, `omega_w+` 4.73, `nu_t,w/nu` 0.075) 3.553e-3. GPU body check (Coarse ogive-cylinder + transition, `Backend::Gpu`, 60 um): all 13 Mach numbers 0.3-3 end `Stationary` in 4000-10 000 iterations (smooth 4000-5000, 14 050 at M 3), total CD 0.193 (M 0.8) / 0.288 (M 2.3) against 0.142 / 0.258 smooth (friction 0.089 -> 0.139 and 0.057 -> 0.090, base 0.0228 -> 0.0226 and 0.0798 -> 0.0755). The GPU port is checked against the CPU on the rough plate by `sst_rough_plate_state_matches_cpu_{f32,df32}` (same tolerances as the smooth plate; df32 state max 1.7e-7, f32 3.0e-5).
 
 What is covered: `Scheme::Explicit` and `Scheme::Implicit`, laminar and SST, with and without the solid block. The no-slip walls are those of `bowshock_cfd::viscous::Walls`
 (the domain `jmin` wall from `wall_i_start`, the body surface from `wall_i_start`, every base-wall face, the sting surface), applied at all four mirror sites
@@ -1084,22 +1084,22 @@ What still applies (`cargo run --release -p bowshock-cfd --example luma_issues`)
 * **Speed.** The remaining gap to the old hand-written kernels (14 launches per step against ~7, and the traffic of the padded record and the fluxes) is small in
   f32; in double-float it is the arithmetic: the flux kernels are 700-operation `Df32` expressions.
 
-# 3D Euler solver (`gas3`, `grid3`, `flux3`, `bc3`, `solver3`, `implicit3`; GPU `gpu/body3.rs`, `gpu/implicit3.rs`)
+# 3D Euler solver (`gas3`, `grid3`, `flux3`, `bc3`, `solver3`, `implicit3`; GPU `gpu/three_d/body.rs`, `gpu/three_d/implicit.rs`)
 
 The 3D Euler stability solver of the bowshock plan: the finite-volume scheme of the axisymmetric solver on a Cartesian hexahedral grid of the half
 domain around a sting-mounted body with thick fins, f64 on the CPU and the same code in Luma array ops on the GPU (f32 and double-float). It gives
 normal force and centre of pressure at incidence (`bowshock_cfd::engine::{case3, run3, gpu3}`, `Analysis::run_lift`); the 2D solver stays the drag source.
 
 ```
-crates/bowshock-cfd/src/gas3.rs         Cons3 / Prim3 = [rho, rho u, rho v, rho w, E] / [rho, u, v, w, p], physical flux, reflection, free stream
-crates/bowshock-cfd/src/grid3.rs        Grid3: nodes, i / j / k faces (area vector, centroid), volumes, SolidBox, `revolve`
-crates/bowshock-cfd/src/flux3.rs        MUSCL (limited in the face's cylindrical frame, `face_rot`), HLLC, Rusanov, shock blend, low-Mach
-crates/bowshock-cfd/src/bc3.rs          characteristic far field, static-pressure outflow
-crates/bowshock-cfd/src/solver3.rs      Solver3: ghost fill, face fluxes, cell residual, local dt, SSP-RK3 (Scheme3::Explicit)
-crates/bowshock-cfd/src/implicit3.rs    three-factor approximate-factorisation scheme (Scheme3::Implicit), 5x5 Jacobians, block Thomas
-crates/bowshock-cfd/src/gpu/body3.rs    LazySolver3: the explicit scheme in array ops; GpuSolver3 (mod.rs) is the precision-independent handle
-crates/bowshock-cfd/src/gpu/implicit3.rs  the implicit scheme in array ops (5x5 blocks as 25 arrays, `solve_block_tridiagonal_parts::<25, 5>`)
-crates/bowshock-cfd/src/engine/grid3.rs  the mesher (Grid3Params, Fins3, body_grid3): axisymmetric sting grid revolved, one-cell-thick fin layers
+crates/bowshock-cfd/src/solver/three_d/gas.rs         Cons3 / Prim3 = [rho, rho u, rho v, rho w, E] / [rho, u, v, w, p], physical flux, reflection, free stream
+crates/bowshock-cfd/src/three_d/grid.rs        Grid3: nodes, i / j / k faces (area vector, centroid), volumes, SolidBox, `revolve`
+crates/bowshock-cfd/src/solver/three_d/flux.rs        MUSCL (limited in the face's cylindrical frame, `face_rot`), HLLC, Rusanov, shock blend, low-Mach
+crates/bowshock-cfd/src/solver/three_d/bc.rs          characteristic far field, static-pressure outflow
+crates/bowshock-cfd/src/solver/three_d/solver.rs      Solver3: ghost fill, face fluxes, cell residual, local dt, SSP-RK3 (Scheme3::Explicit)
+crates/bowshock-cfd/src/solver/three_d/implicit.rs    three-factor approximate-factorisation scheme (Scheme3::Implicit), 5x5 Jacobians, block Thomas
+crates/bowshock-cfd/src/gpu/three_d/body.rs    LazySolver3: the explicit scheme in array ops; GpuSolver3 (mod.rs) is the precision-independent handle
+crates/bowshock-cfd/src/gpu/three_d/implicit.rs  the implicit scheme in array ops (5x5 blocks as 25 arrays, `solve_block_tridiagonal_parts::<25, 5>`)
+crates/bowshock-cfd/src/engine/three_d/grid.rs  the mesher (Grid3Params, Fins3, body_grid3): axisymmetric sting grid revolved, one-cell-thick fin layers
 ```
 
 ## Conventions
@@ -1152,7 +1152,7 @@ sensor; `sub_iters` defect-correction passes against `I - dt J_i - dt J_j - dt J
 finite-difference Jacobian at the kink of the characteristic branch switch destabilised the GPU left-hand side at CFL ~ 6, ANF M 2.48 nk 48: a far-field corner
 cell lost its pressure and the run froze with a constant residual), slip wall and symmetry planes `T = I - 2 n n^T`, the axis `T = 0` (its faces have no area, so the block that `T` multiplies is zero).
 
-* **Diagonalised line solve (`ImplicitParams::line_solve = LineSolve3::DiagonalCorrected`, selected by `Numerics3::auto`; `Block` is the default of `ImplicitParams::DEFAULT`).** Per cell the factor `I - dt J_d` becomes `T (I + dt delta Lambda) T^-1` (`implicit3/diag3.rs`, GPU `DiagFac3` / `Eig` in `gpu/implicit3.rs`): five scalar tridiagonal solves per line, and one defect-correction pass against the block operator. ANF level 0, f32, `cfl_max` 10, RTX 3090: step 3151 -> 1935 us, same iterations and CN (within 0.01 %) as `Block`, 1.56x to the stop rule. One diagonal pass without the correction settles 0.25 % off at M 0.8 and is not offered. The tangent pair of the eigensystem breaks ties towards the lower axis within 1e-4 on CPU and GPU. **The f64 CPU solver diverges with this scheme at `cfl_max` 10 on the tiny test grid (alpha 0 and -2 at M 2; stable at `cfl_max` 5)**; see ISSUES #20.
+* **Diagonalised line solve (`ImplicitParams::line_solve = LineSolve3::DiagonalCorrected`, selected by `Numerics3::auto`; `Block` is the default of `ImplicitParams::DEFAULT`).** Per cell the factor `I - dt J_d` becomes `T (I + dt delta Lambda) T^-1` (`implicit3/diag3.rs`, GPU `DiagFac3` / `Eig` in `gpu/three_d/implicit.rs`): five scalar tridiagonal solves per line, and one defect-correction pass against the block operator. ANF level 0, f32, `cfl_max` 10, RTX 3090: step 3151 -> 1935 us, same iterations and CN (within 0.01 %) as `Block`, 1.56x to the stop rule. One diagonal pass without the correction settles 0.25 % off at M 0.8 and is not offered. The tangent pair of the eigensystem breaks ties towards the lower axis within 1e-4 on CPU and GPU. **The f64 CPU solver diverges with this scheme at `cfl_max` 10 on the tiny test grid (alpha 0 and -2 at M 2; stable at `cfl_max` 5)**; see ISSUES #20.
 * **`cfl_max` 10 for every Mach number** (`Numerics3::auto`; the 2D value is 30 subsonic / 20 supersonic): the three-factor scheme diverged on the coarse ANF
   grid once the ramp passed about 15 (it did at `cfl_max` 20 and 30; 10 and 5 converge). If a finer grid diverges at 10 as well, drop to 5; the plan's
   last resort is to treat the k direction point-implicit (k Jacobians on the diagonal only).
@@ -1225,7 +1225,7 @@ the i factor on transposed arrays (i solve 0.45 ms, step 10.9 -> 5.4 ms). Luma 1
 level 0, M 2, 2 degrees (`converge3d`, df32): 345 iterations, 2.2 s; `sub_iters` 1 needs 398 iterations and the same 2.2 s, so it stays 2. Launches per step: tiny
 case explicit 33 (f32) / 30 (df32).
 
-**P2 pass (ISSUES.md #18).** Two changes to the left-hand side of `implicit3.rs`, no change of the result (the ANF sweep M 0.79 / 1.99 / 2.48 at 2 and 6 degrees: same
+**P2 pass (ISSUES.md #18).** Two changes to the left-hand side of `solver/three_d/implicit.rs`, no change of the result (the ANF sweep M 0.79 / 1.99 / 2.48 at 2 and 6 degrees: same
 iteration counts, CN within 3e-9, x_cp within 4e-9 calibers): the blocks `lo`, `d`, `up` of the three factors are not evaluated (the 75-array assembly kernels,
 0.84 ms, are gone; `SolveParts` computes them from the face matrices where it reads a cell), and the first defect-correction pass is `N_i (X - dU) + N_j (Y - dU)`
 from the intermediates of the solves with the products `N_d z` in flux-difference form (two kernels over the face matrices instead of three block products). Profile of
@@ -1241,7 +1241,7 @@ gpuq/gpuq submit --host local -- cargo test --release -p bowshock-cfd --test eul
 gpuq/gpuq submit --host local -- cargo run --release -p bowshock-cfd --example lift3d -- --case anf --level 0 --precision df32 --bench 200
 ```
 
-### The S1 topologies on the GPU (stage S2: `gpu/body3.rs`, `gpu/implicit3.rs`, `tests/s2.rs`, `examples/{bench3,cfl_scan,sector_vs_half}.rs`)
+### The S1 topologies on the GPU (stage S2: `gpu/three_d/body.rs`, `gpu/three_d/implicit.rs`, `tests/s2.rs`, `examples/{bench3,cfl_scan,sector_vs_half}.rs`)
 
 The GPU solver mirrors the CPU `Solver3` on the S1 grids (`Grid3`: per-cell parts, axis runs, `Symmetry::{Half, Sector, Wedge}`) expression by expression:
 
@@ -1310,9 +1310,9 @@ Device memory of the sector in f32 with the diagonal scheme against its size (`n
 0.18 GB fixed: the Euler step alone needs 2.3 kB per cell with the block scheme and df32 3.0 kB, more than the 0.6-1.0 kB of DESIGN3D E, and a 1.7 M-cell half domain is 3.5 GB before any viscous or SST array.
 `gpuq/gpumem -- CMD` measures any command the same way.
 
-### The 3D viscous kernels on the GPU (stage S5a: `gpu/viscous3.rs`, `tests/s5a_visc.rs`)
+### The 3D viscous kernels on the GPU (stage S5a: `gpu/three_d/viscous.rs`, `tests/s5a_visc.rs`)
 
-Port of `viscous3.rs` (read its module header: the ghost in the plane of the face, the reflected gradient across symmetry planes, the wall ghost `(rho, -u, -v, -w, p)`, the eddy viscosity of a no-slip face
+Port of `solver/three_d/viscous.rs` (read its module header: the ghost in the plane of the face, the reflected gradient across symmetry planes, the wall ghost `(rho, -u, -v, -w, p)`, the eddy viscosity of a no-slip face
 `2 mu_t,w - mu_t`), expression by expression, kernel level only (not in `GpuSolver3`'s step yet; `GpuSolver3::set_viscous` builds the host data, `LazySolver3::viscous_probe3` runs the kernels on a given padded state):
 
 * `VGeo3`: the host-built face data of the three families (`face_dirs`: `e`, `1/d`, flux mask `d != 0`; `face_cells`: the Green-Gauss mask, the ghost and wall flags of each side, no-slip), uploaded once.
@@ -1328,13 +1328,13 @@ on the box): f32 at most 7e-6 (the wedge cell gradient; every other quantity 1e-
 
 Kernels alone (`bench3 --viscous`, one evaluation of the laminar viscous residual of the current state: cell pass, the three face families, the residual, the face spectral radii; padded state evaluated beforehand;
 RTX 3090): wedge 156 x 140 x 1 f32 7 launches / 53 us, df32 7 / 249 us; sector 210 x 70 x 18 (264 600 cells) f32 7 / 238 us, df32 9 / 884 us (the implicit Euler steps of the table above are 186-357 us and
-1.6-2.6 ms). Device memory of the process with the viscous face data allocated: wedge 123 / 209 MiB (f32 / df32, step 97 / 187), sector 969 / 1 150 MiB (step 969 / 1 134). One fusion cut, `viscous3.rs:304`
+1.6-2.6 ms). Device memory of the process with the viscous face data allocated: wedge 123 / 209 MiB (f32 / df32, step 97 / 187), sector 969 / 1 150 MiB (step 969 / 1 134). One fusion cut, `solver/three_d/viscous.rs:304`
 (the face energy flux): `1537 inlined operations > 1536` (f32; df32 adds two `recomputations of an expression cost more than storing it` cuts); harmless here (one extra launch). [INFERENCE: a `cache()` of the
 face gradient record removes it; not tried, for S5b to decide with the whole step in view.]
 
-### The 3D SST update on the GPU (stage S5a: `gpu/turbulence3.rs`, `tests/s5a_turb.rs`)
+### The 3D SST update on the GPU (stage S5a: `gpu/three_d/turbulence.rs`, `tests/s5a_turb.rs`)
 
-Port of `turbulence3.rs` (written by the `GpuTurb3` agent in the worktree `gpu3d-turb`, merged), kernel level only: `TurbModel3<N>` with `Sst3` (`N` = 2; the lists of scalars are written for `N` as on the CPU), `wall_state_pass3`
+Port of `solver/three_d/turbulence.rs` (written by the `GpuTurb3` agent in the worktree `gpu3d-turb`, merged), kernel level only: `TurbModel3<N>` with `Sst3` (`N` = 2; the lists of scalars are written for `N` as on the CPU), `wall_state_pass3`
 (Reichardt inversion with its fixed 8 Newton steps, the Aupoix state with its fixed 16 steps, per-cell `ks`; run on the gathered wall cells only, `take` / `put`: in df32 the transcendental iterations on all cells cost
 as much as the rest of the update), `scalar_gradients3`, `blends3`, `face_data3`, `cell_terms3` (four `staged3` groups), `solve_and_update3` (the three scalar tridiagonal line solves of Luma's parts solver, one launch per
 direction, no k line when `skip_k`, solid rows identity, a ghost that follows its cell adds nothing to the diagonal) and `turbulence_update3`; the wall distance is computed on the host (`walldist3`) and uploaded.
@@ -1357,7 +1357,7 @@ the arguments of F1 and F2 are capped at 1e3 as in the 2D `turbulence.rs`; the p
 (`kappa = 1/U_r^2 - 1/c^2`, `a = (1, u, v, w, H)`, `g = (gamma - 1)(q^2/2, -u, -v, -w, 1)`, `U_r = clamp(|u|, ur_min, c)`, `kappa = 0` and so `P = I` where `U_r = c`: no branch is needed), so `P x` costs a dot product
 and five multiply-adds per cell, never a 25-array block.
 
-* **Block path** (`gpu/implicit3.rs`): (1) `factor3`: the diagonal starts from `P` instead of `Blk5::eye()` (25 products `kappa a_i g_j`, added like the wedge source block of S2); (2) `implicit_step3`, `approx_factor3_parts`: the
+* **Block path** (`gpu/three_d/implicit.rs`): (1) `factor3`: the diagonal starts from `P` instead of `Blk5::eye()` (25 products `kappa a_i g_j`, added like the wedge source block of S2); (2) `implicit_step3`, `approx_factor3_parts`: the
   sweeps become `(P - dt J_i) X = dt R`, `(P - dt J_j) dU = P X`, `(P - dt J_k) dU = P dU`, i.e. a `P` application between the three solves; (3) `n_apply3` / the defect residual use `P dU` instead of `dU`
   (`b - (P - dt J_i - dt J_j - dt J_k) dU0`); (4) the face dissipation `abs_jacobian_f5` becomes `abs_jacobian_pc3`: the Roe state, `M = P^-1 A`, three entropy-fixed `|lambda|` (`u_n`, `u' +- c'`), the
   quadratic polynomial in `M` and `P |M|`: three more 5x5 products per face and direction (`Blk5::mm` has the lazy `E::{Z, O, A}` algebra for it; `P` and `P^-1` are `I + rank one`, so two of the three products

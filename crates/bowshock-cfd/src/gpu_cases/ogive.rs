@@ -1,13 +1,12 @@
-//! Tangent-ogive + cylinder case on the GPU: runners for the CPU reference and the GPU solver (same grid, same
-//! `Config` from `bowshock_cfd::cases::ogive::OgiveCase`, same stopping criteria), the wall post-processing of
-//! `bowshock_cfd::cases::ogive` (copied: it is private there) and CPU/GPU comparison metrics.
+//! Tangent-ogive + cylinder case on the GPU: CPU reference and GPU runners (same grid, `OgiveCase` `Config`, stopping criteria), the wall post-processing of
+//! `bowshock_cfd::cases::ogive` (copied: private there) and CPU/GPU comparison metrics.
 
 use crate::cases::ogive::OgiveCase;
 use crate::engine::result::WallPoint;
 use crate::gpu_cases::run::{cpu_loop, field_diff, gpu_loop, Run};
-use crate::solver::gas::cons_to_prim;
+use crate::solver::axisymmetric::gas::cons_to_prim;
+use crate::solver::axisymmetric::grid::Grid;
 use crate::solver::gpu::{Precision, Result};
-use crate::solver::grid::Grid;
 
 /// Wall and integral results of a converged (or stopped) ogive state.
 pub struct Post {

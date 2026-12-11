@@ -1,6 +1,5 @@
-//! Packs the bundled catalogue, `data/motors` in the `bowshock-data` submodule, into `$OUT_DIR/thrustcurve.bin` for
-//! `src/db.rs` to embed. The reading and packing code is the library's own (`src/raw.rs` and what it uses, included as modules),
-//! so the file format exists once. Cargo reruns this when anything under `data/motors` changes.
+//! Packs the bundled catalogue (`data/motors`) into `$OUT_DIR/thrustcurve.bin` for `src/db.rs` to embed,
+//! reusing the library's own `src/raw.rs` modules so the format exists once.
 
 // The library's modules are included whole; this build script uses a part of each.
 #![allow(dead_code)]

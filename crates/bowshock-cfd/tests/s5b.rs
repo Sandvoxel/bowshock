@@ -1,15 +1,13 @@
-//! Stage S5b: the viscous (and SST) 3D step on the GPU against the CPU `Solver3` with `set_viscous`, in the pattern of `euler3d.rs`: the same grid and state,
-//! `n` iterations from the free stream, `max |dU| / (1 + |U|)` of the conserved state (and, for SST, of `k`, `omega`, `mu_t`) against the f64 CPU.
-//! Tiny grids, f32 and df32, explicit scheme and the implicit block scheme. The diagonal line solve of a viscous run is not ported (a wedge runs on `Block`).
-//! `cargo test --release -p bowshock-cfd --test s5b -- --nocapture` (through gpuq).
+//! The viscous (and SST) 3D step on the GPU against the CPU `Solver3` with `set_viscous`, as in `euler3d.rs`: `max |dU| / (1 + |U|)` of the state (and `k`, `omega`, `mu_t` for SST) after `n` iterations from the free stream on tiny grids, f32 and df32, explicit and implicit block.
+//! The diagonal line solve of a viscous run is not ported (a wedge runs on `Block`); `cargo test --release -p bowshock-cfd --test s5b -- --nocapture` (through gpuq).
 
-use bowshock_cfd::solver::gas3::{freestream3, Cons3};
 use bowshock_cfd::solver::gpu::Staging;
-use bowshock_cfd::solver::grid3::{Grid3, Part, SolidBox};
 use bowshock_cfd::solver::implicit_params::{ImplicitParams, LineSolve3};
 use bowshock_cfd::solver::limiter::Limiter;
-use bowshock_cfd::solver::solver3::{Config3, Scheme3, Solver3};
 use bowshock_cfd::solver::sst::{Turbulence, Viscous};
+use bowshock_cfd::solver::three_d::gas::{freestream3, Cons3};
+use bowshock_cfd::solver::three_d::grid::{Grid3, Part, SolidBox};
+use bowshock_cfd::solver::three_d::solver::{Config3, Scheme3, Solver3};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// A `10 x 8 x 6` box of cubes (a slightly sheared grid) with a no-slip block on the floor and a thin dead block: `j = 0` is the slip floor of the domain, `k`
@@ -196,9 +194,8 @@ fn low_mach_block_matches_cpu() {
     report("S5b low-Mach preconditioning (10 x 8 x 6 box, no-slip block, dead block), 30 iterations from the free stream", &rows);
 }
 
-/// DDADI and the dissipation boost on the viscous block scheme (`ImplicitParams::ddadi`, `lhs_dis_boost`): the laminar box (three directions, no-slip block and dead block cut the
-/// lines, static-pressure outflow) at Mach 0.3 and 2, `omega` 1 and 0.5 with the boost 0.35 and the boost alone, a steep ramp (CFL 3 -> 20; the boost-only rows, whose plain factors cannot take it, CFL 1 -> 4.3) so that the factorisation error is large;
-/// and Mach 0.1 with the low-Mach preconditioning (`D` between the factors where `P` stood). 30 iterations from the free stream, the targets of the plain block scheme.
+/// DDADI and the dissipation boost on the viscous block scheme (`ImplicitParams::ddadi`, `lhs_dis_boost`): the laminar box at Mach 0.3 and 2, `omega` 1 and 0.5 with boost 0.35 and the boost alone, a steep ramp (CFL 3 -> 20; boost-only rows 1 -> 4.3),
+/// and Mach 0.1 with the low-Mach preconditioning; 30 iterations from the free stream, the targets of the plain block scheme.
 #[test]
 fn ddadi_block_matches_cpu() {
     let g = box_grid();
@@ -229,16 +226,15 @@ fn ddadi_block_matches_cpu() {
     report("S5b DDADI and dissipation boost (10 x 8 x 6 box, no-slip block, dead block), 30 iterations from the free stream", &rows);
 }
 
-/// The viscous single-cell wedge of an axisymmetric body (`Case3::wedge_of`, the G3 ogive-cylinder at Mach 0.5, level 0, SST, the 2D case's numerics: block lines,
-/// the low-Mach correction and preconditioning, characteristic outflow; the body surface is `Grid3::wall_j0`, a no-slip wall of a viscous run) after 20 iterations:
-/// the swirl projection, the tangential wall speed, the no-slip `j = 0` ghost and its Jacobian, `P` with two factors.
+/// The viscous single-cell wedge of the G3 ogive-cylinder (`Case3::wedge_of`, Mach 0.5, level 0, SST, the 2D case's numerics) after 20 iterations: the swirl projection, the tangential wall speed,
+/// the no-slip `j = 0` ghost and its Jacobian, and `P` with two factors.
 #[test]
 fn viscous_wedge_matches_cpu() {
-    use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-    use bowshock_cfd::engine::case::Case;
-    use bowshock_cfd::engine::case3::Case3;
-    use bowshock_cfd::solver::solver::Scheme;
-    use bowshock_cfd::solver::solver3::RansOpts3;
+    use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+    use bowshock_cfd::engine::axisymmetric::case::Case;
+    use bowshock_cfd::engine::three_d::case::Case3;
+    use bowshock_cfd::solver::axisymmetric::solver::Scheme;
+    use bowshock_cfd::solver::three_d::solver::RansOpts3;
     use bowshock_cfd::{Atmosphere, Wake};
 
     let air = Atmosphere::Isa { altitude_m: 0.0 }.state().unwrap();
@@ -260,7 +256,10 @@ fn viscous_wedge_matches_cpu() {
         s.cfg.low_mach = n.low_mach;
         s.cfg.first_order_iters = n.first_order_iters;
         let visc = case.viscous.map(|v| Viscous { turbulence, ..v });
-        s.set_viscous_with(visc, RansOpts3 { pressure_outflow: n.outflow == bowshock_cfd::solver::solver::Bc::PressureOutflow, ..RansOpts3::default() });
+        s.set_viscous_with(
+            visc,
+            RansOpts3 { pressure_outflow: n.outflow == bowshock_cfd::solver::axisymmetric::solver::Bc::PressureOutflow, ..RansOpts3::default() },
+        );
         s.restart_ramp();
         s
     };
@@ -273,14 +272,12 @@ fn viscous_wedge_matches_cpu() {
     report("S5b viscous wedge (G3 ogive-cylinder, level 0), 20 iterations from the free stream", &rows);
 }
 
-/// The motor jet on the wedge (`Case3::wedge` with `with_motor`: the ANF body, the nozzle rows of the base-wake grid, two columns of `Part::Jet` cells ahead of the base whose
-/// `+i` faces are an inflow of the jet state): the exit-face stencil `(jet, jet, p0, p1)`, the jet state kept in the jet cells, the implicit factor without wall Jacobian and
-/// sub-diagonal at the exit, and the viscous / scalar ghost of the jet (SST: `mu(T_jet)`, `rho_jet k / omega`, the gradient of the fluid cell behind it). 30 iterations from the free
-/// stream against the f64 CPU, Euler and SST, explicit and block.
+/// The motor jet on the wedge (`Case3::wedge` with `with_motor`: two columns of `Part::Jet` cells ahead of the base whose `+i` faces are an inflow of the jet state): the exit-face stencil, the jet state kept in the jet cells,
+/// the implicit factor at the exit, and the viscous / scalar ghost of the jet; 30 iterations from the free stream against the f64 CPU, Euler and SST, explicit and block.
 #[test]
 fn motor_jet_wedge_matches_cpu() {
-    use bowshock_cfd::engine::case3::Case3;
     use bowshock_cfd::engine::meshing::Jet;
+    use bowshock_cfd::engine::three_d::case::Case3;
 
     let make = |turbulence: Option<Turbulence>, explicit: bool| -> Solver3 {
         let jet = Jet { r_exit: 0.25, state: [0.5, 2.0, 0.0, 0.5], turb: [1e-4, 10.0] };
@@ -305,8 +302,8 @@ fn motor_jet_wedge_matches_cpu() {
 
 /// [`host`] with isothermal no-slip walls at `T_w / T_inf = t_wall` (`RansOpts3::wall_thermal`).
 fn host_isothermal(grid: &Grid3, mach: f64, scheme: Scheme3, v: Viscous, t_wall: f64) -> Solver3 {
-    use bowshock_cfd::solver::solver3::RansOpts3;
     use bowshock_cfd::solver::sst::WallThermal;
+    use bowshock_cfd::solver::three_d::solver::RansOpts3;
     let low_mach = matches!(scheme, Scheme3::Implicit(p) if p.low_mach_precond);
     let cfg = Config3 { freestream: freestream3(mach, 0.0), cfl: 0.5, limiter: Limiter::VanAlbada, first_order_iters: 5, low_mach, scheme };
     let mut s = Solver3::new(grid.clone(), cfg);
@@ -314,9 +311,8 @@ fn host_isothermal(grid: &Grid3, mach: f64, scheme: Scheme3, v: Viscous, t_wall:
     s
 }
 
-/// Isothermal walls (`WallThermal::Isothermal`: the viscous ghost `2 T_w - T`, the wall viscosity `mu(T_w)`, the law of the wall at the wall temperature) on the box of the
-/// laminar and SST runs: the wall at 0.8 `T_inf` under the Mach 0.3 flow (heat to the wall) and at 1.2 under the Mach 2 flow (both signs, the stagnation temperature 1.8), explicit
-/// and implicit block, 30 iterations from the free stream, the targets of the adiabatic rows.
+/// Isothermal walls (`WallThermal::Isothermal`: ghost `2 T_w - T`, wall viscosity `mu(T_w)`, law of the wall at the wall temperature) on the laminar and SST boxes: 0.8 `T_inf` under Mach 0.3 and 1.2 under Mach 2,
+/// explicit and implicit block, 30 iterations from the free stream, the targets of the adiabatic rows.
 #[test]
 fn isothermal_box_matches_cpu() {
     let g = box_grid();
@@ -336,10 +332,10 @@ fn isothermal_box_matches_cpu() {
     report("S5b isothermal viscous box (10 x 8 x 6, no-slip block, dead block), 30 iterations from the free stream", &rows);
 }
 
-/// [`host`] with a prescribed transition at `x_tr` on the body walls (`RansOpts3::transition`, `bowshock_cfd::solver::transition3`).
+/// [`host`] with a prescribed transition at `x_tr` on the body walls (`RansOpts3::transition`, `bowshock_cfd::solver::three_d::transition`).
 fn host_transition(grid: &Grid3, mach: f64, scheme: Scheme3, v: Viscous, x_tr: f64) -> Solver3 {
-    use bowshock_cfd::solver::solver3::RansOpts3;
-    use bowshock_cfd::solver::transition3::Transition;
+    use bowshock_cfd::solver::three_d::solver::RansOpts3;
+    use bowshock_cfd::solver::three_d::transition::Transition;
     let low_mach = matches!(scheme, Scheme3::Implicit(p) if p.low_mach_precond);
     let cfg = Config3 { freestream: freestream3(mach, 0.0), cfl: 0.5, limiter: Limiter::VanAlbada, first_order_iters: 5, low_mach, scheme };
     let mut s = Solver3::new(grid.clone(), cfg);
@@ -347,9 +343,8 @@ fn host_transition(grid: &Grid3, mach: f64, scheme: Scheme3, v: Viscous, x_tr: f
     s
 }
 
-/// Prescribed transition (`transition3`): the walls of the block upstream of `x_tr = 0.4` (the left column of its top face and its left side) are laminar (`mu_t = 0`, no production,
-/// the plain resolved-wall state, the strain of the velocity gradient), the rest turbulent; the cells take the property of their nearest wall face. The state and `k`, `omega`, `mu_t` after
-/// 30 iterations from the free stream on the GPU against the CPU, explicit and implicit block, two Reynolds numbers (the first cell of the block walls at a small and at a large `y+`).
+/// Prescribed transition (`solver::three_d::transition`): the walls of the block upstream of `x_tr = 0.4` are laminar (`mu_t = 0`, no production), the rest turbulent, the cells taking the property of their nearest wall face;
+/// state, `k`, `omega`, `mu_t` after 30 iterations GPU against CPU, explicit and implicit block, two Reynolds numbers (small and large first-cell `y+`).
 #[test]
 fn transition_box_matches_cpu() {
     let g = box_grid();

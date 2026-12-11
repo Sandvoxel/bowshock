@@ -129,9 +129,8 @@ fn inertia_is_the_parallel_axis_sum_and_the_propellant_part_falls_as_it_burns() 
     });
 }
 
-/// A cluster's motors are off the stage axis: the stage's inertia gains `m r^2` about the long axis and `m r^2 / 2` about a transverse one
-/// (the parallel-axis terms of the motors' mean squared offset), while the motor's own cylinder terms and the CG are what a lone motor on the axis
-/// of the same total mass has. The propellant's share of the offset term burns away with it.
+/// A cluster's motors are off the stage axis: the stage's inertia gains `m r^2` about the long axis and `m r^2 / 2` about a transverse one,
+/// the propellant's share of the offset term burning away with it.
 #[test]
 fn a_clusters_offset_motors_add_the_parallel_axis_terms_and_the_propellant_part_burns_off() {
     let lone = with_ctx(vehicle(), |ctx| (ctx.mass_props(-5.0, 0), ctx.mass_props(10.0, 0)));
@@ -247,10 +246,8 @@ fn the_step_limit_tracks_the_pitch_frequency() {
 
 #[test]
 fn positive_cant_turns_the_body_right_handed_about_the_nose_clockwise_seen_from_behind() {
-    // Fin roll angle 0 is +Y and increases towards +X seen from behind (clockwise). A positive cant swings each fin's chord
-    // towards -tangent, so the air streaming along +Z (nose to tail) pushes the fin towards +tangent, the way its angle
-    // increases: a moment about the nose direction in the right-handed sense (thumb to the nose, fingers clockwise seen from
-    // behind). The body angular acceleration about its x axis (along the nose) is therefore positive.
+    // Fin roll angle 0 is +Y and increases towards +X seen from behind (clockwise); positive cant swings the chord towards -tangent,
+    // so the air along +Z pushes the fin the way its angle increases: a positive body angular acceleration about x.
     let cant_eval = |cant: f64, w: f64| {
         let mut v = vehicle();
         v.fin_sets[0].cant = cant;

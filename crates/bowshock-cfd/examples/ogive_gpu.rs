@@ -1,11 +1,5 @@
-//! GPU vs CPU tangent-ogive-cylinder validation, mirroring the CPU `ogive` bin: M = 1.98, fineness-ratio-3
-//! tangent ogive + cylinder (Perkins & Jorgensen, NACA RM A54H23, Table I(a)), coarse/medium/fine grids. The GPU solver
-//! runs in extended precision (default, double-float).
-//!
-//! Usage: `cargo run --release -p bowshock-cfd --example ogive_gpu [-- --quick] [--limiter minmod|vanalbada] [--chunk K] [--no-bench]
-//!         [--mach M]`
-//! `--quick` runs only the coarse and medium grids; `--chunk` is the number of iterations recorded between two
-//! synchronisations (default 50, max 256). Output: `out/gpu_ogive/`.
+//! GPU vs CPU tangent-ogive-cylinder validation mirroring the CPU `ogive` example: M = 1.98, fineness 3 (Perkins & Jorgensen, NACA RM A54H23), three grids, the GPU in double-float; output `out/gpu_ogive/`.
+//! `cargo run --release --example ogive_gpu [-- --quick] [--limiter minmod|vanalbada] [--chunk K (iterations between syncs, default 50, max 256)] [--no-bench] [--mach M]`
 
 use bowshock_cfd::cases::ogive::{perkins_jorgensen as pj, wall_cp_at, OgiveCase};
 use bowshock_cfd::gpu_cases::ogive::{compare, run_cpu, run_gpu, Compare, OgiveRun};
@@ -140,7 +134,7 @@ fn main() {
         let name = GRID_NAMES[lv as usize];
         let cpu = run_cpu(&case);
         let gpu = run_gpu(&case, chunk, Precision::Extended).expect("GPU run (extended)");
-        let fs = bowshock_cfd::solver::gas::freestream(mach);
+        let fs = bowshock_cfd::solver::axisymmetric::gas::freestream(mach);
         let cmp = compare(&case, &fs, &gpu, &cpu);
         println!(
             "  {name:6} {ni}x{nj}: CPU {} it ({:.1} s, {}, {:.1} orders) | GPU {} it stop / {} exec ({:.2} s, {}, {:.1} orders)",

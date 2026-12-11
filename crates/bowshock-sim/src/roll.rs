@@ -1,36 +1,21 @@
-//! Roll–pitch coupling: the pitch natural frequency of the rocket and the check of the spin rate against it.
-//!
-//! Canted fins spin the rocket up ([`crate::Aero::roll`]: Barrowman 1967, Niskanen 2009 section 3.2.3). A rocket that spins at
-//! the rate of its own pitch oscillation couples the two motions: any small asymmetry (a bent fin, a CG off the axis, a thrust
-//! misalignment) then feeds the pitch oscillation every turn, and the angle of attack can grow until the spin leaves the
-//! resonance ("roll lock-in", "roll resonance"; Nielsen, *Missile Aerodynamics*, McGraw-Hill, 1960, the chapter on the coupling
-//! of rolling with pitching and yawing). Bowshock's aerodynamics are axisymmetric, so the flight model itself carries no such
-//! asymmetry and shows no growth: [`roll_resonance`] only reports *that and when* the spin rate meets the pitch frequency, so the
-//! user can judge the risk of a real, imperfect rocket.
+//! Roll-pitch coupling: the pitch natural frequency and the check of the spin rate against it (roll resonance, Nielsen 1960).
+//! The flight model is axisymmetric, so [`roll_resonance`] only reports that and when the spin meets the pitch frequency.
 
 use std::f64::consts::TAU;
 
-/// How near the spin rate must come to the pitch frequency, as a fraction of it, to count as approaching resonance. A heuristic
-/// of Bowshock (the width of the resonance depends on the damping and on the asymmetry, which the model does not have), wide
-/// enough that a spin that settles beside the pitch frequency is flagged and a spin far above or below it is not.
+/// How near the spin rate must come to the pitch frequency, as a fraction of it, to count as approaching resonance: a Bowshock heuristic
+/// (the true width depends on damping and asymmetry, which the model lacks).
 pub const RESONANCE_BAND: f64 = 0.15;
 
 /// Spin below this rate (rad/s, a tenth of a turn per second) is not a spin: only a crossing is reported then, never an approach.
 pub const MIN_SPIN_RATE: f64 = 0.1 * TAU;
 
-/// A pitch oscillation slower than this (rad/s, a period of two seconds) is not resonance material: near apogee the dynamic
-/// pressure, and with it the pitch frequency, falls towards zero while the spin hangs on, so the spin always "crosses" it there
-/// with no air load to couple to. Samples below it break the run like samples without a pitch frequency. A heuristic of Bowshock.
+/// A pitch oscillation slower than this (rad/s, a two-second period) is not resonance material: near apogee `q` and the pitch frequency fall to zero
+/// while the spin hangs on. A Bowshock heuristic; slower samples break the run.
 pub const MIN_PITCH_FREQUENCY: f64 = std::f64::consts::PI;
 
-/// The natural frequency (rad/s) of the rocket's pitch oscillation, `sqrt(q S C_Na (x_cp - x_cg) / I)`: the restoring moment of
-/// the normal force `q S C_Na alpha` at the lever arm `x_cp - x_cg` over the pitch inertia `I` (the undamped short-period
-/// frequency of a slender body; Zipfel 2014, *Modeling and Simulation of Aerospace Vehicle Dynamics*).
-///
-/// `q` is the dynamic pressure (Pa), `a_ref` the reference area (m^2), `cn_alpha` the normal-force slope (per rad),
-/// `cp_minus_cg` the distance of the centre of pressure aft of the centre of gravity (m) and `i_long` the pitch moment of
-/// inertia (kg m^2). Zero for a rocket that has no restoring moment (the CP at or ahead of the CG: it diverges rather than
-/// oscillates) or no airflow.
+/// The natural frequency (rad/s) of the pitch oscillation, `sqrt(q S C_Na (x_cp - x_cg) / I)` (undamped short period; Zipfel 2014): `q` Pa, `a_ref` m^2,
+/// `cn_alpha` per rad, `cp_minus_cg` m (CP aft of CG), `i_long` kg m^2. Zero with no restoring moment or no airflow.
 pub fn pitch_frequency(q: f64, a_ref: f64, cn_alpha: f64, cp_minus_cg: f64, i_long: f64) -> f64 {
     if cp_minus_cg <= 0.0 || i_long <= 0.0 || q <= 0.0 || cn_alpha <= 0.0 {
         return 0.0;
@@ -51,11 +36,8 @@ pub struct RollResonance {
     pub crossed: bool,
 }
 
-/// Where the spin rate meets the pitch frequency over a flight: `(time s, roll rate rad/s, pitch frequency rad/s)` per sample, in
-/// time order. A sample with no pitch frequency (point-mass flight, on the rail, under a parachute, an unstable rocket) or one
-/// slower than [`MIN_PITCH_FREQUENCY`] breaks the run. The first crossing of `|roll rate| = pitch frequency` is returned; without
-/// one, the closest approach within [`RESONANCE_BAND`] (while spinning faster than [`MIN_SPIN_RATE`]); `None` when the spin keeps
-/// clear of the pitch frequency.
+/// Where the spin rate meets the pitch frequency over a flight: `(time s, roll rate rad/s, pitch frequency rad/s)` per sample; gaps break the run.
+/// Returns the first crossing, else the closest approach within [`RESONANCE_BAND`] (spin above [`MIN_SPIN_RATE`]), else `None`.
 pub fn roll_resonance(samples: impl IntoIterator<Item = (f64, f64, f64)>) -> Option<RollResonance> {
     let mut previous: Option<f64> = None;
     let mut closest: Option<(f64, RollResonance)> = None;

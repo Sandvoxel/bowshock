@@ -93,8 +93,7 @@ pub(super) fn label_in(frame: &mut Frame, t: &Tokens, content: &str, rect: Recta
     text(frame, content, Point::new(rect.x + 2.0, rect.y + rect.height - 2.0), color, TEXT_LABEL, alignment::Horizontal::Left, alignment::Vertical::Bottom);
 }
 
-/// A note in the viewport's bottom row, framed like the key-hint bar and centred in the free band between the left margin and the
-/// scale bar: the way to the hidden aft view of a fin set. The words after a
+/// A note in the bottom row, framed like the key-hint bar and centred between the left margin and the scale bar. Words after
 /// ` · ` are dropped, then the note shortens to `shortest`, until it fits.
 pub(super) fn draw_note(frame: &mut Frame, t: &Tokens, size: Size, note: &str, shortest: &str) {
     let (left, right) = (BAR_LEFT, size.width - BAR_RIGHT);

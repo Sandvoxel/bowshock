@@ -1,4 +1,4 @@
-//! Slope limiters, the shock sensor and the low-Mach floor shared by the 2D face kernels ([`bowshock_cfd::solver::flux`]) and the 3D ones ([`bowshock_cfd::solver::flux3`], the implicit
+//! Slope limiters, the shock sensor and the low-Mach floor shared by the 2D face kernels ([`bowshock_cfd::solver::axisymmetric::flux`]) and the 3D ones ([`bowshock_cfd::solver::three_d::flux`], the implicit
 //! solvers, the GPU kernels): the pieces that do not depend on the dimension.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,9 +53,8 @@ pub fn limited_slope(a: f64, b: f64, lim: Limiter) -> f64 {
 pub const SHOCK_SENSOR_LO: f64 = 0.002;
 pub const SHOCK_SENSOR_HI: f64 = 0.02;
 
-/// Weight `theta in [0, 1]` of the Rusanov flux in [`face_flux`]: smoothstep of the relative pressure jump
-/// between the two cells adjacent to the face (Quirk-type shock sensor). `0` in smooth flow (pure HLLC),
-/// `1` inside a captured shock (pure Rusanov); C1-continuous so the steady state stays a smooth fixed point.
+/// Weight `theta in [0, 1]` of the Rusanov flux in [`face_flux`]: smoothstep of the relative pressure jump across the face (Quirk-type shock sensor),
+/// `0` in smooth flow (pure HLLC), `1` in a captured shock (pure Rusanov), C1-continuous.
 #[inline]
 pub fn shock_weight(pl: f64, pr: f64) -> f64 {
     let s = (pr - pl).abs() / pl.min(pr);

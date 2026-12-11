@@ -1,10 +1,4 @@
-//! Parts-bin rail icons (design/assets/icons): the seven category icons, embedded as SVG and tinted by state rather than
-//! shipped as PNGs. Idle `ink-faint`, hover `ink` on `bg-400`, active `ink` on `bg-200` with a 2 px `accent` bar on the
-//! left edge.
-//!
-//! ```ignore
-//! for c in RailIcon::ALL { rail_button(c, c == self.category, Message::Category(c)) }
-//! ```
+//! Parts-bin rail icons (design/assets/icons): seven category icons embedded as SVG and tinted by state.
 
 use iced::widget::svg::{self, Svg};
 use iced::widget::{button, container, row, tooltip, Space};

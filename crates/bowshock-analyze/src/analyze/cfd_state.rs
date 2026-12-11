@@ -1,6 +1,5 @@
-//! The CFD table method's half of the Analyze screen: its state ([`Cfd`], [`Solving`], [`Stopped`]), the solve and what its events do
-//! to the screen, the table the plots draw, the flow viewer's picture and the OpenRocket export. Only in a build with the `cfd`
-//! feature; without it the screen has the Barrowman and Extended methods only.
+//! The CFD table method's half of the Analyze screen ([`Cfd`], [`Solving`], [`Stopped`]): the solve and what its events do to the screen, the table the
+//! plots draw, the flow viewer's picture and the OpenRocket export. Built with the `cfd` feature only.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -59,9 +58,8 @@ impl State {
         self.cfd.table.is_some() && matches!(self.cfd.status, cfd::Status::Fresh | cfd::Status::Stale)
     }
 
-    /// The one verdict on the stored table as a whole solve: the drag points and, when the solve takes them (Conditions: 3D angles), the
-    /// 3D angles. Stale when either part was solved for other geometry or conditions, or the angles were left out of the solve and are
-    /// wanted now.
+    /// The one verdict on the stored table as a whole solve: the drag points and, when the solve takes them, the 3D angles. Stale when either part
+    /// was solved for other geometry or conditions, or the angles were left out and are wanted now.
     pub fn solve_status(&self) -> cfd::Status {
         let lift = cfd::lift_status(&self.cfd.plan, self.cfd.table.as_ref().and_then(|t| t.lift.as_ref()), self.cond.mach);
         // a draft table has no 3D angles and the coarse solve that follows it brings them: they are not missing while that solve is on its way
@@ -180,13 +178,13 @@ impl State {
             grid,
             compute: ctx.compute.clone(),
             cpu_only: ctx.local_solver == bowshock_app_core::settings::LocalSolver::Cpu,
-            // the draft grid solves the drag alone (its angles are not worth their time, DESIGN3D item 57): the stability stays on Extended until the coarse solve brings the 3D angles
+            // the draft grid solves the drag alone (its angles are not worth their time): the stability stays on Extended until the coarse solve brings them
             stability: if self.cfd.angles && grid != CfdGrid::Draft {
                 bowshock_app_core::cfd_plan::lift_nodes(self.cond.mach).unwrap_or_default()
             } else {
                 Vec::new()
             },
-            // opt-in (DESIGN3D item 58): the stack's motor burns and the power-on part is asked for, so the table also has the base flow with the jet in it; not solved by default
+            // opt-in: when the stack's motor burns and the power-on part is asked for, the table also has the base flow with the jet in it
             power_on: if bowshock_app_core::cfd_plan::power_on_requested() && plan.motor.is_some() && grid != CfdGrid::Draft {
                 bowshock_app_core::cfd_plan::power_on_nodes(&nodes)
             } else {
@@ -383,7 +381,6 @@ pub(super) fn is_cfd_message(message: &Message) -> bool {
         | Message::CfdDiscard
         | Message::Angles(_)
         | Message::Flow(_) => true,
-        #[cfg(feature = "cfd")]
         Message::OpenPrefs => true,
         _ => false,
     }
@@ -414,25 +411,11 @@ pub struct Cfd {
     pub(super) force: Option<CfdGrid>,
     /// A draft-first solve stored its table: the next refresh solves on this grid (see [`cfd::draft_first`]).
     pub(super) refine: Option<CfdGrid>,
-    /// Whether a solve of a missing or stale table may go through the draft grid first (see [`cfd::draft_first`]); on, except in the tests of the scripted single solve (the 3D
-    /// engine is the default engine now, and the draft-first flow is two solves).
+    /// Whether a solve of a missing or stale table may go through the draft grid first (see [`cfd::draft_first`]); tests of the scripted single solve turn it off.
     pub draft_first: bool,
     pub(super) serial: u64,
     /// Scripted solves the next solves play instead of running the solver (`BOWSHOCK_CFD_DEMO`, for screenshots).
     pub demo: VecDeque<solve_demo::Demo>,
-}
-
-impl Cfd {
-    /// Keeps the final fields of a solve with its table: those at zero incidence beside the table's drag points, those at an angle of
-    /// attack beside the table's 3D part (only the Mach numbers it has).
-    fn store_fields(&mut self, table: &CfdTable, fields: Vec<Arc<Field3>>) {
-        let (angled, flat): (Vec<_>, Vec<_>) = fields.into_iter().partition(|f| f.alpha_deg.abs() > 1e-6);
-        self.fields.replace(table, flat);
-        if let Some(lift) = &table.lift {
-            let kept = angled.into_iter().filter(|f| lift.points.iter().any(|p| (p.mach - f.mach).abs() < 1e-9));
-            self.fields.replace_stability(table, kept);
-        }
-    }
 }
 
 impl Cfd {
@@ -453,6 +436,17 @@ impl Cfd {
             draft_first: true,
             serial: 0,
             demo: solve_demo::from_names(demo),
+        }
+    }
+
+    /// Keeps the final fields of a solve with its table: those at zero incidence beside the table's drag points, those at an angle of
+    /// attack beside the table's 3D part (only the Mach numbers it has).
+    fn store_fields(&mut self, table: &CfdTable, fields: Vec<Arc<Field3>>) {
+        let (angled, flat): (Vec<_>, Vec<_>) = fields.into_iter().partition(|f| f.alpha_deg.abs() > 1e-6);
+        self.fields.replace(table, flat);
+        if let Some(lift) = &table.lift {
+            let kept = angled.into_iter().filter(|f| lift.points.iter().any(|p| (p.mach - f.mach).abs() < 1e-9));
+            self.fields.replace_stability(table, kept);
         }
     }
 }

@@ -2,10 +2,10 @@
 
 use crate::cases::wedge::Meridian;
 use crate::engine::result::StopReason;
-use crate::solver::gas::freestream;
-use crate::solver::grid::{cone_grid, ConeGridParams, Grid};
+use crate::solver::axisymmetric::gas::freestream;
+use crate::solver::axisymmetric::grid::{cone_grid, ConeGridParams, Grid};
+use crate::solver::axisymmetric::solver::{Bc, Config, Solver};
 use crate::solver::limiter::Limiter;
-use crate::solver::solver::{Bc, Config, Solver};
 use bowshock_gasdynamics::taylor_maccoll::ConeSolution;
 
 #[derive(Clone, Debug)]
@@ -74,7 +74,7 @@ pub fn build_grid(case: &ConeCase, beta: f64) -> Grid {
     })
 }
 
-/// The 2D solver of the case grid (the deletion set: `bowshock_cfd::gpu_cases`, `examples`; the wedge runner builds [`build_grid`] only).
+/// The 2D solver of the case grid.
 pub fn build_solver(case: &ConeCase, beta: f64) -> Solver {
     let cfg = Config {
         cfl: case.cfl,
@@ -214,8 +214,7 @@ mod tests {
     use super::*;
     use bowshock_gasdynamics::taylor_maccoll::solve_cone;
 
-    /// Regression for the convergence stall (README, "Convergence stall"): with SSP-RK2 + plain HLLC this case
-    /// plateaued at ~4 orders (density residual ~3e-4); it must now reach 6 orders well inside the budget.
+    /// Regression for the convergence stall (README, "Convergence stall"): SSP-RK2 + plain HLLC plateaued at ~4 orders; it must reach 6 orders in budget.
     #[test]
     fn minmod_10deg_200x100_converges_six_orders() {
         let tm = solve_cone(2.0, 10f64.to_radians()).unwrap();

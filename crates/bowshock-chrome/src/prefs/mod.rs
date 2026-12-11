@@ -1,15 +1,5 @@
-//! Preferences: one modal window (Edit > Preferences…, the top bar's Preferences button, `⌘,` / `Ctrl+,`) with a list of sections on the left and
-//! the section on the right. Every control applies at once and is kept in the user's settings (`app/settings.rs`); there is
-//! nothing to confirm except clearing a cache.
-//!
-//! Sections: [`PrefsSection::Appearance`] (theme), [`PrefsSection::Editor`] (how parts are placed, in [`editor`]), [`PrefsSection::Units`] (the
-//! unit set), [`PrefsSection::Compute`] (where solves run, in
-//! [`compute`]), [`PrefsSection::Storage`] (where files live and what the caches hold, in [`storage`]) and [`PrefsSection::Experimental`]
-//! (switches for unfinished features, in [`experimental`]) and [`PrefsSection::About`] (the version, the check for updates, reporting a
-//! bug and the credits, in [`about`]). Compute and Experimental exist only in a build with the `cfd` feature, and Compute is listed only
-//! while Experimental > CFD is on.
-//!
-//! Module contract (see `ARCHITECTURE.md`): [`State`] is the window's state, [`Message`] its messages; the app intercepts every other message while it is open and Escape closes it.
+//! Preferences: one modal window with a list of sections at the left and the section at the right. Every control applies at
+//! once and is kept in the user's settings; Compute and Experimental exist only in a `cfd` build (see `ARCHITECTURE.md`).
 
 pub mod about;
 mod appearance;

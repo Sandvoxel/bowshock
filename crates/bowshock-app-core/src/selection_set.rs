@@ -1,14 +1,5 @@
-//! A primary item plus the others selected with it: the multi-select model shared by the parts ([`Ctx`]'s selection, below) and the
-//! flights (`simulate`). For the parts (design/components/Inspector: *Multi-select shows only the fields the selected parts share*):
-//!
-//! `Ctx::selection` stays one value (`Selection::Part(primary)`); the parts selected *with* it live in a [`MultiSet`], tied to that
-//! primary: a plain `ctx.selection = ..` anywhere in the app (which every area does) that names another thing silently drops the
-//! extras, so only the two places that build a multi-selection ([`Ctx::toggle_part`], [`Ctx::select_parts`]) need to know.
-//!
-//! Shift-click and Cmd/Ctrl-click in the viewport and in Station Lanes toggle a part in or out of the selection; a plain click
-//! selects one part; Esc or a click on empty space clears. With several parts selected the viewport draws no handles (they edit
-//! one part's dimension, and the kit has no multi-handle gesture), the inspector edits the shared fields, Delete removes every
-//! part, and the status strip sums their mass.
+//! A primary item plus the others selected with it: the multi-select model shared by parts and flights. For parts, `Ctx::selection` stays the primary
+//! and the extras live in a [`MultiSet`] tied to it, so only [`Ctx::toggle_part`] and [`Ctx::select_parts`] need to know.
 
 use bowshock_model::{PartId, Rocket};
 use iced::keyboard;
@@ -74,9 +65,8 @@ impl<Id: Copy + Eq> MultiSet<Id> {
         self.anchor = id;
     }
 
-    /// Toggles `id`. Removing the primary promotes the oldest remaining item; removing the last one empties the set only if
-    /// `allow_empty`. Adding keeps the primary when `allow_empty` (parts), else the new item becomes the primary (flights).
-    /// Returns the primary.
+    /// Toggles `id`. Removing the primary promotes the oldest remaining item; removing the last empties the set only if `allow_empty`.
+    /// Adding keeps the primary when `allow_empty` (parts), else the new item becomes primary (flights). Returns the primary.
     pub fn toggle(&mut self, id: Id, allow_empty: bool) -> Option<Id> {
         if self.primary == Some(id) {
             if self.extras.is_empty() {

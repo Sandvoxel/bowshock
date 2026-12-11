@@ -1,23 +1,5 @@
-//! Station Lanes: the column beside the viewport that lines every part up with the model by station (design/components/
-//! StationLanes), upright like the rocket: the nose at the top, stations running down. One lane (a column) per system, every part
-//! a bar at its real position, the CG and CP through all of them and as markers in the foot. Nothing is labelled at rest: hovering
-//! names a part, a joint, the CG, the CP or the margin (with its numbers) and the selection's name stands above the nose. The
-//! panel is blank until the rocket has a part.
-//!
-//! Module contract (see `ARCHITECTURE.md`): [`State`] is this module's state, [`Message`] its messages; the app calls
-//! [`State::update`], [`State::view`] and [`State::on_key`] with the shared [`Ctx`]. Layout of the module:
-//!
-//! * `scene`: the rocket as bars in stations (sub-rows, stages, mass profile, what a hover says of a bar, unit-tested);
-//! * `geometry`: stations to pixels (fit, zoom/pan), ruler ticks, hit-testing, all in lane space (the panel on its side);
-//! * `pen`: the transposition from lane space to the upright screen;
-//! * `edit`: the document edits (move, resize, landing targets, snapping);
-//! * `canvas`: drawing and mouse input;
-//! * `pods`: the `Pod ×N` brackets of a pod's parts and their tags (never dropped: beside the ends, along the bracket, in another
-//!   row, or in a row the lane gains);
-//! * `menu`: the "Add here…" menu.
-//!
-//! Edits go through `ctx.doc` like every other surface's: moves and resizes merge into one undo step per drag, a part from the
-//! bin or an airframe part picked up in the lanes is a `Drags` drag finished with the shared `app::drag` functions.
+//! Station Lanes: the upright column beside the viewport that lines every part up by station, one lane per system, with the CG and CP
+//! through all of them. Edits go through `ctx.doc` (one undo step per drag); [`State`] and [`Message`] follow `ARCHITECTURE.md`.
 
 mod canvas;
 pub mod edit;
@@ -242,10 +224,8 @@ impl State {
         }
     }
 
-    /// Follows the viewport's zoom and pan: when its camera or size changed since the last call, the lanes show the stretch of
-    /// the rocket's axis the viewport shows (the whole rocket while the viewport frames it as a fit left it). A view looking
-    /// nearly along the axis shows no stretch of it and leaves the lanes as they are, as does a camera that has not moved, so a
-    /// zoom of the lanes' own stays until the viewport's camera next moves. The app calls this after every message.
+    /// Follows the viewport: when its camera or size changed since the last call, the lanes show the stretch of the axis it shows (the
+    /// whole rocket while it is framed as a fit). A view along the axis, or a camera that has not moved, leaves the lanes' own zoom alone.
     pub fn follow(&mut self, view: &viewport::View) {
         let key = (view.camera(), view.size());
         if self.followed.replace(key) == Some(key) {

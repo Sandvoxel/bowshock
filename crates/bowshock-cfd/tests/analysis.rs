@@ -1,4 +1,4 @@
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
 use bowshock_cfd::{AftSpec, Analysis, Backend, BodySpec, Error, NoseShape, NoseSpec, Quality, Resolution, Warning};
 use bowshock_gasdynamics::base_drag::base_drag_coefficient;
 
@@ -114,7 +114,7 @@ fn uncertainty_is_reported_only_when_asked() {
     assert!(u.is_finite(), "{u}");
 }
 
-/// A diameter step is the 3D engine's (DESIGN3D item 29): the legacy engine says so instead of meshing it.
+/// A diameter step is the 3D engine's: the legacy engine says so instead of meshing it.
 #[test]
 fn the_legacy_engine_refuses_a_diameter_step() {
     let spec = BodySpec {

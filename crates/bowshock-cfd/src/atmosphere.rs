@@ -77,10 +77,7 @@ pub struct FlightConditions {
 }
 
 impl Atmosphere {
-    /// Static state of the air for this atmosphere.
-    ///
-    /// Returns `Error::InvalidInput` when the altitude is outside 0 to 20 000 m or the explicit temperature or pressure is
-    /// out of range.
+    /// Static state of the air for this atmosphere; `Error::InvalidInput` when the altitude is outside 0 to 20 000 m or the explicit temperature or pressure is out of range.
     pub fn state(&self) -> Result<AirState, Error> {
         let (temperature_k, pressure_pa) = match *self {
             Atmosphere::Isa { altitude_m: h } => {

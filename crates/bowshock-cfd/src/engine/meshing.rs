@@ -1,7 +1,7 @@
 //! The grid parameters of a case at a grid level, shared by every engine: the sting and base-wake meridian grids of a body ([`sting_grid`], [`base_grid`]), the first cell height of a
 //! wall-resolved run ([`wall_spacing`], [`resolve_walls`]), the nozzle rows of a motor ([`motor_rows`], [`Jet`]).
 
-use crate::engine::body_grid::{BaseBody, BaseGridParams, LargeGridParams, NozzleRows};
+use crate::engine::axisymmetric::body_grid::{BaseBody, BaseGridParams, LargeGridParams, NozzleRows};
 
 /// Treatment of the region behind the body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,9 +30,8 @@ fn even_ceil(x: f64) -> usize {
     n + n % 2
 }
 
-/// Number of rows of a wall-clustered layer of height `h` with first cell height `y1` and growth ratio 1.2 (even).
-/// Splits the gap behind the base of `grid` into the nozzle exit (rows clustered at the lip, `n_jet` rows) and the annulus around it (`n_ann` rows, at least 4),
-/// `n_gap = n_jet + n_ann`, the first cell height `dr_wall` of the grid: the base grid of [`bowshock_cfd::engine::case::Case::with_motor`] and of [`bowshock_cfd::engine::case3::Case3::with_motor`].
+/// Splits the gap behind the base of `grid` into the nozzle exit (`n_jet` rows, clustered at the lip) and the annulus (`n_ann` rows, at least 4), `n_gap = n_jet + n_ann`,
+/// first cell height `dr_wall`: the base grid of [`bowshock_cfd::engine::axisymmetric::case::Case::with_motor`] and [`bowshock_cfd::engine::three_d::case::Case3::with_motor`].
 pub(crate) fn motor_rows(grid: &mut BaseGridParams, body: &BaseBody, jet: &Jet) {
     let y1 = grid.dr_wall;
     let re = body.base_radius();
@@ -53,10 +52,8 @@ pub(crate) fn wall_spacing(body: &BaseBody, re_c: f64, mach_max: f64, y_plus: f6
     y_plus / (re_c * mach_max * (0.5 * cf).sqrt())
 }
 
-/// Wall-resolve both meridian grids of a case for the first cell height `y1`: radial cell counts for a growth ratio of 1.2, the gap behind the base clustered at
-/// the base corner only; a body on a sting has two walls bounding the gap (the base corner above, the sting below, a wall on the whole length behind the base), so its rows are
-/// clustered at both ends (`2 layer_count(half the gap)` rows; with the one-sided rows the sting wall cells were as large as the gap's growth made them, `y+` 155-340 on the sting of the
-/// Fox and Arcas tunnel models, DESIGN3D item 65).
+/// Wall-resolve both meridian grids of a case for first cell height `y1` (growth 1.2, gap clustered at the base corner); a body on a sting clusters the gap at
+/// both ends (`2 layer_count(half the gap)` rows), as the sting is a second wall.
 pub(crate) fn resolve_walls(grid_base: &mut BaseGridParams, grid_sting: &mut LargeGridParams, body: &BaseBody, y1: f64) {
     let (re, rs) = (body.base_radius(), body.sting_radius);
     grid_base.dr_wall = y1;
@@ -73,11 +70,8 @@ pub(crate) fn resolve_walls(grid_base: &mut BaseGridParams, grid_sting: &mut Lar
     grid_sting.nj = layer_count(grid_sting.r_far, y1);
 }
 
-/// Factor of the end-cell size `dx_tip` of the wall-resolved base-wake grid of a boattailed body (Coarse and Fine tiers, [`refine_boattail`]). The shoulder suction peak behind the
-/// cylinder and the pressure recovery on the cone are set by the axial cell size at the segment ends, which every segment shares (`dx_tip`, 0.03 d): Fox TM X-2439 (10 degree boattail,
-/// RANS, Mach 0.608) boattail pressure drag 0.0488 / 0.0462 / 0.0455 / 0.0450 at `dx_tip` x 1 / 1/2 / 1/3 / 1/4 (a uniform refinement x2 of every count: 0.0460), the long Arcas
-/// finless 0.0510 / 0.0482 at x 1 / 1/2 (uniform x2 0.0486). No cell is added (the counts are the grid's, the cells only cluster closer to the ends), the radial rows, the cells behind the
-/// base, the gap rows and the far field do not move it (DESIGN3D item 65).
+/// Factor of the end-cell size `dx_tip` of the wall-resolved base-wake grid of a boattailed body (Coarse and Fine tiers, [`refine_boattail`]): the shoulder suction
+/// peak and cone pressure recovery are set by the axial cell size at the segment ends (Fox TM X-2439 boattail drag 0.0488 -> 0.0450 at `dx_tip` x 1/4).
 pub const BOATTAIL_DX_FACTOR: f64 = 0.25;
 
 /// The base-wake grid of a body with a boattail ([`BaseBody::has_boattail`]) with the end cells of every segment [`BOATTAIL_DX_FACTOR`] times as long; other bodies are unchanged.
@@ -87,11 +81,8 @@ pub(crate) fn refine_boattail(base: &mut BaseGridParams, body: &BaseBody) {
     }
 }
 
-/// Longest mean axial cell of an aft segment (tube or cone) of the grids of [`Case::new`] at level 0, in nose diameters; level `l`
-/// divides it by `2^l`. A segment has 40 cells (tube), 36 (last tube of a sting grid) or 24 (cone) at level 0 however long it is, so a
-/// tube of 40 d, the longest body the facade first accepted, had a mean of 1 d per cell (its largest cell, in the middle of the clustered
-/// distribution, 3 d). A longer segment takes more cells to stay within that mean, and so within that largest cell; a shorter one
-/// keeps its count.
+/// Longest mean axial cell of an aft segment (tube or cone) of the grids of [`Case::new`] at level 0, in nose diameters (level `l` divides it by `2^l`);
+/// a longer segment takes more cells to stay within it, a shorter one keeps its count (40 tube, 36 last tube of a sting grid, 24 cone).
 const MAX_AXIAL_CELL: f64 = 1.0;
 
 /// Cells of an aft segment of `length` at grid level `log2(f)`: `per` (the count of the segment kind, already scaled with `f`), or more
@@ -184,7 +175,7 @@ pub const DRAFT_DR_GAP: f64 = 0.01;
 /// End-cell size at the nose tip and the segment ends of the Draft tier.
 pub const DRAFT_DX_TIP: f64 = 0.05;
 
-/// The coarse axial grid and the smaller domain of the Draft tier for `body` ([`bowshock_cfd::engine::case3::Tier::Draft`]); the radial layers follow from the wall spacing
+/// The coarse axial grid and the smaller domain of the Draft tier for `body` ([`bowshock_cfd::engine::three_d::case::Tier::Draft`]); the radial layers follow from the wall spacing
 /// ([`resolve_walls`], call it after this: the layer counts depend on the outer radius).
 pub(crate) fn draft_coarsen(base: &mut BaseGridParams, sting: &mut LargeGridParams, body: &BaseBody) {
     let cut = |n: usize| even_ceil(n as f64 * DRAFT_AXIAL).max(4);
@@ -237,8 +228,8 @@ mod tests {
     /// Only a body with a boattail has its end cells refined (Coarse and Fine tiers); a flat-based body, a diameter step, the Draft and Lift tiers keep the plain grid.
     #[test]
     fn only_a_boattail_refines_the_end_cells() {
-        use crate::engine::body_grid::{Body, Nose};
-        use crate::engine::case3::{Case3, Tier, WallFlow};
+        use crate::engine::axisymmetric::body_grid::{Body, Nose};
+        use crate::engine::three_d::case::{Case3, Tier, WallFlow};
         let flow = WallFlow { re_c: 1.0e7, mach_max: 1.2, ks_body: 0.0, ks_fin: 0.0, sutherland: 0.38 };
         let nose = Body { nose: Nose::TangentOgive { fineness: 3.0 } };
         let dx = |b: BaseBody, t: Tier| Case3::wedge(0.8, b, 0).with_tier(t).grid.base.expect("base grid").dx_tip;
@@ -256,7 +247,7 @@ mod tests {
     /// A body on a sting has its gap rows clustered at both walls (the sting wall resolved), a free-wake body keeps the one-sided rows.
     #[test]
     fn a_sting_gets_two_sided_gap_rows() {
-        use crate::engine::body_grid::{Body, Nose};
+        use crate::engine::axisymmetric::body_grid::{Body, Nose};
         let nose = Body { nose: Nose::TangentOgive { fineness: 3.0 } };
         let body = BaseBody::cylinder(nose, 6.0).with_boattail(1.0, 10f64.to_radians());
         let (mut a, mut sa) = (base_grid(&body, 0), sting_grid(&body, 0));

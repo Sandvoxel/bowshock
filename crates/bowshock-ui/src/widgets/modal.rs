@@ -6,9 +6,8 @@ use iced::{Background, Color, Element, Fill, Widget};
 use crate::theme::{self, SANS_MEDIUM};
 use crate::tokens::SPACE_3;
 
-/// A modal card (`title`, `body`, a row of `buttons`) centred over a dimmed backdrop that takes every click and hides the cursor
-/// from what lies beneath (so hovering the page does not reach its hover handlers). `on_card_press` is what a click inside the
-/// card sends, which keeps it from reaching the backdrop; `on_backdrop_press` is what a click outside sends.
+/// A modal card (`title`, `body`, a row of `buttons`) centred over a dimmed backdrop that takes every click. `on_card_press`
+/// is sent by a click inside the card, `on_backdrop_press` by one outside.
 pub fn modal<'a, M: Clone + 'a>(
     title: impl text::IntoFragment<'a>,
     body: Element<'a, M>,

@@ -1,7 +1,5 @@
-//! Geometry rebuilt every frame and drawn after the environment and the mesh: the Simulate replay's shock cords, shroud lines and
-//! canopy fabric. Plain triangles in viewport world coordinates with a normal and a colour per vertex, lit by the body's light
-//! with soft wrap lighting and drawn double-sided (`dynamic.wgsl`). Front faces wind counter-clockwise seen from the side their
-//! normals point to, like the mesh's.
+//! Geometry rebuilt every frame and drawn after the environment and mesh (the replay's cords, shroud lines and canopy fabric):
+//! world-space triangles with a normal and colour per vertex, drawn double-sided (`dynamic.wgsl`), counter-clockwise front faces.
 
 use std::f32::consts::TAU;
 
@@ -49,10 +47,8 @@ impl DynamicGeometry {
         u32::try_from(self.vertices.len()).expect("dynamic geometry fits u32 indices")
     }
 
-    /// Appends a triangle mesh (a canopy's cloth): `positions` and `normals` (one per vertex) placed by `transform`, triangles
-    /// `indices` into them (three per triangle, counter-clockwise seen from the normals' side), all in `color`. Normals follow
-    /// the transform's inverse transpose and are renormalised; a mirroring transform reverses the winding so front faces stay
-    /// front.
+    /// Appends a triangle mesh (a canopy's cloth): `positions` and `normals` placed by `transform`, counter-clockwise triangle
+    /// `indices` into them, all in `color`. Normals follow the inverse transpose; a mirroring transform reverses the winding.
     pub fn push_mesh(&mut self, positions: &[[f32; 3]], normals: &[[f32; 3]], indices: &[u32], transform: Mat4, color: Color) {
         debug_assert_eq!(positions.len(), normals.len(), "one normal per position");
         let base = self.base();
@@ -71,9 +67,8 @@ impl DynamicGeometry {
         }
     }
 
-    /// Appends a round tube of `radius` with `sides` (at least 3) facets along the polyline `points` (at least two; fewer draws
-    /// nothing): a ring of smooth outward normals at every point, its frame carried along the line without twisting. The ends
-    /// are open. Coincident points (a packed cord) are allowed: they reuse the last good direction.
+    /// Appends an open round tube of `radius` with `sides` (at least 3) facets along the polyline `points` (at least two), smooth
+    /// normals, no twist. Coincident points (a packed cord) reuse the last good direction.
     pub fn push_tube(&mut self, points: &[Vec3], radius: f32, sides: usize, color: Color) {
         if points.len() < 2 {
             return;
@@ -107,9 +102,8 @@ impl DynamicGeometry {
         }
     }
 
-    /// Appends a flat strip `width` wide along the polyline `points` (at least two; fewer draws nothing), turned at every point
-    /// to face `eye` (the camera's eye; a point far along the view when orthographic), its normals towards the eye. The
-    /// cheaper rope: two vertices per point.
+    /// Appends a flat strip `width` wide along the polyline `points` (at least two), turned at every point to face `eye`; the
+    /// cheaper rope, two vertices per point.
     pub fn push_ribbon(&mut self, points: &[Vec3], width: f32, eye: Vec3, color: Color) {
         if points.len() < 2 {
             return;

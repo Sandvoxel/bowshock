@@ -1,18 +1,14 @@
-//! Stage S2: the 3D array-op solver on the S1 topologies (`Case3::{wedge, base_half, sector}`: the revolved base-wake grid with dead cells, two axis runs
-//! and the generalised axis ghost; the single-cell wedge with its pressure flux and source block; fin sectors of even and odd `N`) against the f64 CPU
-//! `Solver3` on the same grid: same state, same iterations from the free stream, `max |dU| / (1 + |U|)` and the density residual history (the pattern and
-//! the targets of `euler3d.rs`). Tiny grids; each row is its own GPU context. Every precision, the explicit scheme (`Fusion`, `Fluxes`), the implicit block
-//! scheme and the diagonalised one.
-//! `cargo test --release -p bowshock-cfd --test s2 -- --nocapture`
+//! The 3D array-op solver on the `Case3::{wedge, base_half, sector}` topologies (revolved base-wake grid with dead cells, single-cell wedge, fin sectors of even and odd `N`) against the f64 CPU `Solver3` from the same state, as in `euler3d.rs`.
+//! Tiny grids, each row its own GPU context; every precision, explicit (`Fusion`, `Fluxes`) and implicit (block, diagonalised); `cargo test --release -p bowshock-cfd --test s2 -- --nocapture`.
 
-use bowshock_cfd::engine::body_grid::{BaseBody, Body, Nose};
-use bowshock_cfd::engine::case3::{Case3, Tier};
-use bowshock_cfd::engine::grid3::{body_grid3, Fins3};
-use bowshock_cfd::solver::gas3::Cons3;
+use bowshock_cfd::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+use bowshock_cfd::engine::three_d::case::{Case3, Tier};
+use bowshock_cfd::engine::three_d::grid::{body_grid3, Fins3};
 use bowshock_cfd::solver::gpu::Staging;
-use bowshock_cfd::solver::grid3::Grid3;
 use bowshock_cfd::solver::implicit_params::{ImplicitParams, LineSolve3};
-use bowshock_cfd::solver::solver3::{Config3, Scheme3, Solver3};
+use bowshock_cfd::solver::three_d::gas::Cons3;
+use bowshock_cfd::solver::three_d::grid::Grid3;
+use bowshock_cfd::solver::three_d::solver::{Config3, Scheme3, Solver3};
 use bowshock_cfd::FinProfile;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -179,8 +175,8 @@ fn print_grid(name: &str, g: &Grid3) {
         g.sym,
         g.axis.len(),
         g.axis,
-        g.part.iter().filter(|&&p| p == bowshock_cfd::solver::grid3::PART_DEAD).count(),
-        g.part.iter().filter(|&&p| p != bowshock_cfd::solver::grid3::PART_DEAD && p != bowshock_cfd::solver::grid3::PART_FLUID).count()
+        g.part.iter().filter(|&&p| p == bowshock_cfd::solver::three_d::grid::PART_DEAD).count(),
+        g.part.iter().filter(|&&p| p != bowshock_cfd::solver::three_d::grid::PART_DEAD && p != bowshock_cfd::solver::three_d::grid::PART_FLUID).count()
     );
 }
 
@@ -230,11 +226,11 @@ fn fin_sectors_match_cpu() {
 }
 
 /// The forces reduced on the device (`GpuRunner3::wall_forces`: class masks and the wall-pressure extrapolation as array ops) against the host integration
-/// `run3::wall_forces` of the downloaded state: every class, the whole wall and the part up to the base station, on all three topologies.
+/// `engine::three_d::run::wall_forces` of the downloaded state: every class, the whole wall and the part up to the base station, on all three topologies.
 #[test]
 fn device_forces_match_host_integration() {
-    use bowshock_cfd::engine::gpu3::GpuRunner3;
-    use bowshock_cfd::engine::run3::wall_forces;
+    use bowshock_cfd::engine::three_d::gpu::GpuRunner3;
+    use bowshock_cfd::engine::three_d::run::wall_forces;
     use bowshock_cfd::solver::gpu::Precision;
     let cases = [("wedge", wedge(2.0)), ("base half", half(2.0)), ("sector N 4", sector(2.0, 4, 6)), ("sector N 3", sector(2.0, 3, 6))];
     let mut bad = Vec::new();

@@ -1,6 +1,4 @@
-//! Vehicle description consumed by the aerodynamics and flight code.
-//!
-//! All lengths are metres, stations are measured from the nose tip increasing aft.
+//! Vehicle description consumed by the aerodynamics and flight code: lengths in metres, stations measured from the nose tip increasing aft.
 
 use bowshock_gasdynamics::blunt_nose::{self, BluntNose};
 
@@ -44,15 +42,13 @@ pub struct BodySegment {
     pub aft_radius: f64,
     /// Segment type.
     pub kind: BodyKind,
-    /// Radius of the spherical tip of a nose (0 is a point): the sharp profile of [`BodyKind::Nose`]'s family with its tip
-    /// replaced by a sphere tangent to it, and `length` the length of the nose as built, sphere apex to base (see
-    /// [`bowshock_gasdynamics::blunt_nose`]). A tip radius that has no tangent sphere on the profile gives the sharp nose.
+    /// Radius of the spherical tip of a nose (0 is a point): the sharp profile with its tip replaced by a tangent sphere (see
+    /// [`bowshock_gasdynamics::blunt_nose`]); `length` is the nose as built, sphere apex to base.
     pub tip_radius: f64,
     /// Surface roughness height (m); 0 is polished.
     pub roughness: f64,
-    /// Radius of the hollow of an open aft end (m): the segment is a skirt or tube whose aft face is a rim of this inner radius and
-    /// the outer one, not a closed base; 0 is a closed end. Only the base drag of the last segment of a body reads it
-    /// ([`crate::aero`]'s open-end base); the outer profile, the lift and the CFD solve (a closed base) do not.
+    /// Radius of the hollow of an open aft end (m): the aft face is a rim, not a closed base; 0 is a closed end.
+    /// Only the base drag of the last segment reads it ([`crate::aero`]'s open-end base).
     pub aft_bore_radius: f64,
 }
 
@@ -148,9 +144,8 @@ pub enum FinCrossSection {
     Hexagonal(f64),
     /// Sharp-edged biconvex (circular-arc) section (supersonic wave drag after Ackeret).
     Biconvex,
-    /// Sharp wedge leading edge of this fraction of the chord (`0 < f <= 1`), flat from there to a blunt (square) trailing edge of the full
-    /// thickness: `1` is the single wedge of the Army-Navy Basic Finner and of most missile and sounding-rocket fins, a small fraction a bevelled slab.
-    /// Ackeret wave drag of the wedge, and the base drag of the blunt trailing edge.
+    /// Sharp wedge leading edge of this fraction of the chord (`0 < f <= 1`), flat to a blunt trailing edge of the full thickness:
+    /// `1` is the single wedge of the Army-Navy Basic Finner. Ackeret wave drag of the wedge, base drag of the blunt trailing edge.
     LeWedge(f64),
 }
 
@@ -175,10 +170,8 @@ pub struct FinSet {
     pub thickness: f64,
     /// Edge cross-section.
     pub cross_section: FinCrossSection,
-    /// Cant angle (rad): each fin turned about its span axis so that its chord swings towards the direction its roll angle
-    /// decreases; a positive cant turns the rocket the way the fins' roll angle increases (right-handed about the nose direction,
-    /// clockwise seen from behind). Drives the roll of the rigid-body flight model (see [`crate::flight`]); the point-mass model
-    /// ignores it. Reference: Barrowman 1967 and Niskanen 2009, section 3.2.3 (roll forcing and damping of canted fins).
+    /// Cant angle (rad): positive turns the rocket the way the fins' roll angle increases (clockwise seen from behind); drives roll in the rigid-body model
+    /// only (Barrowman 1967; Niskanen 2009, section 3.2.3).
     pub cant: f64,
     /// Surface roughness height (m).
     pub roughness: f64,
@@ -190,13 +183,11 @@ pub struct FinSet {
     /// Stations (m) of the real root chord's ends when they differ from the trapezoid's (a free-form fin): fin-fin
     /// interference compares root chords. `None` is `station .. station + root_chord`.
     pub root_extent: Option<(f64, f64)>,
-    /// Roll angle of each fin about the rocket axis (rad): 0 is +Y, increasing clockwise seen from behind, towards +X (plus the
-    /// pod's angle for fins on a pod). Empty means `count` fins evenly spaced from 0. The normal force of 1- and 2-fin sets
-    /// depends on it (see [`crate::aero::CROSSFLOW_ROLL`]).
+    /// Roll angle of each fin about the rocket axis (rad): 0 is +Y, increasing clockwise seen from behind (plus the pod's angle). Empty means `count` fins
+    /// evenly spaced from 0; the normal force of 1- and 2-fin sets depends on it (see [`crate::aero::CROSSFLOW_ROLL`]).
     pub angles: Vec<f64>,
-    /// Identifier of the body the fins stand on. Fin sets on the same body whose root chords overlap count together for
-    /// fin-fin interference (5 or more fins lose lift, [`crate::aero::fin_fin_factor`]); sets with different ids never
-    /// interfere.
+    /// Identifier of the body the fins stand on: sets on the same body with overlapping root chords count together for fin-fin interference
+    /// ([`crate::aero::fin_fin_factor`]); sets with different ids never interfere.
     pub parent: u64,
     /// Number of identical bodies the set is spread over (the copies of a pod; 1 on the core): `count / bodies` fins stand on
     /// each of them.
@@ -333,8 +324,8 @@ pub struct ThrustCurve {
     pub length: f64,
     /// Motor diameter (m).
     pub diameter: f64,
-    /// Diameter of the nozzle exit (m) where it is known (a rocket file that states it, such as a `.CDX1`); `None` for the motor files (RASP, RockSim), which carry no
-    /// nozzle dimensions: [`ThrustCurve::nozzle_exit_diameter`] then estimates it.
+    /// Diameter of the nozzle exit (m) where it is known (a rocket file that states it, such as a `.CDX1`); `None` for the motor files (RASP, RockSim), which
+    /// carry no nozzle dimensions: [`ThrustCurve::nozzle_exit_diameter`] then estimates it.
     pub nozzle_diameter: Option<f64>,
 }
 
@@ -395,12 +386,8 @@ impl ThrustCurve {
         0.5 * self.length
     }
 
-    /// Diameter of the nozzle exit (m): the stated [`nozzle_diameter`](Self::nozzle_diameter) when there is one, else an estimate; 0 for a curve without thrust or case diameter.
-    /// The estimate: the motor files (RASP, RockSim) carry no nozzle dimensions, so the exit is
-    /// derived: the static thrust is `F = p_e A_e (1 + gamma M_e^2) - p_sl A_e` and a hobby nozzle is tuned to sea level (`p_e = p_sl`), so
-    /// `A_e = F / (gamma M_e^2 p_sl)` at the average thrust (impulse over burn time) and the exit Mach number [`NOZZLE_EXIT_MACH`], kept between [`NOZZLE_EXIT_FRACTION`]
-    /// of the case diameter. This is the area the exhaust covers at the base (the rest of the aft closure is base area the wake acts on, not the whole case), and the area the
-    /// ambient pressure acts on in [`pressure_thrust`](Self::pressure_thrust): one nozzle for the base-drag jet and the thrust.
+    /// Diameter of the nozzle exit (m): the stated [`nozzle_diameter`](Self::nozzle_diameter) else `A_e = F / (gamma M_e^2 p_sl)` at the mean thrust,
+    /// exit Mach [`NOZZLE_EXIT_MACH`], within [`NOZZLE_EXIT_FRACTION`] of the case diameter; 0 without thrust or case diameter.
     pub fn nozzle_exit_diameter(&self) -> f64 {
         if let Some(d) = self.nozzle_diameter.filter(|d| d.is_finite() && *d > 0.0) {
             return d;
@@ -422,35 +409,22 @@ impl ThrustCurve {
         0.25 * std::f64::consts::PI * d * d
     }
 
-    /// What the ambient pressure `ambient` (Pa) adds to the thrust of the curve (N): `(p_ref - p_amb) A_e`, `p_ref` = [`CURVE_PRESSURE`]. A rocket motor's thrust is
-    /// `F = mdot v_e + (p_e - p_amb) A_e` (Sutton and Biblarz, *Rocket Propulsion Elements*, eq. 2-14), so a curve measured on a stand at `p_ref` gains `(p_ref - p_amb) A_e`
-    /// as the rocket climbs into thinner air (the mass flow and the exhaust velocity do not change). 0 where the exit area is unknown (a curve without thrust). `p_ref` is sea level by the
-    /// certification standards' wording, not by a recorded site: see [`CURVE_PRESSURE`] for the evidence and the size of the error if it is wrong (3 % of thrust, 1-7 % of apogee at the worst site).
+    /// What the ambient pressure `ambient` (Pa) adds to the thrust of the curve (N): `(p_ref - p_amb) A_e` with `p_ref` = [`CURVE_PRESSURE`]
+    /// (Sutton and Biblarz, eq. 2-14). 0 where the exit area is unknown.
     pub fn pressure_thrust(&self, ambient: f64) -> f64 {
         (CURVE_PRESSURE - ambient) * self.nozzle_exit_area()
     }
 }
 
-/// The ambient pressure the thrust curves of the motor files were measured at (Pa): sea level of the standard atmosphere, **an upper bound, not a measurement**. The files record no
-/// test site. What backs sea level: NFPA 1125 (the code the certifiers follow) asks for static tests "at or corrected to sea level and 20 C +- 5 C"; the NAR Motor Testing Manual
-/// (v1.5, section 1.5) keeps NAR test sites within 500 ft of sea level (0 to 2 % below 101.3 kPa, about 100 kPa) unless a correction is documented; NAR sheets state 20-500 ft; the
-/// Estes L2350 sheet (2021) states a test at 5276 ft "corrected to sea level" (method not given); the CAR manual (r20181121, 7.6.3) allows an elevation correction case by case.
-/// What does not: no Tripoli (TRA) letter states its site, and TMT's procedures (2020) never mention pressure or sea level (TMT fired in North Carolina, about 99.6 kPa, 2017-2024,
-/// and near Denver, 83.6-85 kPa, from 2025; earlier sites not found); AeroTech and Loki publish no site or correction (AeroTech's factory is Cedar City, Utah, 5800 ft, about 81 kPa);
-/// where Cesaroni fired is not published. Whether a maker's or a TMT curve is corrected is therefore unknown, `[INFERENCE]` that most are close to it.
-///
-/// Why it is an upper bound: were a curve measured at the site pressure `p_site` and not corrected, the thrust at `p_amb` is `curve + (p_site - p_amb) A_e`, and the model's
-/// `(CURVE_PRESSURE - p_amb) A_e` is too large by `(CURVE_PRESSURE - p_site) A_e`, in the thrust at every height, the pad included. The size, for a curve fired uncorrected at the
-/// worst site named (Cedar City, 81.3 kPa, 20 kPa below sea level): a 98 mm P motor (exit area about 0.0085 m^2, average thrust 5000 N) reads 170 N, 3.4 % of its thrust, too high;
-/// on the flight fixtures, setting this constant to 81 300 Pa (one scorecard run each way, the exit areas of `nozzle_exit_diameter`) lowers the predicted apogee by 0.7 to 6.9 % (median
-/// about 2.1 %; the four supersonic example fixtures `fmj-balls-005`, `fmj-black-rock-6`, `kinsel-a601`, `kline-rogers-l500`: 0.9, 0.7, 2.7, 1.9 %; `proteus-6`, `qu8k`: 5.9, 6.9 %).
-/// That is the most this assumption can add. For an uncorrected NAR curve (site within 500 ft, at most 2.3 kPa below sea level) it is at most about 0.4 % of the thrust of that motor (own arithmetic, same motor).
+/// The ambient pressure the motor files' thrust curves were measured at (Pa): sea level of the standard atmosphere, **an upper bound, not a measurement**
+/// (NFPA 1125, NAR Motor Testing Manual v1.5; if uncorrected at 81.3 kPa the apogee is 0.7 to 6.9 % lower, median 2.1 %).
 pub const CURVE_PRESSURE: f64 = 101_325.0;
 
-/// Mach number of the exhaust at the nozzle exit of a hobby motor: its nozzle expands the exhaust to about 2.5 (expansion ratio 6-8, `gamma` 1.2 in the real gas).
+/// Mach number of the exhaust at the nozzle exit of a hobby motor: its nozzle expands the exhaust to about 2.5 (expansion ratio 6-8, `gamma` 1.2 in the real
+/// gas).
 pub const NOZZLE_EXIT_MACH: f64 = 2.5;
-/// The nozzle exits of the commercial 29-98 mm motor cases are 0.5-0.8 of the case diameter (the nozzle exit diameters of the published example rockets: 0.55 of a 75 mm case, 0.56 of a
-/// 54 mm one, 0.64 of a 98 mm one).
+/// The nozzle exits of the commercial 29-98 mm motor cases are 0.5-0.8 of the case diameter (the nozzle exit diameters of the published example rockets: 0.55
+/// of a 75 mm case, 0.56 of a 54 mm one, 0.64 of a 98 mm one).
 pub const NOZZLE_EXIT_FRACTION: (f64, f64) = (0.5, 0.8);
 
 /// Motor installed in a stage.
@@ -467,10 +441,8 @@ pub struct StageMotor {
     /// Tilt from vertical (rad) beyond which the motor does not light when its ignition comes: the stage then never fires.
     /// `None` lights whatever the attitude.
     pub tilt_lockout: Option<f64>,
-    /// Mean squared distance of the motor's mass from the stage axis (m^2): 0 for a lone motor on the axis, and for a cluster of motors
-    /// each off the axis (which [`ThrustCurve`] then holds the sum of: masses, thrust and nozzle exit area of every tube) the mean of the
-    /// tubes' squared offsets. The motor's inertia takes the parallel-axis theorem from it: `m r^2` about the long axis and, averaged
-    /// over the directions the offsets point in, `m r^2 / 2` about a transverse one.
+    /// Mean squared distance of the motor's mass from the stage axis (m^2): 0 for a lone motor on the axis, else the mean of the tubes' squared offsets;
+    /// the parallel-axis terms are `m r^2` about the long axis and `m r^2 / 2` about a transverse one.
     pub lateral_r2: f64,
 }
 
@@ -619,9 +591,8 @@ impl Vehicle {
         self.body.iter().map(BodySegment::aft_station).fold(0.0, f64::max)
     }
 
-    /// Copy of the vehicle with everything aft of `station` removed (used after stage separation).
-    /// The segment straddling the cut is truncated; fin sets and protuberances starting at or
-    /// aft of the cut are dropped.
+    /// Copy of the vehicle with everything aft of `station` removed (after stage separation); the straddling segment is truncated, later fin sets and
+    /// protuberances dropped.
     pub fn truncated(&self, station: f64) -> Vehicle {
         let mut v = self.clone();
         let l = &mut v.labels;
@@ -640,14 +611,8 @@ impl Vehicle {
         v
     }
 
-    /// Stage `k` (firing order) as a vehicle of its own, the way it flies once it has separated from the stage above: everything
-    /// from the joint it separates at (the aft end of stage `k + 1`) to its own aft end (the end of the vehicle for stage 0; for a
-    /// later stage the joint the stage below it left at). Stations are measured from the joint, so the vehicle begins at station 0
-    /// with an open face, not a nose. The segment the joint cuts is cut there (a nose cut this way becomes a transition); fin
-    /// sets, tube fins and protuberances that start forward of the joint belong to the stage above and are dropped. The one stage
-    /// of the result is stage `k` with its dry mass, motor and stations moved to the new origin; the reference diameter is the
-    /// whole vehicle's, so coefficients keep their reference area. `None` for the top stage (it separates from nothing) and for
-    /// a stage that does not exist.
+    /// Stage `k` (firing order) as a vehicle of its own once separated from the stage above: from the joint it separates at to its own aft end,
+    /// stations measured from the joint (an open face, not a nose; the cut segment is truncated). `None` for the top stage or a missing one.
     pub fn dropped_stage(&self, k: usize) -> Option<Vehicle> {
         let joint = self.stages.get(k + 1)?.aft_station;
         let stage = &self.stages[k];

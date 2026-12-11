@@ -1,9 +1,5 @@
-//! The plots' layout: which sources each panel draws ([`PlotLayout`], stored in the document), the presets, and the edits the
-//! panel chrome and the source picker make. Everything here is a pure function of the layout, so it is tested without a window.
-//!
-//! The rules (design/components/PlotZoom, SimulateScreen, SimulateCompare): a panel has **one y-axis**, so every source of a panel
-//! measures the same thing ([`Dim`]); at most [`MAX_PANEL_SOURCES`] lines share a panel (one line style each: solid, dashed,
-//! dotted, dash-dot) and at most [`MAX_PLOT_PANELS`] panels stack; there is always at least one panel.
+//! The plots' layout ([`PlotLayout`], stored in the document), presets, and panel/picker edits; pure functions, tested without a window.
+//! Rules: one y-axis per panel ([`Dim`]), at most [`MAX_PANEL_SOURCES`] lines per panel, at most [`MAX_PLOT_PANELS`] panels, at least one.
 
 use bowshock_model::{PlotLayout, PlotPanel, MAX_PANEL_SOURCES, MAX_PLOT_PANELS};
 
@@ -97,9 +93,8 @@ fn keep_joining(keys: &mut Vec<String>, dim: Option<Dim>, taken: &[String]) {
     keys.truncate(MAX_PANEL_SOURCES);
 }
 
-/// Makes `layout` drawable: unknown sources (a file from a newer version) and sources that cannot share their axis are
-/// dropped, then empty panels; a layout with nothing left becomes the default. An x source this version does not know goes back
-/// to the [`PlotLayout::x`] choice.
+/// Makes `layout` drawable: drops unknown sources and ones that cannot share their axis, then empty panels;
+/// an empty result becomes the default. An unknown x source falls back to [`PlotLayout::x`].
 pub fn repair(layout: &mut PlotLayout) {
     if layout.x_key.as_deref().is_some_and(|k| channels::find(k).is_none()) {
         layout.x_key = None;
@@ -127,9 +122,8 @@ pub fn set_primary(layout: &mut PlotLayout, panel: usize, key: &str) {
     p.right.retain(|k| k != key);
 }
 
-/// Adds `key` to the panel's `side` axis, or removes it when that axis already draws it. Refused (with the reason) when it
-/// measures something else than that axis, when the axis is full, when the other axis draws it, or when it would leave the panel
-/// with no source. The right axis may be emptied (the panel then has one axis again).
+/// Adds `key` to the panel's `side` axis, or removes it if already drawn there. Refused (with reason) when it measures
+/// another quantity, the axis is full, the other axis draws it, or the panel would be left empty. The right axis may be emptied.
 pub fn toggle_source(layout: &mut PlotLayout, panel: usize, key: &str, side: Side, units: UnitSystem) -> Result<(), String> {
     let channel = channels::find(key).ok_or_else(|| format!("Unknown source {key}"))?;
     let p = layout.panels.get_mut(panel).ok_or_else(|| "No such plot".to_string())?;

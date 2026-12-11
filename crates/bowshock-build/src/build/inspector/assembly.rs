@@ -1,19 +1,11 @@
 //! The inspector of an assembly: a whole instance, one member opened on its own, and a selection that mixes members in.
-//!
-//! * **A whole instance** (`Ctx::selected_instance`): the assembly panel, `01 Assembly` (kind, parts, mass, uses), `02 Parts` (one
-//!   row per member; a click opens that member on its own) and the actions `Ungroup` / `Delete`.
-//! * **A member on its own** (`Ctx::peeked`, or a single selected member): a compact read-only summary under the note
-//!   `Part of <name>. Ungroup to edit.` The part form has no read-only mode, so nothing here is an input.
-//! * **A selection that includes members** without being one whole instance: a note and the part count.
-//!
-//! The header (with the assembly's inline rename) is built by the inspector next door; this module builds the sections and the
-//! silhouette strip. [`allowed_on_member`] is the one decision of which messages may still act while a member is selected.
+//! [`allowed_on_member`] decides which messages may still act while a member is selected.
 
 use bowshock_model::{InstanceId, PartId, Rocket};
 use iced::widget::{column, container, mouse_area, row, text, Space};
 use iced::{mouse, Element, Fill, Widget};
 
-use super::form::value_row;
+use super::form::{ghost_button, value_row};
 use super::silhouette;
 use super::Message;
 use crate::assembly;
@@ -140,7 +132,7 @@ pub fn member_sections<'a>(ctx: &'a Ctx, id: PartId) -> Vec<Element<'a, Message>
     if let Some(locked) = assembly::locked_note(rocket, id) {
         fields.push(note(locked));
     }
-    fields.push(labeled("", button("Select the assembly", Weight::Ghost).on_press(Message::SelectAssembly(id)).into()));
+    fields.push(labeled("", ghost_button("Select the assembly", Message::SelectAssembly(id))));
     if let Some(part) = rocket.kind_of(id) {
         fields.push(value_row("Type", part.kind_name().to_string(), None));
     }

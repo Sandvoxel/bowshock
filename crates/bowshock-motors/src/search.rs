@@ -1,20 +1,5 @@
-//! Searching a list of motors: a tolerant, ranked text [`Query`], a [`Filter`] on the catalogue's attributes and a [`Sort`] order,
-//! shared by every motor list in the app (the parts bin's Motors tab, the motor chooser).
-//!
-//! A query is split on spaces; every word has to match (`aerotech 38`, `h 128`, `estes c6`). Case, spaces, dashes and slashes
-//! do not matter (`h-128` is `H128`), a delay suffix is optional (`H128W-14A` finds `H128W`), and a word may be
-//!
-//! * a designation or a start of one (`H128`, `163H133`), or the common name (`H133` finds `163H133-14A`);
-//! * a maker, by short name, full name or abbreviation (`AT`, `AeroTech`, `CTI`, `Cesaroni`, `animal`);
-//! * a diameter (`38`, `29mm`), when the number is a standard motor diameter or ends in `mm`;
-//! * an impulse class on its own (`J`; several letters (`h j`) or a span (`h-j`) are any of them);
-//! * a propellant or a reload case (`white`, `rms29`).
-//!
-//! [`Query::rank`] orders the matches: an exact designation, then one that starts with the text, then a common name, then the
-//! text inside a designation, then everything else.
-//!
-//! [`Listing`] reads a shop's product title the same way, to tell which motors it sells: how the parts pipeline's motor rows
-//! become the motors' offers (`bowshock-parts`' `split_catalog`).
+//! Searching motors: a tolerant, ranked text [`Query`], a [`Filter`] and a [`Sort`], shared by every motor list in the app.
+//! Words (case, spaces, dashes ignored) match designation, common name, maker, diameter, impulse class, propellant or case; [`Listing`] reads a shop title the same way.
 
 use crate::Motor;
 
@@ -148,9 +133,8 @@ impl Query {
         self.words.is_empty() && self.classes.is_empty()
     }
 
-    /// How well `motor` matches, lower is better; `None` when it does not match. The sum of the tiers of its words (an exact
-    /// designation is 0, a designation that starts with the word 1, a common name 2, the word inside a designation 3, a maker,
-    /// diameter, propellant or case 4), so a query of one word ranks by how that word matches.
+    /// How well `motor` matches, lower is better; `None` for no match. Sum of word tiers (exact designation 0, designation prefix 1,
+    /// common name 2, inside a designation 3, maker/diameter/propellant/case 4).
     pub fn rank(&self, motor: &Motor) -> Option<u32> {
         if !self.classes.is_empty() && !self.classes.contains(&class_of(motor)) {
             return None;
@@ -247,9 +231,8 @@ impl Names {
     }
 }
 
-/// A shop's product title read for the motors it names, the way the parts pipeline lists a motor by what its shop calls it
-/// (`AeroTech G77-10R 29mm Single Use`, `K570-CTI Classic`, `538I303-16A`): the words are compared in the compact form of a
-/// search, and the delay may come in the middle of a designation (`G77-10R` is the `G77R` with a 10 s delay).
+/// A shop's product title read for the motors it names (`AeroTech G77-10R 29mm Single Use`, `538I303-16A`): words are compared in compact form,
+/// and the delay may sit mid-designation (`G77-10R` is the `G77R` with a 10 s delay).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Listing {
     /// Compact forms of the title's words and of the designations they may stand for.
@@ -456,9 +439,8 @@ impl From<Sort> for Order {
     }
 }
 
-/// The indices of `candidates` (indices into `motors`) that match `query` and pass `filter`, best text match first, then by
-/// `group` (a caller's tier, say whether the motor fits; lower first), then by `order` (a [`Sort`] or an [`Order`]); with no
-/// text, by `group` and `order`. The sort is stable, so motors equal in all three keys keep the order of `candidates`.
+/// The indices of `candidates` (into `motors`) that match `query` and pass `filter`, best text match first, then by `group` (lower first), then by `order`;
+/// with no text, by `group` and `order`. The sort is stable.
 pub fn search(
     motors: &[Motor],
     candidates: impl IntoIterator<Item = usize>,
