@@ -56,14 +56,14 @@ Where Bowshock differs from OpenRocket or RASAero II the measurements decide som
 |---|---|---|---|---|---|---|---|
 | CNα (/rad) | < 0.8 | 36 | 7.9 | +0.270 | 46 | 16.2 | −0.668 |
 | | 0.8-1.2 | 57 | 7.1 | +0.100 | 93 | 13.9 | −0.247 |
-| | 1.2-2.5 | 69 | 6.6 | +0.157 | 94 | 10.7 | +0.486 |
-| | 2.5-5 | 93 | 11.2 | +0.060 | 53 | 10.3 | +0.224 |
-| | **all** | **255** | **8.6** | +0.125 | 286 | 12.6 | +0.014 |
+| | 1.2-2.5 | 69 | 6.3 | +0.289 | 94 | 10.4 | +0.557 |
+| | 2.5-5 | 93 | 11.0 | +0.263 | 53 | 9.4 | +0.302 |
+| | **all** | **255** | **8.4** | +0.235 | 286 | 12.3 | +0.051 |
 | Xcp (cal from nose) | < 0.8 | 47 | 13.1 | −0.376 | 51 | 7.9 | −0.621 |
 | | 0.8-1.2 | 57 | 19.2 | −0.826 | 98 | 8.8 | −0.618 |
-| | 1.2-2.5 | 69 | 8.7 | −0.458 | 102 | 7.0 | −0.110 |
-| | 2.5-5 | 97 | 12.1 | −0.365 | 49 | 4.5 | −0.112 |
-| | **all** | **270** | **12.9** (0.63 cal mean) | −0.488 | 300 | 7.3 | −0.363 |
+| | 1.2-2.5 | 69 | 8.5 | −0.435 | 102 | 6.9 | −0.097 |
+| | 2.5-5 | 97 | 11.7 | −0.324 | 49 | 4.0 | −0.080 |
+| | **all** | **270** | **12.7** (0.61 cal mean) | −0.468 | 300 | 7.2 | −0.354 |
 | CD0 (total drag, with base) | < 0.8 | 2 | 9.1 | +0.028 | 19 | 12.5 | +0.023 |
 | | 0.8-1.2 | 87 | 16.4 | +0.049 | 278 | 13.6 | +0.004 |
 | | 1.2-2.5 | 74 | 16.8 | −0.030 | 141 | 13.6 | −0.013 |
@@ -141,7 +141,7 @@ Seven are the `.ork` flights; six are the supersonic flights of `pending/`: five
 | dispersion | inside 68 % | inside 90 % | holdout (68 / 90 %, n 30) |
 |---|---|---|---|
 | thrust 3 % + dry mass 2 % | 0.32 | 0.46 | 0.27 / 0.37 |
-| + scalar drag 5 % | 0.38 | 0.48 | 0.27 / 0.40 |
+| + scalar drag 5 % | 0.38 | 0.50 | 0.27 / 0.40 |
 | + aero model form | **0.72** | **0.88** | 0.60 / 0.80 |
 | + aero model form, thrust centred 2.7 % below the certified impulse (the app) | 0.76 | 0.92 | 0.67 / 0.87 |
 <!-- /table -->
@@ -202,10 +202,10 @@ Bowshock minus OpenRocket on identical inputs: **mean +7.1 %** (+0.1 to +16.1 %)
 <!-- table:orr -->
 | set | RASAero II | OpenRocket | Bowshock | OpenRocket vs RASAero II | Bowshock vs RASAero II |
 |---|---|---|---|---|---|
-| 20 flights vs measured | 5.7 / +2.3 | 9.3 / −0.3 | 5.7 / +0.8 | 8.3 / +2.0 | 7.6 / +3.2 |
+| 20 flights vs measured | 5.7 / +2.3 | 9.1 / −0.5 | 5.3 / +0.5 | 8.4 / +1.8 | 7.3 / +2.9 |
 | 13 flights, peak Mach < 1.2 | 5.4 / +1.4 | 7.4 / −3.4 | 5.1 / +0.5 | 5.2 / +1.6 | 7.8 / +5.7 |
-| 7 flights, peak Mach ≥ 1.2 | 6.3 / +4.0 | 13.0 / +5.5 | 6.7 / +1.4 | 14.0 / +2.8 | 7.1 / −1.4 |
-| 6 of those, without Kinsel A-601 | 6.7 / +5.3 | 8.0 / −0.7 | 6.5 / +0.3 | 8.2 / −4.9 | 6.2 / −3.8 |
+| 7 flights, peak Mach ≥ 1.2 | 6.3 / +4.0 | 12.4 / +4.8 | 5.8 / +0.5 | 14.4 / +2.0 | 6.2 / −2.3 |
+| 6 of those, without Kinsel A-601 | 6.7 / +5.3 | 7.3 / −1.6 | 5.4 / −0.7 | 8.7 / −5.8 | 5.2 / −4.8 |
 <!-- /table -->
 
 (Computed from the CSV; RASAero II's apogees are its author's published comparisons, not blind predictions. OpenRocket tumbled on Proteus 6.) Plainly:
