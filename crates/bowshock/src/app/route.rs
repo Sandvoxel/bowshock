@@ -203,6 +203,7 @@ impl App {
                 | Message::New
                 | Message::Open
                 | Message::Example
+                | Message::OpenExample(_)
                 | Message::ImportOrk
                 | Message::OpenRecent(_)
                 | Message::OpenDropped(_)
@@ -335,6 +336,11 @@ impl App {
             Message::Example => {
                 if files::guard(ctx, Pending::Example) {
                     files::example(&mut BuildCtx::new(ctx, carry));
+                }
+            }
+            Message::OpenExample(id) => {
+                if files::guard(ctx, Pending::OpenExample(id)) {
+                    files::open_example(&mut BuildCtx::new(ctx, carry), id);
                 }
             }
             Message::Menu(menu) => {
@@ -553,6 +559,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::Run => Message::Run,
         Request::Open => Message::Open,
         Request::Example => Message::Example,
+        Request::OpenExample(id) => Message::OpenExample(id),
         Request::Save => Message::Save,
         Request::SaveAs => Message::SaveAs,
         Request::ImportOrk => Message::ImportOrk,

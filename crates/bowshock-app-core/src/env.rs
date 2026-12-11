@@ -28,8 +28,8 @@ pub struct Env {
     /// `BOWSHOCK_EXPERIMENTAL_CFD=1`: switches Preferences > Experimental > CFD on at start-up (a build with the `cfd` feature; how a
     /// headless drive script, which keeps no settings file, gets the CFD screens). Ignored without the feature.
     pub experimental_cfd: bool,
-    /// `BOWSHOCK_EXAMPLE=two_stage`: the two-stage example.
-    pub example_two_stage: bool,
+    /// `BOWSHOCK_EXAMPLE=<id>`: the example `--example` and File > Open example load ([`crate::examples`]; `None`: the default).
+    pub example: Option<String>,
     pub recent_file: Option<PathBuf>,
     pub settings_file: Option<PathBuf>,
     pub motors_dir: Option<PathBuf>,
@@ -158,7 +158,7 @@ impl Env {
                 .map(|v| v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect())
                 .unwrap_or_default(),
             experimental_cfd: std::env::var("BOWSHOCK_EXPERIMENTAL_CFD").is_ok_and(|v| !matches!(v.trim(), "" | "0" | "false" | "off")),
-            example_two_stage: std::env::var("BOWSHOCK_EXAMPLE").is_ok_and(|v| v == "two_stage"),
+            example: std::env::var("BOWSHOCK_EXAMPLE").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             recent_file: var("BOWSHOCK_RECENT_FILE").map(PathBuf::from).or_else(|| config_file("recent.txt")),
             // A headless `bowshock drive` (not `animate`) starts from the default settings and keeps none, so a script sees the same
             // theme, units and compute choice on every machine and never rewrites the user's file; `BOWSHOCK_SETTINGS_FILE` opts in.
@@ -209,7 +209,7 @@ impl Env {
             cfd_demo: Vec::new(),
             // The tests of the CFD screens run with CFD on (those that check it is off switch it off); without the feature there is none.
             experimental_cfd: cfg!(feature = "cfd"),
-            example_two_stage: false,
+            example: None,
             recent_file: None,
             settings_file: None,
             motors_dir: None,
@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn test_env_reads_nothing_from_the_host() {
         let env = Env::for_tests();
-        assert!(env.animate && !env.freeze_flash && !env.drive_tab && !env.example_two_stage);
+        assert!(env.animate && !env.freeze_flash && !env.drive_tab && env.example.is_none());
         assert!(env.drive_modifiers.is_empty());
         #[cfg(feature = "cfd")]
         assert!(env.cfd_demo.is_empty());

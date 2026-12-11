@@ -78,6 +78,8 @@ pub enum Message {
     SavePath(Option<PathBuf>),
     /// Load the built-in example rocket.
     Example,
+    /// Load the example with this id (File > EXAMPLES).
+    OpenExample(&'static str),
     /// The menu bar: open this menu (`None` closes the open one).
     Menu(Option<crate::app::menu::TopMenu>),
     /// File > Import OpenRocket (.ork)…: shows the import dialog.

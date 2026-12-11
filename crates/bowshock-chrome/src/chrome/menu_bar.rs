@@ -15,8 +15,8 @@ use bowshock_ui::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
 use bowshock_ui::ui;
 use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 
-/// Width of the logo container at the left of the bar (the mark and `BOWSHOCK`).
-pub const LOGO_W: f32 = 112.0;
+/// Width of the logo container at the left of the bar (the mark, `BOWSHOCK` and the pre-alpha chip).
+pub const LOGO_W: f32 = 200.0;
 /// Width of each menu label.
 pub const LABEL_W: f32 = 52.0;
 /// The bar's side padding and the spacing between its regions.
@@ -103,8 +103,12 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
         item("Export OpenRocket (.ork)…", "", Message::Request(Request::ExportOrk)),
         item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)),
         Row::Separator,
-        Row::Section("RECENT"),
+        Row::Section("EXAMPLES"),
     ];
+    for e in bowshock_app_core::examples::ALL {
+        rows.push(item(e.name, e.blurb, Message::Request(Request::OpenExample(e.id))));
+    }
+    rows.extend([Row::Separator, Row::Section("RECENT")]);
     if ctx.recent.paths().is_empty() {
         rows.push(Row::Note("No recent files"));
     }
@@ -251,27 +255,31 @@ mod tests {
     fn the_file_menu_routes_to_commands() {
         let ctx = Ctx::new();
         let rows = rows(TopMenu::File, &ctx);
-        assert_eq!(
-            labels_of(&rows),
-            [
-                "New",
-                "Open…",
-                "Open example",
-                "|",
-                "Save",
-                "Save as…",
-                "|",
-                "Import OpenRocket (.ork)…",
-                "Import assemblies…",
-                "Export 3D model…",
-                "Export image…",
-                "Export OpenRocket (.ork)…",
-                "Print / export PDF…",
-                "|",
-                "RECENT",
-                "No recent files"
-            ]
-        );
+        let mut expected: Vec<String> = [
+            "New",
+            "Open…",
+            "Open example",
+            "|",
+            "Save",
+            "Save as…",
+            "|",
+            "Import OpenRocket (.ork)…",
+            "Import assemblies…",
+            "Export 3D model…",
+            "Export image…",
+            "Export OpenRocket (.ork)…",
+            "Print / export PDF…",
+            "|",
+            "EXAMPLES",
+        ]
+        .map(String::from)
+        .to_vec();
+        expected.extend(bowshock_app_core::examples::ALL.iter().map(|e| e.name.to_string()));
+        expected.extend(["|", "RECENT", "No recent files"].map(String::from));
+        assert_eq!(labels_of(&rows), expected);
+        for e in bowshock_app_core::examples::ALL {
+            assert!(matches!(message(&rows, e.name), Some(Message::Request(Request::OpenExample(id))) if id == e.id), "{}", e.name);
+        }
         assert!(matches!(message(&rows, "New"), Some(Message::Request(Request::New))));
         assert!(matches!(message(&rows, "Open…"), Some(Message::Request(Request::Open))));
         assert!(matches!(message(&rows, "Open example"), Some(Message::Request(Request::Example))));

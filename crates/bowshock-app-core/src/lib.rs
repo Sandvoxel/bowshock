@@ -20,6 +20,7 @@ pub mod dialogs;
 pub mod document;
 pub mod env;
 pub mod envelope;
+pub mod examples;
 pub mod files_name;
 pub mod flash;
 pub mod flight;

@@ -1,0 +1,54 @@
+//! The example rockets that ship with the app: File > EXAMPLES lists them, File > Open example (`⌘E` / `Ctrl+E`) opens [`DEFAULT`]
+//! (or the one `BOWSHOCK_EXAMPLE=<id>` names). Each file is generated from a builder written against the model API and kept in step
+//! with it by a test (`bowshock`'s `app/files.rs` and `app/examples_build.rs`): regenerate them with
+//! `BOWSHOCK_WRITE_EXAMPLE=1 cargo test -p bowshock --bin bowshock example`.
+
+/// One example rocket.
+#[derive(Debug)]
+pub struct Example {
+    /// Its file name without the extension, and the value `BOWSHOCK_EXAMPLE` takes.
+    pub id: &'static str,
+    /// What the menu calls it.
+    pub name: &'static str,
+    /// Its motor, short (the menu's hint column).
+    pub blurb: &'static str,
+    /// The `.bowshock` file.
+    pub bytes: &'static [u8],
+}
+
+/// The example `⌘E` opens.
+pub const DEFAULT: &str = "hpr_l1_cert";
+
+/// Every example, in the order the menu lists them (smallest first).
+pub const ALL: &[Example] = &[
+    Example {
+        id: "hpr_l1_cert",
+        name: "L1 certification rocket",
+        blurb: "H128W",
+        bytes: include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock"),
+    },
+    Example { id: "two_stage", name: "Two-stage", blurb: "I284W + H128W", bytes: include_bytes!("../../bowshock/assets/examples/two_stage.bowshock") },
+];
+
+/// The example with this id.
+pub fn get(id: &str) -> Option<&'static Example> {
+    ALL.iter().find(|e| e.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_example_loads_and_the_default_is_listed() {
+        assert!(get(DEFAULT).is_some());
+        for e in ALL {
+            let rocket = bowshock_model::Rocket::from_bytes(e.bytes).unwrap_or_else(|err| panic!("{}: {err}", e.id));
+            assert!(!rocket.parts().is_empty(), "{} has parts", e.id);
+        }
+        let mut ids: Vec<&str> = ALL.iter().map(|e| e.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), ALL.len(), "ids are unique");
+    }
+}

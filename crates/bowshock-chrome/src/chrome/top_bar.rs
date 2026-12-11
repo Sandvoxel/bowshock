@@ -35,8 +35,8 @@ const REDO_TIP: &str = if cfg!(target_os = "macos") { "⇧⌘Z" } else { "Ctrl+S
 /// The bar.
 pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
     let mark = row![canvas(logo::Mark).width(20).height(20), text("BOWSHOCK").font(SANS_SEMIBOLD).size(TEXT_BODY)].spacing(SPACE_2).align_y(Center);
-    let logo = container(mark).width(LOGO_W);
-    let stage = stage_chip();
+    // The pre-alpha chip is part of the logo's fixed width, so the menu labels sit where the open menu's overlay redraws them.
+    let logo = container(row![mark, stage_chip()].spacing(SPACE_2 + 2.0).align_y(Center)).width(LOGO_W);
 
     let dirty: Element<'_, Message> = if ctx.doc.is_dirty() {
         container(Space::new())
@@ -68,7 +68,7 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
 
     // The two sides take equal shares of the bar, whatever they hold, so the mode switch sits on the window's centre line. Undo
     // and redo sit on the right, where there is room, so the title never pushes them out of the left half.
-    let left = row![logo, stage, rule(), menu_bar::labels(ctx.menu), rule(), title].spacing(BAR_SPACING).align_y(Center);
+    let left = row![logo, rule(), menu_bar::labels(ctx.menu), rule(), title].spacing(BAR_SPACING).align_y(Center);
     let right = row![update_chip(ctx), undo, redo, rule(), prefs_button(), simulate].spacing(BAR_SPACING).align_y(Center);
     container(
         row![container(left).width(Fill).clip(true), modes, container(right).width(Fill).align_right(Fill)]
