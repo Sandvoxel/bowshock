@@ -485,6 +485,9 @@ struct Distribution {
     /// `r0^2 / R^2` of the part inside the start and its (vertex cone) pressure coefficient.
     tip: (f64, f64),
     strips: Vec<(f64, f64, f64)>,
+    /// The carry-over `(a, g2)` of [`carry_over`] for a cylinder behind this nose, from the loading carried down the same elements; `None` where the
+    /// expansion onto the cylinder does not come below the free-stream pressure.
+    carry: Option<(f64, f64)>,
 }
 
 /// Mach number at which the isentropic static pressure is `p` for the total pressure `p_t`.
@@ -537,9 +540,14 @@ fn distribution(profile: Profile, fineness: f64, m: f64) -> Option<Distribution>
         let x = if (ta - tb).abs() < 1e-12 { 0.5 * (xa + xb) } else { ((rb - ra) + ta * xa - tb * xb) / (ta - tb) };
         (x, ra + ta * (x - xa))
     };
-    let mut out = Distribution { tip: (t0, cp_of(p_v)), strips: Vec::with_capacity(STRIPS) };
-    // end-of-element state: pressure, gradient dp/ds
-    let (mut p_end, mut g_end) = (p_v, 0.0);
+    let mut out = Distribution { tip: (t0, cp_of(p_v)), strips: Vec::with_capacity(STRIPS), carry: None };
+    // the loading of the inclined body (eq. 19): `tan d (dCN/dalpha)|tcx` of the tangent cone, relaxing from the value behind each corner with the
+    // pressure's `exp(-eta)`, and carried round a corner by `lambda_2/lambda_1` (eq. 17, `lambda = 2 gamma p/sin 2 mu`, B16)
+    let cone_loading = |d: f64| d.tan() * cone_cna(d);
+    let lambda = |p: f64, mach: f64| GAMMA * p * mach * mach / (mach * mach - 1.0).sqrt();
+    let b = |p: f64, mach: f64| GAMMA * p * mach * mach / (2.0 * (mach * mach - 1.0));
+    // end-of-element state: pressure, gradient dp/ds, loading
+    let (mut p_end, mut g_end, mut lam_end) = (p_v, 0.0, cone_loading(d_v));
     let mut d_prev = d_v;
     for k in 1..tangents.len() {
         let (xt, _, d) = tangents[k];
@@ -549,24 +557,36 @@ fn distribution(profile: Profile, fineness: f64, m: f64) -> Option<Distribution>
         let nu_2 = prandtl_meyer(m_1) + (d_prev - d).max(0.0);
         let m_2 = mach_from_prandtl_meyer(nu_2, m_1)?;
         let p_2 = p_t / total_over_static(m_2);
-        let b = |p: f64, mach: f64| GAMMA * p * mach * mach / (2.0 * (mach * mach - 1.0));
         let (b_1, b_2, o_1, o_2) = (b(p_end, m_1), b(p_2, m_2), omega(m_1), omega(m_2));
         let g_2 = b_2 / rc * (o_1 / o_2 * d_prev.sin() - d.sin()) + b_2 / b_1 * (o_1 / o_2) * g_end;
+        let lam_2 = lambda(p_2, m_2) / lambda(p_end, m_1) * lam_end;
         let p_c = if d < FLAT { 1.0 } else { cones.at(d).0 };
-        let (xc_next, _) = if k + 1 < tangents.len() { corner(k + 1) } else { (xt, 0.0) };
+        // the last element runs to the base
+        let x_end = if k + 1 < tangents.len() { corner(k + 1).0 } else { fineness };
         let s_t = ((xt - xc) / d.cos()).max(0.0);
-        let s_e = ((xc_next - xc) / d.cos()).max(0.0);
-        let (p_t_k, p_e, g_e) = if p_c > p_2 && g_2 > 0.0 {
+        let s_e = ((x_end - xc) / d.cos()).max(0.0);
+        let (p_t_k, p_e, g_e, decay) = if p_c > p_2 && g_2 > 0.0 {
             let rate = g_2 / (p_c - p_2);
-            (p_c - (p_c - p_2) * (-rate * s_t).exp(), p_c - (p_c - p_2) * (-rate * s_e).exp(), g_2 * (-rate * s_e).exp())
+            let decay = (-rate * s_e).exp();
+            (p_c - (p_c - p_2) * (-rate * s_t).exp(), p_c - (p_c - p_2) * decay, g_2 * decay, decay)
         } else {
-            (p_2, p_2, 0.0)
+            (p_2, p_2, 0.0, 1.0)
         };
         let (_, r_b, _) = shape.at(q(k as f64));
         out.strips.push((xt / fineness, cp_of(p_t_k), (r_b / r_base) * (r_b / r_base)));
-        (p_end, g_end, d_prev) = (p_e, g_e, d);
+        (p_end, g_end, lam_end, d_prev) = (p_e, g_e, (1.0 - decay) * cone_loading(d) + decay * lam_2, d);
     }
-    // the last "element" is the final strip's tangent: its strip ends at the base
+    // the cylinder: one more corner, onto `d = 0`, where the tangent cone is the free stream, so the loading decays as `exp(-eta)` from its value behind
+    // the shoulder; per calibre of cylinder (the body here has unit diameter) it is `(2 pi/A_B) Lambda r = 4 Lambda`, i.e. `a g2 exp(-g2 s)` with
+    // `g2` the rate of `eta` and `a = 4 Lambda/g2`
+    let m_1 = mach_from_pressure(p_t, p_end);
+    out.carry = mach_from_prandtl_meyer(prandtl_meyer(m_1) + d_prev, m_1).and_then(|m_2| {
+        let p_2 = p_t / total_over_static(m_2);
+        let g_2 = b(p_2, m_2) / r_base * (omega(m_1) / omega(m_2) * d_prev.sin()) + b(p_2, m_2) / b(p_end, m_1) * (omega(m_1) / omega(m_2)) * g_end;
+        let rate = g_2 / (1.0 - p_2);
+        let lam = lambda(p_2, m_2) / lambda(p_end, m_1) * lam_end;
+        (p_2 < 0.999 && rate > 0.0 && rate.is_finite() && lam.is_finite()).then_some((4.0 * lam / rate, rate))
+    });
     Some(out)
 }
 
@@ -632,30 +652,54 @@ fn carry_over(m: f64, fineness: f64) -> Option<(f64, f64)> {
     }
     let psi = GAMMA * p_sa * m_sa * m_sa / (2.0 * (1.0 - p_sa) * (m_sa * m_sa - 1.0)) * omega(m_v) / omega(m_sa);
     let g2 = 2.0 * psi * d_v.sin();
-    let dcn = 2.0 * d_v.cos().powi(2) - 0.08;
+    let dcn = cone_cna(d_v);
     let (mu_v, mu_sa) = ((1.0 / m_v).asin(), (1.0 / m_sa).asin());
     // G1 exp(-G2 f_n) with the exponents combined (each is large for a slender nose)
     let a = 2.0 / (psi * d_v.cos()) * (p_sa / p_v) * (2.0 * mu_v).sin() / (2.0 * mu_sa).sin() * dcn * (psi * d_v.cos() - g2 * fineness).exp();
     (a.is_finite() && g2.is_finite() && g2 > 0.0).then_some((a, g2))
 }
 
-/// `(M, a, g2)` of [`carry_over`] over the Mach range where it exists, for the equivalent cone of a nose of fineness `f_n` (the
-/// report's Fig. 7 gives the carry-over of cone- and ogive-cylinders within about 5 % of each other at the same fineness: own
-/// approximation for the ogive, von Karman and parabolic noses). Empty if it never exists.
-pub(super) fn carry_over_table(fineness: f64) -> Vec<(f64, f64, f64)> {
+/// `(dCN/dalpha)|tc` of a cone of half angle `d` (the report's Fig. 4, from Ferri and Kopal's yawing-cone solutions: 2 at a vanishing angle, 1.6 at 24
+/// degrees) taken as the Newtonian `2 cos^2(d)` less 0.08, 0.05 to 0.1 above the figure at Mach 3 (a few per cent of the carry-over).
+fn cone_cna(d: f64) -> f64 {
+    2.0 * d.cos().powi(2) - 0.08
+}
+
+/// `(M, a, g2)` of the carry-over behind a nose of the profile `profile` and fineness `f_n` over the Mach range where it exists: for a cone the
+/// closed form of Appendix C ([`carry_over`]); for a curved profile the loading carried down the tangent elements of [`distribution`] (the general
+/// method of the report, eq. 19, of which Appendix C is the cone case; the two agree within 0.5 % on a cone, a unit test), held at its first value
+/// below the lowest Mach number where the elements apply, and the equivalent cone of the same fineness only where they never do. Empty if it never
+/// exists.
+pub(super) fn carry_over_table(profile: Profile, fineness: f64) -> Vec<(f64, f64, f64)> {
     use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock, PoisonError};
-    static MEMO: OnceLock<Mutex<HashMap<u64, Vec<(f64, f64, f64)>>>> = OnceLock::new();
-    let memo = MEMO.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(t) = memo.lock().unwrap_or_else(PoisonError::into_inner).get(&fineness.to_bits()) {
+    use std::sync::{LazyLock, Mutex, PoisonError};
+    type Key = (u8, u64, u64);
+    static MEMO: LazyLock<Mutex<HashMap<Key, Vec<(f64, f64, f64)>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    let key: Key = match profile {
+        Profile::Cone => (0, 0, fineness.to_bits()),
+        Profile::TangentOgive => (1, 0, fineness.to_bits()),
+        Profile::VonKarman => (2, 0, fineness.to_bits()),
+        Profile::Parabolic(k) => (3, k.to_bits(), fineness.to_bits()),
+    };
+    if let Some(t) = MEMO.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
         return t.clone();
     }
-    let t: Vec<(f64, f64, f64)> = CARRY_MACH.iter().filter_map(|&m| carry_over(m, fineness).map(|(a, g)| (m, a, g))).collect();
-    let mut guard = memo.lock().unwrap_or_else(PoisonError::into_inner);
+    let cone = || CARRY_MACH.iter().filter_map(|&m| carry_over(m, fineness).map(|(a, g)| (m, a, g))).collect::<Vec<_>>();
+    let t = if profile == Profile::Cone {
+        cone()
+    } else {
+        let chain: Vec<_> = CARRY_MACH.iter().filter_map(|&m| distribution(profile, fineness, m).and_then(|d| d.carry).map(|(a, g)| (m, a, g))).collect();
+        if chain.is_empty() {
+            cone()
+        } else {
+            chain
+        }
+    };
+    let mut guard = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
     if guard.len() >= 256 {
         guard.clear();
     }
-    guard.insert(fineness.to_bits(), t.clone());
+    guard.insert(key, t.clone());
     t
 }
 
@@ -830,6 +874,22 @@ mod tests {
             let (a, g2) = carry_over(m, 3.0).unwrap();
             let cn = 2.0 * (1.0 - 1e-3) + a * (1.0 - (-10.0 * g2).exp());
             assert!(cn > 2.9 && cn < 3.8, "M {m}: {cn}");
+        }
+    }
+
+    /// The loading carried down the tangent elements (eq. 19) is the general method of which the cone-cylinder closed form of Appendix C is a
+    /// special case: on a cone the two give the same carry-over. On a tangent ogive of the same fineness the shoulder expansion is weaker and the
+    /// carry-over smaller (about half at Mach 2).
+    #[test]
+    fn the_element_carry_over_reduces_to_the_closed_form_on_a_cone() {
+        for f in [3.0, 5.0] {
+            for m in [1.5, 2.0, 3.0, 4.0] {
+                let (a, g2) = carry_over(m, f).unwrap();
+                let (ac, gc) = distribution(Profile::Cone, f, m).and_then(|d| d.carry).unwrap();
+                assert!((ac / a - 1.0).abs() < 5e-3 && (gc / g2 - 1.0).abs() < 5e-3, "f {f} M {m}: ({ac}, {gc}) vs ({a}, {g2})");
+                let (ao, _) = distribution(Profile::TangentOgive, f, m).and_then(|d| d.carry).unwrap();
+                assert!(ao < 0.8 * a && ao > 0.2 * a, "f {f} M {m}: ogive {ao} vs cone {a}");
+            }
         }
     }
 }

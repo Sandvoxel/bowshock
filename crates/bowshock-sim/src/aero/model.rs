@@ -109,9 +109,16 @@ impl Aero {
         }
         // The nose induces lift on the cylinder behind it: attach it to the tube segments that follow a nose and have its radius.
         for (i, s) in v.body.iter().enumerate() {
-            let BodyKind::Nose(_) = s.kind else { continue };
+            let BodyKind::Nose(shape) = s.kind else { continue };
             let (r, end) = (s.aft_radius, s.station + s.length);
-            let table = super::nose::carry_over_table(s.sharp_length() / (2.0 * r).max(1e-12));
+            let profile = match shape {
+                crate::vehicle::NoseShape::TangentOgive => super::nose::Profile::TangentOgive,
+                crate::vehicle::NoseShape::Parabolic => super::nose::Profile::Parabolic(0.5),
+                crate::vehicle::NoseShape::VonKarman => super::nose::Profile::VonKarman,
+                crate::vehicle::NoseShape::Conical | crate::vehicle::NoseShape::Elliptical => super::nose::Profile::Cone,
+            };
+            let fineness = s.sharp_length() / (2.0 * r).max(1e-12);
+            let table = super::nose::carry_over_table(profile, fineness);
             if r <= 0.0 || s.fore_radius != 0.0 {
                 continue;
             }
