@@ -12,4 +12,4 @@ validated against:
 
 Each module documents its sources, figure readings and uncertainties.
 
-License: MIT OR Apache-2.0.
+License: AGPL-3.0-or-later (see the repository's `LICENSE`).

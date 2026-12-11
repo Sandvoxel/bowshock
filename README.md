@@ -103,5 +103,7 @@ More: [roadmap](ROADMAP.md), [how accurate Bowshock is](docs/accuracy.md), [comp
 
 ## License
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Bundled motor data comes from
-[ThrustCurve.org](https://www.thrustcurve.org).
+Bowshock is free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later). You may
+use, study, modify and share it, for any purpose; if you distribute it, or offer a modified version to others over a network, you
+must make your source available under the same licence. Bundled motor data is courtesy of
+[ThrustCurve.org](https://www.thrustcurve.org) and is not covered by this licence.
