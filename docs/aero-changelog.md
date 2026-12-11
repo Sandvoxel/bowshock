@@ -1820,6 +1820,14 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** One scorecard run (and the regeneration after the blunt-tip product was made consistent), decided on the training rows. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
 
+## 37. No boundary-layer displacement lift on the cylinder supersonically (11 Dec 2026; published method, nothing fitted)
+
+**Change** (`aero/model.rs`, `displacement_lift` and its use): Hoerner's displacement lift `0.00015 (l/d)` per degree (low-speed evidence, *Fluid-Dynamic Lift* ch. XIX) had been applied at every Mach number on top of the inviscid Rep. 1328 carry-over (an own extension). Moore's AP09 has no displacement lift on the cylinder at supersonic speed (its displacement model trims the boattail angle only, section 2.6), so the term now fades out with the weight the carry-over fades in, Mach 1.0 to 1.4. Subsonic unchanged. Read from the supersonic body-alone rows: RM-10 +5.6 %, Arcas long +9 %, Arcas short +18 % high.
+
+**Result** (training): supersonic CNa 7.56 -> 7.45 %, CP 0.2435 -> 0.239 cal; Arcas long fins CNa 8.8 -> 6.3 % (RASAero II 7.8 %: flips to Bowshock), Arcas short fins 6.9 -> 5.8 %; DREV Basic Finner CNa 5.3 -> 6.1 %, AEDC GRM 6.0 -> 7.3 %. Training flights unchanged (5.9 %). Head-to-head CNa 13 / 3 / 1.
+
+**Disclosure.** One scorecard run, decided on the training rows. The holdout moved the other way and is reported: supersonic CNa 8.2 -> 9.0 %, CP 0.452 -> 0.490 cal; allen2005 CNa 9.8 -> 11.2 % (a win against RASAero II's 11.5 % becomes a tie), its CP 0.946 -> 1.040 cal (already RASAero II's); f9/f12 CP 0.487 -> 0.378 cal. `--sealed` not run. The RASAero II gate flagged allen2005 CP (holdout, already RASAero II's); accepted by the owner's decision (11 Dec), as in changelog 34.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.
