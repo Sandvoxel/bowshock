@@ -1,6 +1,6 @@
-# Bowshock
+<p align="center"><img src="guide/src/images/banner.png" alt="Bowshock: design, fly and analyze rockets" width="800"></p>
 
-**Design, fly and analyze rockets.** Bowshock is a desktop app for model, high-power and sounding-rocket builders: assemble the
+Bowshock is a desktop app for model, high-power and sounding-rocket builders: assemble the
 rocket from a parts bin in a live 3D view, fly it in a six-degree-of-freedom simulation, and check its stability, drag, fin flutter
 and where it will land.
 
@@ -61,7 +61,7 @@ Bug reports and pull requests are welcome.
 - Checks: `just ci` runs formatting, clippy, the tests and the headless UI smoke tests (`just --list` shows the rest).
 - Every change a user would notice gets a changelog fragment: `cargo xtask changelog new` (see
   [changelog.d/README.md](changelog.d/README.md)). Released changes are in [CHANGELOG.md](CHANGELOG.md).
-- The guide's screenshots are made by scripts: `tools/docs-shots.sh` regenerates them.
+- The guide's screenshots are made by scripts: `tools/docs-shots.sh` regenerates them; `tools/readme-banner.py` draws the banner.
 - The architecture of the app is described in [crates/bowshock/src/ARCHITECTURE.md](crates/bowshock/src/ARCHITECTURE.md); the
   [roadmap](ROADMAP.md) lists what is next.
 
