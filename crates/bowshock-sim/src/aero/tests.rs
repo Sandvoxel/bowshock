@@ -878,10 +878,10 @@ fn body_lift_is_jorgensens_viscous_crossflow_at_the_flight_condition() {
     assert!((st.cn_alpha - hand).abs() < 0.06 * hand, "{} vs {hand}", st.cn_alpha);
     assert!((st.cp - 0.5 * l).abs() < 1e-9, "the planform centroid of a tube is its mid-point: {}", st.cp);
     // The same body and angle at Mach 3: M_n 0.52 is above the compressible recovery (0.5), so Cd_n is the Mach-only curve of figure 1 (1.38 at M_n 0.5)
-    // whatever the Reynolds number.
+    // whatever the Reynolds number; the displacement lift has faded out above Mach 1.4.
     let fast = aero.stability(3.0, 3e7, a).cn_alpha;
     let mach_n = 3.0 * a.sin();
-    let curve = eta(mach_n, 3.0) * super::crossflow::crossflow_drag(mach_n, 1.0) * plan_ratio * a.sin().powi(2) / a + displacement;
+    let curve = eta(mach_n, 3.0) * super::crossflow::crossflow_drag(mach_n, 1.0) * plan_ratio * a.sin().powi(2) / a;
     assert!(mach_n > 0.51 && (fast - curve).abs() < 1e-3 * curve, "{fast} vs {curve}");
     assert!((aero.stability(3.0, 3e5, a).cn_alpha - fast).abs() < 1e-12);
     // At Mach 3 and 4 degrees (M_n 0.21) the crossflow Reynolds number decides: at 3e7 per metre (Re_n 8e4) it is subcritical and Cd_n 1.2; around 5e5
@@ -889,8 +889,7 @@ fn body_lift_is_jorgensens_viscous_crossflow_at_the_flight_condition() {
     let a4 = 4f64.to_radians();
     let (sub, crisis) = (aero.stability(3.0, 3e7, a4).cn_alpha, aero.stability(3.0, 1.8e8, a4).cn_alpha);
     assert!(crisis < 0.3 * sub, "{crisis} vs {sub}");
-    let slope = displacement / (a.sin() / a);
-    assert!((sub - 1.2 * eta(3.0 * a4.sin(), 3.0) * plan_ratio * a4.sin().powi(2) / a4 - slope * a4.sin() / a4).abs() < 0.03 * sub);
+    assert!((sub - 1.2 * eta(3.0 * a4.sin(), 3.0) * plan_ratio * a4.sin().powi(2) / a4).abs() < 0.03 * sub);
     // Broadside (alpha 90 deg, a tumbling stage) at Mach 2: eta is 1 and Cd_n 1.41; CN = Cd_n A_plan / A_ref.
     let cn = aero.stability(2.0, 1e7, std::f64::consts::FRAC_PI_2).cn_alpha * std::f64::consts::FRAC_PI_2;
     assert!((cn - 1.41 * plan_ratio - slope).abs() < 1e-9, "{cn}");
