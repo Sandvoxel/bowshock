@@ -34,9 +34,9 @@
     },
     {
       "confidence": "high",
-      "design_setting_ft": 46264.15163608279,
+      "design_setting_ft": 46264.15163266694,
       "extras": [],
-      "geometric_ft": 46264.15163608279,
+      "geometric_ft": 46264.15163266694,
       "id": "kinsel-a601",
       "instrument": "GPS",
       "mass_provenance": "launch_weight",
@@ -44,7 +44,7 @@
       "motor": "Loki P4935",
       "name": "A-601 (Ray Kinsel), P4935 Loki-EX",
       "peak_mach": 2.150980857284425,
-      "predicted_ft": 46264.15163608279,
+      "predicted_ft": 46264.15163266694,
       "rasaero_ft": 41086.0,
       "split": "holdout"
     },
@@ -66,30 +66,30 @@
     },
     {
       "confidence": "high",
-      "design_setting_ft": 103376.33590478195,
+      "design_setting_ft": 103376.3299904558,
       "extras": [
         {
           "measured": 3201.0,
           "name": "max velocity",
-          "predicted": 3202.612956166923,
+          "predicted": 3202.612956403633,
           "unit": "ft/s"
         },
         {
           "measured": 2.94,
           "name": "max Mach",
-          "predicted": 2.9924393433306498,
+          "predicted": 2.992439342616558,
           "unit": ""
         }
       ],
-      "geometric_ft": 102307.10784937433,
+      "geometric_ft": 102307.10205945325,
       "id": "proteus-6",
       "instrument": "integrated accelerometer, average of the two ARTS packages",
       "mass_provenance": "launch_weight",
       "measured_ft": 85067.0,
       "motor": "Loki P9381",
       "name": "Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381",
-      "peak_mach": 2.9924393433306498,
-      "predicted_ft": 102307.10784937433,
+      "peak_mach": 2.992439342616558,
+      "predicted_ft": 102307.10205945325,
       "rasaero_ft": 86799.0,
       "split": "holdout"
     }

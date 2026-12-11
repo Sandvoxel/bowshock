@@ -1786,6 +1786,14 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** Chosen from the head-to-head table, which prints holdout errors; the carry-over and the nose loading were each run once on the scorecard and decided on the training rows. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
 
+## 33. Supersonic lift of a blunted nose: the tip sphere carries none (11 Dec 2026; physics, nothing fitted)
+
+**Change** (`aero/model.rs`, `BodyCalc::cap`): a nose with a tip sphere kept the slender-body lift `2 A_base` at every Mach number. Supersonically the sphere's pressure acts through its centre (Newtonian), so it carries no normal force: the slender-body lift of the share of the base the sphere covers seen along the axis, `(r_t/r_b)^2` with `r_t` the radius at the tangent point, is removed at the middle of the sphere, blended in with the carry-over's weight from Mach 1.0 to 1.4. Subsonic lift is unchanged.
+
+**Result:** tmx653 flared bodies (training; a 14 degree cone blunted to half its radius) CNa 22.0 -> 16.1 % (RASAero II 16.3 %), Xcp 0.142 -> 0.150 cal (RASAero II 0.26); supersonic training CNa 9.0 -> 7.7 %. No holdout row has a blunted nose with supersonic data; the holdout is unchanged.
+
+**Disclosure.** One scorecard run of the change, decided on the training rows. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

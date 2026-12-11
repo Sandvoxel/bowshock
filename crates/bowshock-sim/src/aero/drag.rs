@@ -226,6 +226,7 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         is_last: next_fore.is_none(),
         strips,
         carry: None,
+        cap: None,
     }
 }
 
