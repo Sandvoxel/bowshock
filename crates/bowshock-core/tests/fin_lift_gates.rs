@@ -431,7 +431,7 @@ fn gate_f5s_anf_cd0_sector() {
 #[ignore = "validation: lift tier on the GPU (minutes); Euler on the CPU gives INFO"]
 fn gate_l1_anf_cn_alpha_and_cp() {
     let wt = [0.69, 0.79, 1.728, 1.99, 2.48];
-    let ff = [1.8, 2.351, 2.665];
+    let ff = [1.799, 2.348, 2.663];
     let pick = |set: &'static [anf::AnfPoint], list: &[f64], tag: &'static str| -> Vec<(&'static str, anf::AnfPoint)> {
         machs(list).iter().map(|&m| (tag, *set.iter().find(|p| (p.mach - m).abs() < 2e-3).unwrap_or_else(|| panic!("no {tag} point at M {m}")))).collect()
     };

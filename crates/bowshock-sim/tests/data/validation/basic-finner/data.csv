@@ -34,36 +34,38 @@ CNa,0.929,0,18.3346,1.46677,,kind=free_flight; DRDC free flight, one shot; Yayla
 Xcp_cal,0.929,0,8.11562,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
 CNa,0.966,0,18.3346,1.46677,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
 Xcp_cal,0.966,0,8.08125,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.055,0,18.6784,1.49427,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.055,0,8.20245,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.058,0,17.9909,1.43927,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.058,0,8.36943,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.077,0,21.1994,1.69596,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.077,0,7.87297,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.115,0,18.5065,1.48052,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.115,0,8.44737,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.134,0,21.1994,1.69596,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.134,0,7.98649,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.255,0,18.8503,1.50802,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.255,0,8.28723,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.332,0,16.3293,1.30634,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.332,0,8.55965,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.376,0,16.3866,1.31093,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.376,0,8.2972,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.8,0,11.2873,0.338618,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.8,0,8.06345,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,1.85,0,11.8029,0.354088,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,1.85,0,7.82524,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,2.351,0,10.3705,0.311116,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,2.351,0,7.39503,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,2.366,0,10.1414,0.304241,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,2.366,0,7.36441,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,2.414,0,9.85487,0.295646,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,2.414,0,7.32558,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,2.665,0,8.88085,0.266425,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,2.665,0,7.29355,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
-CNa,2.746,0,8.88085,0.266425,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10
-Xcp_cal,2.746,0,7.19032,0.1,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a
+CNa,1.056,0,18.73,1.3111,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 7 %
+Xcp_cal,1.056,0,8.19562,0.20217,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 7 %
+CNa,1.058,0,18.02,0.5406,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; use=reference; C_Na held fixed by the fit (printed (*)): not a measured slope
+Xcp_cal,1.058,0,8.36376,0.1,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; use=reference; C_Na held fixed by the fit (printed (*)): not a measured slope
+CNa,1.077,0,21.1994,1.69596,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10; use=reference; not in DREV-TM-9703 Table VIII
+Xcp_cal,1.077,0,7.87297,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a; use=reference; not in DREV-TM-9703 Table VIII
+CNa,1.116,0,18.5,0.555,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; use=reference; C_Na held fixed by the fit (printed (*)): not a measured slope
+Xcp_cal,1.116,0,8.45108,0.1,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; use=reference; C_Na held fixed by the fit (printed (*)): not a measured slope
+CNa,1.134,0,21.1994,1.69596,,kind=free_flight; DRDC free flight, one shot; Yayla Fig. 3.10; use=reference; not in DREV-TM-9703 Table VIII
+Xcp_cal,1.134,0,7.98649,0.2,,kind=free_flight; DRDC free flight, one shot; Yayla Figs. 3.10 and 4.4, x_cg - Cm_a/CN_a; use=reference; not in DREV-TM-9703 Table VIII
+CNa,1.254,0,18.81,0.9405,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 5 %
+Xcp_cal,1.254,0,8.2966,0.15381,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 5 %
+CNa,1.332,0,16.29,1.1403,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 7 %
+Xcp_cal,1.332,0,8.56427,0.22982,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 7 %
+CNa,1.377,0,16.37,0.4911,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 3 %
+Xcp_cal,1.377,0,8.30287,0.0981,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 3 %
+CNa,1.799,0,11.29,0.7903,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 7 %
+Xcp_cal,1.799,0,8.06661,0.1925,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 7 %
+CNa,1.846,0,11.8,0.354,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; use=reference; C_Na held fixed by the fit (printed (*)): not a measured slope
+Xcp_cal,1.846,0,7.82627,0.1,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; use=reference; C_Na held fixed by the fit (printed (*)): not a measured slope
+CNa,1.85,0,11.8,0.354,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; use=reference; C_Na held fixed by the fit (printed (*)): not a measured slope
+Xcp_cal,1.85,0,7.83144,0.1,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; use=reference; C_Na held fixed by the fit (printed (*)): not a measured slope
+CNa,2.348,0,10.37,1.037,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 10 %
+Xcp_cal,2.348,0,7.40338,0.19985,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 10 %
+CNa,2.364,0,10.17,0.6102,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 6 %
+Xcp_cal,2.364,0,7.3703,0.12157,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 6 %
+CNa,2.414,0,9.92,0.2976,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 3 %
+Xcp_cal,2.414,0,7.32661,0.06393,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 3 %
+CNa,2.663,0,8.95,0.358,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 4 %
+Xcp_cal,2.663,0,7.28369,0.08027,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 4 %
+CNa,2.741,0,8.92,0.2676,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot; probable error of the fit 3 %
+Xcp_cal,2.741,0,7.16783,0.05837,,kind=free_flight; DREV-TM-9703 Table VIII single fit, one shot, x_cg - Cm_a/CN_a; probable error of the fit 3 %
 CD0,0.766,0,0.508,0.00508,,kind=free_flight; DRDC TM 2002-136 Table 7 pooled, fin cant 2 deg, replotted in ARL-TR-6725 Fig. 5
 CD0,1.056,0,0.868,0.01736,,kind=free_flight; DREV-TM-9703 Table VIII zero-cant single fit
 CD0,1.332,0,0.701,0.01402,,kind=free_flight; DREV-TM-9703 Table VIII zero-cant single fit
