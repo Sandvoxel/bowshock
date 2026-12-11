@@ -2,9 +2,9 @@
   "flights": [
     {
       "confidence": "high",
-      "design_setting_ft": 38277.49450012947,
+      "design_setting_ft": 38277.49440519884,
       "extras": [],
-      "geometric_ft": 36897.67012114655,
+      "geometric_ft": 36897.6700331386,
       "id": "fmj-balls-005",
       "instrument": "optical track",
       "mass_provenance": "launch_weight",
@@ -12,15 +12,15 @@
       "motor": "Kosdon O10000",
       "name": "Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock",
       "peak_mach": 2.2982538739942626,
-      "predicted_ft": 36897.67012114655,
+      "predicted_ft": 36897.6700331386,
       "rasaero_ft": 38820.0,
       "split": "holdout"
     },
     {
       "confidence": "high",
-      "design_setting_ft": 31518.68557563084,
+      "design_setting_ft": 31518.684991915372,
       "extras": [],
-      "geometric_ft": 30551.816067776774,
+      "geometric_ft": 30551.816179887614,
       "id": "fmj-black-rock-6",
       "instrument": "optical track",
       "mass_provenance": "launch_weight",
@@ -28,15 +28,15 @@
       "motor": "Kosdon O10000",
       "name": "Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock",
       "peak_mach": 2.460212013784033,
-      "predicted_ft": 30551.816067776774,
+      "predicted_ft": 30551.816179887614,
       "rasaero_ft": 32646.0,
       "split": "holdout"
     },
     {
       "confidence": "high",
-      "design_setting_ft": 46264.151736130494,
+      "design_setting_ft": 46264.15163266694,
       "extras": [],
-      "geometric_ft": 46264.151736130494,
+      "geometric_ft": 46264.15163266694,
       "id": "kinsel-a601",
       "instrument": "GPS",
       "mass_provenance": "launch_weight",
@@ -44,15 +44,15 @@
       "motor": "Loki P4935",
       "name": "A-601 (Ray Kinsel), P4935 Loki-EX",
       "peak_mach": 2.150980857284425,
-      "predicted_ft": 46264.151736130494,
+      "predicted_ft": 46264.15163266694,
       "rasaero_ft": 41086.0,
       "split": "holdout"
     },
     {
       "confidence": "high",
-      "design_setting_ft": 25087.36489460922,
+      "design_setting_ft": 25087.36519073945,
       "extras": [],
-      "geometric_ft": 22723.6716657155,
+      "geometric_ft": 22723.67138949427,
       "id": "kline-rogers-l500",
       "instrument": "optical track",
       "mass_provenance": "launch_weight",
@@ -60,36 +60,36 @@
       "motor": "Ace Aeronautics L500",
       "name": "Kline-Rogers L500 rocket, USXRL-89",
       "peak_mach": 1.8954590051803613,
-      "predicted_ft": 22723.6716657155,
+      "predicted_ft": 22723.67138949427,
       "rasaero_ft": 26485.0,
       "split": "holdout"
     },
     {
       "confidence": "high",
-      "design_setting_ft": 103376.28180757376,
+      "design_setting_ft": 103376.2979321707,
       "extras": [
         {
           "measured": 3201.0,
           "name": "max velocity",
-          "predicted": 3202.6129583190614,
+          "predicted": 3202.6129576883927,
           "unit": "ft/s"
         },
         {
           "measured": 2.94,
           "name": "max Mach",
-          "predicted": 2.9924393366683213,
+          "predicted": 2.9924393387156165,
           "unit": ""
         }
       ],
-      "geometric_ft": 102307.05476372411,
+      "geometric_ft": 102307.07065589914,
       "id": "proteus-6",
       "instrument": "integrated accelerometer, average of the two ARTS packages",
       "mass_provenance": "launch_weight",
       "measured_ft": 85067.0,
       "motor": "Loki P9381",
       "name": "Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381",
-      "peak_mach": 2.9924393366683213,
-      "predicted_ft": 102307.05476372411,
+      "peak_mach": 2.9924393387156165,
+      "predicted_ft": 102307.07065589914,
       "rasaero_ft": 86799.0,
       "split": "holdout"
     }

@@ -24,7 +24,7 @@ The registry and the flights are the check of the whole; none of the rows below 
 | L4 | Blunt tip sphere carries no lift | > 1.0, full at 1.4 | Newtonian (pressure through the sphere's centre) | P; the 1.0-1.4 ramp O |
 | L5 | Lift the nose induces on the cylinder behind it | ≥ first Mach of the method (~1.05-1.5) | NACA Rep. 1328 eq. 19 carried down the tangent elements (Appendix C closed form for a cone) | P; held at its first value below its range (O) |
 | L6 | Afterbody lift increment | ≤ 1.2 | Moore, *Approximate Methods for Weapon Aerodynamics* (Fig. 3, AP09) | P; decay length one calibre **F** (own fit of Moore's Fig. 4); blend to L5 over M/f_n 0.2-0.4 and Mach 1.0-1.4 **O** |
-| L7 | Boundary-layer displacement lift `0.00015 (l/d)` per degree | all | Hoerner & Borst, *Fluid-Dynamic Lift* ch. XIX (low speed) | P; faded out over Mach 1.0-1.4 as AP09 has none supersonically (changelog 37) |
+| L7 | Boundary-layer displacement lift `0.00015 (l/d)` per degree | all | Hoerner & Borst, *Fluid-Dynamic Lift* ch. XIX (low speed) | **P+** (applied at every Mach number: O) |
 | L8 | Body lift at angle of attack (viscous crossflow) `eta Cd_n sin^2 alpha` | all | Allen & Perkins TR 1048; Jorgensen TN D-7228 / TR R-474 (digitised) | P |
 | L9 | Fin `CN_alpha` | ≤ 0.9 | Diederich (DATCOM 4.1.3.2 form) | P |
 | L10 | Fin `CN_alpha` | ≥ 1.05 | finite-span linear lifting-surface theory by Mach box (Rep. 1041, TN 2114; DATCOM 4.1.3.2 charts) | P |
@@ -101,7 +101,7 @@ nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" m
 | L4 | blunt cap no lift | IMNT/SOSET on the blunt nose (AP93 T6) | same physics | keep |
 | L5 | Rep. 1328 carry-over | SOSET (AP93 T6), AP09 2.2 | same method | keep; check AP09 2.2 for the low-supersonic end |
 | L6 | Moore afterbody increment ≤ 1.2 | AP09 2.1, Figs. 3-4 | same | take AP09's CP curve (Fig. 4) in place of the fitted decay length |
-| L7 | Hoerner displacement lift | AP09 2.6 (displacement trims the boattail angle only) | differs supersonically | **done** (changelog 37): faded out supersonically |
+| L7 | Hoerner displacement lift | AP09 2.6 (displacement on body-tail with long boattails) | differs | read; replace |
 | L8 | Allen-Perkins / Jorgensen crossflow | improved Allen & Perkins (AP93 2.0) | same family | compare the `eta`, `Cd_n` tables |
 | L9 | Diederich fin slope ≤ 0.9 | lifting surface theory (AP93 T7) | Diederich approximates it | keep, or solve the lifting surface |
 | L10 | Mach-box lifting surface ≥ 1.05 | 3DTWT (AP93 T7) | same | keep |

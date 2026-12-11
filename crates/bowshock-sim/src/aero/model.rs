@@ -56,9 +56,9 @@ fn boattail_slope(cna: f64, mach: f64) -> f64 {
 /// than indicated by [slender-body theory]. An explanation may be found in the growth of the boundary layer (displacement) ... The effect seems to be in the
 /// order of `(0.0001 to 0.0002) l/d` [per degree, on the square of the body diameter]" (S. F. Hoerner and H. V. Borst, *Fluid-Dynamic Lift*, 1975, ch. XIX
 /// eq. 8); the middle of the range, 0.00015, is taken. Hoerner's `C_Lb` of that chapter is on `b^2`, the square of the span (`b = d` for a body of revolution: eq. 3, `dC_Lb/dalpha = (pi/2)(pi/180)` per degree, is the cone's `sin(2 alpha)` on its base area `pi d^2/4` times `pi/4`), so the lift is `0.00015 (l/d) d^2/A_ref` per degree: the code had `pi d^2/4` for `d^2` (a quarter of the way to Hoerner's middle, 21 % low). The growth of the displacement thickness is uniform along the body, so the lift is spread over the
-/// constant-radius segments in proportion to their planform and acts at their middles. Hoerner's evidence is low-speed; supersonically the term fades out with the
-/// weight the inviscid carry-over fades in (Mach 1.0-1.4, [`super::CARRY_BLEND_LO`]), as in Moore's AP09, whose supersonic body lift is the inviscid nose and afterbody
-/// with no displacement lift on the cylinder (its displacement model only trims the boattail angle, AP09 section 2.6; changelog 37). Returns the share and the station of each body segment and the total
+/// constant-radius segments in proportion to their planform and acts at their middles. Hoerner's evidence is low-speed; it is applied at every Mach number
+/// (**own extension**: the displacement thickness of a turbulent boundary layer grows with Mach number, and the closed-form carry-over of the nose theory is
+/// inviscid, so nothing is counted twice). Returns the share and the station of each body segment and the total
 /// slope per radian on the reference area.
 /// Moore's afterbody increment ([`afterbody_increment`], [`CarryOver::lift`]) is an empirical excess of the same kind, so on a cylinder behind a nose the two add. Taking the larger
 /// of the two there, or fading this one out over Mach 0.4-0.8, was scored and not kept: training `CNa` rms z 3.91 to 4.06 and 4.08 (+3.8 and +4.3 %, over the 3 % allowed), with
@@ -341,7 +341,7 @@ impl Aero {
             }
             let (share, at) = self.displacement[i];
             if share > 0.0 {
-                let extra = share * self.displacement_slope * sinc * (1.0 - super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach));
+                let extra = share * self.displacement_slope * sinc;
                 cna += extra;
                 moment += extra * at;
                 second += extra * at * at;
