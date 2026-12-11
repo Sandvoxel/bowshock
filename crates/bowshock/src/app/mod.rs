@@ -164,11 +164,16 @@ impl App {
         }
     }
 
-    /// [`launch`](Self::launch) and the lookup of the motors a start-up document is missing (see [`motor_fetch`]).
+    /// [`launch`](Self::launch), the lookup of the motors a start-up document is missing (see [`motor_fetch`]), and the check for a
+    /// newer release while Preferences > About asks for it at start-up and the environment allows the network ([`Env::update_url`]).
+    ///
+    /// [`Env::update_url`]: bowshock_app_core::env::Env::update_url
     pub fn boot(example: bool, animate: bool) -> (Self, Task<Message>) {
         let mut app = App::launch(example, animate);
         let fetch = motor_fetch::start(&mut app.ctx);
-        (app, fetch)
+        let updates =
+            if app.ctx.check_updates && app.ctx.env.update_url.is_some() { Task::done(Message::Prefs(prefs::Message::CheckUpdates)) } else { Task::none() };
+        (app, Task::batch([fetch, updates]))
     }
 
     /// The shared context (tests and drive hooks).
@@ -367,7 +372,9 @@ impl App {
             || self.print.animating();
         let frames = animating.then(|| iced::window::frames().map(Message::Frame));
         let closes = iced::window::close_requests().map(|_| Message::CloseRequested);
-        iced::Subscription::batch([events, closes].into_iter().chain(frames))
+        // Documents Finder opens with the app (macOS), the same way as one dropped on the window.
+        let opened = cfg!(target_os = "macos").then(|| iced::Subscription::run(crate::platform::opened_files).map(Message::OpenDropped));
+        iced::Subscription::batch([events, closes].into_iter().chain(frames).chain(opened))
     }
 
     /// The whole window: top bar, the screen of the current mode, status strip, and the chrome's overlays.

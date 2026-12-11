@@ -44,6 +44,7 @@ pub mod settings;
 pub mod symmetry;
 pub mod thumbnail;
 pub mod uncertainty;
+pub mod update;
 pub mod user_sites;
 pub mod worker;
 

@@ -7,9 +7,9 @@ use bowshock_app_core::checks::Id;
 fn the_list_has_the_sections_in_order() {
     let labels: Vec<_> = PrefsSection::ALL.iter().map(|s| s.label()).collect();
     #[cfg(feature = "cfd")]
-    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Compute", "Storage", "Experimental"]);
+    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Compute", "Storage", "Experimental", "About"]);
     #[cfg(not(feature = "cfd"))]
-    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Storage"], "no Compute and no Experimental without the cfd feature");
+    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Storage", "About"], "no Compute and no Experimental without the cfd feature");
 }
 
 #[cfg(feature = "cfd")]
@@ -17,9 +17,9 @@ fn the_list_has_the_sections_in_order() {
 fn compute_is_listed_only_while_cfd_is_on() {
     let mut ctx = Ctx::new();
     let names = |ctx: &Ctx| PrefsSection::listed(ctx).iter().map(|s| s.label()).collect::<Vec<_>>();
-    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Checks", "Compute", "Storage", "Experimental"], "the tests start with CFD on");
+    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Checks", "Compute", "Storage", "Experimental", "About"], "the tests start with CFD on");
     ctx.experimental_cfd = false;
-    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Checks", "Storage", "Experimental"]);
+    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Checks", "Storage", "Experimental", "About"]);
 }
 
 #[test]

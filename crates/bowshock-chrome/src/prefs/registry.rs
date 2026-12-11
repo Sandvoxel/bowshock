@@ -20,6 +20,12 @@ pub(super) enum Body {
     Storage,
     #[cfg(feature = "cfd")]
     Cfd,
+    /// About: the version and the check for a newer release.
+    Updates,
+    /// About: reporting a bug.
+    Report,
+    /// About: the motor data's source and the licence.
+    Credits,
 }
 
 /// One setting.
@@ -54,6 +60,9 @@ const FIXED: &[Entry] = &[
         &["storage", "cache", "motors", "folder", "clear", "gpu", "disk", "settings", "delete", "space"],
         Body::Storage,
     ),
+    entry(PrefsSection::About, "Version and updates", &["version", "update", "updates", "release", "new", "download", "about"], Body::Updates),
+    entry(PrefsSection::About, "Report a bug", &["bug", "issue", "problem", "crash", "report", "feedback", "github"], Body::Report),
+    entry(PrefsSection::About, "Credits and licence", &["thrustcurve", "motor", "data", "licence", "license", "credits", "open source"], Body::Credits),
     #[cfg(feature = "cfd")]
     entry(PrefsSection::Compute, "Where solves run", &["compute", "gpu", "cpu", "solver", "machine", "remote", "share", "cfd", "device"], Body::Compute),
 ];

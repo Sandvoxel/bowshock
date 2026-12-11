@@ -536,7 +536,6 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::ChromeEditConfig(id) => Message::Chrome(chrome::Message::EditConfig(id)),
         Request::ChromeToggleConfigMenu => Message::Chrome(chrome::Message::ToggleConfigMenu),
         Request::ChromeSelectIssue(part, dim) => Message::Chrome(chrome::Message::SelectIssue(part, dim)),
-        #[cfg(feature = "cfd")]
         Request::PrefsOpen(section) => Message::Prefs(prefs::Message::Open(section)),
         Request::PrefsShow => Message::Prefs(prefs::Message::Show),
         Request::ScaleOpenWhole => Message::Scale(scale::Message::OpenWhole),

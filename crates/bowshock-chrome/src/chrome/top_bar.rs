@@ -2,6 +2,9 @@
 //! title (the one place to rename it) with its dirty marker, undo and redo, the Build / Simulate / Analyze switch in the centre, the
 //! Preferences button and the one Run control. The theme and the units are set in Preferences only.
 //!
+//! Beside the logo, the **pre-alpha** chip says the predictions are to be checked independently (its tooltip; a click opens
+//! Preferences > About); while a newer release is known, an **Update** chip sits before undo and opens the same page.
+//!
 //! The Run control is the same button on every screen and the Simulate tab only navigates: *Run* flies every flight in the
 //! background (F5); its caret appears only when there is a choice to make (two or more flights or configurations); in Analyze,
 //! which computes by itself, it is a quiet secondary button reading *Run flights* and has no caret; with nothing to fly it is
@@ -12,7 +15,10 @@ use iced::{Background, Center, Color, Element, Fill, Theme, Widget};
 
 use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LOGO_W, RULE_W};
 use super::Message;
+use crate::prefs::about;
 use bowshock_app_core::document::{EXTENSION, UNTITLED};
+use bowshock_app_core::menu::PrefsSection;
+use bowshock_app_core::update::{self, UpdateStatus};
 use bowshock_app_core::{Ctx, Mode, Request};
 use bowshock_ui::logo;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
@@ -30,6 +36,7 @@ const REDO_TIP: &str = if cfg!(target_os = "macos") { "⇧⌘Z" } else { "Ctrl+S
 pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
     let mark = row![canvas(logo::Mark).width(20).height(20), text("BOWSHOCK").font(SANS_SEMIBOLD).size(TEXT_BODY)].spacing(SPACE_2).align_y(Center);
     let logo = container(mark).width(LOGO_W);
+    let stage = stage_chip();
 
     let dirty: Element<'_, Message> = if ctx.doc.is_dirty() {
         container(Space::new())
@@ -61,8 +68,8 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
 
     // The two sides take equal shares of the bar, whatever they hold, so the mode switch sits on the window's centre line. Undo
     // and redo sit on the right, where there is room, so the title never pushes them out of the left half.
-    let left = row![logo, rule(), menu_bar::labels(ctx.menu), rule(), title].spacing(BAR_SPACING).align_y(Center);
-    let right = row![undo, redo, rule(), prefs_button(), simulate].spacing(BAR_SPACING).align_y(Center);
+    let left = row![logo, stage, rule(), menu_bar::labels(ctx.menu), rule(), title].spacing(BAR_SPACING).align_y(Center);
+    let right = row![update_chip(ctx), undo, redo, rule(), prefs_button(), simulate].spacing(BAR_SPACING).align_y(Center);
     container(
         row![container(left).width(Fill).clip(true), modes, container(right).width(Fill).align_right(Fill)]
             .spacing(BAR_SPACING)
@@ -167,6 +174,26 @@ fn rule<'a>() -> Element<'a, Message> {
 fn with_word<'a>(body: Element<'a, Message>, word: &'static str) -> Element<'a, Message> {
     let hidden = container(text(word).size(8).style(|_: &Theme| text::Style { color: Some(iced::Color::TRANSPARENT), selection: None })).center(Fill);
     stack![body, hidden].width(CONTROL_H).height(CONTROL_H).boxed()
+}
+
+/// A small outlined label that is a button: `pick` is its colour; a click opens Preferences > About.
+fn chip<'a>(label: String, pick: fn(&bowshock_ui::tokens::Tokens) -> Color) -> Element<'a, Message> {
+    let body = container(text(label).font(SANS_SEMIBOLD).size(TEXT_LABEL)).padding([1.0, SPACE_1 + 2.0]).style(theme::outlined(pick));
+    iced::widget::button(body).padding(0).style(theme::ghost).on_press(Message::Request(Request::PrefsOpen(PrefsSection::About))).boxed()
+}
+
+/// The pre-alpha chip and its tooltip (see the module's notes).
+fn stage_chip<'a>() -> Element<'a, Message> {
+    let tip = container(text(about::VERIFY_NOTE).size(TEXT_LABEL + 1.0)).width(320).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
+    iced::widget::tooltip(chip(update::STAGE.to_uppercase(), |t| t.warn), tip).position(iced::widget::tooltip::Position::Bottom).boxed()
+}
+
+/// `Update` while a newer release is known, else nothing.
+fn update_chip(ctx: &Ctx) -> Element<'_, Message> {
+    match &ctx.update {
+        UpdateStatus::Available { version, .. } => chip(format!("UPDATE {version}"), |t| t.accent),
+        _ => Space::new().width(0).boxed(),
+    }
 }
 
 /// The Preferences button (⌘, / Ctrl+,): a sliders glyph. Its (transparent) word is also in the button so a script can

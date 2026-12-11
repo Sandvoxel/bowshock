@@ -149,6 +149,12 @@ impl canvas::Program<Message> for Glyph {
                 line(&mut frame, p(1.0, 9.5), p(15.0, 9.5));
                 frame.fill(&canvas::Path::circle(p(12.5, 11.0), 0.9), color);
             }
+            PrefsSection::About => {
+                // An "i" in a circle.
+                frame.stroke(&canvas::Path::circle(p(8.0, 8.0), 6.5), stroke);
+                frame.fill(&canvas::Path::circle(p(8.0, 4.9), 0.95), color);
+                line(&mut frame, p(8.0, 7.0), p(8.0, 11.8));
+            }
         }
         vec![frame.into_geometry()]
     }

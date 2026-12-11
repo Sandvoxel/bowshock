@@ -44,6 +44,9 @@ struct Stored {
     /// Preferences > Checks: which checks are off and their thresholds (loose, like `compute`).
     #[serde(default)]
     checks: Option<serde_json::Value>,
+    /// `false` when Preferences > About > Check for updates at start-up is off (loose, like `compute`).
+    #[serde(default)]
+    check_updates: Option<serde_json::Value>,
 }
 
 /// Which device the solves that run on this computer use.
@@ -304,6 +307,8 @@ pub struct Settings {
     pub terrain: bool,
     /// Preferences > Checks: the warnings and verdicts that are off and the thresholds that were changed.
     pub checks: crate::checks::Checks,
+    /// Preferences > About > Check for updates at start-up. On by default.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -318,6 +323,7 @@ impl Default for Settings {
             satellite_imagery: true,
             terrain: true,
             checks: crate::checks::Checks::default(),
+            check_updates: true,
         }
     }
 }
@@ -335,6 +341,7 @@ impl Settings {
         let satellite_imagery = stored.imagery.as_ref().and_then(|v| v.as_bool()) != Some(false);
         let terrain = stored.terrain.as_ref().and_then(|v| v.as_bool()) != Some(false);
         let checks = stored.checks.as_ref().map(crate::checks::Checks::from_json).unwrap_or_default();
+        let check_updates = stored.check_updates.as_ref().and_then(|v| v.as_bool()) != Some(false);
         Settings {
             units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))),
             compute,
@@ -345,6 +352,7 @@ impl Settings {
             satellite_imagery,
             terrain,
             checks,
+            check_updates,
         }
     }
 
@@ -364,6 +372,7 @@ impl Settings {
             imagery: Some(self.satellite_imagery.into()),
             terrain: Some(self.terrain.into()),
             checks: Some(self.checks.to_json()),
+            check_updates: Some(self.check_updates.into()),
         };
         let text = serde_json::to_string_pretty(&stored).map_err(std::io::Error::other)?;
         std::fs::write(file, text)
@@ -383,6 +392,7 @@ impl crate::Ctx {
             satellite_imagery: self.satellite_imagery,
             terrain: self.terrain,
             checks: self.checks.clone(),
+            check_updates: self.check_updates,
         }
     }
 
@@ -396,6 +406,7 @@ impl crate::Ctx {
         self.experimental_cfd = settings.experimental_cfd;
         self.satellite_imagery = settings.satellite_imagery;
         self.terrain = settings.terrain;
+        self.check_updates = settings.check_updates;
         self.set_checks_unsaved(settings.checks);
     }
 
@@ -429,6 +440,12 @@ impl crate::Ctx {
     #[cfg(feature = "cfd")]
     pub fn set_experimental_cfd(&mut self, on: bool) {
         self.experimental_cfd = on;
+        self.save_settings();
+    }
+
+    /// Switches Preferences > About > Check for updates at start-up and keeps the choice.
+    pub fn set_check_updates(&mut self, on: bool) {
+        self.check_updates = on;
         self.save_settings();
     }
 

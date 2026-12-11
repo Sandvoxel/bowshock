@@ -42,11 +42,12 @@ bowshock-analyze = { path = "../bowshock-analyze", features = ["test-support"] }
 bowshock-build = { path = "../bowshock-build", features = ["test-support"] }
 glam = { version = "0.33", features = ["bytemuck"] }
 
-# The Dock icon of an un-bundled macOS run (`platform::set_dock_icon`); the versions winit already pulls in.
+# The Dock icon of an un-bundled macOS run (`platform::set_dock_icon`) and the documents Finder opens (`platform::accept_opened_files`);
+# the versions winit already pulls in.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSImage", "NSResponder"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["NSData"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSString", "NSURL"] }
 
 [features]
 default = []

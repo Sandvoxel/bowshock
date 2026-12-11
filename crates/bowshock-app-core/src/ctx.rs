@@ -100,6 +100,10 @@ pub struct Ctx {
     /// Preferences > Appearance > Terrain: Simulate flights land on the site's terrain and the 3D replay draws it. Kept in the
     /// user's settings.
     pub terrain: bool,
+    /// Preferences > About > Check for updates at start-up. Kept in the user's settings.
+    pub check_updates: bool,
+    /// What the last check for a newer release found (Preferences > About, the top bar's notice).
+    pub update: crate::update::UpdateStatus,
     /// Preferences > Checks: which warnings and verdicts are on and their thresholds. Kept in the user's settings; every change goes
     /// through [`Ctx::set_checks`] so the health list follows.
     pub checks: crate::checks::Checks,
@@ -214,6 +218,8 @@ impl Ctx {
             experimental_cfd: env.experimental_cfd,
             satellite_imagery: true,
             terrain: true,
+            check_updates: true,
+            update: crate::update::UpdateStatus::default(),
             checks: crate::checks::Checks::default(),
             settings_file: env.settings_file.clone(),
             env,

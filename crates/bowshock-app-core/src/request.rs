@@ -61,7 +61,6 @@ pub enum Request {
 
     // Overlays.
     /// Open Preferences on a section.
-    #[cfg(feature = "cfd")]
     PrefsOpen(crate::menu::PrefsSection),
     /// Open Preferences where it was left.
     PrefsShow,
