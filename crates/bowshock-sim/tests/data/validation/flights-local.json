@@ -2,9 +2,9 @@
   "flights": [
     {
       "confidence": "high",
-      "design_setting_ft": 38277.494534647914,
+      "design_setting_ft": 38277.49440519884,
       "extras": [],
-      "geometric_ft": 36897.66995807212,
+      "geometric_ft": 36897.6700331386,
       "id": "fmj-balls-005",
       "instrument": "optical track",
       "mass_provenance": "launch_weight",
@@ -12,7 +12,7 @@
       "motor": "Kosdon O10000",
       "name": "Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock",
       "peak_mach": 2.2982538739942626,
-      "predicted_ft": 36897.66995807212,
+      "predicted_ft": 36897.6700331386,
       "rasaero_ft": 38820.0,
       "split": "holdout"
     },
@@ -34,9 +34,9 @@
     },
     {
       "confidence": "high",
-      "design_setting_ft": 46264.151973352564,
+      "design_setting_ft": 46264.15163608279,
       "extras": [],
-      "geometric_ft": 46264.151973352564,
+      "geometric_ft": 46264.15163608279,
       "id": "kinsel-a601",
       "instrument": "GPS",
       "mass_provenance": "launch_weight",
@@ -44,15 +44,15 @@
       "motor": "Loki P4935",
       "name": "A-601 (Ray Kinsel), P4935 Loki-EX",
       "peak_mach": 2.150980857284425,
-      "predicted_ft": 46264.151973352564,
+      "predicted_ft": 46264.15163608279,
       "rasaero_ft": 41086.0,
       "split": "holdout"
     },
     {
       "confidence": "high",
-      "design_setting_ft": 25087.364759811488,
+      "design_setting_ft": 25087.36519073945,
       "extras": [],
-      "geometric_ft": 22723.671321306,
+      "geometric_ft": 22723.67138949427,
       "id": "kline-rogers-l500",
       "instrument": "optical track",
       "mass_provenance": "launch_weight",
@@ -60,7 +60,7 @@
       "motor": "Ace Aeronautics L500",
       "name": "Kline-Rogers L500 rocket, USXRL-89",
       "peak_mach": 1.8954590051803613,
-      "predicted_ft": 22723.671321306,
+      "predicted_ft": 22723.67138949427,
       "rasaero_ft": 26485.0,
       "split": "holdout"
     },

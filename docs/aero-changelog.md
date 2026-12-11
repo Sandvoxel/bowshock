@@ -1776,6 +1776,16 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** The change was chosen from the head-to-head table, which prints the holdout configurations' errors (the sounding stage's CP bias among them) before any run of the change; the term itself is the closed form of the series, with no free constant. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
 
+## 32. Supersonic carry-over behind curved noses from the report's general method (11 Dec 2026; physics, nothing fitted)
+
+**Change** (`aero/nose.rs`, `distribution`, `carry_over_table`): the lift the nose induces on the cylinder behind it was the cone-cylinder closed form of NACA Rep. 1328 Appendix C for the *equivalent cone* of the nose's fineness, for every profile ("own approximation"). Now the loading of the inclined body (eq. 19, `Lambda = (1 - e^-eta) tan d (dCN/dalpha)|tcx + (lambda_2/lambda_1) e^-eta Lambda_1`, `lambda = 2 gamma p / sin 2 mu`, B16) is carried down the same tangent elements the nose pressure already uses, and round one more corner onto the cylinder, where it decays as `exp(-eta)`: that is the carry-over `a g2 exp(-g2 s)` with `a = 4 Lambda/g2`. On a cone it reproduces the closed form within 0.5 % (a unit test); on a tangent ogive the shoulder flow is weaker and the carry-over 40-65 % of the equivalent cone's. Where the elements do not apply (low supersonic Mach numbers) the table is held at its first value, as before.
+
+**Result** (mean error, CNa % / Xcp cal; supersonic M >= 1.2 in brackets): training CNa [10.1 -> 9.1 %], Xcp [0.260 -> 0.255]; holdout CNa [9.0 -> 8.2 %], Xcp [0.53 -> 0.45]. Arcas long fins 14.4 -> 8.8 % / 0.60 -> 0.46; Arcas no-fins 21 -> 12 % and 26 -> 18 %; allen2001 body alone (holdout) 9.8 -> 6.7 % / 0.67 -> 0.53; ogive-cylinders f9/f12 (holdout) 17.8 -> 12.3 % / 0.36 -> 0.27; aedc-tr-75-125 tests 3-4 worse, 3.3 -> 6.0 % / 0.14 -> 0.20 (RASAero II 9.1 % / 0.30). Head-to-head with RASAero II: Xcp 6 / 2 / 7 -> 9 / 1 / 5 (Bowshock / tie / RASAero II), no configuration falls behind.
+
+**Rejected alongside:** the nose's own loading from the same elements (eq. 14 and 21: CNa 2.14-2.39 on the base area for fineness 3-5, CP at 0.52 of the nose length, against the slender-body 2 at the volume centroid). It made the training CP worse (supersonic 0.255 -> 0.267 cal, Arcas worse) and was removed.
+
+**Disclosure.** Chosen from the head-to-head table, which prints holdout errors; the carry-over and the nose loading were each run once on the scorecard and decided on the training rows. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.
