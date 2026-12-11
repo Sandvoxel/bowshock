@@ -109,7 +109,7 @@ nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" m
 | L14-15 | Rep. 1307 slender body / linear theory | slender body or linear theory modified for short afterbodies, empirical nonlinear (AP93 T7) | same family | read the short-afterbody modification |
 | L16-17 | fin CP: Niskanen subsonic, Mach box supersonic | lifting surface / 3DTWT (AP93 T7) | same supersonically | keep; replace the subsonic quintic with the lifting-surface CP |
 | L18 | own simplified vortex model | line vortex theory with empirical modifications (AP93 T7) | differs | read; replace |
-| D1-D2 | Schlichting flat plate + compressibility factor | **Van Driest II** (AP93 T6, T7) | differs | replace with Van Driest II |
+| D1-D2 | Schlichting flat plate + compressibility factor | **Van Driest II** (AP93 T6, T7) | differs | **tried, kept Barrowman's factor**: Van Driest II (adiabatic wall, r 0.89, n 0.76) made training CD0 worse subsonic (12.5 -> 13.2 %) and transonic (13.6 -> 14.3 %) and left supersonic unchanged (12.78 -> 12.76 %); the measured wall friction of Gaudet & Winter's tunnel (fig. 2: 0.95, 0.71, 0.62 of incompressible at Mach 0.8, 2.2, 2.8) is Barrowman's 0.94, 0.73, 0.64 and not Van Driest II's 0.97, 0.79, 0.72 |
 | D3-D6 | Niskanen subsonic; Stoney data transonic; Taylor-Maccoll, SOSE supersonic | none subsonic; Euler-based table transonic; Van Dyke second order + MNT 1.2-2.4; SOSET + IMNT > 2.4 (AP93 T6) | supersonic same family; transonic differs | keep supersonic; compare transonic table with Stoney's data |
 | D7 | own blunt weighting | MNT / IMNT on the cap (AP93 T6) | own vs published | replace |
 | D8 | Stoney / Niskanen boattail drag | Wu & Aoyoma transonic; Van Dyke 1.2-2.4; SOSET > 2.4 (AP93 T6) | differs | replace |
@@ -125,5 +125,5 @@ nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" m
 | R2 | Jorgensen crossflow damping | body empirical (AP93 T8) | differs | read |
 | R4 | strip / Mach-box roll | lifting surface / thin wing (AP93 T8); AP09 2.9 | same | keep |
 
-**Order of work** (supersonic first, as the use case asks): D1 Van Driest II; the missing fin base-pressure term with D9-D10; D16 swept-wing wave
+**Order of work** (supersonic first, as the use case asks): ~~D1 Van Driest II~~ (checked, not adopted); the missing fin base-pressure term with D9-D10; D16 swept-wing wave
 drag; D8 boattail drag; L1 and L3 supersonic body lift; then the transonic rows (L11, D17, D3-D6 transonic) and the rest.
