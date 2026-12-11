@@ -72,7 +72,7 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
             label: format!("Mach {peak:.1} · above the measured data"),
             detail: format!(
                 "This flight reaches Mach {peak:.1}. Above Mach {HIGH_MACH} the model has few measured flights: the two held-out ones above it \
-                 read 19.6 % high on average (Proteus 6 +20.3 %, an ARCAS +18.9 %; docs/accuracy.md, section 3); the uncertainty band there rests on a literature prior, not on data."
+                 read 19.6 % high on average (Proteus 6 +20.3 %, an ARCAS +18.9 %; docs/accuracy.md, \"Against real flights\"); the uncertainty band there rests on a literature prior, not on data."
             ),
         });
     }
@@ -82,7 +82,7 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
             label: format!("Airfoil fins above Mach {AIRFOIL_FIN_MACH}"),
             detail: format!(
                 "The drag of an airfoil fin's leading edge is checked against measurements only to Mach {AIRFOIL_FIN_MACH}, on one unswept wing; this flight \
-                 reaches Mach {peak:.1} (docs/accuracy.md, section 7). A fin drawn as an airfoil that is really a plate with rounded edges is under-charged."
+                 reaches Mach {peak:.1} (docs/accuracy.md, \"Known weak spots\"). A fin drawn as an airfoil that is really a plate with rounded edges is under-charged."
             ),
         });
     }
@@ -93,7 +93,7 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
             detail: format!(
                 "Over the burn above Mach {JET_MACH} the median thrust coefficient (weighted by impulse) is {c_t:.1}, at Mach {mach:.1}. The power-on \
                  base-drag model is checked against cold jets at thrust coefficient {JET_THRUST_COEFFICIENT} and above, so its credit here is an \
-                 extrapolation (docs/accuracy.md, sections 5 and 6)."
+                 extrapolation (docs/accuracy.md, \"Known weak spots\")."
             ),
         });
     }

@@ -7,14 +7,14 @@
 //! the ground wind (1 m/s and 10 degrees around the flight's own), the rail tilt (1 degree), each canopy's drag area
 //! ([`bowshock_sim::CANOPY_CDA_SIGMA`], 20 %, sized from published descent data: `docs/aero-calibration.md`, "Parachute drag") and the
 //! altitude of an altitude deployment (10 m). What it does not: the flown mass of an unweighed design (published as-built mass runs
-//! well above the design file, `docs/accuracy.md` section 3), anything the model has no data for (`crate::envelope`), a wind
+//! well above the design file, `docs/accuracy.md`, "Against real flights"), anything the model has no data for (`crate::envelope`), a wind
 //! profile that differs from the one set, and the descent, which is checked against logged descent rates and times only on a few
 //! flights (`docs/validation.md`, "Descent rate and descent time"; not drift or landing point), so the landing band is the model's
 //! spread, not a measured one.
 //!
 //! How well the apogee band is calibrated: with the same draw, 76 % of the 50 measured flights of the registry (those that fly on the
 //! bundled motor catalogue; 67 % / 87 % of the 30 holdout flights) lie inside the central 68 % interval and 92 % inside the 90 % one
-//! (`docs/accuracy.md` section 3, "Coverage of the uncertainty band"; Level 3 of the scorecard). That test flies 400 runs with wind, rail, canopy and deployment draws off, since they do not move a vertical
+//! (`docs/accuracy.md`, "Against real flights", "Coverage of the uncertainty band"; Level 3 of the scorecard). That test flies 400 runs with wind, rail, canopy and deployment draws off, since they do not move a vertical
 //! flight's apogee. The descent-rate band is checked the same way against the logged descents of the scorecard (`docs/validation.md`,
 //! "Descent rate and descent time", the coverage table).
 
@@ -43,7 +43,7 @@ value (the median of published static repeat tests; the two weighed flights give
 pub const LEAVES_OUT: &str = "The mass the rocket really flew at (a design file's mass is often low), anything the model has no data for \
 (see the notices under the results), and a wind profile unlike the one set.";
 
-/// How well the apogee band holds, from `docs/accuracy.md` section 3 ("Coverage of the uncertainty band"): the same draw against the
+/// How well the apogee band holds, from `docs/accuracy.md`, "Against real flights" ("Coverage of the uncertainty band"): the same draw against the
 /// apogees of the registry's measured flights. Update it when that table is regenerated.
 pub const HOLDS: &str = "Against measured flights the apogee band held: 76 % of 50 flights fell inside the 68 % range and 92 % inside the 90 % range (67 % and 87 % of the 30 holdout flights). The band is wide: its median 90 % range spans 38 % of the predicted apogee, the 68 % range 24 %. The headline apogee itself read 10 % high on average (+10.0 %) on held-out flights, and 62 % of the measured apogees fall below the band's median (67 % of the held-out ones), so the band is centred high. The supersonic flights that need RASAero II's own motor curves, Proteus 6 among them, are not in this count.";
 
@@ -69,7 +69,7 @@ one, because the stated canopies and the design-file masses differ from what fle
 pub const DESCENT_MORE: &str = "docs/aero-calibration.md, Parachute drag \u{00B7} docs/validation.md, Descent rate and descent time";
 
 /// Where to read more, in the repository and in the user guide.
-pub const MORE: &str = "docs/accuracy.md section 3 · Guide: Simulating flights, Uncertainty bands";
+pub const MORE: &str = "docs/accuracy.md, Against real flights · Guide: Simulating flights, Reading the results";
 
 /// A central interval of one quantity (SI).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
