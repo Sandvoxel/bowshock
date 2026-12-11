@@ -68,6 +68,10 @@ pub struct AnfPoint {
     pub cn_alpha: f64,
     /// Centre of pressure from the nose tip (calibers), from `x_cg − C_mα/C_Nα` with the CG at [`CG_CAL`].
     pub x_cp_cal: f64,
+    /// Uncertainty of `cn_alpha` as a fraction of it: the source's probable error of the fit (DREV-TM-9703 Table VIII), or the ±3 % reading of a digitised figure.
+    pub cn_alpha_unc: f64,
+    /// Uncertainty of `x_cp_cal` (calibers): `|C_mα/C_Nα|` times the sum of the two fractional uncertainties.
+    pub x_cp_unc_cal: f64,
 }
 
 /// Total length (calibers).
@@ -89,9 +93,19 @@ pub const CG_CAL: f64 = 5.5;
 
 const DEG: f64 = 180.0 / PI;
 
-/// Builds a point from the figures' per-degree values.
+/// Reading error of a digitised figure (fraction).
+const DIGITISED: f64 = 0.03;
+
+/// Builds a point from the figures' per-degree values, read to ±3 % each.
 const fn pt(mach: f64, cn_per_deg: f64, cm_per_deg: f64) -> AnfPoint {
-    AnfPoint { mach, cn_alpha: cn_per_deg * DEG, x_cp_cal: CG_CAL - cm_per_deg / cn_per_deg }
+    let arm = -cm_per_deg / cn_per_deg;
+    AnfPoint { mach, cn_alpha: cn_per_deg * DEG, x_cp_cal: CG_CAL + arm, cn_alpha_unc: DIGITISED, x_cp_unc_cal: arm * 2.0 * DIGITISED }
+}
+
+/// Builds a point from one shot of DREV-TM-9703 Table VIII (per-radian values and their printed probable errors as fractions; a printed 0 % is taken as 0.5 %).
+const fn shot(mach: f64, cn_alpha: f64, cn_pe: f64, cm_alpha: f64, cm_pe: f64) -> AnfPoint {
+    let arm = -cm_alpha / cn_alpha;
+    AnfPoint { mach, cn_alpha, x_cp_cal: CG_CAL + arm, cn_alpha_unc: cn_pe, x_cp_unc_cal: arm * (cn_pe + cm_pe) }
 }
 
 /// Zero-incidence drag coefficient `C_D0` of the ANF (reference area `pi d^2 / 4`, base drag included) as `(Mach, C_D0)`: what the G-F5 gate of the 3D engine is set
@@ -140,29 +154,35 @@ pub const WIND_TUNNEL: &[AnfPoint] = &[
     pt(2.48, 0.163, -0.288),
 ];
 
-/// Free-flight points (Dupuis; digitised from Yayla 2021 Fig. 3.10 p. 35 and Fig. 4.4 p. 40, digitised, ±3 %). One shot per
-/// row; the M 1.376 C_mα is read by eye (±0.02).
+/// Free-flight points, one shot per row, zero fin cant unless stated. Below Mach 1: DRDC free flight digitised from Yayla 2021 Fig. 3.10 p. 35 and Fig. 4.4 p. 40 (±3 %).
+/// From Mach 1.05: the **single-fit** `C_Nα` and `C_mα` of Dupuis & Hathaway, DREV-TM-9703 (DTIC ADA636861) **Table VIII** (pdf pp. 44-45), with each fit's printed probable
+/// error. Shots whose `C_Nα` the fit held fixed (printed `(*)`: 1.058, 1.116, 1.846, 1.850) measured no slope and are in [`FREE_FLIGHT_FIXED`], not here. Yayla's figure
+/// also shows points at Mach 1.077 and 1.134 (`C_Nα` 21.2) that are not in Table VIII; they are not used.
 pub const FREE_FLIGHT: &[AnfPoint] = &[
     pt(0.727, 0.288, -0.710),
     pt(0.803, 0.292, -0.729),
     pt(0.904, 0.329, -0.810),
     pt(0.929, 0.320, -0.837),
     pt(0.966, 0.320, -0.826),
-    pt(1.055, 0.326, -0.881),
-    pt(1.058, 0.314, -0.901),
-    pt(1.077, 0.370, -0.878),
-    pt(1.115, 0.323, -0.952),
-    pt(1.134, 0.370, -0.920),
-    pt(1.255, 0.329, -0.917),
-    pt(1.332, 0.285, -0.872),
-    pt(1.376, 0.286, -0.800),
-    pt(1.80, 0.197, -0.505),
-    pt(1.85, 0.206, -0.479),
-    pt(2.351, 0.181, -0.343),
-    pt(2.366, 0.177, -0.330),
-    pt(2.414, 0.172, -0.314),
-    pt(2.665, 0.155, -0.278),
-    pt(2.746, 0.155, -0.262),
+    shot(1.056, 18.73, 0.07, -50.489, 0.005),
+    shot(1.254, 18.81, 0.05, -52.604, 0.005),
+    shot(1.332, 16.29, 0.07, -49.917, 0.005),
+    shot(1.377, 16.37, 0.03, -45.883, 0.005),
+    shot(1.799, 11.29, 0.07, -28.977, 0.005),
+    shot(2.348, 10.37, 0.10, -19.738, 0.005),
+    shot(2.364, 10.17, 0.06, -19.021, 0.005),
+    shot(2.414, 9.92, 0.03, -18.120, 0.005),
+    shot(2.663, 8.95, 0.04, -15.964, 0.005),
+    shot(2.741, 8.92, 0.03, -14.877, 0.005),
+];
+
+/// The Table VIII shots whose `C_Nα` the fit held fixed (printed `(*)`, no probable error): not measurements of the slope, so **reference only**. The uncertainty
+/// fields are zero because there is none to state.
+pub const FREE_FLIGHT_FIXED: &[AnfPoint] = &[
+    shot(1.058, 18.02, 0.0, -51.605, 0.0),
+    shot(1.116, 18.50, 0.0, -54.595, 0.0),
+    shot(1.846, 11.80, 0.0, -27.450, 0.0),
+    shot(1.850, 11.80, 0.0, -27.511, 0.0),
 ];
 
 #[cfg(test)]

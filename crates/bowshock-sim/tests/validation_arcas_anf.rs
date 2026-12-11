@@ -192,28 +192,46 @@ struct Row {
     mach: f64,
     data: f64,
     model: f64,
+    /// The data point's own uncertainty, percent of `data` (0 where the source states none per point).
+    unc: f64,
     note: String,
 }
 
 impl Row {
     fn new(quantity: &'static str, mach: f64, data: f64, model: f64, note: String) -> Self {
-        Self { quantity, mach, data, model, note }
+        Self { quantity, mach, data, model, unc: 0.0, note }
+    }
+
+    /// The same with the point's own uncertainty, percent of `data`.
+    fn with_unc(self, unc: f64) -> Self {
+        Self { unc, ..self }
     }
 
     /// Bowshock against the data, percent.
     fn error(&self) -> f64 {
         100.0 * (self.model / self.data - 1.0)
     }
+
+    /// The part of the error beyond the point's own uncertainty, percent (0 inside it).
+    fn excess(&self) -> f64 {
+        (self.error().abs() - self.unc).max(0.0)
+    }
 }
 
-/// Mean absolute and worst absolute percent error, and the mean signed percent error, of the rows of `quantity` with Mach >= `from`.
+/// Mean absolute percent error, worst percent error **beyond each point's own uncertainty** ([`Row::excess`]), and the mean signed percent error, of the rows of
+/// `quantity` with Mach >= `from`.
 fn stats(rows: &[Row], quantity: &str, from: f64) -> Option<(usize, f64, f64, f64)> {
-    let e: Vec<f64> = rows.iter().filter(|r| r.quantity == quantity && r.mach >= from).map(Row::error).collect();
-    if e.is_empty() {
+    let r: Vec<&Row> = rows.iter().filter(|r| r.quantity == quantity && r.mach >= from).collect();
+    if r.is_empty() {
         return None;
     }
-    let n = e.len() as f64;
-    Some((e.len(), e.iter().map(|x| x.abs()).sum::<f64>() / n, e.iter().map(|x| x.abs()).fold(0.0, f64::max), e.iter().sum::<f64>() / n))
+    let n = r.len() as f64;
+    Some((
+        r.len(),
+        r.iter().map(|r| r.error().abs()).sum::<f64>() / n,
+        r.iter().map(|r| r.excess()).fold(0.0, f64::max),
+        r.iter().map(|r| r.error()).sum::<f64>() / n,
+    ))
 }
 
 /// Mach 1.05 (the lowest supersonic Basic Finner stability point) and the fully supersonic bound of the second summary.
@@ -315,8 +333,13 @@ fn anf_rows() -> Vec<Row> {
     {
         for p in data.iter().filter(|p| p.mach >= FROM_ALL) {
             let (cn, cp) = secant(&a, p.mach, anf_re_per_m(p.mach), 0.0, ANF_CAL);
-            rows.push(Row::new(label_cna, p.mach, p.cn_alpha, cn, String::new()));
-            rows.push(Row::new(label_cp, p.mach, p.x_cp_cal, cp, format!("({:+.2} cal)", cp - p.x_cp_cal)));
+            rows.push(
+                Row::new(label_cna, p.mach, p.cn_alpha, cn, format!("(own uncertainty {:.0} %)", 100.0 * p.cn_alpha_unc)).with_unc(100.0 * p.cn_alpha_unc),
+            );
+            rows.push(
+                Row::new(label_cp, p.mach, p.x_cp_cal, cp, format!("({:+.2} cal; own uncertainty {:.2} cal)", cp - p.x_cp_cal, p.x_cp_unc_cal))
+                    .with_unc(100.0 * p.x_cp_unc_cal / p.x_cp_cal),
+            );
         }
     }
     rows
@@ -365,7 +388,7 @@ fn arcas_and_basic_finner_against_the_published_data() {
     println!("\nsummary (percent error of Bowshock against the data)");
     println!(
         "{:<34} {:>3} {:>9} {:>9} {:>9}   {:>3} {:>9} {:>9} {:>9}",
-        "quantity", "n", "mean|e|", "worst|e|", "mean e", "n", "mean|e|", "worst|e|", "mean e"
+        "quantity", "n", "mean|e|", "worst>unc", "mean e", "n", "mean|e|", "worst>unc", "mean e"
     );
     println!("{:<34} {:^34}   {:^34}", "", "Mach >= 1.05", "Mach >= 1.5");
     let mut seen: Vec<&str> = Vec::new();
@@ -388,7 +411,7 @@ fn arcas_and_basic_finner_against_the_published_data() {
         for (from, mean_tol, worst_tol) in [(FROM_ALL, tol[0], tol[1]), (FROM_SUPERSONIC, tol[2], tol[3])] {
             let Some((_, mean, worst, _)) = stats(&rows, q, from) else { panic!("no rows for {q} at Mach >= {from}") };
             assert!(mean <= mean_tol, "{q}, Mach >= {from}: mean |error| {mean:.1} % exceeds {mean_tol:.1} %");
-            assert!(worst <= worst_tol, "{q}, Mach >= {from}: worst |error| {worst:.1} % exceeds {worst_tol:.1} %");
+            assert!(worst <= worst_tol, "{q}, Mach >= {from}: worst |error| beyond the point's own uncertainty {worst:.1} % exceeds {worst_tol:.1} %");
         }
     }
 }
