@@ -64,6 +64,45 @@ fn no_headline_is_worse_than_the_baseline() {
     assert!(failures.is_empty(), "scorecard regression:\n{}\n(an intended change: rerun the scorecard example with --write-baseline)", failures.join("\n"));
 }
 
+/// The head-to-head with RASAero II (`docs/rasaero-head-to-head.md`): RASAero II's Aero Plots values on the registry's rows, stored with the Bowshock values of the
+/// commit that ran them (`tools/compare-rasaero/registry/out/rows.json`, written by `tools/compare-rasaero/registry/score.py`). Per configuration and quantity, Bowshock's
+/// mean error now may not exceed the larger of its stored error and RASAero II's (plus the head-to-head's tie margin, 1 % or 0.02 cal): where it led it may not fall
+/// behind, where it trailed it may not get worse. Rows the registry no longer has (changed data) are skipped.
+#[test]
+fn bowshock_does_not_fall_behind_rasaero_on_the_registry() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/compare-rasaero/registry/out/rows.json");
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(&path).expect("rows.json")).expect("rows.json");
+    let run = Run::new().unwrap_or_else(|e| panic!("{e}"));
+    let err = |q: &str, model: f64, data: f64| if q == "Xcp_cal" { (model - data).abs() } else { (model / data - 1.0).abs() };
+    let mut groups: std::collections::BTreeMap<(String, String), (f64, f64, f64, usize)> = Default::default();
+    for r in &rows {
+        let (config, vehicle, q) = (r["config"].as_str().unwrap(), r["vehicle"].as_str().unwrap(), r["q"].as_str().unwrap());
+        let (mach, data) = (r["mach"].as_f64().unwrap(), r["data"].as_f64().unwrap());
+        let Some(p) =
+            run.card.points.iter().find(|p| {
+                p.config == config && p.vehicle == vehicle && p.quantity.name() == q && (p.mach - mach).abs() < 1e-9 && (p.data - data).abs() < 1e-12
+            })
+        else {
+            continue;
+        };
+        let g = groups.entry((config.to_string(), q.to_string())).or_default();
+        g.0 += err(q, p.model, data);
+        g.1 += r["eb"].as_f64().unwrap();
+        g.2 += r["er"].as_f64().unwrap();
+        g.3 += 1;
+    }
+    assert!(groups.len() > 30, "only {} configurations matched rows.json", groups.len());
+    let mut behind = Vec::new();
+    for ((config, q), (now, was, ras, n)) in &groups {
+        let (now, was, ras) = (now / *n as f64, was / *n as f64, ras / *n as f64);
+        let tol = if q == "Xcp_cal" { 0.02 } else { 0.01 };
+        if now > was.max(ras + tol) + 1e-9 {
+            behind.push(format!("{config} {q}: Bowshock {now:.4} (was {was:.4}), RASAero II {ras:.4}"));
+        }
+    }
+    assert!(behind.is_empty(), "behind RASAero II or worse than before:\n{}", behind.join("\n"));
+}
+
 /// The descent phase of the fixtures that log one (`measured.descent`): every block is consistent with the design it describes (the canopies it lists are the devices the
 /// flight flies, the apogee of the descent flight is the headline's: `descent::evaluate` errors otherwise), every number is finite, a device is scored only with a
 /// stated canopy, and the fixtures that carry no usable canopy or whose recovery failed are listed as unscored with a reason. This is a check of the harness and of the
