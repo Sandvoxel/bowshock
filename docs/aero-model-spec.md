@@ -85,8 +85,45 @@ The registry and the flights are the check of the whole; none of the rows below 
 Most P rows also carry an O piece: a blend at a Mach boundary (0.9-1.05, 1.0-1.4, 1.2-1.7), a hold below a method's range, or a reading of a
 figure. Those are named in the rows and are the first thing a backbone with continuous Mach coverage replaces.
 
-## Next step
+## Mapping onto the Aeroprediction code
 
-Map each row to its AP98 / AP02 / AP09 counterpart (the section and equation of the report), mark where AP09 has a method and Bowshock has an O or F,
-and where Bowshock's method is the more exact one (Taylor-Maccoll cones, the Mach-box lifting surface, Rep. 1328's shock-expansion noses: AP09 uses
-the same or approximations of them). The backbone then replaces the O and F rows and the boundary blends first.
+The AP code's method per component and Mach band is AP93's Tables 6-8 (NSWCDD/TR-92/91, ADA266015, pp. 3-3 to 3-5; bands: subsonic < 0.8,
+transonic 0.8-1.2, low supersonic 1.2-2.4, high supersonic 2.4-6, hypersonic > 6); AP95, AP98, AP02, AP05 and AP09 revise pieces of it (AP09:
+body lift below and above Mach 1.2 with afterbody and boattail, boundary-layer displacement on long boattails, axial force at angle of attack,
+nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" means the same method or the same family at equal or higher fidelity.
+
+| # | Bowshock | AP (report, section) | Relation | Action |
+|---|---|---|---|---|
+| L1 | slender body nose lift, all Mach | subsonic empirical; transonic semiempirical from Euler solutions; 1.2-2.4 Tsien first-order crossflow; > 2.4 SOSET (AP93 T6); AP09 2.1-2.2 | **differs** above 0.8 | read AP09 2.1-2.2 and AP93's transonic table; replace |
+| L2 | Moore boattail factor > 1.4 | AP09 Fig. 5 (subsonic, transonic and supersonic branches) | same (supersonic only) | take AP09's whole curve with its Fig. 4 CP; re-check the subsonic branch |
+| L3 | flare, slender body | SOSET above 2.4 (AP93 T6); flare pitch damping ADA375056 | differs above 2.4 | read; replace with SOSET flare lift |
+| L4 | blunt cap no lift | IMNT/SOSET on the blunt nose (AP93 T6) | same physics | keep |
+| L5 | Rep. 1328 carry-over | SOSET (AP93 T6), AP09 2.2 | same method | keep; check AP09 2.2 for the low-supersonic end |
+| L6 | Moore afterbody increment ≤ 1.2 | AP09 2.1, Figs. 3-4 | same | take AP09's CP curve (Fig. 4) in place of the fitted decay length |
+| L7 | Hoerner displacement lift | AP09 2.6 (displacement on body-tail with long boattails) | differs | read; replace |
+| L8 | Allen-Perkins / Jorgensen crossflow | improved Allen & Perkins (AP93 2.0) | same family | compare the `eta`, `Cd_n` tables |
+| L9 | Diederich fin slope ≤ 0.9 | lifting surface theory (AP93 T7) | Diederich approximates it | keep, or solve the lifting surface |
+| L10 | Mach-box lifting surface ≥ 1.05 | 3DTWT (AP93 T7) | same | keep |
+| L11 | own quartic 0.9-1.05 | empirical transonic wing (AP93 T7, refs. 3, 7) | **own vs published** | read; replace |
+| L12-13 | Busemann second/third order, own ramps | empirical nonlinear wing to 180 deg (ADA277965) | differs at angle of attack | read; compare |
+| L14-15 | Rep. 1307 slender body / linear theory | slender body or linear theory modified for short afterbodies, empirical nonlinear (AP93 T7) | same family | read the short-afterbody modification |
+| L16-17 | fin CP: Niskanen subsonic, Mach box supersonic | lifting surface / 3DTWT (AP93 T7) | same supersonically | keep; replace the subsonic quintic with the lifting-surface CP |
+| L18 | own simplified vortex model | line vortex theory with empirical modifications (AP93 T7) | differs | read; replace |
+| D1-D2 | Schlichting flat plate + compressibility factor | **Van Driest II** (AP93 T6, T7) | differs | replace with Van Driest II |
+| D3-D6 | Niskanen subsonic; Stoney data transonic; Taylor-Maccoll, SOSE supersonic | none subsonic; Euler-based table transonic; Van Dyke second order + MNT 1.2-2.4; SOSET + IMNT > 2.4 (AP93 T6) | supersonic same family; transonic differs | keep supersonic; compare transonic table with Stoney's data |
+| D7 | own blunt weighting | MNT / IMNT on the cap (AP93 T6) | own vs published | replace |
+| D8 | Stoney / Niskanen boattail drag | Wu & Aoyoma transonic; Van Dyke 1.2-2.4; SOSET > 2.4 (AP93 T6) | differs | replace |
+| D9-D10 | Hoerner law (fitted constant) / AP base table | improved empirical base drag (AP93 2.0; ADA258753) | partly same | replace the fitted subsonic constant with the AP method |
+| — | **none** | **body base pressure caused by tail fins**, improved empirical (AP93 T7; ADA258753) | **missing in Bowshock** | add |
+| D11 | modified Brazzel power on | AP02 power-on report (ADA390967) | same | keep |
+| D12-D13 | Niskanen LE, Hoerner/Love TE | MNT on blunt edges; empirical trailing-edge separation drag (AP93 T7) | differs | read; compare |
+| D14-D15 | shock-expansion wedges, Ackeret | linear theory + MNT 1.2-2.4; shock expansion + MNT along strips > 2.4 (AP93 T7) | same family | keep |
+| D16 | **fitted** sweep relief | linear theory of the swept wing (AP93 T7) | fitted vs published | replace with the linear-theory swept-wing wave drag |
+| D17 | own transonic ramp | empirical transonic wave drag (AP93 T7) | own vs published | read; replace |
+| D20 | own axial at angle of attack | AP09 2.7; ADA322850 | own vs published | replace |
+| R1 | strip-theory pitch damping | body empirical; wings lifting surface / thin wing (AP93 T8); AP09 2.3, 2.5, 2.8 | partly same | read AP09 |
+| R2 | Jorgensen crossflow damping | body empirical (AP93 T8) | differs | read |
+| R4 | strip / Mach-box roll | lifting surface / thin wing (AP93 T8); AP09 2.9 | same | keep |
+
+**Order of work** (supersonic first, as the use case asks): D1 Van Driest II; the missing fin base-pressure term with D9-D10; D16 swept-wing wave
+drag; D8 boattail drag; L1 and L3 supersonic body lift; then the transonic rows (L11, D17, D3-D6 transonic) and the rest.
