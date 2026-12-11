@@ -115,6 +115,10 @@ const STONEY_ELLIPSOID: Pts = &[(1.2, 0.115), (1.3, 0.140), (1.4, 0.148), (1.5, 
 pub(super) struct Table(Vec<(f64, f64)>);
 
 impl Table {
+    pub(super) fn new(points: Vec<(f64, f64)>) -> Table {
+        Table(points)
+    }
+
     pub(super) fn at(&self, x: f64) -> f64 {
         let p = &self.0;
         if x <= p[0].0 {

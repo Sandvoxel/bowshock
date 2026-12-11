@@ -194,8 +194,9 @@ enum Pressure {
         area: f64,
         scale: f64,
     },
-    /// A converging frustum of at most 15 degrees: Stoney's afterbody pressure drag (TR R-100 eq. 1, first term) from Mach 1.2, Niskanen's rule (`fallback`, a [`Pressure::Base`]
-    /// without its Mach dependence) below Mach 0.8, a smootherstep between (see [`drag::boat_tail_cd`]).
+    /// A converging frustum of at most 15 degrees: from Mach 1.2 its own pressure drag by second-order shock expansion over the afterbody (`supersonic`,
+    /// [`nose::afterbody_pressure_cd`]; Stoney's afterbody equation, TR R-100 eq. 1, where that does not apply), Niskanen's rule (`fallback`, a
+    /// [`Pressure::Base`] without its Mach dependence) below Mach 0.8, a smootherstep between (see [`drag::boat_tail_cd`]).
     BoatTail {
         /// Fore cross-section area (the maximum section of the afterbody), m^2.
         area_max: f64,
@@ -208,6 +209,9 @@ enum Pressure {
         scale: f64,
         /// This segment's part of the afterbody's drag: 1 for a frustum alone, its annulus area over that of the whole run of frusta ([`drag::merge_afterbodies`]).
         share: f64,
+        /// This frustum's own supersonic pressure drag on `area_max` against Mach number ([`nose::afterbody_pressure_cd`] at [`nose::AFTERBODY_MACH`]); `None` where
+        /// the method never applies.
+        supersonic: Option<Table>,
     },
     /// `table(M) * area / A_ref`.
     Table {

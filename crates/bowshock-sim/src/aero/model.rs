@@ -684,8 +684,8 @@ impl Aero {
                 Pressure::None => 0.0,
                 Pressure::Stagnation { area } => stag * area / ar,
                 Pressure::Base { area, scale } => base * area * scale / ar,
-                Pressure::BoatTail { area_max, radius_ratio, slope_deg, annulus, scale, share } => {
-                    share * boat_tail_cd(m, *area_max, *radius_ratio, *slope_deg, base * annulus * scale / ar, ar)
+                Pressure::BoatTail { area_max, radius_ratio, slope_deg, annulus, scale, share, supersonic } => {
+                    boat_tail_cd(m, *area_max, *radius_ratio, *slope_deg, base * annulus * scale / ar, *share, supersonic.as_ref(), ar)
                 }
                 Pressure::Table { table, area } => table.at(m) * area / ar,
                 Pressure::BluntTable { table, hemisphere, tip_ratio, area } => blunt_nose_cd(table.at(m), cap_cd(m, hemisphere), *tip_ratio) * area / ar,
