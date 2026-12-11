@@ -1812,6 +1812,14 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** One scorecard run of the change (a second after fixing the shoulder state the unit test caught), decided on the training rows. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
 
+## 36. Supersonic lift of a conical nose: the yawing cone, as its carry-over (11 Dec 2026; consistency, nothing fitted)
+
+**Change** (`aero/model.rs`, `BodyCalc::cone_lift`): the carry-over behind a cone (NACA Rep. 1328 Appendix C, changelog 32) is built on the yawing cone's own normal-force slope `(dCN/dalpha)|tc` (`nose::cone_cna`, the report's Fig. 4: 1.82-1.86 for a 10 degree cone at Mach 3), while the cone itself still counted the slender-body 2. A conical nose now takes the same value, blended in with the carry-over's weight from Mach 1.0 to 1.4; the blunt-tip loss of changelog 33 is a share of it (Newtonian: `2 cos^2 theta (1 - (r_t/r_b)^2)`). Subsonic unchanged. Found from the component breakdown of the Basic Finner, whose supersonic CP sat 0.15-0.45 cal forward of all three sources with its CNa right; the fins' CP is linear theory's (0.484 chord for `beta A` 5.7).
+
+**Result** (training): supersonic CP 0.256 -> 0.244 cal, CNa 7.7 -> 7.6 %; DREV Basic Finner CP 0.230 -> 0.167 cal (RASAero II 0.196), NAVORD 0.188 -> 0.128, Basic Finner 0.198 -> 0.178, Jenke 0.47 -> 0.41; their CNa 4.4 -> 5.3 % and 3.4 -> 4.5 % (DREV, NAVORD); tmx653 CNa 16.1 -> 15.0 %, CP 0.150 -> 0.162 cal. Holdout unchanged. Head-to-head: CNa 13 / 2 / 2, Xcp 11 / 0 / 4 (was 12 / 3 / 2 and 9 / 1 / 5), no configuration behind.
+
+**Disclosure.** One scorecard run (and the regeneration after the blunt-tip product was made consistent), decided on the training rows. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

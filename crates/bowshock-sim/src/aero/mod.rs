@@ -256,6 +256,9 @@ struct BodyCalc {
     /// sphere carries no normal force (its pressure acts through its centre: Newtonian), so the slender-body nose lift of that share is removed,
     /// blended in with the carry-over's weight from Mach 1.0 to 1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
     cap: Option<(f64, f64)>,
+    /// A conical nose: the normal-force slope of the yawing cone over the slender-body 2 (`nose::cone_cna`, the value the carry-over behind it is
+    /// built on, NACA Rep. 1328 Fig. 4), taken in supersonically with the carry-over's weight; 1 for every other segment.
+    cone_lift: f64,
 }
 
 /// The lift that the flow over the nose induces on the cylindrical segment behind it (NACA Rep. 1328 Appendix C, [`nose::carry_over_table`]).

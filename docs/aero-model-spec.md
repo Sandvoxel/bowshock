@@ -20,6 +20,7 @@ The registry and the flights are the check of the whole; none of the rows below 
 | L1 | Nose, shoulder, boattail, flare: slender-body `CN_alpha = 2 (A_aft - A_fore)/A_ref`, CP at the volume centroid | all | Barrowman 1967; Niskanen eqs. 3.19-3.28 | P below ~1.2; **P+** supersonic (slender-body theory is Mach independent; the curved nose's own supersonic loading from Rep. 1328 eq. 14 was tried and rejected, changelog 32) |
 | L2 | Supersonic boattail lift factor `K(M)/2` | > 1.4 | Moore & Hymer AP09 Fig. 5, read from the figure | P (figure reading O); Moore's subsonic/transonic branch not used (O choice) |
 | L3 | Flare lift and CP | all | Army handbook eqs. 5-8, 5-9 (= slender body); its Mach 1.5-4 charts not applied | **P+** |
+| L4b | Conical nose supersonic: the yawing cone's slope (Rep. 1328 Fig. 4), as its carry-over (changelog 36) | > 1.0, full at 1.4 | Kopal's yawing cone via Rep. 1328 | P; ramp O |
 | L4 | Blunt tip sphere carries no lift | > 1.0, full at 1.4 | Newtonian (pressure through the sphere's centre) | P; the 1.0-1.4 ramp O |
 | L5 | Lift the nose induces on the cylinder behind it | ≥ first Mach of the method (~1.05-1.5) | NACA Rep. 1328 eq. 19 carried down the tangent elements (Appendix C closed form for a cone) | P; held at its first value below its range (O) |
 | L6 | Afterbody lift increment | ≤ 1.2 | Moore, *Approximate Methods for Weapon Aerodynamics* (Fig. 3, AP09) | P; decay length one calibre **F** (own fit of Moore's Fig. 4); blend to L5 over M/f_n 0.2-0.4 and Mach 1.0-1.4 **O** |

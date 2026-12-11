@@ -18,9 +18,9 @@
     },
     {
       "confidence": "high",
-      "design_setting_ft": 31518.685097292797,
+      "design_setting_ft": 31518.684991915372,
       "extras": [],
-      "geometric_ft": 30551.816050327227,
+      "geometric_ft": 30551.816179887614,
       "id": "fmj-black-rock-6",
       "instrument": "optical track",
       "mass_provenance": "launch_weight",
@@ -28,7 +28,7 @@
       "motor": "Kosdon O10000",
       "name": "Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock",
       "peak_mach": 2.460212013784033,
-      "predicted_ft": 30551.816050327227,
+      "predicted_ft": 30551.816179887614,
       "rasaero_ft": 32646.0,
       "split": "holdout"
     },
@@ -66,30 +66,30 @@
     },
     {
       "confidence": "high",
-      "design_setting_ft": 103376.3299904558,
+      "design_setting_ft": 103376.2979321707,
       "extras": [
         {
           "measured": 3201.0,
           "name": "max velocity",
-          "predicted": 3202.612956403633,
+          "predicted": 3202.6129576883927,
           "unit": "ft/s"
         },
         {
           "measured": 2.94,
           "name": "max Mach",
-          "predicted": 2.992439342616558,
+          "predicted": 2.9924393387156165,
           "unit": ""
         }
       ],
-      "geometric_ft": 102307.10205945325,
+      "geometric_ft": 102307.07065589914,
       "id": "proteus-6",
       "instrument": "integrated accelerometer, average of the two ARTS packages",
       "mass_provenance": "launch_weight",
       "measured_ft": 85067.0,
       "motor": "Loki P9381",
       "name": "Proteus 6 (Curt Newport, Jeff Taylor), Loki P9381",
-      "peak_mach": 2.992439342616558,
-      "predicted_ft": 102307.10205945325,
+      "peak_mach": 2.9924393387156165,
+      "predicted_ft": 102307.07065589914,
       "rasaero_ft": 86799.0,
       "split": "holdout"
     }
