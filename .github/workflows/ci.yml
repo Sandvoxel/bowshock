@@ -1,7 +1,24 @@
 name: ci
 on: [push, pull_request]
+
+# A newer push to the same branch or PR supersedes the run in progress.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The jobs mirror the justfile (`just lint`, `just test`, `just ui-smoke`), split so they run in parallel; keep the commands in step with it.
+# Left out on purpose, with the reason:
+#   - `just test-cfd` (`cargo test --release -p bowshock-cfd -p bowshock-reference -p bowshock-cases -p bowshock-core`) and `bowshock-gpu-cases`:
+#     the solver gates run the Luma GPU solver and need a Vulkan/Metal device, which a hosted Linux runner doesn't have. The CPU side of the
+#     `cfd` feature (build, clippy and the feature's unit tests) runs in `lint-features` and `test-cfd` below.
+#   - drive scripts other than the four in `just ui-smoke` (`just ui-all` is the local sweep; several of its scripts need a GPU or a network).
+#   - `BOWSHOCK_RASP_ENG` (RASAero II's `rasp.eng`, a local-only file) is not set, so the validation fixtures that need it skip themselves;
+#     the scorecard regression and the RASAero gate fixtures that ship in the repository run as part of `cargo test -p bowshock-sim`.
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -11,16 +28,92 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: lint
       - run: cargo fmt --all --check
       - run: cargo xtask changelog check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy -p bowshock --all-targets -- -D warnings
-      - run: cargo test -p bowshock-model -p bowshock-motors -p bowshock-sim -p bowshock
+
+  # The feature builds of `just lint`: cfd (the solver stack), parts and the parts server.
+  lint-features:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lint-features
+      - run: cargo clippy -p bowshock --all-targets --features cfd -- -D warnings
+      - run: cargo clippy -p bowshock-app-core --all-targets --features cfd -- -D warnings
+      - run: cargo clippy -p bowshock-chrome --all-targets --features cfd -- -D warnings
+      - run: cargo clippy -p bowshock-simulate --all-targets --features cfd -- -D warnings
+      - run: cargo clippy -p bowshock-analyze --all-targets --features cfd -- -D warnings
+      - run: cargo clippy -p bowshock-build --all-targets --features cfd -- -D warnings
+      - run: cargo clippy -p bowshock --all-targets --features parts -- -D warnings
+      - run: cargo clippy -p bowshock-parts --all-targets --features server -- -D warnings
+
+  # Every crate's tests with default features, including the scorecard regression and the RASAero gates in bowshock-sim, plus the doc tests.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test
+      - run: cargo test -p bowshock-model -p bowshock-motors -p bowshock-sim -p bowshock-ui -p bowshock-app-core -p bowshock-chrome -p bowshock-simulate -p bowshock-analyze -p bowshock-build -p bowshock -p bowshock-parts -p bowshock-parts-ui
       - run: cargo test --doc --workspace --exclude bowshock-gpu-cases
-      - name: Headless UI smoke (drive)
+
+  # The cfd feature's tests of the app crates (CPU only: the solver gates are in the excluded `just test-cfd`).
+  test-cfd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test-cfd
+      - run: cargo test -p bowshock-app-core -p bowshock-analyze -p bowshock-build -p bowshock-chrome -p bowshock-simulate -p bowshock --features cfd
+
+  # The parts feature and the parts server.
+  test-parts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: test-parts
+      - run: cargo test -p bowshock-parts --features server
+      - run: cargo test -p bowshock --features parts
+
+  # `just ui-smoke`: the headless drive scripts on the tiny-skia renderer.
+  smoke:
+    runs-on: ubuntu-latest
+    env:
+      ICED_TEST_BACKEND: tiny-skia
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: smoke
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/shell.drive target/drive-smoke/shell
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate.drive target/drive-smoke/simulate
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/unsaved-modal.drive target/drive-smoke/unsaved
+      - run: cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts.drive target/drive-smoke/parts
         env:
-          ICED_TEST_BACKEND: tiny-skia
-        run: |
-          cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/shell.drive /tmp/drive-shell
-          cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate.drive /tmp/drive-simulate
-          cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/unsaved-modal.drive /tmp/drive-unsaved
+          BOWSHOCK_PARTS_CATALOG: crates/bowshock-parts/tests/fixtures/mini_catalog.bin
