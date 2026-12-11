@@ -211,6 +211,9 @@ fn wheel(notches: f32, (x, y): (f32, f32)) -> Option<Message> {
 }
 
 fn app(example: bool, interactive: bool) -> iced::Application<impl iced::Program<State = App, Message = Message, Theme = Theme>> {
+    if interactive {
+        platform::accept_opened_files();
+    }
     iced::application(
         move || {
             if interactive {

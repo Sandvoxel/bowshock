@@ -5,11 +5,13 @@
 //! Sections: [`PrefsSection::Appearance`] (theme), [`PrefsSection::Editor`] (how parts are placed, in [`editor`]), [`PrefsSection::Units`] (the
 //! unit set), [`PrefsSection::Compute`] (where solves run, in
 //! [`compute`]), [`PrefsSection::Storage`] (where files live and what the caches hold, in [`storage`]) and [`PrefsSection::Experimental`]
-//! (switches for unfinished features, in [`experimental`]). Compute and Experimental exist only in a build with the `cfd` feature,
-//! and Compute is listed only while Experimental > CFD is on.
+//! (switches for unfinished features, in [`experimental`]) and [`PrefsSection::About`] (the version, the check for updates, reporting a
+//! bug and the credits, in [`about`]). Compute and Experimental exist only in a build with the `cfd` feature, and Compute is listed only
+//! while Experimental > CFD is on.
 //!
 //! Module contract (see `ARCHITECTURE.md`): [`State`] is the window's state, [`Message`] its messages; the app intercepts every other message while it is open and Escape closes it.
 
+pub mod about;
 mod appearance;
 mod checks;
 #[cfg(feature = "cfd")]
@@ -57,6 +59,7 @@ fn blurb(section: PrefsSection) -> &'static str {
         PrefsSection::Storage => "Where Bowshock keeps its files, and the caches you can clear.",
         #[cfg(feature = "cfd")]
         PrefsSection::Experimental => "Features that are not finished. They can change or go away.",
+        PrefsSection::About => "The version, updates, and where to report a problem.",
     }
 }
 
@@ -66,7 +69,6 @@ pub enum Message {
     /// Open the window on the page it was last left on (Edit menu, the top bar's Preferences button, `⌘,`).
     Show,
     /// Open the window on this page.
-    #[cfg_attr(not(any(feature = "cfd", test)), allow(dead_code))]
     Open(PrefsSection),
     /// Close it (Escape, Done, a click outside).
     Close,
@@ -113,6 +115,14 @@ pub enum Message {
     Cfd(bool),
     /// A message of the Storage page.
     Storage(storage::Message),
+    /// About: look for a newer release now (also sent once at start-up, see the app's boot).
+    CheckUpdates,
+    /// About: what the check found.
+    UpdateChecked(bowshock_app_core::update::UpdateStatus),
+    /// About: check for updates at start-up (`true`) or not.
+    CheckUpdatesAtStart(bool),
+    /// About: open a web page (the release, the bug report, the credits) in the browser.
+    OpenUrl(String),
 }
 
 /// The window's state.
@@ -265,6 +275,25 @@ impl State {
                 }
             }
             Message::Storage(m) => return self.storage.update(m, ctx),
+            Message::CheckUpdates => {
+                if ctx.update == bowshock_app_core::update::UpdateStatus::Checking {
+                    return Task::none();
+                }
+                ctx.update = bowshock_app_core::update::UpdateStatus::Checking;
+                let api = ctx.env.update_url.clone().unwrap_or_else(|| bowshock_app_core::update::LATEST_API.to_string());
+                return bowshock_app_core::worker::perform(
+                    move || bowshock_app_core::update::latest(&api),
+                    |outcome| {
+                        let outcome = outcome.unwrap_or_else(|| Err("The check stopped".to_string()));
+                        Action::Own(Message::UpdateChecked(bowshock_app_core::update::status(outcome)))
+                    },
+                );
+            }
+            Message::UpdateChecked(status) => ctx.update = status,
+            Message::CheckUpdatesAtStart(on) => ctx.set_check_updates(on),
+            Message::OpenUrl(url) => {
+                return bowshock_app_core::worker::perform(move || bowshock_app_core::open::open(&url), |_| Action::Own(Message::Nothing));
+            }
         }
         Task::none()
     }
@@ -351,6 +380,9 @@ impl State {
             Body::Compute => self.compute_page(ctx),
             #[cfg(feature = "cfd")]
             Body::Cfd => experimental::cfd(ctx),
+            Body::Updates => about::updates(ctx),
+            Body::Report => about::report(),
+            Body::Credits => about::credits(),
         }
     }
 

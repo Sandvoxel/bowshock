@@ -1,0 +1,12 @@
+# Preferences > About (opened from the top bar's PRE-ALPHA chip) in dark and light. Hermetic settings:
+#   BOWSHOCK_SETTINGS_FILE=/tmp/bs-about/settings.json cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/about.drive out/about
+# The update chip: serve {"tag_name":"v9.9.9","html_url":"…"} locally and set BOWSHOCK_UPDATE_URL to it.
+viewport 1280x800
+scale 1
+screenshot topbar.png
+click "PRE-ALPHA"
+screenshot about-dark.png
+click "Appearance"
+click "Light"
+click "About"
+screenshot about-light.png

@@ -45,12 +45,14 @@ pub enum PrefsSection {
     /// Switches for unfinished features.
     #[cfg(feature = "cfd")]
     Experimental,
+    /// The version, the check for updates, reporting a bug, credits.
+    About,
 }
 
 impl PrefsSection {
     /// Every section of this build, in the order of the list.
     #[cfg(feature = "cfd")]
-    pub const ALL: [PrefsSection; 7] = [
+    pub const ALL: [PrefsSection; 8] = [
         PrefsSection::Appearance,
         PrefsSection::Editor,
         PrefsSection::Units,
@@ -58,10 +60,12 @@ impl PrefsSection {
         PrefsSection::Compute,
         PrefsSection::Storage,
         PrefsSection::Experimental,
+        PrefsSection::About,
     ];
     /// Every section of this build, in the order of the list.
     #[cfg(not(feature = "cfd"))]
-    pub const ALL: [PrefsSection; 5] = [PrefsSection::Appearance, PrefsSection::Editor, PrefsSection::Units, PrefsSection::Checks, PrefsSection::Storage];
+    pub const ALL: [PrefsSection; 6] =
+        [PrefsSection::Appearance, PrefsSection::Editor, PrefsSection::Units, PrefsSection::Checks, PrefsSection::Storage, PrefsSection::About];
 
     /// The sections the list shows: [`PrefsSection::Compute`] only while CFD is switched on.
     pub fn listed(ctx: &Ctx) -> Vec<PrefsSection> {
@@ -89,6 +93,7 @@ impl PrefsSection {
             PrefsSection::Storage => "Storage",
             #[cfg(feature = "cfd")]
             PrefsSection::Experimental => "Experimental",
+            PrefsSection::About => "About",
         }
     }
 }
