@@ -2,6 +2,7 @@ target/
 out/
 guide/book/
 *.png
+!crates/bowshock/assets/icons/*.png
 *.gif
 *.mp4
 .idea/
