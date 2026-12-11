@@ -84,6 +84,8 @@ def write(t, u, scale, turbulent):
     fin = None
     if fins:
         f = fins[0]
+        if (len(f['angles_deg']) if 'angles_deg' in f else f['count']) < 3:
+            raise ValueError('two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)')
         if f.get('planform', 'trapezoidal') != 'trapezoidal':
             raise ValueError('elliptical fins')
         if f.get('cant_deg', 0.0):
