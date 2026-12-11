@@ -13,7 +13,7 @@ cargo run --release -p bowshock -- --example    # open with the example rocket l
 cargo run --release -p bowshock --features cfd  # with the experimental CFD solver compiled in
 ```
 
-There are no prebuilt installers in the repository. `crates/bowshock/scripts/bundle-macos.sh` builds a macOS `.app` bundle.
+Installers are built with cargo-packager (`cargo install cargo-packager`, then `cargo packager --release -p bowshock`): a `.dmg` on macOS, `.exe` and `.msi` on Windows, `.deb` and AppImage on Linux, written to `target/dist/`.
 
 Command-line forms (the usage text of `crates/bowshock/src/main.rs`, printed when the arguments match none of them):
 
