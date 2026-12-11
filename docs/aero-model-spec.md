@@ -114,7 +114,7 @@ nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" m
 | D7 | own blunt weighting | MNT / IMNT on the cap (AP93 T6) | own vs published | replace |
 | D8 | Stoney / Niskanen boattail drag | Wu & Aoyoma transonic; Van Dyke 1.2-2.4; SOSET > 2.4 (AP93 T6) | differs | replace |
 | D9-D10 | Hoerner law (fitted constant) / AP base table | improved empirical base drag (AP93 2.0; ADA258753) | partly same | replace the fitted subsonic constant with the AP method |
-| — | **none** | **body base pressure caused by tail fins**, improved empirical (AP93 T7; ADA258753) | **missing in Bowshock** | add |
+| — | **none** | **body base pressure caused by tail fins**, improved empirical (AP93 T7; ADA258753) | **missing in Bowshock** | **tried, not adopted**: `-0.01 F3(M) (t/d)` (TR-92/509 eq. 6, Fig. 9) faded to none one chord ahead of the base (Fig. 10a), from Mach 1 (Hart's subsonic free-flight bodies show the opposite sign): training CD0 worse transonic (13.6 -> 13.9 %) and supersonic (12.8 -> 13.0 %; RM-10 L52J23A, AGARD-B TN 3300, Hart, A53D02 worse, Basic Finner better), training flights better (6.2 -> 5.9 %); the holdout RM-10 TN 3320 would gain (17 -> 13 %) but does not decide |
 | D11 | modified Brazzel power on | AP02 power-on report (ADA390967) | same | keep |
 | D12-D13 | Niskanen LE, Hoerner/Love TE | MNT on blunt edges; empirical trailing-edge separation drag (AP93 T7) | differs | read; compare |
 | D14-D15 | shock-expansion wedges, Ackeret | linear theory + MNT 1.2-2.4; shock expansion + MNT along strips > 2.4 (AP93 T7) | same family | keep |
@@ -125,5 +125,5 @@ nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" m
 | R2 | Jorgensen crossflow damping | body empirical (AP93 T8) | differs | read |
 | R4 | strip / Mach-box roll | lifting surface / thin wing (AP93 T8); AP09 2.9 | same | keep |
 
-**Order of work** (supersonic first, as the use case asks): ~~D1 Van Driest II~~ (checked, not adopted); the missing fin base-pressure term with D9-D10; D16 swept-wing wave
+**Order of work** (supersonic first, as the use case asks): ~~D1 Van Driest II~~ (checked, not adopted); ~~the missing fin base-pressure term~~ (checked, not adopted); D9-D10; D16 swept-wing wave
 drag; D8 boattail drag; L1 and L3 supersonic body lift; then the transonic rows (L11, D17, D3-D6 transonic) and the rest.
