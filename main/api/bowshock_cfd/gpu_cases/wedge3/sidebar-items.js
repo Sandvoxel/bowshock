@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"fn":["base_grid_params","engine_case","wedge_case3"]};

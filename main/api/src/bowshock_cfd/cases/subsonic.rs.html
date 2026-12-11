@@ -1,260 +1,236 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/bowshock-cfd/src/cases/subsonic.rs`."><title>subsonic.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="bowshock_cfd" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">bowshock_cfd/cases/</div>subsonic.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Subsonic validation cases (M ~ 0.1 - 0.8): nose-cylinder-(boattail) bodies, either with a flat blunt base and wake
-<a href=#2 id=2 data-nosnippet>2</a>//! (`Wake::Base`) or with the cylinder continuing as a sting to the outflow plane (`Wake::Sting`), and the published Fox
-<a href=#3 id=3 data-nosnippet>3</a>//! TM X-2439 wall-pressure data. The runner, stop rules and post-processing are in `bowshock_cfd::engine::run`.
-<a href=#4 id=4 data-nosnippet>4</a>//!
-<a href=#5 id=5 data-nosnippet>5</a>//! Lengths are in body diameters (`d = 1`, `R = 0.5`). Drag coefficients are pressure drag only (inviscid), referenced to the
-<a href=#6 id=6 data-nosnippet>6</a>//! maximum cross-section `pi R^2`.
-<a href=#7 id=7 data-nosnippet>7</a>
-<a href=#8 id=8 data-nosnippet>8</a></span><span class="kw">use </span><span class="kw">crate</span>::engine::body_grid::{BaseBody, Body, Nose};
-<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span><span class="kw">crate</span>::engine::case::Case;
-<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">crate</span>::engine::meshing::Wake;
-<a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">crate</span>::engine::numerics::Numerics;
-<a href=#12 id=12 data-nosnippet>12</a>
-<a href=#13 id=13 data-nosnippet>13</a><span class="doccomment">/// Body `nose + 6 d` cylinder (no boattail, no sting), domain `10 L` upstream and radially, `5 L` downstream (`L` = total body
-<a href=#14 id=14 data-nosnippet>14</a>/// length), grid level 0/1/2 (cells per diameter doubling each level). `base`: finite body with a flat base and a wake region
-<a href=#15 id=15 data-nosnippet>15</a>/// (`Wake::Base`); otherwise the cylinder continues as a sting to the outflow plane (`Wake::Sting`). Numerics:
-<a href=#16 id=16 data-nosnippet>16</a>/// [`Numerics::subsonic`] (line-implicit, van Albada limiter, low-Mach correction on).
-<a href=#17 id=17 data-nosnippet>17</a></span><span class="kw">pub fn </span>subsonic_case(mach: f64, nose: Nose, level: u32, base: bool) -&gt; Case {
-<a href=#18 id=18 data-nosnippet>18</a>    <span class="kw">let </span>body = BaseBody::cylinder(Body { nose }, <span class="number">6.0</span>);
-<a href=#19 id=19 data-nosnippet>19</a>    <span class="kw">let </span>wake = <span class="kw">if </span>base { Wake::Base } <span class="kw">else </span>{ Wake::Sting };
-<a href=#20 id=20 data-nosnippet>20</a>    Case::new(mach, body, level, wake, Numerics::subsonic(level, wake))
-<a href=#21 id=21 data-nosnippet>21</a>}
-<a href=#22 id=22 data-nosnippet>22</a>
-<a href=#23 id=23 data-nosnippet>23</a><span class="doccomment">/// [`subsonic_case`] on the single-cell wedge of the 3D engine: the base-wake grid (`base`) or the sting grid at grid `level`.
-<a href=#24 id=24 data-nosnippet>24</a></span><span class="kw">pub fn </span>subsonic_wedge_case(mach: f64, nose: Nose, level: u32, base: bool) -&gt; <span class="kw">crate</span>::engine::case3::Case3 {
-<a href=#25 id=25 data-nosnippet>25</a>    <span class="kw">let </span>body = BaseBody::cylinder(Body { nose }, <span class="number">6.0</span>);
-<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">if </span>base {
-<a href=#27 id=27 data-nosnippet>27</a>        <span class="kw">crate</span>::cases::wedge::base_case(mach, body, level)
-<a href=#28 id=28 data-nosnippet>28</a>    } <span class="kw">else </span>{
-<a href=#29 id=29 data-nosnippet>29</a>        <span class="kw">crate</span>::cases::wedge::sting_case(mach, body, level)
-<a href=#30 id=30 data-nosnippet>30</a>    }
-<a href=#31 id=31 data-nosnippet>31</a>}
-<a href=#32 id=32 data-nosnippet>32</a>
-<a href=#33 id=33 data-nosnippet>33</a><span class="doccomment">/// [`fox_case`] on the single-cell wedge of the 3D engine (base-wake grid, the sting behind the base).
-<a href=#34 id=34 data-nosnippet>34</a></span><span class="kw">pub fn </span>fox_wedge_case(cone: bool, mach: f64, level: u32) -&gt; <span class="kw">crate</span>::engine::case3::Case3 {
-<a href=#35 id=35 data-nosnippet>35</a>    <span class="kw">let </span>nose = <span class="kw">if </span>cone { Nose::Cone { half_angle: <span class="number">10f64</span>.to_radians() } } <span class="kw">else </span>{ Nose::TangentOgive { fineness: <span class="number">2.0 </span>} };
-<a href=#36 id=36 data-nosnippet>36</a>    <span class="kw">let </span>body = BaseBody::cylinder(Body { nose }, <span class="number">2.0</span>).with_boattail(<span class="number">1.0</span>, <span class="number">10f64</span>.to_radians()).with_sting(fox_tm_x2439::STING_RADIUS);
-<a href=#37 id=37 data-nosnippet>37</a>    <span class="kw">crate</span>::cases::wedge::base_case(mach, body, level)
-<a href=#38 id=38 data-nosnippet>38</a>}
-<a href=#39 id=39 data-nosnippet>39</a>
-<a href=#40 id=40 data-nosnippet>40</a><span class="doccomment">/// NASA TM X-2439 test body (`cone = false`: configuration 4, 2-caliber tangent ogive; `cone = true`: configuration 2, 10 deg cone)
-<a href=#41 id=41 data-nosnippet>41</a>/// with cylinder, 10 deg boattail and the flat annular base on a sting (`fox_tm_x2439`), at Mach number `mach`.
-<a href=#42 id=42 data-nosnippet>42</a></span><span class="kw">pub fn </span>fox_case(cone: bool, mach: f64, level: u32) -&gt; Case {
-<a href=#43 id=43 data-nosnippet>43</a>    <span class="kw">let </span>nose = <span class="kw">if </span>cone { Nose::Cone { half_angle: <span class="number">10f64</span>.to_radians() } } <span class="kw">else </span>{ Nose::TangentOgive { fineness: <span class="number">2.0 </span>} };
-<a href=#44 id=44 data-nosnippet>44</a>    <span class="kw">let </span>body = BaseBody::cylinder(Body { nose }, <span class="number">2.0</span>).with_boattail(<span class="number">1.0</span>, <span class="number">10f64</span>.to_radians()).with_sting(fox_tm_x2439::STING_RADIUS);
-<a href=#45 id=45 data-nosnippet>45</a>    Case::new(mach, body, level, Wake::Base, Numerics::subsonic(level, Wake::Base))
-<a href=#46 id=46 data-nosnippet>46</a>}
-<a href=#47 id=47 data-nosnippet>47</a>
-<a href=#48 id=48 data-nosnippet>48</a><span class="doccomment">/// Published subsonic wall pressures on axisymmetric nose-cylinder-boattail bodies on a sting, zero angle of attack.
-<a href=#49 id=49 data-nosnippet>49</a>///
-<a href=#50 id=50 data-nosnippet>50</a>/// Source: C. H. Fox Jr., "Experimental Surface Pressure Distributions for a Family of Axisymmetric Bodies at Subsonic Speeds",
-<a href=#51 id=51 data-nosnippet>51</a>/// NASA TM X-2439 (Langley, December 1971), NTRS 19720009348; Langley 7- by 10-foot high-speed tunnel, sting-mounted models,
-<a href=#52 id=52 data-nosnippet>52</a>/// `D = 14.605 cm`, `Re_D = 0.44e6 .. 0.68e6`, boundary-layer state not stated (probably laminar/transitional on the nose), no wall
-<a href=#53 id=53 data-nosnippet>53</a>/// or sting corrections described. **Tabulated** data (Table VI = configuration 4, Table IV = configuration 2), transcribed from the
-<a href=#54 id=54 data-nosnippet>54</a>/// scanned table pages by OCR with 2-3 repeated rows per value (angle of attack -0.02 .. -0.10 deg, not exactly zero) and a visual
-<a href=#55 id=55 data-nosnippet>55</a>/// check of part of the blocks. Values are the mean of the upper and lower meridian orifices (they differ by 0.002 - 0.02).
-<a href=#56 id=56 data-nosnippet>56</a>/// Uncertainty: stated gage accuracy +-0.5 % of full scale = +-0.017 (M = 0.40), +-0.008 (0.61), +-0.0055 (0.83) in Cp for the
-<a href=#57 id=57 data-nosnippet>57</a>/// 34 kPa gages (half for the 17 kPa gages); repeatability +-0.002 .. 0.004 (up to 0.02 near shoulders at M = 0.83); a transcription error of
-<a href=#58 id=58 data-nosnippet>58</a>/// single values is possible.
-<a href=#59 id=59 data-nosnippet>59</a>///
-<a href=#60 id=60 data-nosnippet>60</a>/// Configuration 4: tangent ogive nose of length 2.0 D (arc radius 4.25 D), cylinder 2.0 D, 10 deg boattail of 1.0 D length, flat
-<a href=#61 id=61 data-nosnippet>61</a>/// annular base on a sting (sting radius taken as 0.13 D from the base-orifice radii). Configuration 2: 10 deg half-angle cone
-<a href=#62 id=62 data-nosnippet>62</a>/// (length 2.836 D), cylinder 2.0 D, same boattail and base. Nominal Mach numbers 0.4, 0.6, 0.8 are 0.404, 0.608, 0.831 in the tables.
-<a href=#63 id=63 data-nosnippet>63</a></span><span class="kw">pub mod </span>fox_tm_x2439 {
-<a href=#64 id=64 data-nosnippet>64</a>    <span class="kw">pub const </span>MACH: [f64; <span class="number">3</span>] = [<span class="number">0.404</span>, <span class="number">0.608</span>, <span class="number">0.831</span>];
-<a href=#65 id=65 data-nosnippet>65</a>    <span class="doccomment">/// Gage-accuracy uncertainty in Cp at the three Mach numbers (34 kPa gages).
-<a href=#66 id=66 data-nosnippet>66</a>    </span><span class="kw">pub const </span>CP_UNCERTAINTY: [f64; <span class="number">3</span>] = [<span class="number">0.0166</span>, <span class="number">0.0084</span>, <span class="number">0.0055</span>];
-<a href=#67 id=67 data-nosnippet>67</a>    <span class="kw">pub const </span>STING_RADIUS: f64 = <span class="number">0.13</span>;
-<a href=#68 id=68 data-nosnippet>68</a>    <span class="doccomment">/// Base annulus Cp (mean of 12 orifices at `x = 4.993` / `5.824`) of configurations 4 and 2 at the three Mach numbers.
-<a href=#69 id=69 data-nosnippet>69</a>    </span><span class="kw">pub const </span>BASE_CP_OGIVE: [f64; <span class="number">3</span>] = [<span class="number">0.0691</span>, <span class="number">0.0836</span>, <span class="number">0.1317</span>];
-<a href=#70 id=70 data-nosnippet>70</a>    <span class="kw">pub const </span>BASE_CP_CONE: [f64; <span class="number">3</span>] = [<span class="number">0.0685</span>, <span class="number">0.0813</span>, <span class="number">0.1290</span>];
-<a href=#71 id=71 data-nosnippet>71</a>    <span class="kw">pub const </span>OGIVE_CYL_X_D: [f64; <span class="number">24</span>] = [
-<a href=#72 id=72 data-nosnippet>72</a>        <span class="number">0.289</span>, <span class="number">0.512</span>, <span class="number">0.740</span>, <span class="number">0.972</span>, <span class="number">1.207</span>, <span class="number">1.443</span>, <span class="number">1.682</span>, <span class="number">1.921</span>, <span class="number">1.965</span>, <span class="number">2.008</span>, <span class="number">2.051</span>, <span class="number">2.321</span>, <span class="number">2.657</span>, <span class="number">2.993</span>, <span class="number">3.327</span>, <span class="number">3.659</span>, <span class="number">3.927</span>, <span class="number">3.972</span>, <span class="number">4.014</span>, <span class="number">4.057</span>, <span class="number">4.348</span>,
-<a href=#73 id=73 data-nosnippet>73</a>        <span class="number">4.638</span>, <span class="number">4.928</span>, <span class="number">4.971</span>,
-<a href=#74 id=74 data-nosnippet>74</a>    ];
-<a href=#75 id=75 data-nosnippet>75</a>    <span class="kw">pub const </span>OGIVE_CYL_CP_M04_MEAN: [f64; <span class="number">24</span>] = [
-<a href=#76 id=76 data-nosnippet>76</a>        <span class="number">0.2837</span>, <span class="number">0.1283</span>, <span class="number">0.0291</span>, -<span class="number">0.0631</span>, -<span class="number">0.1347</span>, -<span class="number">0.1838</span>, -<span class="number">0.1838</span>, -<span class="number">0.1578</span>, -<span class="number">0.1352</span>, -<span class="number">0.1195</span>, -<span class="number">0.0989</span>, -<span class="number">0.0584</span>, -<span class="number">0.0401</span>, -<span class="number">0.0382</span>, -<span class="number">0.0571</span>, -<span class="number">0.0868</span>, -<span class="number">0.2346</span>,
-<a href=#77 id=77 data-nosnippet>77</a>        -<span class="number">0.3326</span>, -<span class="number">0.3495</span>, -<span class="number">0.2257</span>, -<span class="number">0.0369</span>, <span class="number">0.0242</span>, <span class="number">0.0621</span>, <span class="number">0.0698</span>,
-<a href=#78 id=78 data-nosnippet>78</a>    ];
-<a href=#79 id=79 data-nosnippet>79</a>    <span class="kw">pub const </span>OGIVE_CYL_CP_M06_MEAN: [f64; <span class="number">24</span>] = [
-<a href=#80 id=80 data-nosnippet>80</a>        <span class="number">0.3075</span>, <span class="number">0.1450</span>, <span class="number">0.0410</span>, -<span class="number">0.0606</span>, -<span class="number">0.1407</span>, -<span class="number">0.1959</span>, -<span class="number">0.1975</span>, -<span class="number">0.1660</span>, -<span class="number">0.1437</span>, -<span class="number">0.1251</span>, -<span class="number">0.1017</span>, -<span class="number">0.0548</span>, -<span class="number">0.0359</span>, -<span class="number">0.0337</span>, -<span class="number">0.0521</span>, -<span class="number">0.0843</span>, -<span class="number">0.2534</span>,
-<a href=#81 id=81 data-nosnippet>81</a>        -<span class="number">0.3678</span>, -<span class="number">0.3893</span>, -<span class="number">0.2465</span>, -<span class="number">0.0299</span>, <span class="number">0.0339</span>, <span class="number">0.0771</span>, <span class="number">0.0867</span>,
-<a href=#82 id=82 data-nosnippet>82</a>    ];
-<a href=#83 id=83 data-nosnippet>83</a>    <span class="kw">pub const </span>OGIVE_CYL_CP_M08_MEAN: [f64; <span class="number">24</span>] = [
-<a href=#84 id=84 data-nosnippet>84</a>        <span class="number">0.3813</span>, <span class="number">0.2063</span>, <span class="number">0.0873</span>, -<span class="number">0.0311</span>, -<span class="number">0.1293</span>, -<span class="number">0.1988</span>, -<span class="number">0.2110</span>, -<span class="number">0.1671</span>, -<span class="number">0.1402</span>, -<span class="number">0.1128</span>, -<span class="number">0.0842</span>, -<span class="number">0.0256</span>, -<span class="number">0.0024</span>, -<span class="number">0.0024</span>, -<span class="number">0.0209</span>, -<span class="number">0.0527</span>, -<span class="number">0.2244</span>,
-<a href=#85 id=85 data-nosnippet>85</a>        -<span class="number">0.3507</span>, -<span class="number">0.9392</span>, -<span class="number">0.3141</span>, <span class="number">0.0068</span>, <span class="number">0.0783</span>, <span class="number">0.1254</span>, <span class="number">0.1297</span>,
-<a href=#86 id=86 data-nosnippet>86</a>    ];
-<a href=#87 id=87 data-nosnippet>87</a>    <span class="kw">pub const </span>CONE_CYL_X_D: [f64; <span class="number">27</span>] = [
-<a href=#88 id=88 data-nosnippet>88</a>        <span class="number">0.421</span>, <span class="number">0.754</span>, <span class="number">1.006</span>, <span class="number">1.088</span>, <span class="number">1.421</span>, <span class="number">1.590</span>, <span class="number">1.755</span>, <span class="number">2.088</span>, <span class="number">2.173</span>, <span class="number">2.422</span>, <span class="number">2.755</span>, <span class="number">2.798</span>, <span class="number">2.843</span>, <span class="number">2.886</span>, <span class="number">3.156</span>, <span class="number">3.491</span>, <span class="number">3.824</span>, <span class="number">4.158</span>, <span class="number">4.490</span>, <span class="number">4.755</span>, <span class="number">4.802</span>,
-<a href=#89 id=89 data-nosnippet>89</a>        <span class="number">4.845</span>, <span class="number">4.868</span>, <span class="number">5.178</span>, <span class="number">5.469</span>, <span class="number">5.759</span>, <span class="number">5.803</span>,
-<a href=#90 id=90 data-nosnippet>90</a>    ];
-<a href=#91 id=91 data-nosnippet>91</a>    <span class="kw">pub const </span>CONE_CYL_CP_M04_MEAN: [f64; <span class="number">27</span>] = [
-<a href=#92 id=92 data-nosnippet>92</a>        <span class="number">0.1300</span>, <span class="number">0.1226</span>, <span class="number">0.1003</span>, <span class="number">0.1031</span>, <span class="number">0.0708</span>, <span class="number">0.0606</span>, <span class="number">0.0467</span>, <span class="number">0.0254</span>, -<span class="number">0.0082</span>, -<span class="number">0.0254</span>, -<span class="number">0.2314</span>, -<span class="number">0.3774</span>, -<span class="number">0.3737</span>, -<span class="number">0.2421</span>, -<span class="number">0.0935</span>, -<span class="number">0.0559</span>, -<span class="number">0.0458</span>,
-<a href=#93 id=93 data-nosnippet>93</a>        -<span class="number">0.0587</span>, -<span class="number">0.0896</span>, -<span class="number">0.2349</span>, -<span class="number">0.3347</span>, -<span class="number">0.3529</span>, -<span class="number">0.2284</span>, -<span class="number">0.0360</span>, <span class="number">0.0239</span>, <span class="number">0.0628</span>, <span class="number">0.0701</span>,
-<a href=#94 id=94 data-nosnippet>94</a>    ];
-<a href=#95 id=95 data-nosnippet>95</a>    <span class="kw">pub const </span>CONE_CYL_CP_M06_MEAN: [f64; <span class="number">27</span>] = [
-<a href=#96 id=96 data-nosnippet>96</a>        <span class="number">0.1421</span>, <span class="number">0.1395</span>, <span class="number">0.1144</span>, <span class="number">0.1162</span>, <span class="number">0.0810</span>, <span class="number">0.0405</span>, <span class="number">0.0603</span>, <span class="number">0.0371</span>, -<span class="number">0.0014</span>, -<span class="number">0.0159</span>, -<span class="number">0.2466</span>, -<span class="number">0.4208</span>, -<span class="number">0.4204</span>, -<span class="number">0.2632</span>, -<span class="number">0.0933</span>, -<span class="number">0.0505</span>, -<span class="number">0.0397</span>,
-<a href=#97 id=97 data-nosnippet>97</a>        -<span class="number">0.0545</span>, -<span class="number">0.0877</span>, -<span class="number">0.2530</span>, -<span class="number">0.3722</span>, -<span class="number">0.3911</span>, -<span class="number">0.2471</span>, -<span class="number">0.0311</span>, <span class="number">0.0337</span>, <span class="number">0.0753</span>, <span class="number">0.0835</span>,
-<a href=#98 id=98 data-nosnippet>98</a>    ];
-<a href=#99 id=99 data-nosnippet>99</a>    <span class="kw">pub const </span>CONE_CYL_CP_M08_MEAN: [f64; <span class="number">27</span>] = [
-<a href=#100 id=100 data-nosnippet>100</a>        <span class="number">0.1906</span>, <span class="number">0.1849</span>, <span class="number">0.1619</span>, <span class="number">0.1618</span>, <span class="number">0.1271</span>, <span class="number">0.1181</span>, <span class="number">0.1060</span>, <span class="number">0.0848</span>, <span class="number">0.0473</span>, <span class="number">0.0316</span>, -<span class="number">0.1650</span>, -<span class="number">0.2975</span>, -<span class="number">0.9647</span>, -<span class="number">0.8571</span>, -<span class="number">0.0542</span>, -<span class="number">0.0172</span>, -<span class="number">0.0101</span>, -<span class="number">0.0258</span>,
-<a href=#101 id=101 data-nosnippet>101</a>        -<span class="number">0.0578</span>, -<span class="number">0.2303</span>, -<span class="number">0.3566</span>, -<span class="number">0.9101</span>, -<span class="number">0.2894</span>, <span class="number">0.0068</span>, <span class="number">0.0758</span>, <span class="number">0.1219</span>, <span class="number">0.1295</span>,
-<a href=#102 id=102 data-nosnippet>102</a>    ];
-<a href=#103 id=103 data-nosnippet>103</a>}
-<a href=#104 id=104 data-nosnippet>104</a>
-<a href=#105 id=105 data-nosnippet>105</a><span class="attr">#[cfg(test)]
-<a href=#106 id=106 data-nosnippet>106</a></span><span class="kw">mod </span>tests {
-<a href=#107 id=107 data-nosnippet>107</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
-<a href=#108 id=108 data-nosnippet>108</a>    <span class="kw">use </span><span class="kw">crate</span>::engine::result::StopReason;
-<a href=#109 id=109 data-nosnippet>109</a>    <span class="kw">use </span><span class="kw">crate</span>::engine::run::run_cold;
-<a href=#110 id=110 data-nosnippet>110</a>    <span class="kw">use </span><span class="kw">crate</span>::solver::gas::freestream;
-<a href=#111 id=111 data-nosnippet>111</a>    <span class="kw">use </span><span class="kw">crate</span>::solver::implicit_params::ImplicitParams;
-<a href=#112 id=112 data-nosnippet>112</a>    <span class="kw">use </span><span class="kw">crate</span>::solver::solver::Scheme;
-<a href=#113 id=113 data-nosnippet>113</a>    <span class="kw">use </span>bowshock_gasdynamics::base_drag::base_drag_coefficient;
-<a href=#114 id=114 data-nosnippet>114</a>
-<a href=#115 id=115 data-nosnippet>115</a>    <span class="kw">fn </span>small(base: bool, mach: f64) -&gt; Case {
-<a href=#116 id=116 data-nosnippet>116</a>        <span class="kw">let </span><span class="kw-2">mut </span>c = subsonic_case(mach, Nose::TangentOgive { fineness: <span class="number">3.0 </span>}, <span class="number">0</span>, base).with_domain(<span class="number">5.0</span>, <span class="number">2.5</span>);
-<a href=#117 id=117 data-nosnippet>117</a>        c.grid_base.n_up = <span class="number">12</span>;
-<a href=#118 id=118 data-nosnippet>118</a>        c.grid_base.n_nose = <span class="number">24</span>;
-<a href=#119 id=119 data-nosnippet>119</a>        c.grid_base.n_seg[<span class="number">0</span>] = <span class="number">20</span>;
-<a href=#120 id=120 data-nosnippet>120</a>        c.grid_base.n_wake = <span class="number">16</span>;
-<a href=#121 id=121 data-nosnippet>121</a>        c.grid_base.n_gap = <span class="number">8</span>;
-<a href=#122 id=122 data-nosnippet>122</a>        c.grid_base.nj_out = <span class="number">24</span>;
-<a href=#123 id=123 data-nosnippet>123</a>        c.grid_base.dx_tip = <span class="number">0.08</span>;
-<a href=#124 id=124 data-nosnippet>124</a>        c.grid_base.dr_wall = <span class="number">0.08</span>;
-<a href=#125 id=125 data-nosnippet>125</a>        c.grid_sting.n_up = <span class="number">12</span>;
-<a href=#126 id=126 data-nosnippet>126</a>        c.grid_sting.n_nose = <span class="number">24</span>;
-<a href=#127 id=127 data-nosnippet>127</a>        c.grid_sting.n_seg[<span class="number">0</span>] = <span class="number">20</span>;
-<a href=#128 id=128 data-nosnippet>128</a>        c.grid_sting.n_ext = <span class="number">12</span>;
-<a href=#129 id=129 data-nosnippet>129</a>        c.grid_sting.nj = <span class="number">32</span>;
-<a href=#130 id=130 data-nosnippet>130</a>        c.grid_sting.dx_tip = <span class="number">0.08</span>;
-<a href=#131 id=131 data-nosnippet>131</a>        c.grid_sting.dr_wall = <span class="number">0.08</span>;
-<a href=#132 id=132 data-nosnippet>132</a>        c.numerics.first_order_iters = <span class="number">100</span>;
-<a href=#133 id=133 data-nosnippet>133</a>        c.numerics.max_iter = <span class="number">3000</span>;
-<a href=#134 id=134 data-nosnippet>134</a>        c
-<a href=#135 id=135 data-nosnippet>135</a>    }
-<a href=#136 id=136 data-nosnippet>136</a>
-<a href=#137 id=137 data-nosnippet>137</a>    <span class="doccomment">/// Short subsonic smoke test (no base): M = 0.3, 6 orders in a few hundred iterations, finite positive state, the slender-body
-<a href=#138 id=138 data-nosnippet>138</a>    /// pressure signature (stagnation-like Cp &gt; 0 at the tip, suction at the shoulder), and close to d'Alembert (nose CD ~ 0).
-<a href=#139 id=139 data-nosnippet>139</a>    </span><span class="attr">#[test]
-<a href=#140 id=140 data-nosnippet>140</a>    </span><span class="kw">fn </span>subsonic_smoke_no_base() {
-<a href=#141 id=141 data-nosnippet>141</a>        <span class="kw">let </span>r = run_cold(<span class="kw-2">&amp;</span>small(<span class="bool-val">false</span>, <span class="number">0.3</span>));
-<a href=#142 id=142 data-nosnippet>142</a>        <span class="macro">assert_eq!</span>(r.stop_reason, StopReason::ResidualDrop, <span class="string">"{} iters, drop {:.2}"</span>, r.iters, r.drop_orders);
-<a href=#143 id=143 data-nosnippet>143</a>        <span class="macro">assert!</span>(r.iters &lt; <span class="number">1500</span>, <span class="string">"{} iterations"</span>, r.iters);
-<a href=#144 id=144 data-nosnippet>144</a>        <span class="macro">assert!</span>(r.min_rho &gt; <span class="number">0.0 </span>&amp;&amp; r.min_p &gt; <span class="number">0.0 </span>&amp;&amp; r.residual.iter().all(|x| x.is_finite()));
-<a href=#145 id=145 data-nosnippet>145</a>        <span class="macro">assert!</span>(r.wall[<span class="number">0</span>].cp &gt; <span class="number">0.1 </span>&amp;&amp; r.cp_min &lt; -<span class="number">0.05 </span>&amp;&amp; r.cp_min &gt; -<span class="number">0.3</span>, <span class="string">"Cp tip {} min {}"</span>, r.wall[<span class="number">0</span>].cp, r.cp_min);
-<a href=#146 id=146 data-nosnippet>146</a>        <span class="macro">assert!</span>(r.cd_nose.abs() &lt; <span class="number">0.02</span>, <span class="string">"nose CD {}"</span>, r.cd_nose);
-<a href=#147 id=147 data-nosnippet>147</a>        <span class="macro">assert!</span>(r.cp_base.is_nan() &amp;&amp; r.base_wall.is_empty());
-<a href=#148 id=148 data-nosnippet>148</a>        <span class="macro">assert_eq!</span>(r.cd_base_model, <span class="number">0.0</span>);
-<a href=#149 id=149 data-nosnippet>149</a>        <span class="macro">assert!</span>((r.cd_total_model - r.cd_total).abs() &lt; <span class="number">1e-15</span>);
-<a href=#150 id=150 data-nosnippet>150</a>    }
-<a href=#151 id=151 data-nosnippet>151</a>
-<a href=#152 id=152 data-nosnippet>152</a>    <span class="doccomment">/// Base smoke test at M = 0.2: the inviscid wake reaches a stationary base pressure (not a 6-order drop), the base pressure is a
-<a href=#153 id=153 data-nosnippet>153</a>    /// suction (Cp_b &lt; 0), the drag breakdown adds up, the pressure drag of the closed body is dominated by the base (base CD =
-<a href=#154 id=154 data-nosnippet>154</a>    /// -Cp_b A_b / A_ref = -Cp_b for a full disc) and the modelled base drag is the correlation's for a full disc.
-<a href=#155 id=155 data-nosnippet>155</a>    </span><span class="attr">#[test]
-<a href=#156 id=156 data-nosnippet>156</a>    #[ignore = <span class="string">"slow (26 s): the inviscid base wake on the standard level-0 grids needs 4000 iterations to be judged stationary"</span>]
-<a href=#157 id=157 data-nosnippet>157</a>    </span><span class="kw">fn </span>subsonic_smoke_with_base() {
-<a href=#158 id=158 data-nosnippet>158</a>        <span class="comment">// standard level-0 grids (the coarse test grids are too crude for the wake to settle)
-<a href=#159 id=159 data-nosnippet>159</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>c = subsonic_case(<span class="number">0.2</span>, Nose::TangentOgive { fineness: <span class="number">3.0 </span>}, <span class="number">0</span>, <span class="bool-val">true</span>);
-<a href=#160 id=160 data-nosnippet>160</a>        c.numerics.max_iter = <span class="number">6000</span>;
-<a href=#161 id=161 data-nosnippet>161</a>        <span class="kw">let </span>r = run_cold(<span class="kw-2">&amp;</span>c);
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="macro">assert!</span>(
-<a href=#163 id=163 data-nosnippet>163</a>            <span class="macro">matches!</span>(r.stop_reason, StopReason::ResidualDrop | StopReason::BasePressureStationary),
-<a href=#164 id=164 data-nosnippet>164</a>            <span class="string">"{} after {} iters, drop {:.2}"</span>,
-<a href=#165 id=165 data-nosnippet>165</a>            r.stop_reason,
-<a href=#166 id=166 data-nosnippet>166</a>            r.iters,
-<a href=#167 id=167 data-nosnippet>167</a>            r.drop_orders
-<a href=#168 id=168 data-nosnippet>168</a>        );
-<a href=#169 id=169 data-nosnippet>169</a>        <span class="macro">assert!</span>(r.min_rho &gt; <span class="number">0.0 </span>&amp;&amp; r.min_p &gt; <span class="number">0.0</span>);
-<a href=#170 id=170 data-nosnippet>170</a>        <span class="macro">assert!</span>(r.cp_base &lt; -<span class="number">0.01 </span>&amp;&amp; r.cp_base &gt; -<span class="number">0.5</span>, <span class="string">"Cp_b {}"</span>, r.cp_base);
-<a href=#171 id=171 data-nosnippet>171</a>        <span class="macro">assert!</span>((r.cd_base + r.cp_base).abs() &lt; <span class="number">1e-12</span>, <span class="string">"base CD {} vs -Cp_b {}"</span>, r.cd_base, -r.cp_base);
-<a href=#172 id=172 data-nosnippet>172</a>        <span class="macro">assert!</span>((r.cd_total - (r.cd_nose + r.cd_aft[<span class="number">0</span>] + r.cd_base)).abs() &lt; <span class="number">1e-14</span>);
-<a href=#173 id=173 data-nosnippet>173</a>        <span class="macro">assert!</span>(r.cd_base &gt; <span class="number">0.0 </span>&amp;&amp; r.cd_base &gt; <span class="number">5.0 </span>* r.cd_nose.abs());
-<a href=#174 id=174 data-nosnippet>174</a>        <span class="macro">assert_eq!</span>(r.base_wall.len(), c.grid_base.n_gap);
-<a href=#175 id=175 data-nosnippet>175</a>        <span class="macro">assert!</span>((r.cd_base_model - base_drag_coefficient(<span class="number">0.2</span>)).abs() &lt; <span class="number">1e-15</span>);
-<a href=#176 id=176 data-nosnippet>176</a>    }
-<a href=#177 id=177 data-nosnippet>177</a>
-<a href=#178 id=178 data-nosnippet>178</a>    <span class="doccomment">/// A uniform free stream is a fixed point of the blocked-grid solver with the implicit scheme (body block, base wall, wake):
-<a href=#179 id=179 data-nosnippet>179</a>    /// the residual of the free stream is non-zero only through the body (it is blocked), so check the far field stays quiet
-<a href=#180 id=180 data-nosnippet>180</a>    /// and the state positive after a few iterations from the free stream; and the explicit and implicit residual norms at
-<a href=#181 id=181 data-nosnippet>181</a>    /// iteration 0 are identical (same residual kernel).
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/bowshock-cfd/src/cases/subsonic.rs`."><title>subsonic.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="bowshock_cfd" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">bowshock_cfd/cases/</div>subsonic.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Subsonic validation cases (M ~ 0.1 - 0.8): nose-cylinder-(boattail) bodies with a flat base and wake (`Wake::Base`) or a sting to the outflow plane (`Wake::Sting`),
+<a href=#2 id=2 data-nosnippet>2</a>//! and the Fox TM X-2439 wall-pressure data; the runner is `bowshock_cfd::engine::axisymmetric::run`. Lengths in diameters, pressure drag per `pi R^2`.
+<a href=#3 id=3 data-nosnippet>3</a>
+<a href=#4 id=4 data-nosnippet>4</a></span><span class="kw">use </span><span class="kw">crate</span>::engine::axisymmetric::body_grid::{BaseBody, Body, Nose};
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span><span class="kw">crate</span>::engine::axisymmetric::case::Case;
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span><span class="kw">crate</span>::engine::meshing::Wake;
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span><span class="kw">crate</span>::engine::numerics::Numerics;
+<a href=#8 id=8 data-nosnippet>8</a>
+<a href=#9 id=9 data-nosnippet>9</a><span class="doccomment">/// Body `nose + 6 d` cylinder, domain `10 L` upstream and radially and `5 L` downstream (`L` body length), grid level 0/1/2; `base`: flat base and wake, else a sting.
+<a href=#10 id=10 data-nosnippet>10</a>/// Numerics: [`Numerics::subsonic`] (line-implicit, van Albada, low-Mach correction).
+<a href=#11 id=11 data-nosnippet>11</a></span><span class="kw">pub fn </span>subsonic_case(mach: f64, nose: Nose, level: u32, base: bool) -&gt; Case {
+<a href=#12 id=12 data-nosnippet>12</a>    <span class="kw">let </span>body = BaseBody::cylinder(Body { nose }, <span class="number">6.0</span>);
+<a href=#13 id=13 data-nosnippet>13</a>    <span class="kw">let </span>wake = <span class="kw">if </span>base { Wake::Base } <span class="kw">else </span>{ Wake::Sting };
+<a href=#14 id=14 data-nosnippet>14</a>    Case::new(mach, body, level, wake, Numerics::subsonic(level, wake))
+<a href=#15 id=15 data-nosnippet>15</a>}
+<a href=#16 id=16 data-nosnippet>16</a>
+<a href=#17 id=17 data-nosnippet>17</a><span class="doccomment">/// [`subsonic_case`] on the single-cell wedge of the 3D engine: the base-wake grid (`base`) or the sting grid at grid `level`.
+<a href=#18 id=18 data-nosnippet>18</a></span><span class="kw">pub fn </span>subsonic_wedge_case(mach: f64, nose: Nose, level: u32, base: bool) -&gt; <span class="kw">crate</span>::engine::three_d::case::Case3 {
+<a href=#19 id=19 data-nosnippet>19</a>    <span class="kw">let </span>body = BaseBody::cylinder(Body { nose }, <span class="number">6.0</span>);
+<a href=#20 id=20 data-nosnippet>20</a>    <span class="kw">if </span>base {
+<a href=#21 id=21 data-nosnippet>21</a>        <span class="kw">crate</span>::cases::wedge::base_case(mach, body, level)
+<a href=#22 id=22 data-nosnippet>22</a>    } <span class="kw">else </span>{
+<a href=#23 id=23 data-nosnippet>23</a>        <span class="kw">crate</span>::cases::wedge::sting_case(mach, body, level)
+<a href=#24 id=24 data-nosnippet>24</a>    }
+<a href=#25 id=25 data-nosnippet>25</a>}
+<a href=#26 id=26 data-nosnippet>26</a>
+<a href=#27 id=27 data-nosnippet>27</a><span class="doccomment">/// [`fox_case`] on the single-cell wedge of the 3D engine (base-wake grid, the sting behind the base).
+<a href=#28 id=28 data-nosnippet>28</a></span><span class="kw">pub fn </span>fox_wedge_case(cone: bool, mach: f64, level: u32) -&gt; <span class="kw">crate</span>::engine::three_d::case::Case3 {
+<a href=#29 id=29 data-nosnippet>29</a>    <span class="kw">let </span>nose = <span class="kw">if </span>cone { Nose::Cone { half_angle: <span class="number">10f64</span>.to_radians() } } <span class="kw">else </span>{ Nose::TangentOgive { fineness: <span class="number">2.0 </span>} };
+<a href=#30 id=30 data-nosnippet>30</a>    <span class="kw">let </span>body = BaseBody::cylinder(Body { nose }, <span class="number">2.0</span>).with_boattail(<span class="number">1.0</span>, <span class="number">10f64</span>.to_radians()).with_sting(fox_tm_x2439::STING_RADIUS);
+<a href=#31 id=31 data-nosnippet>31</a>    <span class="kw">crate</span>::cases::wedge::base_case(mach, body, level)
+<a href=#32 id=32 data-nosnippet>32</a>}
+<a href=#33 id=33 data-nosnippet>33</a>
+<a href=#34 id=34 data-nosnippet>34</a><span class="doccomment">/// NASA TM X-2439 test body (`cone = false`: configuration 4, 2-caliber tangent ogive; `cone = true`: configuration 2, 10 deg cone)
+<a href=#35 id=35 data-nosnippet>35</a>/// with cylinder, 10 deg boattail and the flat annular base on a sting (`fox_tm_x2439`), at Mach number `mach`.
+<a href=#36 id=36 data-nosnippet>36</a></span><span class="kw">pub fn </span>fox_case(cone: bool, mach: f64, level: u32) -&gt; Case {
+<a href=#37 id=37 data-nosnippet>37</a>    <span class="kw">let </span>nose = <span class="kw">if </span>cone { Nose::Cone { half_angle: <span class="number">10f64</span>.to_radians() } } <span class="kw">else </span>{ Nose::TangentOgive { fineness: <span class="number">2.0 </span>} };
+<a href=#38 id=38 data-nosnippet>38</a>    <span class="kw">let </span>body = BaseBody::cylinder(Body { nose }, <span class="number">2.0</span>).with_boattail(<span class="number">1.0</span>, <span class="number">10f64</span>.to_radians()).with_sting(fox_tm_x2439::STING_RADIUS);
+<a href=#39 id=39 data-nosnippet>39</a>    Case::new(mach, body, level, Wake::Base, Numerics::subsonic(level, Wake::Base))
+<a href=#40 id=40 data-nosnippet>40</a>}
+<a href=#41 id=41 data-nosnippet>41</a>
+<a href=#42 id=42 data-nosnippet>42</a><span class="doccomment">/// Fox, NASA TM X-2439 (1971), Tables VI (configuration 4) and IV (configuration 2): subsonic wall pressures on sting-mounted nose-cylinder-boattail bodies, alpha ~ 0,
+<a href=#43 id=43 data-nosnippet>43</a>/// Re_D 0.44e6-0.68e6; mean of upper/lower orifices, OCR-transcribed (gage accuracy +-0.0055 to +-0.017 Cp). Nominal M 0.4, 0.6, 0.8 are 0.404, 0.608, 0.831.
+<a href=#44 id=44 data-nosnippet>44</a></span><span class="kw">pub mod </span>fox_tm_x2439 {
+<a href=#45 id=45 data-nosnippet>45</a>    <span class="kw">pub const </span>MACH: [f64; <span class="number">3</span>] = [<span class="number">0.404</span>, <span class="number">0.608</span>, <span class="number">0.831</span>];
+<a href=#46 id=46 data-nosnippet>46</a>    <span class="doccomment">/// Gage-accuracy uncertainty in Cp at the three Mach numbers (34 kPa gages).
+<a href=#47 id=47 data-nosnippet>47</a>    </span><span class="kw">pub const </span>CP_UNCERTAINTY: [f64; <span class="number">3</span>] = [<span class="number">0.0166</span>, <span class="number">0.0084</span>, <span class="number">0.0055</span>];
+<a href=#48 id=48 data-nosnippet>48</a>    <span class="kw">pub const </span>STING_RADIUS: f64 = <span class="number">0.13</span>;
+<a href=#49 id=49 data-nosnippet>49</a>    <span class="doccomment">/// Base annulus Cp (mean of 12 orifices at `x = 4.993` / `5.824`) of configurations 4 and 2 at the three Mach numbers.
+<a href=#50 id=50 data-nosnippet>50</a>    </span><span class="kw">pub const </span>BASE_CP_OGIVE: [f64; <span class="number">3</span>] = [<span class="number">0.0691</span>, <span class="number">0.0836</span>, <span class="number">0.1317</span>];
+<a href=#51 id=51 data-nosnippet>51</a>    <span class="kw">pub const </span>BASE_CP_CONE: [f64; <span class="number">3</span>] = [<span class="number">0.0685</span>, <span class="number">0.0813</span>, <span class="number">0.1290</span>];
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">pub const </span>OGIVE_CYL_X_D: [f64; <span class="number">24</span>] = [
+<a href=#53 id=53 data-nosnippet>53</a>        <span class="number">0.289</span>, <span class="number">0.512</span>, <span class="number">0.740</span>, <span class="number">0.972</span>, <span class="number">1.207</span>, <span class="number">1.443</span>, <span class="number">1.682</span>, <span class="number">1.921</span>, <span class="number">1.965</span>, <span class="number">2.008</span>, <span class="number">2.051</span>, <span class="number">2.321</span>, <span class="number">2.657</span>, <span class="number">2.993</span>, <span class="number">3.327</span>, <span class="number">3.659</span>, <span class="number">3.927</span>, <span class="number">3.972</span>, <span class="number">4.014</span>, <span class="number">4.057</span>, <span class="number">4.348</span>,
+<a href=#54 id=54 data-nosnippet>54</a>        <span class="number">4.638</span>, <span class="number">4.928</span>, <span class="number">4.971</span>,
+<a href=#55 id=55 data-nosnippet>55</a>    ];
+<a href=#56 id=56 data-nosnippet>56</a>    <span class="kw">pub const </span>OGIVE_CYL_CP_M04_MEAN: [f64; <span class="number">24</span>] = [
+<a href=#57 id=57 data-nosnippet>57</a>        <span class="number">0.2837</span>, <span class="number">0.1283</span>, <span class="number">0.0291</span>, -<span class="number">0.0631</span>, -<span class="number">0.1347</span>, -<span class="number">0.1838</span>, -<span class="number">0.1838</span>, -<span class="number">0.1578</span>, -<span class="number">0.1352</span>, -<span class="number">0.1195</span>, -<span class="number">0.0989</span>, -<span class="number">0.0584</span>, -<span class="number">0.0401</span>, -<span class="number">0.0382</span>, -<span class="number">0.0571</span>, -<span class="number">0.0868</span>, -<span class="number">0.2346</span>,
+<a href=#58 id=58 data-nosnippet>58</a>        -<span class="number">0.3326</span>, -<span class="number">0.3495</span>, -<span class="number">0.2257</span>, -<span class="number">0.0369</span>, <span class="number">0.0242</span>, <span class="number">0.0621</span>, <span class="number">0.0698</span>,
+<a href=#59 id=59 data-nosnippet>59</a>    ];
+<a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">pub const </span>OGIVE_CYL_CP_M06_MEAN: [f64; <span class="number">24</span>] = [
+<a href=#61 id=61 data-nosnippet>61</a>        <span class="number">0.3075</span>, <span class="number">0.1450</span>, <span class="number">0.0410</span>, -<span class="number">0.0606</span>, -<span class="number">0.1407</span>, -<span class="number">0.1959</span>, -<span class="number">0.1975</span>, -<span class="number">0.1660</span>, -<span class="number">0.1437</span>, -<span class="number">0.1251</span>, -<span class="number">0.1017</span>, -<span class="number">0.0548</span>, -<span class="number">0.0359</span>, -<span class="number">0.0337</span>, -<span class="number">0.0521</span>, -<span class="number">0.0843</span>, -<span class="number">0.2534</span>,
+<a href=#62 id=62 data-nosnippet>62</a>        -<span class="number">0.3678</span>, -<span class="number">0.3893</span>, -<span class="number">0.2465</span>, -<span class="number">0.0299</span>, <span class="number">0.0339</span>, <span class="number">0.0771</span>, <span class="number">0.0867</span>,
+<a href=#63 id=63 data-nosnippet>63</a>    ];
+<a href=#64 id=64 data-nosnippet>64</a>    <span class="kw">pub const </span>OGIVE_CYL_CP_M08_MEAN: [f64; <span class="number">24</span>] = [
+<a href=#65 id=65 data-nosnippet>65</a>        <span class="number">0.3813</span>, <span class="number">0.2063</span>, <span class="number">0.0873</span>, -<span class="number">0.0311</span>, -<span class="number">0.1293</span>, -<span class="number">0.1988</span>, -<span class="number">0.2110</span>, -<span class="number">0.1671</span>, -<span class="number">0.1402</span>, -<span class="number">0.1128</span>, -<span class="number">0.0842</span>, -<span class="number">0.0256</span>, -<span class="number">0.0024</span>, -<span class="number">0.0024</span>, -<span class="number">0.0209</span>, -<span class="number">0.0527</span>, -<span class="number">0.2244</span>,
+<a href=#66 id=66 data-nosnippet>66</a>        -<span class="number">0.3507</span>, -<span class="number">0.9392</span>, -<span class="number">0.3141</span>, <span class="number">0.0068</span>, <span class="number">0.0783</span>, <span class="number">0.1254</span>, <span class="number">0.1297</span>,
+<a href=#67 id=67 data-nosnippet>67</a>    ];
+<a href=#68 id=68 data-nosnippet>68</a>    <span class="kw">pub const </span>CONE_CYL_X_D: [f64; <span class="number">27</span>] = [
+<a href=#69 id=69 data-nosnippet>69</a>        <span class="number">0.421</span>, <span class="number">0.754</span>, <span class="number">1.006</span>, <span class="number">1.088</span>, <span class="number">1.421</span>, <span class="number">1.590</span>, <span class="number">1.755</span>, <span class="number">2.088</span>, <span class="number">2.173</span>, <span class="number">2.422</span>, <span class="number">2.755</span>, <span class="number">2.798</span>, <span class="number">2.843</span>, <span class="number">2.886</span>, <span class="number">3.156</span>, <span class="number">3.491</span>, <span class="number">3.824</span>, <span class="number">4.158</span>, <span class="number">4.490</span>, <span class="number">4.755</span>, <span class="number">4.802</span>,
+<a href=#70 id=70 data-nosnippet>70</a>        <span class="number">4.845</span>, <span class="number">4.868</span>, <span class="number">5.178</span>, <span class="number">5.469</span>, <span class="number">5.759</span>, <span class="number">5.803</span>,
+<a href=#71 id=71 data-nosnippet>71</a>    ];
+<a href=#72 id=72 data-nosnippet>72</a>    <span class="kw">pub const </span>CONE_CYL_CP_M04_MEAN: [f64; <span class="number">27</span>] = [
+<a href=#73 id=73 data-nosnippet>73</a>        <span class="number">0.1300</span>, <span class="number">0.1226</span>, <span class="number">0.1003</span>, <span class="number">0.1031</span>, <span class="number">0.0708</span>, <span class="number">0.0606</span>, <span class="number">0.0467</span>, <span class="number">0.0254</span>, -<span class="number">0.0082</span>, -<span class="number">0.0254</span>, -<span class="number">0.2314</span>, -<span class="number">0.3774</span>, -<span class="number">0.3737</span>, -<span class="number">0.2421</span>, -<span class="number">0.0935</span>, -<span class="number">0.0559</span>, -<span class="number">0.0458</span>,
+<a href=#74 id=74 data-nosnippet>74</a>        -<span class="number">0.0587</span>, -<span class="number">0.0896</span>, -<span class="number">0.2349</span>, -<span class="number">0.3347</span>, -<span class="number">0.3529</span>, -<span class="number">0.2284</span>, -<span class="number">0.0360</span>, <span class="number">0.0239</span>, <span class="number">0.0628</span>, <span class="number">0.0701</span>,
+<a href=#75 id=75 data-nosnippet>75</a>    ];
+<a href=#76 id=76 data-nosnippet>76</a>    <span class="kw">pub const </span>CONE_CYL_CP_M06_MEAN: [f64; <span class="number">27</span>] = [
+<a href=#77 id=77 data-nosnippet>77</a>        <span class="number">0.1421</span>, <span class="number">0.1395</span>, <span class="number">0.1144</span>, <span class="number">0.1162</span>, <span class="number">0.0810</span>, <span class="number">0.0405</span>, <span class="number">0.0603</span>, <span class="number">0.0371</span>, -<span class="number">0.0014</span>, -<span class="number">0.0159</span>, -<span class="number">0.2466</span>, -<span class="number">0.4208</span>, -<span class="number">0.4204</span>, -<span class="number">0.2632</span>, -<span class="number">0.0933</span>, -<span class="number">0.0505</span>, -<span class="number">0.0397</span>,
+<a href=#78 id=78 data-nosnippet>78</a>        -<span class="number">0.0545</span>, -<span class="number">0.0877</span>, -<span class="number">0.2530</span>, -<span class="number">0.3722</span>, -<span class="number">0.3911</span>, -<span class="number">0.2471</span>, -<span class="number">0.0311</span>, <span class="number">0.0337</span>, <span class="number">0.0753</span>, <span class="number">0.0835</span>,
+<a href=#79 id=79 data-nosnippet>79</a>    ];
+<a href=#80 id=80 data-nosnippet>80</a>    <span class="kw">pub const </span>CONE_CYL_CP_M08_MEAN: [f64; <span class="number">27</span>] = [
+<a href=#81 id=81 data-nosnippet>81</a>        <span class="number">0.1906</span>, <span class="number">0.1849</span>, <span class="number">0.1619</span>, <span class="number">0.1618</span>, <span class="number">0.1271</span>, <span class="number">0.1181</span>, <span class="number">0.1060</span>, <span class="number">0.0848</span>, <span class="number">0.0473</span>, <span class="number">0.0316</span>, -<span class="number">0.1650</span>, -<span class="number">0.2975</span>, -<span class="number">0.9647</span>, -<span class="number">0.8571</span>, -<span class="number">0.0542</span>, -<span class="number">0.0172</span>, -<span class="number">0.0101</span>, -<span class="number">0.0258</span>,
+<a href=#82 id=82 data-nosnippet>82</a>        -<span class="number">0.0578</span>, -<span class="number">0.2303</span>, -<span class="number">0.3566</span>, -<span class="number">0.9101</span>, -<span class="number">0.2894</span>, <span class="number">0.0068</span>, <span class="number">0.0758</span>, <span class="number">0.1219</span>, <span class="number">0.1295</span>,
+<a href=#83 id=83 data-nosnippet>83</a>    ];
+<a href=#84 id=84 data-nosnippet>84</a>}
+<a href=#85 id=85 data-nosnippet>85</a>
+<a href=#86 id=86 data-nosnippet>86</a><span class="attr">#[cfg(test)]
+<a href=#87 id=87 data-nosnippet>87</a></span><span class="kw">mod </span>tests {
+<a href=#88 id=88 data-nosnippet>88</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#89 id=89 data-nosnippet>89</a>    <span class="kw">use </span><span class="kw">crate</span>::engine::axisymmetric::run::run_cold;
+<a href=#90 id=90 data-nosnippet>90</a>    <span class="kw">use </span><span class="kw">crate</span>::engine::result::StopReason;
+<a href=#91 id=91 data-nosnippet>91</a>    <span class="kw">use </span><span class="kw">crate</span>::solver::axisymmetric::gas::freestream;
+<a href=#92 id=92 data-nosnippet>92</a>    <span class="kw">use </span><span class="kw">crate</span>::solver::axisymmetric::solver::Scheme;
+<a href=#93 id=93 data-nosnippet>93</a>    <span class="kw">use </span><span class="kw">crate</span>::solver::implicit_params::ImplicitParams;
+<a href=#94 id=94 data-nosnippet>94</a>    <span class="kw">use </span>bowshock_gasdynamics::base_drag::base_drag_coefficient;
+<a href=#95 id=95 data-nosnippet>95</a>
+<a href=#96 id=96 data-nosnippet>96</a>    <span class="kw">fn </span>small(base: bool, mach: f64) -&gt; Case {
+<a href=#97 id=97 data-nosnippet>97</a>        <span class="kw">let </span><span class="kw-2">mut </span>c = subsonic_case(mach, Nose::TangentOgive { fineness: <span class="number">3.0 </span>}, <span class="number">0</span>, base).with_domain(<span class="number">5.0</span>, <span class="number">2.5</span>);
+<a href=#98 id=98 data-nosnippet>98</a>        c.grid_base.n_up = <span class="number">12</span>;
+<a href=#99 id=99 data-nosnippet>99</a>        c.grid_base.n_nose = <span class="number">24</span>;
+<a href=#100 id=100 data-nosnippet>100</a>        c.grid_base.n_seg[<span class="number">0</span>] = <span class="number">20</span>;
+<a href=#101 id=101 data-nosnippet>101</a>        c.grid_base.n_wake = <span class="number">16</span>;
+<a href=#102 id=102 data-nosnippet>102</a>        c.grid_base.n_gap = <span class="number">8</span>;
+<a href=#103 id=103 data-nosnippet>103</a>        c.grid_base.nj_out = <span class="number">24</span>;
+<a href=#104 id=104 data-nosnippet>104</a>        c.grid_base.dx_tip = <span class="number">0.08</span>;
+<a href=#105 id=105 data-nosnippet>105</a>        c.grid_base.dr_wall = <span class="number">0.08</span>;
+<a href=#106 id=106 data-nosnippet>106</a>        c.grid_sting.n_up = <span class="number">12</span>;
+<a href=#107 id=107 data-nosnippet>107</a>        c.grid_sting.n_nose = <span class="number">24</span>;
+<a href=#108 id=108 data-nosnippet>108</a>        c.grid_sting.n_seg[<span class="number">0</span>] = <span class="number">20</span>;
+<a href=#109 id=109 data-nosnippet>109</a>        c.grid_sting.n_ext = <span class="number">12</span>;
+<a href=#110 id=110 data-nosnippet>110</a>        c.grid_sting.nj = <span class="number">32</span>;
+<a href=#111 id=111 data-nosnippet>111</a>        c.grid_sting.dx_tip = <span class="number">0.08</span>;
+<a href=#112 id=112 data-nosnippet>112</a>        c.grid_sting.dr_wall = <span class="number">0.08</span>;
+<a href=#113 id=113 data-nosnippet>113</a>        c.numerics.first_order_iters = <span class="number">100</span>;
+<a href=#114 id=114 data-nosnippet>114</a>        c.numerics.max_iter = <span class="number">3000</span>;
+<a href=#115 id=115 data-nosnippet>115</a>        c
+<a href=#116 id=116 data-nosnippet>116</a>    }
+<a href=#117 id=117 data-nosnippet>117</a>
+<a href=#118 id=118 data-nosnippet>118</a>    <span class="doccomment">/// Short subsonic smoke test (no base): M = 0.3, 6 orders in a few hundred iterations, finite positive state, the slender-body
+<a href=#119 id=119 data-nosnippet>119</a>    /// pressure signature (stagnation-like Cp &gt; 0 at the tip, suction at the shoulder), and close to d'Alembert (nose CD ~ 0).
+<a href=#120 id=120 data-nosnippet>120</a>    </span><span class="attr">#[test]
+<a href=#121 id=121 data-nosnippet>121</a>    </span><span class="kw">fn </span>subsonic_smoke_no_base() {
+<a href=#122 id=122 data-nosnippet>122</a>        <span class="kw">let </span>r = run_cold(<span class="kw-2">&amp;</span>small(<span class="bool-val">false</span>, <span class="number">0.3</span>));
+<a href=#123 id=123 data-nosnippet>123</a>        <span class="macro">assert_eq!</span>(r.stop_reason, StopReason::ResidualDrop, <span class="string">"{} iters, drop {:.2}"</span>, r.iters, r.drop_orders);
+<a href=#124 id=124 data-nosnippet>124</a>        <span class="macro">assert!</span>(r.iters &lt; <span class="number">1500</span>, <span class="string">"{} iterations"</span>, r.iters);
+<a href=#125 id=125 data-nosnippet>125</a>        <span class="macro">assert!</span>(r.min_rho &gt; <span class="number">0.0 </span>&amp;&amp; r.min_p &gt; <span class="number">0.0 </span>&amp;&amp; r.residual.iter().all(|x| x.is_finite()));
+<a href=#126 id=126 data-nosnippet>126</a>        <span class="macro">assert!</span>(r.wall[<span class="number">0</span>].cp &gt; <span class="number">0.1 </span>&amp;&amp; r.cp_min &lt; -<span class="number">0.05 </span>&amp;&amp; r.cp_min &gt; -<span class="number">0.3</span>, <span class="string">"Cp tip {} min {}"</span>, r.wall[<span class="number">0</span>].cp, r.cp_min);
+<a href=#127 id=127 data-nosnippet>127</a>        <span class="macro">assert!</span>(r.cd_nose.abs() &lt; <span class="number">0.02</span>, <span class="string">"nose CD {}"</span>, r.cd_nose);
+<a href=#128 id=128 data-nosnippet>128</a>        <span class="macro">assert!</span>(r.cp_base.is_nan() &amp;&amp; r.base_wall.is_empty());
+<a href=#129 id=129 data-nosnippet>129</a>        <span class="macro">assert_eq!</span>(r.cd_base_model, <span class="number">0.0</span>);
+<a href=#130 id=130 data-nosnippet>130</a>        <span class="macro">assert!</span>((r.cd_total_model - r.cd_total).abs() &lt; <span class="number">1e-15</span>);
+<a href=#131 id=131 data-nosnippet>131</a>    }
+<a href=#132 id=132 data-nosnippet>132</a>
+<a href=#133 id=133 data-nosnippet>133</a>    <span class="doccomment">/// Base smoke test at M = 0.2: the inviscid wake reaches a stationary base pressure, a suction (Cp_b &lt; 0), the drag breakdown adds up and the base drag
+<a href=#134 id=134 data-nosnippet>134</a>    /// is the correlation's for a full disc.
+<a href=#135 id=135 data-nosnippet>135</a>    </span><span class="attr">#[test]
+<a href=#136 id=136 data-nosnippet>136</a>    #[ignore = <span class="string">"slow (26 s): the inviscid base wake on the standard level-0 grids needs 4000 iterations to be judged stationary"</span>]
+<a href=#137 id=137 data-nosnippet>137</a>    </span><span class="kw">fn </span>subsonic_smoke_with_base() {
+<a href=#138 id=138 data-nosnippet>138</a>        <span class="comment">// standard level-0 grids (the coarse test grids are too crude for the wake to settle)
+<a href=#139 id=139 data-nosnippet>139</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>c = subsonic_case(<span class="number">0.2</span>, Nose::TangentOgive { fineness: <span class="number">3.0 </span>}, <span class="number">0</span>, <span class="bool-val">true</span>);
+<a href=#140 id=140 data-nosnippet>140</a>        c.numerics.max_iter = <span class="number">6000</span>;
+<a href=#141 id=141 data-nosnippet>141</a>        <span class="kw">let </span>r = run_cold(<span class="kw-2">&amp;</span>c);
+<a href=#142 id=142 data-nosnippet>142</a>        <span class="macro">assert!</span>(
+<a href=#143 id=143 data-nosnippet>143</a>            <span class="macro">matches!</span>(r.stop_reason, StopReason::ResidualDrop | StopReason::BasePressureStationary),
+<a href=#144 id=144 data-nosnippet>144</a>            <span class="string">"{} after {} iters, drop {:.2}"</span>,
+<a href=#145 id=145 data-nosnippet>145</a>            r.stop_reason,
+<a href=#146 id=146 data-nosnippet>146</a>            r.iters,
+<a href=#147 id=147 data-nosnippet>147</a>            r.drop_orders
+<a href=#148 id=148 data-nosnippet>148</a>        );
+<a href=#149 id=149 data-nosnippet>149</a>        <span class="macro">assert!</span>(r.min_rho &gt; <span class="number">0.0 </span>&amp;&amp; r.min_p &gt; <span class="number">0.0</span>);
+<a href=#150 id=150 data-nosnippet>150</a>        <span class="macro">assert!</span>(r.cp_base &lt; -<span class="number">0.01 </span>&amp;&amp; r.cp_base &gt; -<span class="number">0.5</span>, <span class="string">"Cp_b {}"</span>, r.cp_base);
+<a href=#151 id=151 data-nosnippet>151</a>        <span class="macro">assert!</span>((r.cd_base + r.cp_base).abs() &lt; <span class="number">1e-12</span>, <span class="string">"base CD {} vs -Cp_b {}"</span>, r.cd_base, -r.cp_base);
+<a href=#152 id=152 data-nosnippet>152</a>        <span class="macro">assert!</span>((r.cd_total - (r.cd_nose + r.cd_aft[<span class="number">0</span>] + r.cd_base)).abs() &lt; <span class="number">1e-14</span>);
+<a href=#153 id=153 data-nosnippet>153</a>        <span class="macro">assert!</span>(r.cd_base &gt; <span class="number">0.0 </span>&amp;&amp; r.cd_base &gt; <span class="number">5.0 </span>* r.cd_nose.abs());
+<a href=#154 id=154 data-nosnippet>154</a>        <span class="macro">assert_eq!</span>(r.base_wall.len(), c.grid_base.n_gap);
+<a href=#155 id=155 data-nosnippet>155</a>        <span class="macro">assert!</span>((r.cd_base_model - base_drag_coefficient(<span class="number">0.2</span>)).abs() &lt; <span class="number">1e-15</span>);
+<a href=#156 id=156 data-nosnippet>156</a>    }
+<a href=#157 id=157 data-nosnippet>157</a>
+<a href=#158 id=158 data-nosnippet>158</a>    <span class="doccomment">/// A uniform free stream is a fixed point of the blocked-grid implicit solver: the far field stays quiet, the state positive, and the explicit and implicit
+<a href=#159 id=159 data-nosnippet>159</a>    /// residual norms at iteration 0 are identical.
+<a href=#160 id=160 data-nosnippet>160</a>    </span><span class="attr">#[test]
+<a href=#161 id=161 data-nosnippet>161</a>    </span><span class="kw">fn </span>blocked_grid_first_residual_is_scheme_independent() {
+<a href=#162 id=162 data-nosnippet>162</a>        <span class="kw">let </span><span class="kw-2">mut </span>a = small(<span class="bool-val">true</span>, <span class="number">0.4</span>);
+<a href=#163 id=163 data-nosnippet>163</a>        a.numerics.scheme = Scheme::Explicit;
+<a href=#164 id=164 data-nosnippet>164</a>        <span class="kw">let </span>(<span class="kw-2">mut </span>sa, <span class="kw-2">mut </span>sb) = (a.build_solver(), small(<span class="bool-val">true</span>, <span class="number">0.4</span>).build_solver());
+<a href=#165 id=165 data-nosnippet>165</a>        <span class="kw">let </span>(ra, rb) = (sa.step(), sb.step());
+<a href=#166 id=166 data-nosnippet>166</a>        <span class="macro">assert!</span>(ra &gt; <span class="number">0.0 </span>&amp;&amp; (ra - rb).abs() &lt;= <span class="number">1e-14 </span>* ra, <span class="string">"{ra:e} vs {rb:e}"</span>);
+<a href=#167 id=167 data-nosnippet>167</a>        <span class="comment">// solid cells never change
+<a href=#168 id=168 data-nosnippet>168</a>        </span><span class="kw">let </span>b = sa.block().unwrap();
+<a href=#169 id=169 data-nosnippet>169</a>        <span class="kw">let </span>q0 = <span class="kw">crate</span>::solver::axisymmetric::gas::prim_to_cons(<span class="kw-2">&amp;</span>freestream(<span class="number">0.4</span>));
+<a href=#170 id=170 data-nosnippet>170</a>        <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..b.j_end {
+<a href=#171 id=171 data-nosnippet>171</a>            <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..b.i_end {
+<a href=#172 id=172 data-nosnippet>172</a>                <span class="kw">for </span>k <span class="kw">in </span><span class="number">0</span>..<span class="number">4 </span>{
+<a href=#173 id=173 data-nosnippet>173</a>                    <span class="macro">assert!</span>((sa.u[j * sa.grid.ni + i][k] - q0[k]).abs() &lt; <span class="number">1e-14</span>, <span class="string">"explicit solid cell changed"</span>);
+<a href=#174 id=174 data-nosnippet>174</a>                    <span class="macro">assert!</span>((sb.u[j * sb.grid.ni + i][k] - q0[k]).abs() &lt; <span class="number">1e-14</span>, <span class="string">"implicit solid cell changed"</span>);
+<a href=#175 id=175 data-nosnippet>175</a>                }
+<a href=#176 id=176 data-nosnippet>176</a>            }
+<a href=#177 id=177 data-nosnippet>177</a>        }
+<a href=#178 id=178 data-nosnippet>178</a>    }
+<a href=#179 id=179 data-nosnippet>179</a>
+<a href=#180 id=180 data-nosnippet>180</a>    <span class="doccomment">/// The converged state must not depend on the pseudo-time scheme: explicit SSP-RK3 (first order), line-implicit variants and the point-implicit variant reach the same
+<a href=#181 id=181 data-nosnippet>181</a>    /// fixed point; the implicit variants are also compared in second-order van Albada.
 <a href=#182 id=182 data-nosnippet>182</a>    </span><span class="attr">#[test]
-<a href=#183 id=183 data-nosnippet>183</a>    </span><span class="kw">fn </span>blocked_grid_first_residual_is_scheme_independent() {
-<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">let </span><span class="kw-2">mut </span>a = small(<span class="bool-val">true</span>, <span class="number">0.4</span>);
-<a href=#185 id=185 data-nosnippet>185</a>        a.numerics.scheme = Scheme::Explicit;
-<a href=#186 id=186 data-nosnippet>186</a>        <span class="kw">let </span>(<span class="kw-2">mut </span>sa, <span class="kw-2">mut </span>sb) = (a.build_solver(), small(<span class="bool-val">true</span>, <span class="number">0.4</span>).build_solver());
-<a href=#187 id=187 data-nosnippet>187</a>        <span class="kw">let </span>(ra, rb) = (sa.step(), sb.step());
-<a href=#188 id=188 data-nosnippet>188</a>        <span class="macro">assert!</span>(ra &gt; <span class="number">0.0 </span>&amp;&amp; (ra - rb).abs() &lt;= <span class="number">1e-14 </span>* ra, <span class="string">"{ra:e} vs {rb:e}"</span>);
-<a href=#189 id=189 data-nosnippet>189</a>        <span class="comment">// solid cells never change
-<a href=#190 id=190 data-nosnippet>190</a>        </span><span class="kw">let </span>b = sa.block().unwrap();
-<a href=#191 id=191 data-nosnippet>191</a>        <span class="kw">let </span>q0 = <span class="kw">crate</span>::solver::gas::prim_to_cons(<span class="kw-2">&amp;</span>freestream(<span class="number">0.4</span>));
-<a href=#192 id=192 data-nosnippet>192</a>        <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..b.j_end {
-<a href=#193 id=193 data-nosnippet>193</a>            <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..b.i_end {
-<a href=#194 id=194 data-nosnippet>194</a>                <span class="kw">for </span>k <span class="kw">in </span><span class="number">0</span>..<span class="number">4 </span>{
-<a href=#195 id=195 data-nosnippet>195</a>                    <span class="macro">assert!</span>((sa.u[j * sa.grid.ni + i][k] - q0[k]).abs() &lt; <span class="number">1e-14</span>, <span class="string">"explicit solid cell changed"</span>);
-<a href=#196 id=196 data-nosnippet>196</a>                    <span class="macro">assert!</span>((sb.u[j * sb.grid.ni + i][k] - q0[k]).abs() &lt; <span class="number">1e-14</span>, <span class="string">"implicit solid cell changed"</span>);
-<a href=#197 id=197 data-nosnippet>197</a>                }
-<a href=#198 id=198 data-nosnippet>198</a>            }
-<a href=#199 id=199 data-nosnippet>199</a>        }
-<a href=#200 id=200 data-nosnippet>200</a>    }
-<a href=#201 id=201 data-nosnippet>201</a>
-<a href=#202 id=202 data-nosnippet>202</a>    <span class="doccomment">/// The converged state must not depend on the pseudo-time scheme: explicit SSP-RK3, line-implicit (with and without defect
-<a href=#203 id=203 data-nosnippet>203</a>    /// correction, Rusanov and Roe-type left-hand side) and the point-implicit variant reach the same fixed point. The explicit
-<a href=#204 id=204 data-nosnippet>204</a>    /// comparison uses the first-order scheme (the limited second-order explicit iteration only reaches a limit cycle, README);
-<a href=#205 id=205 data-nosnippet>205</a>    /// the implicit variants are also compared with each other in the second-order van Albada scheme.
-<a href=#206 id=206 data-nosnippet>206</a>    </span><span class="attr">#[test]
-<a href=#207 id=207 data-nosnippet>207</a>    </span><span class="kw">fn </span>converged_state_is_independent_of_the_acceleration_scheme() {
-<a href=#208 id=208 data-nosnippet>208</a>        <span class="kw">use </span><span class="kw">crate</span>::solver::gas::Cons;
-<a href=#209 id=209 data-nosnippet>209</a>        <span class="kw">use </span><span class="kw">crate</span>::solver::limiter::Limiter;
-<a href=#210 id=210 data-nosnippet>210</a>        <span class="kw">let </span><span class="kw-2">mut </span>case = subsonic_case(<span class="number">0.5</span>, Nose::TangentOgive { fineness: <span class="number">3.0 </span>}, <span class="number">0</span>, <span class="bool-val">false</span>);
-<a href=#211 id=211 data-nosnippet>211</a>        case.grid_sting.n_up = <span class="number">12</span>;
-<a href=#212 id=212 data-nosnippet>212</a>        case.grid_sting.n_nose = <span class="number">20</span>;
-<a href=#213 id=213 data-nosnippet>213</a>        case.grid_sting.n_seg[<span class="number">0</span>] = <span class="number">12</span>;
-<a href=#214 id=214 data-nosnippet>214</a>        case.grid_sting.n_ext = <span class="number">12</span>;
-<a href=#215 id=215 data-nosnippet>215</a>        case.grid_sting.nj = <span class="number">24</span>;
-<a href=#216 id=216 data-nosnippet>216</a>        case.grid_sting.x_up = <span class="number">10.0</span>;
-<a href=#217 id=217 data-nosnippet>217</a>        case.grid_sting.x_down = <span class="number">12.0</span>;
-<a href=#218 id=218 data-nosnippet>218</a>        case.grid_sting.r_far = <span class="number">10.0</span>;
-<a href=#219 id=219 data-nosnippet>219</a>        case.grid_sting.dx_tip = <span class="number">0.1</span>;
-<a href=#220 id=220 data-nosnippet>220</a>        case.grid_sting.dr_wall = <span class="number">0.1</span>;
-<a href=#221 id=221 data-nosnippet>221</a>        case.numerics.first_order_iters = <span class="number">0</span>;
-<a href=#222 id=222 data-nosnippet>222</a>        <span class="kw">let </span>converge = |limiter: Limiter, scheme: Scheme, iters: usize| -&gt; Vec&lt;Cons&gt; {
-<a href=#223 id=223 data-nosnippet>223</a>            <span class="kw">let </span><span class="kw-2">mut </span>c = case.clone();
-<a href=#224 id=224 data-nosnippet>224</a>            c.numerics.limiter = limiter;
-<a href=#225 id=225 data-nosnippet>225</a>            c.numerics.scheme = scheme;
-<a href=#226 id=226 data-nosnippet>226</a>            c.numerics.cfl = <span class="number">0.8</span>;
-<a href=#227 id=227 data-nosnippet>227</a>            <span class="kw">let </span><span class="kw-2">mut </span>s = c.build_solver();
-<a href=#228 id=228 data-nosnippet>228</a>            <span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">1.0</span>;
-<a href=#229 id=229 data-nosnippet>229</a>            <span class="kw">for _ in </span><span class="number">0</span>..iters {
-<a href=#230 id=230 data-nosnippet>230</a>                last = s.step();
-<a href=#231 id=231 data-nosnippet>231</a>                <span class="kw">if </span>last &lt; <span class="number">3e-10 </span>{
-<a href=#232 id=232 data-nosnippet>232</a>                    <span class="kw">break</span>;
-<a href=#233 id=233 data-nosnippet>233</a>                }
-<a href=#234 id=234 data-nosnippet>234</a>            }
-<a href=#235 id=235 data-nosnippet>235</a>            <span class="macro">assert!</span>(last &lt; <span class="number">1e-9</span>, <span class="string">"{limiter:?} {scheme:?} did not converge: {last:e}"</span>);
-<a href=#236 id=236 data-nosnippet>236</a>            s.u.clone()
-<a href=#237 id=237 data-nosnippet>237</a>        };
-<a href=#238 id=238 data-nosnippet>238</a>        <span class="kw">let </span>diff = |a: <span class="kw-2">&amp;</span>[Cons], b: <span class="kw-2">&amp;</span>[Cons]| {
-<a href=#239 id=239 data-nosnippet>239</a>            a.iter().zip(b.iter()).flat_map(|(a, b)| (<span class="number">0</span>..<span class="number">4</span>).map(<span class="kw">move </span>|k| (a[k] - b[k]).abs() / b[k].abs().max(<span class="number">1.0</span>))).fold(<span class="number">0.0</span>, f64::max)
-<a href=#240 id=240 data-nosnippet>240</a>        };
-<a href=#241 id=241 data-nosnippet>241</a>        <span class="kw">let </span>implicit_variants = [
-<a href=#242 id=242 data-nosnippet>242</a>            Scheme::Implicit(ImplicitParams { sub_iters: <span class="number">1</span>, roe: <span class="bool-val">false</span>, ..ImplicitParams::DEFAULT }),
-<a href=#243 id=243 data-nosnippet>243</a>            Scheme::Implicit(ImplicitParams { lines: <span class="bool-val">false</span>, cfl_max: <span class="number">4.0</span>, ..ImplicitParams::DEFAULT }),
-<a href=#244 id=244 data-nosnippet>244</a>        ];
-<a href=#245 id=245 data-nosnippet>245</a>        <span class="comment">// first order: explicit vs implicit
-<a href=#246 id=246 data-nosnippet>246</a>        </span><span class="kw">let </span>reference = converge(Limiter::FirstOrder, Scheme::Explicit, <span class="number">40000</span>);
-<a href=#247 id=247 data-nosnippet>247</a>        <span class="kw">for </span>scheme <span class="kw">in </span>std::iter::once(Scheme::Implicit(ImplicitParams::DEFAULT)).chain(implicit_variants) {
-<a href=#248 id=248 data-nosnippet>248</a>            <span class="kw">let </span>d = diff(<span class="kw-2">&amp;</span>converge(Limiter::FirstOrder, scheme, <span class="number">8000</span>), <span class="kw-2">&amp;</span>reference);
-<a href=#249 id=249 data-nosnippet>249</a>            <span class="macro">assert!</span>(d &lt; <span class="number">1e-6</span>, <span class="string">"first order, {scheme:?}: state difference to the explicit solution {d:e}"</span>);
-<a href=#250 id=250 data-nosnippet>250</a>        }
-<a href=#251 id=251 data-nosnippet>251</a>        <span class="comment">// second order (van Albada): implicit variants among themselves
-<a href=#252 id=252 data-nosnippet>252</a>        </span><span class="kw">let </span>reference = converge(Limiter::VanAlbada, Scheme::Implicit(ImplicitParams::DEFAULT), <span class="number">8000</span>);
-<a href=#253 id=253 data-nosnippet>253</a>        {
-<a href=#254 id=254 data-nosnippet>254</a>            <span class="kw">let </span>scheme = Scheme::Implicit(ImplicitParams { sub_iters: <span class="number">1</span>, roe: <span class="bool-val">false</span>, ..ImplicitParams::DEFAULT });
-<a href=#255 id=255 data-nosnippet>255</a>            <span class="kw">let </span>d = diff(<span class="kw-2">&amp;</span>converge(Limiter::VanAlbada, scheme, <span class="number">8000</span>), <span class="kw-2">&amp;</span>reference);
-<a href=#256 id=256 data-nosnippet>256</a>            <span class="macro">assert!</span>(d &lt; <span class="number">1e-6</span>, <span class="string">"van Albada, {scheme:?}: state difference {d:e}"</span>);
-<a href=#257 id=257 data-nosnippet>257</a>        }
-<a href=#258 id=258 data-nosnippet>258</a>    }
-<a href=#259 id=259 data-nosnippet>259</a>}
+<a href=#183 id=183 data-nosnippet>183</a>    </span><span class="kw">fn </span>converged_state_is_independent_of_the_acceleration_scheme() {
+<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">use </span><span class="kw">crate</span>::solver::axisymmetric::gas::Cons;
+<a href=#185 id=185 data-nosnippet>185</a>        <span class="kw">use </span><span class="kw">crate</span>::solver::limiter::Limiter;
+<a href=#186 id=186 data-nosnippet>186</a>        <span class="kw">let </span><span class="kw-2">mut </span>case = subsonic_case(<span class="number">0.5</span>, Nose::TangentOgive { fineness: <span class="number">3.0 </span>}, <span class="number">0</span>, <span class="bool-val">false</span>);
+<a href=#187 id=187 data-nosnippet>187</a>        case.grid_sting.n_up = <span class="number">12</span>;
+<a href=#188 id=188 data-nosnippet>188</a>        case.grid_sting.n_nose = <span class="number">20</span>;
+<a href=#189 id=189 data-nosnippet>189</a>        case.grid_sting.n_seg[<span class="number">0</span>] = <span class="number">12</span>;
+<a href=#190 id=190 data-nosnippet>190</a>        case.grid_sting.n_ext = <span class="number">12</span>;
+<a href=#191 id=191 data-nosnippet>191</a>        case.grid_sting.nj = <span class="number">24</span>;
+<a href=#192 id=192 data-nosnippet>192</a>        case.grid_sting.x_up = <span class="number">10.0</span>;
+<a href=#193 id=193 data-nosnippet>193</a>        case.grid_sting.x_down = <span class="number">12.0</span>;
+<a href=#194 id=194 data-nosnippet>194</a>        case.grid_sting.r_far = <span class="number">10.0</span>;
+<a href=#195 id=195 data-nosnippet>195</a>        case.grid_sting.dx_tip = <span class="number">0.1</span>;
+<a href=#196 id=196 data-nosnippet>196</a>        case.grid_sting.dr_wall = <span class="number">0.1</span>;
+<a href=#197 id=197 data-nosnippet>197</a>        case.numerics.first_order_iters = <span class="number">0</span>;
+<a href=#198 id=198 data-nosnippet>198</a>        <span class="kw">let </span>converge = |limiter: Limiter, scheme: Scheme, iters: usize| -&gt; Vec&lt;Cons&gt; {
+<a href=#199 id=199 data-nosnippet>199</a>            <span class="kw">let </span><span class="kw-2">mut </span>c = case.clone();
+<a href=#200 id=200 data-nosnippet>200</a>            c.numerics.limiter = limiter;
+<a href=#201 id=201 data-nosnippet>201</a>            c.numerics.scheme = scheme;
+<a href=#202 id=202 data-nosnippet>202</a>            c.numerics.cfl = <span class="number">0.8</span>;
+<a href=#203 id=203 data-nosnippet>203</a>            <span class="kw">let </span><span class="kw-2">mut </span>s = c.build_solver();
+<a href=#204 id=204 data-nosnippet>204</a>            <span class="kw">let </span><span class="kw-2">mut </span>last = <span class="number">1.0</span>;
+<a href=#205 id=205 data-nosnippet>205</a>            <span class="kw">for _ in </span><span class="number">0</span>..iters {
+<a href=#206 id=206 data-nosnippet>206</a>                last = s.step();
+<a href=#207 id=207 data-nosnippet>207</a>                <span class="kw">if </span>last &lt; <span class="number">3e-10 </span>{
+<a href=#208 id=208 data-nosnippet>208</a>                    <span class="kw">break</span>;
+<a href=#209 id=209 data-nosnippet>209</a>                }
+<a href=#210 id=210 data-nosnippet>210</a>            }
+<a href=#211 id=211 data-nosnippet>211</a>            <span class="macro">assert!</span>(last &lt; <span class="number">1e-9</span>, <span class="string">"{limiter:?} {scheme:?} did not converge: {last:e}"</span>);
+<a href=#212 id=212 data-nosnippet>212</a>            s.u.clone()
+<a href=#213 id=213 data-nosnippet>213</a>        };
+<a href=#214 id=214 data-nosnippet>214</a>        <span class="kw">let </span>diff = |a: <span class="kw-2">&amp;</span>[Cons], b: <span class="kw-2">&amp;</span>[Cons]| {
+<a href=#215 id=215 data-nosnippet>215</a>            a.iter().zip(b.iter()).flat_map(|(a, b)| (<span class="number">0</span>..<span class="number">4</span>).map(<span class="kw">move </span>|k| (a[k] - b[k]).abs() / b[k].abs().max(<span class="number">1.0</span>))).fold(<span class="number">0.0</span>, f64::max)
+<a href=#216 id=216 data-nosnippet>216</a>        };
+<a href=#217 id=217 data-nosnippet>217</a>        <span class="kw">let </span>implicit_variants = [
+<a href=#218 id=218 data-nosnippet>218</a>            Scheme::Implicit(ImplicitParams { sub_iters: <span class="number">1</span>, roe: <span class="bool-val">false</span>, ..ImplicitParams::DEFAULT }),
+<a href=#219 id=219 data-nosnippet>219</a>            Scheme::Implicit(ImplicitParams { lines: <span class="bool-val">false</span>, cfl_max: <span class="number">4.0</span>, ..ImplicitParams::DEFAULT }),
+<a href=#220 id=220 data-nosnippet>220</a>        ];
+<a href=#221 id=221 data-nosnippet>221</a>        <span class="comment">// first order: explicit vs implicit
+<a href=#222 id=222 data-nosnippet>222</a>        </span><span class="kw">let </span>reference = converge(Limiter::FirstOrder, Scheme::Explicit, <span class="number">40000</span>);
+<a href=#223 id=223 data-nosnippet>223</a>        <span class="kw">for </span>scheme <span class="kw">in </span>std::iter::once(Scheme::Implicit(ImplicitParams::DEFAULT)).chain(implicit_variants) {
+<a href=#224 id=224 data-nosnippet>224</a>            <span class="kw">let </span>d = diff(<span class="kw-2">&amp;</span>converge(Limiter::FirstOrder, scheme, <span class="number">8000</span>), <span class="kw-2">&amp;</span>reference);
+<a href=#225 id=225 data-nosnippet>225</a>            <span class="macro">assert!</span>(d &lt; <span class="number">1e-6</span>, <span class="string">"first order, {scheme:?}: state difference to the explicit solution {d:e}"</span>);
+<a href=#226 id=226 data-nosnippet>226</a>        }
+<a href=#227 id=227 data-nosnippet>227</a>        <span class="comment">// second order (van Albada): implicit variants among themselves
+<a href=#228 id=228 data-nosnippet>228</a>        </span><span class="kw">let </span>reference = converge(Limiter::VanAlbada, Scheme::Implicit(ImplicitParams::DEFAULT), <span class="number">8000</span>);
+<a href=#229 id=229 data-nosnippet>229</a>        {
+<a href=#230 id=230 data-nosnippet>230</a>            <span class="kw">let </span>scheme = Scheme::Implicit(ImplicitParams { sub_iters: <span class="number">1</span>, roe: <span class="bool-val">false</span>, ..ImplicitParams::DEFAULT });
+<a href=#231 id=231 data-nosnippet>231</a>            <span class="kw">let </span>d = diff(<span class="kw-2">&amp;</span>converge(Limiter::VanAlbada, scheme, <span class="number">8000</span>), <span class="kw-2">&amp;</span>reference);
+<a href=#232 id=232 data-nosnippet>232</a>            <span class="macro">assert!</span>(d &lt; <span class="number">1e-6</span>, <span class="string">"van Albada, {scheme:?}: state difference {d:e}"</span>);
+<a href=#233 id=233 data-nosnippet>233</a>        }
+<a href=#234 id=234 data-nosnippet>234</a>    }
+<a href=#235 id=235 data-nosnippet>235</a>}
 </code></pre></div></section></main></body></html>

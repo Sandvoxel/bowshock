@@ -1,0 +1,475 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/bowshock-cfd/src/solver/gpu/three_d/viscous.rs`."><title>viscous.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../../../" data-static-root-path="../../../../../static.files/" data-current-crate="bowshock_cfd" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../../src-files.js"></script><script defer src="../../../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">bowshock_cfd/solver/gpu/three_d/</div>viscous.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="comment">// The 3D viscous terms in array ops, `include!`d after `body.rs`; mirrors `crate::solver::three_d::viscous` (`cell_pass`, `face_pass`, residual, diffusion rates, `lambda_pass`, `wall_tractions`)
+<a href=#2 id=2 data-nosnippet>2</a>// as `viscous_cells3`, `viscous_fluxes3`, ... on the padded primitive record `w` that `assign_ghosts3` fills; viscous fluxes are four-component (no mass).
+<a href=#3 id=3 data-nosnippet>3</a>
+<a href=#4 id=4 data-nosnippet>4</a></span><span class="kw">use </span><span class="kw">crate</span>::solver::sst::IsoWall;
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span><span class="kw">crate</span>::solver::three_d::viscous::{face_cells, face_dirs, face_shape, SideKind, SymSides};
+<a href=#6 id=6 data-nosnippet>6</a>
+<a href=#7 id=7 data-nosnippet>7</a><span class="doccomment">/// Four fields: the momentum and energy components of a viscous flux (the mass component is zero), or the quantities `(u, v, w, T)`.
+<a href=#8 id=8 data-nosnippet>8</a></span><span class="kw">pub type </span>Vec4 = [A; <span class="number">4</span>];
+<a href=#9 id=9 data-nosnippet>9</a><span class="doccomment">/// The cell gradient `[u_x u_y u_z, v_x v_y v_z, w_x w_y w_z, T_x T_y T_z]` (`Grad3`) as twelve fields.
+<a href=#10 id=10 data-nosnippet>10</a></span><span class="kw">pub type </span>Grad12 = [A; <span class="number">12</span>];
+<a href=#11 id=11 data-nosnippet>11</a>
+<a href=#12 id=12 data-nosnippet>12</a><span class="doccomment">/// Face data of one family `dir` of the viscous kernels (`FaceDirs3` and `face_cells` of the host, in the face layout `[n0, n1, n2]` of the family).
+<a href=#13 id=13 data-nosnippet>13</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>VFace3 {
+<a href=#14 id=14 data-nosnippet>14</a>    <span class="doccomment">/// The unit vector `e` from the lower to the upper side (zero where the face carries no flux).
+<a href=#15 id=15 data-nosnippet>15</a>    </span>e: Vec3,
+<a href=#16 id=16 data-nosnippet>16</a>    <span class="doccomment">/// `1 / |d|` (zero where the face carries no flux).
+<a href=#17 id=17 data-nosnippet>17</a>    </span>inv_d: A,
+<a href=#18 id=18 data-nosnippet>18</a>    <span class="doccomment">/// The face carries a viscous flux (`FaceDir3::d != 0`).
+<a href=#19 id=19 data-nosnippet>19</a>    </span>flux: Array&lt;bool&gt;,
+<a href=#20 id=20 data-nosnippet>20</a>    <span class="doccomment">/// `face_cells` is `Some`: the face counts in the Green-Gauss sum of its cells.
+<a href=#21 id=21 data-nosnippet>21</a>    </span>fc: Array&lt;bool&gt;,
+<a href=#22 id=22 data-nosnippet>22</a>    <span class="doccomment">/// A no-slip wall face (a fluid / solid face).
+<a href=#23 id=23 data-nosnippet>23</a>    </span>noslip: Array&lt;bool&gt;,
+<a href=#24 id=24 data-nosnippet>24</a>    <span class="doccomment">/// The lower / upper side is not a cell: a domain ghost or the wall ghost. A ghost side carries the data of the fluid cell next to it.
+<a href=#25 id=25 data-nosnippet>25</a>    </span>ghost: [Array&lt;bool&gt;; <span class="number">2</span>],
+<a href=#26 id=26 data-nosnippet>26</a>    <span class="doccomment">/// The lower / upper side is the no-slip wall ghost `(rho, -u, -v, -w, p)` of the fluid cell.
+<a href=#27 id=27 data-nosnippet>27</a>    </span>wall: [Array&lt;bool&gt;; <span class="number">2</span>],
+<a href=#28 id=28 data-nosnippet>28</a>}
+<a href=#29 id=29 data-nosnippet>29</a>
+<a href=#30 id=30 data-nosnippet>30</a><span class="doccomment">/// The host-built geometry of the viscous kernels.
+<a href=#31 id=31 data-nosnippet>31</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>VGeo3 {
+<a href=#32 id=32 data-nosnippet>32</a>    dir: [VFace3; <span class="number">3</span>],
+<a href=#33 id=33 data-nosnippet>33</a>    sym: SymSides,
+<a href=#34 id=34 data-nosnippet>34</a>    v: Viscous,
+<a href=#35 id=35 data-nosnippet>35</a>    <span class="doccomment">/// Isothermal wall condition (`None`: adiabatic): the ghost of the no-slip walls and their viscosity (`viscous::wall_ghost_thermal3`, `face_mu_cells`).
+<a href=#36 id=36 data-nosnippet>36</a>    </span>iso: <span class="prelude-ty">Option</span>&lt;IsoWall&gt;,
+<a href=#37 id=37 data-nosnippet>37</a>}
+<a href=#38 id=38 data-nosnippet>38</a>
+<a href=#39 id=39 data-nosnippet>39</a><span class="kw">impl </span>VGeo3 {
+<a href=#40 id=40 data-nosnippet>40</a>    <span class="doccomment">/// `solid` is the per-cell update mask (solid + dead cells, the CPU `Solver3::solid`), `sym` the symmetry sides of the domain box.
+<a href=#41 id=41 data-nosnippet>41</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>new(ctx: <span class="kw-2">&amp;</span>Context, grid: <span class="kw-2">&amp;</span>Grid3, solid: <span class="kw-2">&amp;</span>[bool], sym: <span class="kw-2">&amp;</span>SymSides, v: Viscous, iso: <span class="prelude-ty">Option</span>&lt;IsoWall&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;VGeo3&gt; {
+<a href=#42 id=42 data-nosnippet>42</a>        <span class="kw">let </span>dirs = face_dirs(grid, solid, sym);
+<a href=#43 id=43 data-nosnippet>43</a>        <span class="kw">let </span>family = |dir: usize| -&gt; <span class="prelude-ty">Result</span>&lt;VFace3&gt; {
+<a href=#44 id=44 data-nosnippet>44</a>            <span class="kw">let </span>shape = face_shape(grid, dir);
+<a href=#45 id=45 data-nosnippet>45</a>            <span class="kw">let </span>nf = shape[<span class="number">0</span>] * shape[<span class="number">1</span>] * shape[<span class="number">2</span>];
+<a href=#46 id=46 data-nosnippet>46</a>            <span class="kw">let </span>fd = dirs.family(dir);
+<a href=#47 id=47 data-nosnippet>47</a>            <span class="kw">let </span>(<span class="kw-2">mut </span>fc, <span class="kw-2">mut </span>ghost, <span class="kw-2">mut </span>wall) = (<span class="macro">vec!</span>[<span class="bool-val">false</span>; nf], [<span class="macro">vec!</span>[<span class="bool-val">false</span>; nf], <span class="macro">vec!</span>[<span class="bool-val">false</span>; nf]], [<span class="macro">vec!</span>[<span class="bool-val">false</span>; nf], <span class="macro">vec!</span>[<span class="bool-val">false</span>; nf]]);
+<a href=#48 id=48 data-nosnippet>48</a>            <span class="kw">for </span>k <span class="kw">in </span><span class="number">0</span>..shape[<span class="number">2</span>] {
+<a href=#49 id=49 data-nosnippet>49</a>                <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..shape[<span class="number">1</span>] {
+<a href=#50 id=50 data-nosnippet>50</a>                    <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..shape[<span class="number">0</span>] {
+<a href=#51 id=51 data-nosnippet>51</a>                        <span class="kw">let </span>q = (k * shape[<span class="number">1</span>] + j) * shape[<span class="number">0</span>] + i;
+<a href=#52 id=52 data-nosnippet>52</a>                        <span class="kw">if let </span><span class="prelude-val">Some</span>(f) = face_cells(grid, solid, dir, i, j, k) {
+<a href=#53 id=53 data-nosnippet>53</a>                            fc[q] = <span class="bool-val">true</span>;
+<a href=#54 id=54 data-nosnippet>54</a>                            <span class="kw">for </span>s <span class="kw">in </span><span class="number">0</span>..<span class="number">2 </span>{
+<a href=#55 id=55 data-nosnippet>55</a>                                <span class="comment">// the jet side of an exit face reads the jet cell's own data (state, `mu`, `mu_t`, gradient, scalars: `LazySolver3::jet_fix3`), not the
+<a href=#56 id=56 data-nosnippet>56</a>                                // fluid cell next to it as a wall or domain ghost does
+<a href=#57 id=57 data-nosnippet>57</a>                                </span>ghost[s][q] = !<span class="macro">matches!</span>(f.kind[s], SideKind::Cell | SideKind::Jet);
+<a href=#58 id=58 data-nosnippet>58</a>                                wall[s][q] = f.kind[s] == SideKind::Wall;
+<a href=#59 id=59 data-nosnippet>59</a>                            }
+<a href=#60 id=60 data-nosnippet>60</a>                        }
+<a href=#61 id=61 data-nosnippet>61</a>                    }
+<a href=#62 id=62 data-nosnippet>62</a>                }
+<a href=#63 id=63 data-nosnippet>63</a>            }
+<a href=#64 id=64 data-nosnippet>64</a>            <span class="kw">let </span>mask = |v: <span class="kw-2">&amp;</span>[bool]| Array::from_slice_on(ctx, v, shape);
+<a href=#65 id=65 data-nosnippet>65</a>            <span class="kw">let </span>e = |a: usize| up(ctx, <span class="kw-2">&amp;</span>fd.iter().map(|f| f.e[a]).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(), shape);
+<a href=#66 id=66 data-nosnippet>66</a>            <span class="prelude-val">Ok</span>(VFace3 {
+<a href=#67 id=67 data-nosnippet>67</a>                e: [e(<span class="number">0</span>)<span class="question-mark">?</span>, e(<span class="number">1</span>)<span class="question-mark">?</span>, e(<span class="number">2</span>)<span class="question-mark">?</span>],
+<a href=#68 id=68 data-nosnippet>68</a>                inv_d: up(ctx, <span class="kw-2">&amp;</span>fd.iter().map(|f| <span class="kw">if </span>f.d == <span class="number">0.0 </span>{ <span class="number">0.0 </span>} <span class="kw">else </span>{ <span class="number">1.0 </span>/ f.d }).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(), shape)<span class="question-mark">?</span>,
+<a href=#69 id=69 data-nosnippet>69</a>                flux: mask(<span class="kw-2">&amp;</span>fd.iter().map(|f| f.d != <span class="number">0.0</span>).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;())<span class="question-mark">?</span>,
+<a href=#70 id=70 data-nosnippet>70</a>                fc: mask(<span class="kw-2">&amp;</span>fc)<span class="question-mark">?</span>,
+<a href=#71 id=71 data-nosnippet>71</a>                noslip: mask(<span class="kw-2">&amp;</span>fd.iter().map(|f| f.noslip).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;())<span class="question-mark">?</span>,
+<a href=#72 id=72 data-nosnippet>72</a>                ghost: [mask(<span class="kw-2">&amp;</span>ghost[<span class="number">0</span>])<span class="question-mark">?</span>, mask(<span class="kw-2">&amp;</span>ghost[<span class="number">1</span>])<span class="question-mark">?</span>],
+<a href=#73 id=73 data-nosnippet>73</a>                wall: [mask(<span class="kw-2">&amp;</span>wall[<span class="number">0</span>])<span class="question-mark">?</span>, mask(<span class="kw-2">&amp;</span>wall[<span class="number">1</span>])<span class="question-mark">?</span>],
+<a href=#74 id=74 data-nosnippet>74</a>            })
+<a href=#75 id=75 data-nosnippet>75</a>        };
+<a href=#76 id=76 data-nosnippet>76</a>        <span class="prelude-val">Ok</span>(VGeo3 { dir: [family(<span class="number">0</span>)<span class="question-mark">?</span>, family(<span class="number">1</span>)<span class="question-mark">?</span>, family(<span class="number">2</span>)<span class="question-mark">?</span>], sym: <span class="kw-2">*</span>sym, v, iso })
+<a href=#77 id=77 data-nosnippet>77</a>    }
+<a href=#78 id=78 data-nosnippet>78</a>}
+<a href=#79 id=79 data-nosnippet>79</a>
+<a href=#80 id=80 data-nosnippet>80</a><span class="doccomment">/// The result of the cell pass: the gradient record and the viscosity `mu(T)` of every cell.
+<a href=#81 id=81 data-nosnippet>81</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>VCell3 {
+<a href=#82 id=82 data-nosnippet>82</a>    grad: Grad12,
+<a href=#83 id=83 data-nosnippet>83</a>    mu: A,
+<a href=#84 id=84 data-nosnippet>84</a>}
+<a href=#85 id=85 data-nosnippet>85</a>
+<a href=#86 id=86 data-nosnippet>86</a><span class="doccomment">/// `T = gamma p / rho`.
+<a href=#87 id=87 data-nosnippet>87</a></span><span class="kw">fn </span>temperature3(w: <span class="kw-2">&amp;</span>Rec3) -&gt; A {
+<a href=#88 id=88 data-nosnippet>88</a>    c(GAMMA) * <span class="kw-2">&amp;</span>w[<span class="number">4</span>] / <span class="kw-2">&amp;</span>w[<span class="number">0</span>]
+<a href=#89 id=89 data-nosnippet>89</a>}
+<a href=#90 id=90 data-nosnippet>90</a>
+<a href=#91 id=91 data-nosnippet>91</a><span class="doccomment">/// `(u, v, w, T)` of a primitive record.
+<a href=#92 id=92 data-nosnippet>92</a></span><span class="kw">fn </span>phi3(w: <span class="kw-2">&amp;</span>Rec3) -&gt; Vec4 {
+<a href=#93 id=93 data-nosnippet>93</a>    [w[<span class="number">1</span>].clone(), w[<span class="number">2</span>].clone(), w[<span class="number">3</span>].clone(), temperature3(w)]
+<a href=#94 id=94 data-nosnippet>94</a>}
+<a href=#95 id=95 data-nosnippet>95</a>
+<a href=#96 id=96 data-nosnippet>96</a><span class="doccomment">/// Edge pad of a record of `[ni, nj, nk]` fields along `dir` by `before` / `after` cells.
+<a href=#97 id=97 data-nosnippet>97</a></span><span class="kw">fn </span>pad_edge3&lt;F: Fields&lt;Elem = S&gt;&gt;(a: <span class="kw-2">&amp;</span>F, dir: usize, before: usize, after: usize) -&gt; F {
+<a href=#98 id=98 data-nosnippet>98</a>    <span class="kw">match </span>dir {
+<a href=#99 id=99 data-nosnippet>99</a>        <span class="number">0 </span>=&gt; a.pad([(before, after)], PadMode::Edge),
+<a href=#100 id=100 data-nosnippet>100</a>        <span class="number">1 </span>=&gt; a.pad([(<span class="number">0</span>, <span class="number">0</span>), (before, after)], PadMode::Edge),
+<a href=#101 id=101 data-nosnippet>101</a>        <span class="kw">_ </span>=&gt; a.pad([(<span class="number">0</span>, <span class="number">0</span>), (<span class="number">0</span>, <span class="number">0</span>), (before, after)], PadMode::Edge),
+<a href=#102 id=102 data-nosnippet>102</a>    }
+<a href=#103 id=103 data-nosnippet>103</a>}
+<a href=#104 id=104 data-nosnippet>104</a>
+<a href=#105 id=105 data-nosnippet>105</a><span class="kw">impl </span>VGeo3 {
+<a href=#106 id=106 data-nosnippet>106</a>    <span class="doccomment">/// Primitive states of the two sides of every face of `dir` from the padded record `w`; a no-slip wall side is the wall ghost `(rho, -u, -v, -w, p)` of the fluid cell behind it,
+<a href=#107 id=107 data-nosnippet>107</a>    /// for an isothermal wall `(rho, -u, -v, -w, p_g)` with `p_g = 2 T_w rho / gamma - p` (`viscous::wall_ghost_thermal3`).
+<a href=#108 id=108 data-nosnippet>108</a>    </span><span class="kw">fn </span>side_states3(<span class="kw-2">&amp;</span><span class="self">self</span>, w: <span class="kw-2">&amp;</span>Rec3, dir: usize, n: [usize; <span class="number">3</span>]) -&gt; (Rec3, Rec3) {
+<a href=#109 id=109 data-nosnippet>109</a>        <span class="kw">let </span><span class="kw-2">mut </span>line = w.clone();
+<a href=#110 id=110 data-nosnippet>110</a>        <span class="kw">for </span>a <span class="kw">in </span>(<span class="number">0</span>..<span class="number">3</span>).filter(|<span class="kw-2">&amp;</span>a| a != dir) {
+<a href=#111 id=111 data-nosnippet>111</a>            line = line.slice(a, <span class="number">2</span>..n[a] + <span class="number">2</span>);
+<a href=#112 id=112 data-nosnippet>112</a>        }
+<a href=#113 id=113 data-nosnippet>113</a>        <span class="kw">let </span>(lo, hi) = (line.slice(dir, <span class="number">1</span>..n[dir] + <span class="number">2</span>), line.slice(dir, <span class="number">2</span>..n[dir] + <span class="number">3</span>));
+<a href=#114 id=114 data-nosnippet>114</a>        <span class="kw">let </span>ghost = |s: <span class="kw-2">&amp;</span>Rec3| -&gt; Rec3 {
+<a href=#115 id=115 data-nosnippet>115</a>            <span class="kw">let </span>p = <span class="kw">match </span><span class="self">self</span>.iso {
+<a href=#116 id=116 data-nosnippet>116</a>                <span class="prelude-val">None </span>=&gt; s[<span class="number">4</span>].clone(),
+<a href=#117 id=117 data-nosnippet>117</a>                <span class="prelude-val">Some</span>(i) =&gt; c(<span class="number">2.0 </span>* i.t_w / GAMMA) * <span class="kw-2">&amp;</span>s[<span class="number">0</span>] - <span class="kw-2">&amp;</span>s[<span class="number">4</span>],
+<a href=#118 id=118 data-nosnippet>118</a>            };
+<a href=#119 id=119 data-nosnippet>119</a>            [s[<span class="number">0</span>].clone(), -<span class="kw-2">&amp;</span>s[<span class="number">1</span>], -<span class="kw-2">&amp;</span>s[<span class="number">2</span>], -<span class="kw-2">&amp;</span>s[<span class="number">3</span>], p]
+<a href=#120 id=120 data-nosnippet>120</a>        };
+<a href=#121 id=121 data-nosnippet>121</a>        <span class="kw">let </span>f = <span class="kw-2">&amp;</span><span class="self">self</span>.dir[dir];
+<a href=#122 id=122 data-nosnippet>122</a>        (select3(<span class="kw-2">&amp;</span>f.wall[<span class="number">0</span>], <span class="kw-2">&amp;</span>ghost(<span class="kw-2">&amp;</span>hi), <span class="kw-2">&amp;</span>lo), select3(<span class="kw-2">&amp;</span>f.wall[<span class="number">1</span>], <span class="kw-2">&amp;</span>ghost(<span class="kw-2">&amp;</span>lo), <span class="kw-2">&amp;</span>hi))
+<a href=#123 id=123 data-nosnippet>123</a>    }
+<a href=#124 id=124 data-nosnippet>124</a>
+<a href=#125 id=125 data-nosnippet>125</a>    <span class="doccomment">/// Cell data `a` (`[ni, nj, nk]` fields) on the two sides of every face of `dir`: the cell below and above; a ghost side (domain ghost or wall) carries the data of
+<a href=#126 id=126 data-nosnippet>126</a>    /// the fluid cell next to it.
+<a href=#127 id=127 data-nosnippet>127</a>    </span><span class="kw">fn </span>cell_sides3&lt;F: Fields&lt;Elem = S&gt;&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>, a: <span class="kw-2">&amp;</span>F, dir: usize) -&gt; (F, F) {
+<a href=#128 id=128 data-nosnippet>128</a>        <span class="kw">let </span>f = <span class="kw-2">&amp;</span><span class="self">self</span>.dir[dir];
+<a href=#129 id=129 data-nosnippet>129</a>        <span class="kw">let </span>(lo, hi) = (pad_edge3(a, dir, <span class="number">1</span>, <span class="number">0</span>), pad_edge3(a, dir, <span class="number">0</span>, <span class="number">1</span>));
+<a href=#130 id=130 data-nosnippet>130</a>        (hi.zip(<span class="kw-2">&amp;</span>lo, |h, l| select(<span class="kw-2">&amp;</span>f.ghost[<span class="number">0</span>], h, l)), lo.zip(<span class="kw-2">&amp;</span>hi, |l, h| select(<span class="kw-2">&amp;</span>f.ghost[<span class="number">1</span>], l, h)))
+<a href=#131 id=131 data-nosnippet>131</a>    }
+<a href=#132 id=132 data-nosnippet>132</a>}
+<a href=#133 id=133 data-nosnippet>133</a>
+<a href=#134 id=134 data-nosnippet>134</a><span class="doccomment">/// The gradient record of the mirror image of the field about the plane of unit normal `n` (`viscous::reflect_grad`): `R G R` for the velocity, `R grad T`.
+<a href=#135 id=135 data-nosnippet>135</a></span><span class="kw">fn </span>reflect_grad3(g: <span class="kw-2">&amp;</span>[A], n: <span class="kw-2">&amp;</span>Vec3) -&gt; Vec&lt;A&gt; {
+<a href=#136 id=136 data-nosnippet>136</a>    <span class="kw">let </span>r = |a: usize, b: usize| -&gt; A { (<span class="kw">if </span>a == b { c(<span class="number">1.0</span>) - c(<span class="number">2.0</span>) * <span class="kw-2">&amp;</span>n[a] * <span class="kw-2">&amp;</span>n[b] } <span class="kw">else </span>{ -(c(<span class="number">2.0</span>) * <span class="kw-2">&amp;</span>n[a] * <span class="kw-2">&amp;</span>n[b]) }).clone() };
+<a href=#137 id=137 data-nosnippet>137</a>    <span class="kw">let </span>rm: Vec&lt;A&gt; = (<span class="number">0</span>..<span class="number">9</span>).map(|q| r(q / <span class="number">3</span>, q % <span class="number">3</span>)).collect();
+<a href=#138 id=138 data-nosnippet>138</a>    <span class="kw">let </span><span class="kw-2">mut </span>out = Vec::with_capacity(<span class="number">12</span>);
+<a href=#139 id=139 data-nosnippet>139</a>    <span class="kw">for </span>a <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#140 id=140 data-nosnippet>140</a>        <span class="kw">for </span>b <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#141 id=141 data-nosnippet>141</a>            <span class="kw">let </span><span class="kw-2">mut </span>acc: <span class="prelude-ty">Option</span>&lt;A&gt; = <span class="prelude-val">None</span>;
+<a href=#142 id=142 data-nosnippet>142</a>            <span class="kw">for </span>cc <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#143 id=143 data-nosnippet>143</a>                <span class="kw">for </span>d <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#144 id=144 data-nosnippet>144</a>                    <span class="kw">let </span>term = <span class="kw-2">&amp;</span>rm[<span class="number">3 </span>* a + cc] * <span class="kw-2">&amp;</span>g[<span class="number">3 </span>* cc + d] * <span class="kw-2">&amp;</span>rm[<span class="number">3 </span>* d + b];
+<a href=#145 id=145 data-nosnippet>145</a>                    acc = <span class="prelude-val">Some</span>(<span class="kw">match </span>acc {
+<a href=#146 id=146 data-nosnippet>146</a>                        <span class="prelude-val">None </span>=&gt; term,
+<a href=#147 id=147 data-nosnippet>147</a>                        <span class="prelude-val">Some</span>(x) =&gt; x + term,
+<a href=#148 id=148 data-nosnippet>148</a>                    });
+<a href=#149 id=149 data-nosnippet>149</a>                }
+<a href=#150 id=150 data-nosnippet>150</a>            }
+<a href=#151 id=151 data-nosnippet>151</a>            out.push(acc.expect(<span class="string">"nine terms"</span>));
+<a href=#152 id=152 data-nosnippet>152</a>        }
+<a href=#153 id=153 data-nosnippet>153</a>    }
+<a href=#154 id=154 data-nosnippet>154</a>    <span class="kw">for </span>a <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#155 id=155 data-nosnippet>155</a>        out.push(<span class="kw-2">&amp;</span>rm[<span class="number">3 </span>* a] * <span class="kw-2">&amp;</span>g[<span class="number">9</span>] + <span class="kw-2">&amp;</span>rm[<span class="number">3 </span>* a + <span class="number">1</span>] * <span class="kw-2">&amp;</span>g[<span class="number">10</span>] + <span class="kw-2">&amp;</span>rm[<span class="number">3 </span>* a + <span class="number">2</span>] * <span class="kw-2">&amp;</span>g[<span class="number">11</span>]);
+<a href=#156 id=156 data-nosnippet>156</a>    }
+<a href=#157 id=157 data-nosnippet>157</a>    out
+<a href=#158 id=158 data-nosnippet>158</a>}
+<a href=#159 id=159 data-nosnippet>159</a>
+<a href=#160 id=160 data-nosnippet>160</a><span class="kw">impl </span>LazySolver3 {
+<a href=#161 id=161 data-nosnippet>161</a>    <span class="doccomment">/// The `Staging` cache applied to a record: evaluated, or left lazy for `Staging::Fusion`.
+<a href=#162 id=162 data-nosnippet>162</a>    </span><span class="kw">fn </span>staged3&lt;F: Fields&lt;Elem = S&gt;&gt;(<span class="kw-2">&amp;</span><span class="self">self</span>, x: F) -&gt; F {
+<a href=#163 id=163 data-nosnippet>163</a>        <span class="kw">if </span><span class="self">self</span>.staging == Staging::Fusion {
+<a href=#164 id=164 data-nosnippet>164</a>            x
+<a href=#165 id=165 data-nosnippet>165</a>        } <span class="kw">else </span>{
+<a href=#166 id=166 data-nosnippet>166</a>            x.cache()
+<a href=#167 id=167 data-nosnippet>167</a>        }
+<a href=#168 id=168 data-nosnippet>168</a>    }
+<a href=#169 id=169 data-nosnippet>169</a>
+<a href=#170 id=170 data-nosnippet>170</a>    <span class="doccomment">/// Switches the viscous terms on: the host geometry of the face passes (`grid`, `sym` the symmetry sides of the domain box) and the gas parameters.
+<a href=#171 id=171 data-nosnippet>171</a>    </span><span class="kw">pub fn </span>set_viscous3(<span class="kw-2">&amp;mut </span><span class="self">self</span>, grid: <span class="kw-2">&amp;</span>Grid3, v: Viscous, sym: <span class="kw-2">&amp;</span>SymSides, iso: <span class="prelude-ty">Option</span>&lt;IsoWall&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
+<a href=#172 id=172 data-nosnippet>172</a>        <span class="self">self</span>.compiled = <span class="prelude-val">None</span>;
+<a href=#173 id=173 data-nosnippet>173</a>        <span class="kw">let </span>solid: Vec&lt;bool&gt; = grid.part.iter().map(|<span class="kw-2">&amp;</span>p| p != <span class="kw">crate</span>::solver::three_d::grid::PART_FLUID).collect();
+<a href=#174 id=174 data-nosnippet>174</a>        <span class="self">self</span>.visc = <span class="prelude-val">Some</span>(VGeo3::new(<span class="kw-2">&amp;</span><span class="self">self</span>.ctx, grid, <span class="kw-2">&amp;</span>solid, sym, v, iso)<span class="question-mark">?</span>);
+<a href=#175 id=175 data-nosnippet>175</a>        <span class="prelude-val">Ok</span>(())
+<a href=#176 id=176 data-nosnippet>176</a>    }
+<a href=#177 id=177 data-nosnippet>177</a>
+<a href=#178 id=178 data-nosnippet>178</a>    <span class="doccomment">/// Pass 1 (`viscous::cell_pass`): the viscosity `mu(T)` and the Green-Gauss gradient `g = (1 / V) sum_faces phi_f S_f`, `phi_f = (phi_c + phi_neighbour) / 2`,
+<a href=#179 id=179 data-nosnippet>179</a>    /// of `(u, v, w, T)` of every fluid cell (zero in solid cells). `p` is the unpadded primitive record, `w` the padded one.
+<a href=#180 id=180 data-nosnippet>180</a>    </span><span class="kw">fn </span>viscous_cells3(<span class="kw-2">&amp;</span><span class="self">self</span>, vg: <span class="kw-2">&amp;</span>VGeo3, p: <span class="kw-2">&amp;</span>Rec3, w: <span class="kw-2">&amp;</span>Rec3) -&gt; VCell3 {
+<a href=#181 id=181 data-nosnippet>181</a>        <span class="kw">let </span>n = [<span class="self">self</span>.ni, <span class="self">self</span>.nj, <span class="self">self</span>.nk];
+<a href=#182 id=182 data-nosnippet>182</a>        <span class="kw">let </span>g = <span class="kw-2">&amp;</span><span class="self">self</span>.geo;
+<a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">let </span>v = vg.v;
+<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">let </span>t = temperature3(p);
+<a href=#185 id=185 data-nosnippet>185</a>        <span class="kw">let </span>mu = (<span class="kw-2">&amp;</span>t * t.sqrt()) * c(<span class="number">1.0 </span>+ v.sutherland) / (<span class="kw-2">&amp;</span>t + c(v.sutherland)) / c(v.re_c);
+<a href=#186 id=186 data-nosnippet>186</a>        <span class="kw">let </span>pc = phi3(p);
+<a href=#187 id=187 data-nosnippet>187</a>        <span class="kw">let </span><span class="kw-2">mut </span>acc: Vec&lt;<span class="prelude-ty">Option</span>&lt;A&gt;&gt; = <span class="macro">vec!</span>[<span class="prelude-val">None</span>; <span class="number">12</span>];
+<a href=#188 id=188 data-nosnippet>188</a>        <span class="kw">for </span>dir <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#189 id=189 data-nosnippet>189</a>            <span class="kw">let </span>(f, fg) = (<span class="kw-2">&amp;</span>vg.dir[dir], <span class="kw-2">&amp;</span>g.f[dir]);
+<a href=#190 id=190 data-nosnippet>190</a>            <span class="kw">let </span>(l, r) = vg.side_states3(w, dir, n);
+<a href=#191 id=191 data-nosnippet>191</a>            <span class="kw">let </span>(phl, phr) = (phi3(<span class="kw-2">&amp;</span>l), phi3(<span class="kw-2">&amp;</span>r));
+<a href=#192 id=192 data-nosnippet>192</a>            <span class="kw">let </span>(pc_lo, pc_hi) = (pad_edge3(<span class="kw-2">&amp;</span>pc, dir, <span class="number">1</span>, <span class="number">0</span>), pad_edge3(<span class="kw-2">&amp;</span>pc, dir, <span class="number">0</span>, <span class="number">1</span>));
+<a href=#193 id=193 data-nosnippet>193</a>            <span class="kw">let </span>na: Vec3 = std::array::from_fn(|a| <span class="kw-2">&amp;</span>fg.n[a] * <span class="kw-2">&amp;</span>fg.area);
+<a href=#194 id=194 data-nosnippet>194</a>            <span class="kw">for </span>m <span class="kw">in </span><span class="number">0</span>..<span class="number">4 </span>{
+<a href=#195 id=195 data-nosnippet>195</a>                <span class="comment">// the face value of the neighbour average, seen from the cell below (through its upper face) and from the cell above (through its lower face)
+<a href=#196 id=196 data-nosnippet>196</a>                </span><span class="kw">let </span>from_below = select(<span class="kw-2">&amp;</span>f.fc, c(<span class="number">0.5</span>) * (<span class="kw-2">&amp;</span>pc_lo[m] + <span class="kw-2">&amp;</span>phr[m]), c(<span class="number">0.0</span>));
+<a href=#197 id=197 data-nosnippet>197</a>                <span class="kw">let </span>from_above = select(<span class="kw-2">&amp;</span>f.fc, c(<span class="number">0.5</span>) * (<span class="kw-2">&amp;</span>pc_hi[m] + <span class="kw-2">&amp;</span>phl[m]), c(<span class="number">0.0</span>));
+<a href=#198 id=198 data-nosnippet>198</a>                <span class="kw">for </span>a <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#199 id=199 data-nosnippet>199</a>                    <span class="kw">let </span>term = (<span class="kw-2">&amp;</span>from_below * <span class="kw-2">&amp;</span>na[a]).slice(dir, <span class="number">1</span>..n[dir] + <span class="number">1</span>) - (<span class="kw-2">&amp;</span>from_above * <span class="kw-2">&amp;</span>na[a]).slice(dir, <span class="number">0</span>..n[dir]);
+<a href=#200 id=200 data-nosnippet>200</a>                    <span class="kw">let </span>q = <span class="number">3 </span>* m + a;
+<a href=#201 id=201 data-nosnippet>201</a>                    acc[q] = <span class="prelude-val">Some</span>(<span class="kw">match </span>acc[q].take() {
+<a href=#202 id=202 data-nosnippet>202</a>                        <span class="prelude-val">None </span>=&gt; term,
+<a href=#203 id=203 data-nosnippet>203</a>                        <span class="prelude-val">Some</span>(x) =&gt; x + term,
+<a href=#204 id=204 data-nosnippet>204</a>                    });
+<a href=#205 id=205 data-nosnippet>205</a>                }
+<a href=#206 id=206 data-nosnippet>206</a>            }
+<a href=#207 id=207 data-nosnippet>207</a>        }
+<a href=#208 id=208 data-nosnippet>208</a>        <span class="kw">let </span>grad: Grad12 = std::array::from_fn(|q| {
+<a href=#209 id=209 data-nosnippet>209</a>            <span class="kw">let </span>x = acc[q].take().expect(<span class="string">"six faces"</span>) * <span class="kw-2">&amp;</span>g.inv_v;
+<a href=#210 id=210 data-nosnippet>210</a>            <span class="kw">match </span><span class="kw-2">&amp;</span>g.fluid {
+<a href=#211 id=211 data-nosnippet>211</a>                <span class="prelude-val">Some</span>(fluid) =&gt; select(fluid, x, c(<span class="number">0.0</span>)),
+<a href=#212 id=212 data-nosnippet>212</a>                <span class="prelude-val">None </span>=&gt; x,
+<a href=#213 id=213 data-nosnippet>213</a>            }
+<a href=#214 id=214 data-nosnippet>214</a>        });
+<a href=#215 id=215 data-nosnippet>215</a>        VCell3 { grad: <span class="self">self</span>.staged3(grad), mu: <span class="self">self</span>.staged3(mu) }
+<a href=#216 id=216 data-nosnippet>216</a>    }
+<a href=#217 id=217 data-nosnippet>217</a>
+<a href=#218 id=218 data-nosnippet>218</a>    <span class="doccomment">/// Face viscosity and eddy viscosity (`viscous::face_mu3`): mean of the two sides, a ghost side taking its cell's values, wall-ghost eddy viscosity `2 mu_t,w - mu_t`,
+<a href=#219 id=219 data-nosnippet>219</a>    /// across an isothermal wall laminar `2 mu(T_w) - mu`. `cl`, `cr`: the cell sides of `[mu, mu_t, mu_t,w]`.
+<a href=#220 id=220 data-nosnippet>220</a>    </span><span class="kw">fn </span>face_mu3(<span class="kw-2">&amp;</span><span class="self">self</span>, vg: <span class="kw-2">&amp;</span>VGeo3, dir: usize, cl: <span class="kw-2">&amp;</span>[A; <span class="number">3</span>], cr: <span class="kw-2">&amp;</span>[A; <span class="number">3</span>]) -&gt; (A, A) {
+<a href=#221 id=221 data-nosnippet>221</a>        <span class="kw">let </span>f = <span class="kw-2">&amp;</span>vg.dir[dir];
+<a href=#222 id=222 data-nosnippet>222</a>        <span class="kw">let </span>mut_l = select(<span class="kw-2">&amp;</span>f.wall[<span class="number">0</span>], c(<span class="number">2.0</span>) * <span class="kw-2">&amp;</span>cl[<span class="number">2</span>] - <span class="kw-2">&amp;</span>cl[<span class="number">1</span>], <span class="kw-2">&amp;</span>cl[<span class="number">1</span>]);
+<a href=#223 id=223 data-nosnippet>223</a>        <span class="kw">let </span>mut_r = select(<span class="kw-2">&amp;</span>f.wall[<span class="number">1</span>], c(<span class="number">2.0</span>) * <span class="kw-2">&amp;</span>cr[<span class="number">2</span>] - <span class="kw-2">&amp;</span>cr[<span class="number">1</span>], <span class="kw-2">&amp;</span>cr[<span class="number">1</span>]);
+<a href=#224 id=224 data-nosnippet>224</a>        <span class="kw">let </span>mu_f = <span class="kw">match </span>vg.iso {
+<a href=#225 id=225 data-nosnippet>225</a>            <span class="prelude-val">None </span>=&gt; c(<span class="number">0.5</span>) * (<span class="kw-2">&amp;</span>cl[<span class="number">0</span>] + <span class="kw-2">&amp;</span>cr[<span class="number">0</span>]),
+<a href=#226 id=226 data-nosnippet>226</a>            <span class="prelude-val">Some</span>(i) =&gt; {
+<a href=#227 id=227 data-nosnippet>227</a>                <span class="kw">let </span>mu_l = select(<span class="kw-2">&amp;</span>f.wall[<span class="number">0</span>], c(<span class="number">2.0 </span>* i.mu_w) - <span class="kw-2">&amp;</span>cl[<span class="number">0</span>], <span class="kw-2">&amp;</span>cl[<span class="number">0</span>]);
+<a href=#228 id=228 data-nosnippet>228</a>                <span class="kw">let </span>mu_r = select(<span class="kw-2">&amp;</span>f.wall[<span class="number">1</span>], c(<span class="number">2.0 </span>* i.mu_w) - <span class="kw-2">&amp;</span>cr[<span class="number">0</span>], <span class="kw-2">&amp;</span>cr[<span class="number">0</span>]);
+<a href=#229 id=229 data-nosnippet>229</a>                c(<span class="number">0.5</span>) * (<span class="kw-2">&amp;</span>mu_l + <span class="kw-2">&amp;</span>mu_r)
+<a href=#230 id=230 data-nosnippet>230</a>            }
+<a href=#231 id=231 data-nosnippet>231</a>        };
+<a href=#232 id=232 data-nosnippet>232</a>        (mu_f, c(<span class="number">0.5</span>) * (<span class="kw-2">&amp;</span>mut_l + <span class="kw-2">&amp;</span>mut_r))
+<a href=#233 id=233 data-nosnippet>233</a>    }
+<a href=#234 id=234 data-nosnippet>234</a>
+<a href=#235 id=235 data-nosnippet>235</a>    <span class="doccomment">/// Pass 2 (`viscous::face_pass`): the viscous flux `Fv.n` of every face of the three families, as `[Fv_x, Fv_y, Fv_z, Fv_E]` (the mass component is zero),
+<a href=#236 id=236 data-nosnippet>236</a>    /// zero where the face carries no flux. `mu_t` is the eddy viscosity per cell, `wall_mut` the wall eddy viscosity `mu_t,w` per cell (`None`: smooth walls).
+<a href=#237 id=237 data-nosnippet>237</a>    </span><span class="kw">fn </span>viscous_fluxes3(<span class="kw-2">&amp;</span><span class="self">self</span>, vg: <span class="kw-2">&amp;</span>VGeo3, w: <span class="kw-2">&amp;</span>Rec3, cell: <span class="kw-2">&amp;</span>VCell3, mu_t: <span class="kw-2">&amp;</span>A, wall_mut: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>A&gt;) -&gt; [Vec4; <span class="number">3</span>] {
+<a href=#238 id=238 data-nosnippet>238</a>        <span class="kw">let </span>n = [<span class="self">self</span>.ni, <span class="self">self</span>.nj, <span class="self">self</span>.nk];
+<a href=#239 id=239 data-nosnippet>239</a>        <span class="kw">let </span>g = <span class="kw-2">&amp;</span><span class="self">self</span>.geo;
+<a href=#240 id=240 data-nosnippet>240</a>        <span class="kw">let </span>zero = <span class="kw-2">&amp;</span>cell.mu * c(<span class="number">0.0</span>);
+<a href=#241 id=241 data-nosnippet>241</a>        <span class="kw">let </span>scal: [A; <span class="number">3</span>] = [cell.mu.clone(), mu_t.clone(), wall_mut.cloned().unwrap_or(zero)];
+<a href=#242 id=242 data-nosnippet>242</a>        std::array::from_fn(|dir| {
+<a href=#243 id=243 data-nosnippet>243</a>            <span class="kw">let </span>(f, fg) = (<span class="kw-2">&amp;</span>vg.dir[dir], <span class="kw-2">&amp;</span>g.f[dir]);
+<a href=#244 id=244 data-nosnippet>244</a>            <span class="kw">let </span>(l, r) = vg.side_states3(w, dir, n);
+<a href=#245 id=245 data-nosnippet>245</a>            <span class="kw">let </span>(sl, sr) = vg.cell_sides3(<span class="kw-2">&amp;</span>scal, dir);
+<a href=#246 id=246 data-nosnippet>246</a>            <span class="kw">let </span>(gl, gr) = vg.cell_sides3(<span class="kw-2">&amp;</span>cell.grad, dir);
+<a href=#247 id=247 data-nosnippet>247</a>            <span class="kw">let </span>(<span class="kw-2">mut </span>gl, <span class="kw-2">mut </span>gr): (Vec&lt;A&gt;, Vec&lt;A&gt;) = (gl.to_vec(), gr.to_vec());
+<a href=#248 id=248 data-nosnippet>248</a>            <span class="comment">// a ghost across a symmetry plane carries the reflected gradient of its cell
+<a href=#249 id=249 data-nosnippet>249</a>            </span><span class="kw">if </span>vg.sym[<span class="number">2 </span>* dir] {
+<a href=#250 id=250 data-nosnippet>250</a>                <span class="kw">let </span>nl: Vec3 = std::array::from_fn(|a| fg.n[a].slice(dir, <span class="number">0</span>..<span class="number">1</span>));
+<a href=#251 id=251 data-nosnippet>251</a>                <span class="kw">let </span>slab: Vec&lt;A&gt; = gl.iter().map(|x| x.slice(dir, <span class="number">0</span>..<span class="number">1</span>)).collect();
+<a href=#252 id=252 data-nosnippet>252</a>                <span class="kw">for </span>(q, x) <span class="kw">in </span>reflect_grad3(<span class="kw-2">&amp;</span>slab, <span class="kw-2">&amp;</span>nl).into_iter().enumerate() {
+<a href=#253 id=253 data-nosnippet>253</a>                    gl[q].slice_mut(dir, <span class="number">0</span>..<span class="number">1</span>).assign(x).expect(<span class="string">"symmetry slab assign: shapes fixed by the grid"</span>);
+<a href=#254 id=254 data-nosnippet>254</a>                }
+<a href=#255 id=255 data-nosnippet>255</a>            }
+<a href=#256 id=256 data-nosnippet>256</a>            <span class="kw">if </span>vg.sym[<span class="number">2 </span>* dir + <span class="number">1</span>] {
+<a href=#257 id=257 data-nosnippet>257</a>                <span class="kw">let </span>nu: Vec3 = std::array::from_fn(|a| fg.n[a].slice(dir, n[dir]..n[dir] + <span class="number">1</span>));
+<a href=#258 id=258 data-nosnippet>258</a>                <span class="kw">let </span>slab: Vec&lt;A&gt; = gr.iter().map(|x| x.slice(dir, n[dir]..n[dir] + <span class="number">1</span>)).collect();
+<a href=#259 id=259 data-nosnippet>259</a>                <span class="kw">for </span>(q, x) <span class="kw">in </span>reflect_grad3(<span class="kw-2">&amp;</span>slab, <span class="kw-2">&amp;</span>nu).into_iter().enumerate() {
+<a href=#260 id=260 data-nosnippet>260</a>                    gr[q].slice_mut(dir, n[dir]..n[dir] + <span class="number">1</span>).assign(x).expect(<span class="string">"symmetry slab assign: shapes fixed by the grid"</span>);
+<a href=#261 id=261 data-nosnippet>261</a>                }
+<a href=#262 id=262 data-nosnippet>262</a>            }
+<a href=#263 id=263 data-nosnippet>263</a>            <span class="kw">let </span>(pl, pr) = (phi3(<span class="kw-2">&amp;</span>l), phi3(<span class="kw-2">&amp;</span>r));
+<a href=#264 id=264 data-nosnippet>264</a>            <span class="comment">// the corrected face gradient `gbar + ((phi_R - phi_L) / d - gbar . e) e` of (u, v, w, T)
+<a href=#265 id=265 data-nosnippet>265</a>            </span><span class="kw">let </span><span class="kw-2">mut </span>gf: Vec&lt;A&gt; = Vec::with_capacity(<span class="number">12</span>);
+<a href=#266 id=266 data-nosnippet>266</a>            <span class="kw">for </span>m <span class="kw">in </span><span class="number">0</span>..<span class="number">4 </span>{
+<a href=#267 id=267 data-nosnippet>267</a>                <span class="kw">let </span>gb: [A; <span class="number">3</span>] = std::array::from_fn(|a| c(<span class="number">0.5</span>) * (<span class="kw-2">&amp;</span>gl[<span class="number">3 </span>* m + a] + <span class="kw-2">&amp;</span>gr[<span class="number">3 </span>* m + a]));
+<a href=#268 id=268 data-nosnippet>268</a>                <span class="kw">let </span>corr = (<span class="kw-2">&amp;</span>pr[m] - <span class="kw-2">&amp;</span>pl[m]) * <span class="kw-2">&amp;</span>f.inv_d - (<span class="kw-2">&amp;</span>gb[<span class="number">0</span>] * <span class="kw-2">&amp;</span>f.e[<span class="number">0</span>] + <span class="kw-2">&amp;</span>gb[<span class="number">1</span>] * <span class="kw-2">&amp;</span>f.e[<span class="number">1</span>] + <span class="kw-2">&amp;</span>gb[<span class="number">2</span>] * <span class="kw-2">&amp;</span>f.e[<span class="number">2</span>]);
+<a href=#269 id=269 data-nosnippet>269</a>                <span class="kw">for </span>a <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#270 id=270 data-nosnippet>270</a>                    gf.push(<span class="kw-2">&amp;</span>gb[a] + <span class="kw-2">&amp;</span>corr * <span class="kw-2">&amp;</span>f.e[a]);
+<a href=#271 id=271 data-nosnippet>271</a>                }
+<a href=#272 id=272 data-nosnippet>272</a>            }
+<a href=#273 id=273 data-nosnippet>273</a>            <span class="kw">let </span>(mu_f, mut_f) = <span class="self">self</span>.face_mu3(vg, dir, <span class="kw-2">&amp;</span>[sl[<span class="number">0</span>].clone(), sl[<span class="number">1</span>].clone(), sl[<span class="number">2</span>].clone()], <span class="kw-2">&amp;</span>[sr[<span class="number">0</span>].clone(), sr[<span class="number">1</span>].clone(), sr[<span class="number">2</span>].clone()]);
+<a href=#274 id=274 data-nosnippet>274</a>            <span class="kw">let </span>uf: [A; <span class="number">3</span>] = std::array::from_fn(|a| c(<span class="number">0.5</span>) * (<span class="kw-2">&amp;</span>l[<span class="number">1 </span>+ a] + <span class="kw-2">&amp;</span>r[<span class="number">1 </span>+ a]));
+<a href=#275 id=275 data-nosnippet>275</a>            <span class="kw">let </span>div = <span class="kw-2">&amp;</span>gf[<span class="number">0</span>] + <span class="kw-2">&amp;</span>gf[<span class="number">4</span>] + <span class="kw-2">&amp;</span>gf[<span class="number">8</span>];
+<a href=#276 id=276 data-nosnippet>276</a>            <span class="kw">let </span>mue = <span class="kw-2">&amp;</span>mu_f + <span class="kw-2">&amp;</span>mut_f;
+<a href=#277 id=277 data-nosnippet>277</a>            <span class="kw">let </span>kappa = (<span class="kw-2">&amp;</span>mu_f / c(PRANDTL) + <span class="kw-2">&amp;</span>mut_f / c(PRANDTL_T)) / c(GAMMA - <span class="number">1.0</span>);
+<a href=#278 id=278 data-nosnippet>278</a>            <span class="kw">let </span>t: [A; <span class="number">3</span>] = std::array::from_fn(|a| {
+<a href=#279 id=279 data-nosnippet>279</a>                <span class="kw">let </span>tau = |b: usize| {
+<a href=#280 id=280 data-nosnippet>280</a>                    <span class="kw">let </span>sym = <span class="kw-2">&amp;</span>gf[<span class="number">3 </span>* a + b] + <span class="kw-2">&amp;</span>gf[<span class="number">3 </span>* b + a];
+<a href=#281 id=281 data-nosnippet>281</a>                    <span class="kw-2">&amp;</span>mue * <span class="kw">if </span>a == b { sym - c(<span class="number">2.0 </span>/ <span class="number">3.0</span>) * <span class="kw-2">&amp;</span>div } <span class="kw">else </span>{ sym }
+<a href=#282 id=282 data-nosnippet>282</a>                };
+<a href=#283 id=283 data-nosnippet>283</a>                tau(<span class="number">0</span>) * <span class="kw-2">&amp;</span>fg.n[<span class="number">0</span>] + tau(<span class="number">1</span>) * <span class="kw-2">&amp;</span>fg.n[<span class="number">1</span>] + tau(<span class="number">2</span>) * <span class="kw-2">&amp;</span>fg.n[<span class="number">2</span>]
+<a href=#284 id=284 data-nosnippet>284</a>            });
+<a href=#285 id=285 data-nosnippet>285</a>            <span class="kw">let </span>heat = <span class="kw-2">&amp;</span>kappa * (<span class="kw-2">&amp;</span>gf[<span class="number">9</span>] * <span class="kw-2">&amp;</span>fg.n[<span class="number">0</span>] + <span class="kw-2">&amp;</span>gf[<span class="number">10</span>] * <span class="kw-2">&amp;</span>fg.n[<span class="number">1</span>] + <span class="kw-2">&amp;</span>gf[<span class="number">11</span>] * <span class="kw-2">&amp;</span>fg.n[<span class="number">2</span>]);
+<a href=#286 id=286 data-nosnippet>286</a>            <span class="kw">let </span>energy = <span class="kw-2">&amp;</span>uf[<span class="number">0</span>] * <span class="kw-2">&amp;</span>t[<span class="number">0</span>] + <span class="kw-2">&amp;</span>uf[<span class="number">1</span>] * <span class="kw-2">&amp;</span>t[<span class="number">1</span>] + <span class="kw-2">&amp;</span>uf[<span class="number">2</span>] * <span class="kw-2">&amp;</span>t[<span class="number">2</span>] + heat;
+<a href=#287 id=287 data-nosnippet>287</a>            <span class="kw">let </span>[t0, t1, t2] = t;
+<a href=#288 id=288 data-nosnippet>288</a>            <span class="kw">let </span>zero = |x: A| select(<span class="kw-2">&amp;</span>f.flux, x, c(<span class="number">0.0</span>));
+<a href=#289 id=289 data-nosnippet>289</a>            [zero(t0), zero(t1), zero(t2), zero(energy)]
+<a href=#290 id=290 data-nosnippet>290</a>        })
+<a href=#291 id=291 data-nosnippet>291</a>    }
+<a href=#292 id=292 data-nosnippet>292</a>
+<a href=#293 id=293 data-nosnippet>293</a>    <span class="doccomment">/// The viscous part of the residual `dU/dt += (1 / V) sum_faces +-(Fv.n) A` of the momentum and energy (`viscous::add_viscous_residual`; zero in solid cells
+<a href=#294 id=294 data-nosnippet>294</a>    /// because `1 / V` is zero there).
+<a href=#295 id=295 data-nosnippet>295</a>    </span><span class="kw">fn </span>viscous_residual3(<span class="kw-2">&amp;</span><span class="self">self</span>, fv: <span class="kw-2">&amp;</span>[Vec4; <span class="number">3</span>]) -&gt; Vec4 {
+<a href=#296 id=296 data-nosnippet>296</a>        <span class="kw">let </span>n = [<span class="self">self</span>.ni, <span class="self">self</span>.nj, <span class="self">self</span>.nk];
+<a href=#297 id=297 data-nosnippet>297</a>        <span class="kw">let </span>g = <span class="kw-2">&amp;</span><span class="self">self</span>.geo;
+<a href=#298 id=298 data-nosnippet>298</a>        std::array::from_fn(|q| {
+<a href=#299 id=299 data-nosnippet>299</a>            <span class="kw">let </span><span class="kw-2">mut </span>acc: <span class="prelude-ty">Option</span>&lt;A&gt; = <span class="prelude-val">None</span>;
+<a href=#300 id=300 data-nosnippet>300</a>            <span class="kw">for </span>dir <span class="kw">in </span><span class="number">0</span>..<span class="number">3 </span>{
+<a href=#301 id=301 data-nosnippet>301</a>                <span class="kw">let </span>area = <span class="kw-2">&amp;</span>g.f[dir].area;
+<a href=#302 id=302 data-nosnippet>302</a>                <span class="kw">let </span>flux = <span class="kw-2">&amp;</span>fv[dir][q] * area;
+<a href=#303 id=303 data-nosnippet>303</a>                <span class="kw">let </span>term = flux.slice(dir, <span class="number">1</span>..n[dir] + <span class="number">1</span>) - flux.slice(dir, <span class="number">0</span>..n[dir]);
+<a href=#304 id=304 data-nosnippet>304</a>                acc = <span class="prelude-val">Some</span>(<span class="kw">match </span>acc {
+<a href=#305 id=305 data-nosnippet>305</a>                    <span class="prelude-val">None </span>=&gt; term,
+<a href=#306 id=306 data-nosnippet>306</a>                    <span class="prelude-val">Some</span>(x) =&gt; x + term,
+<a href=#307 id=307 data-nosnippet>307</a>                });
+<a href=#308 id=308 data-nosnippet>308</a>            }
+<a href=#309 id=309 data-nosnippet>309</a>            acc.expect(<span class="string">"three directions"</span>) * <span class="kw-2">&amp;</span>g.inv_v
+<a href=#310 id=310 data-nosnippet>310</a>        })
+<a href=#311 id=311 data-nosnippet>311</a>    }
+<a href=#312 id=312 data-nosnippet>312</a>
+<a href=#313 id=313 data-nosnippet>313</a>    <span class="doccomment">/// The face flux of a viscous run, `F - Fv` componentwise (the mass component is the inviscid one).
+<a href=#314 id=314 data-nosnippet>314</a>    </span><span class="kw">fn </span>total_flux3(f: <span class="kw-2">&amp;</span>Rec3, fv: <span class="kw-2">&amp;</span>Vec4) -&gt; Rec3 {
+<a href=#315 id=315 data-nosnippet>315</a>        [f[<span class="number">0</span>].clone(), <span class="kw-2">&amp;</span>f[<span class="number">1</span>] - <span class="kw-2">&amp;</span>fv[<span class="number">0</span>], <span class="kw-2">&amp;</span>f[<span class="number">2</span>] - <span class="kw-2">&amp;</span>fv[<span class="number">1</span>], <span class="kw-2">&amp;</span>f[<span class="number">3</span>] - <span class="kw-2">&amp;</span>fv[<span class="number">2</span>], <span class="kw-2">&amp;</span>f[<span class="number">4</span>] - <span class="kw-2">&amp;</span>fv[<span class="number">3</span>]]
+<a href=#316 id=316 data-nosnippet>316</a>    }
+<a href=#317 id=317 data-nosnippet>317</a>
+<a href=#318 id=318 data-nosnippet>318</a>    <span class="doccomment">/// `2 lv A_f^2 / V` per direction, `lv = gamma (mu / PRANDTL + mu_t / PRANDTL_T) / rho`, `A_f` the mean area of the two faces of the direction
+<a href=#319 id=319 data-nosnippet>319</a>    /// (`viscous::diffusion_rates`).
+<a href=#320 id=320 data-nosnippet>320</a>    </span><span class="kw">fn </span>diffusion_rates3(<span class="kw-2">&amp;</span><span class="self">self</span>, cell: <span class="kw-2">&amp;</span>VCell3, mu_t: <span class="kw-2">&amp;</span>A, rho: <span class="kw-2">&amp;</span>A) -&gt; [A; <span class="number">3</span>] {
+<a href=#321 id=321 data-nosnippet>321</a>        <span class="kw">let </span>n = [<span class="self">self</span>.ni, <span class="self">self</span>.nj, <span class="self">self</span>.nk];
+<a href=#322 id=322 data-nosnippet>322</a>        <span class="kw">let </span>g = <span class="kw-2">&amp;</span><span class="self">self</span>.geo;
+<a href=#323 id=323 data-nosnippet>323</a>        <span class="kw">let </span>lv = c(GAMMA) * (<span class="kw-2">&amp;</span>cell.mu / c(PRANDTL) + mu_t / c(PRANDTL_T)) / rho;
+<a href=#324 id=324 data-nosnippet>324</a>        std::array::from_fn(|dir| {
+<a href=#325 id=325 data-nosnippet>325</a>            <span class="kw">let </span>area = c(<span class="number">0.5</span>) * (g.f[dir].area.slice(dir, <span class="number">0</span>..n[dir]) + g.f[dir].area.slice(dir, <span class="number">1</span>..n[dir] + <span class="number">1</span>));
+<a href=#326 id=326 data-nosnippet>326</a>            c(<span class="number">2.0</span>) * <span class="kw-2">&amp;</span>lv * <span class="kw-2">&amp;</span>area * <span class="kw-2">&amp;</span>area / <span class="kw-2">&amp;</span>g.vol
+<a href=#327 id=327 data-nosnippet>327</a>        })
+<a href=#328 id=328 data-nosnippet>328</a>    }
+<a href=#329 id=329 data-nosnippet>329</a>
+<a href=#330 id=330 data-nosnippet>330</a>    <span class="doccomment">/// The diffusive spectral radius `lam = gamma (mu_f / PRANDTL + mu_t,f / PRANDTL_T) / (rho_f |d|)` of every face of the three families, zero where the face
+<a href=#331 id=331 data-nosnippet>331</a>    /// carries no flux (`viscous::lambda_pass`).
+<a href=#332 id=332 data-nosnippet>332</a>    </span><span class="kw">fn </span>lambda_pass3(<span class="kw-2">&amp;</span><span class="self">self</span>, vg: <span class="kw-2">&amp;</span>VGeo3, w: <span class="kw-2">&amp;</span>Rec3, cell: <span class="kw-2">&amp;</span>VCell3, mu_t: <span class="kw-2">&amp;</span>A, wall_mut: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>A&gt;) -&gt; [A; <span class="number">3</span>] {
+<a href=#333 id=333 data-nosnippet>333</a>        <span class="kw">let </span>n = [<span class="self">self</span>.ni, <span class="self">self</span>.nj, <span class="self">self</span>.nk];
+<a href=#334 id=334 data-nosnippet>334</a>        <span class="kw">let </span>zero = <span class="kw-2">&amp;</span>cell.mu * c(<span class="number">0.0</span>);
+<a href=#335 id=335 data-nosnippet>335</a>        <span class="kw">let </span>scal: [A; <span class="number">3</span>] = [cell.mu.clone(), mu_t.clone(), wall_mut.cloned().unwrap_or(zero)];
+<a href=#336 id=336 data-nosnippet>336</a>        std::array::from_fn(|dir| {
+<a href=#337 id=337 data-nosnippet>337</a>            <span class="kw">let </span>f = <span class="kw-2">&amp;</span>vg.dir[dir];
+<a href=#338 id=338 data-nosnippet>338</a>            <span class="kw">let </span>(l, r) = vg.side_states3(w, dir, n);
+<a href=#339 id=339 data-nosnippet>339</a>            <span class="kw">let </span>(sl, sr) = vg.cell_sides3(<span class="kw-2">&amp;</span>scal, dir);
+<a href=#340 id=340 data-nosnippet>340</a>            <span class="kw">let </span>(mu_f, mut_f) = <span class="self">self</span>.face_mu3(vg, dir, <span class="kw-2">&amp;</span>sl, <span class="kw-2">&amp;</span>sr);
+<a href=#341 id=341 data-nosnippet>341</a>            <span class="kw">let </span>rho_f = c(<span class="number">0.5</span>) * (<span class="kw-2">&amp;</span>l[<span class="number">0</span>] + <span class="kw-2">&amp;</span>r[<span class="number">0</span>]);
+<a href=#342 id=342 data-nosnippet>342</a>            <span class="kw">let </span>lam = c(GAMMA) * (<span class="kw-2">&amp;</span>mu_f / c(PRANDTL) + <span class="kw-2">&amp;</span>mut_f / c(PRANDTL_T)) / <span class="kw-2">&amp;</span>rho_f * <span class="kw-2">&amp;</span>f.inv_d;
+<a href=#343 id=343 data-nosnippet>343</a>            <span class="comment">// an isothermal wall face conducts with the ghost `T_g = 2 T_w - T`: twice the derivative of an interior face (`viscous::face_lambda3`)
+<a href=#344 id=344 data-nosnippet>344</a>            </span><span class="kw">let </span>lam = <span class="kw">if </span>vg.iso.is_some() { select(<span class="kw-2">&amp;</span>f.noslip, c(<span class="number">2.0</span>) * <span class="kw-2">&amp;</span>lam, lam) } <span class="kw">else </span>{ lam };
+<a href=#345 id=345 data-nosnippet>345</a>            select(<span class="kw-2">&amp;</span>f.flux, lam, c(<span class="number">0.0</span>))
+<a href=#346 id=346 data-nosnippet>346</a>        })
+<a href=#347 id=347 data-nosnippet>347</a>    }
+<a href=#348 id=348 data-nosnippet>348</a>}
+<a href=#349 id=349 data-nosnippet>349</a>
+<a href=#350 id=350 data-nosnippet>350</a><span class="doccomment">/// Device arrays of the viscous wall tractions of one face family: the faces (flat index `q` of the family) with their weight `-sigma area` (so that the force on
+<a href=#351 id=351 data-nosnippet>351</a>/// the wall is `Fv.n[1..4] * weight`), the abscissa of the centroid and the class masks.
+<a href=#352 id=352 data-nosnippet>352</a></span><span class="kw">struct </span>TractionFam3 {
+<a href=#353 id=353 data-nosnippet>353</a>    idx: Array&lt;u32&gt;,
+<a href=#354 id=354 data-nosnippet>354</a>    wa: A,
+<a href=#355 id=355 data-nosnippet>355</a>    cx: A,
+<a href=#356 id=356 data-nosnippet>356</a>    class: Vec&lt;Array&lt;bool&gt;&gt;,
+<a href=#357 id=357 data-nosnippet>357</a>}
+<a href=#358 id=358 data-nosnippet>358</a>
+<a href=#359 id=359 data-nosnippet>359</a><span class="doccomment">/// The no-slip faces of the viscous force reduction (see [`LazySolver3::set_traction_faces`]).
+<a href=#360 id=360 data-nosnippet>360</a></span><span class="kw">struct </span>TractionGeo3 {
+<a href=#361 id=361 data-nosnippet>361</a>    fam: [<span class="prelude-ty">Option</span>&lt;TractionFam3&gt;; <span class="number">3</span>],
+<a href=#362 id=362 data-nosnippet>362</a>    n_classes: usize,
+<a href=#363 id=363 data-nosnippet>363</a>}
+<a href=#364 id=364 data-nosnippet>364</a>
+<a href=#365 id=365 data-nosnippet>365</a><span class="kw">impl </span>LazySolver3 {
+<a href=#366 id=366 data-nosnippet>366</a>    <span class="doccomment">/// Uploads the no-slip faces of the viscous force integration (`bowshock_cfd::solver::gpu::TractionFace3`, as `viscous::wall_tractions` finds them) for `n_classes` classes.
+<a href=#367 id=367 data-nosnippet>367</a>    </span><span class="kw">pub fn </span>set_traction_faces(<span class="kw-2">&amp;mut </span><span class="self">self</span>, faces: <span class="kw-2">&amp;</span>[<span class="kw">crate</span>::solver::gpu::TractionFace3], n_classes: usize) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
+<a href=#368 id=368 data-nosnippet>368</a>        <span class="kw">let </span>ctx = <span class="kw-2">&amp;</span><span class="self">self</span>.ctx;
+<a href=#369 id=369 data-nosnippet>369</a>        <span class="kw">let </span><span class="kw-2">mut </span>fam: [<span class="prelude-ty">Option</span>&lt;TractionFam3&gt;; <span class="number">3</span>] = [<span class="prelude-val">None</span>, <span class="prelude-val">None</span>, <span class="prelude-val">None</span>];
+<a href=#370 id=370 data-nosnippet>370</a>        <span class="kw">for </span>(dir, slot) <span class="kw">in </span>fam.iter_mut().enumerate() {
+<a href=#371 id=371 data-nosnippet>371</a>            <span class="kw">let </span>list: Vec&lt;<span class="kw-2">&amp;</span><span class="kw">crate</span>::solver::gpu::TractionFace3&gt; = faces.iter().filter(|f| f.dir == dir).collect();
+<a href=#372 id=372 data-nosnippet>372</a>            <span class="kw">if </span>list.is_empty() {
+<a href=#373 id=373 data-nosnippet>373</a>                <span class="kw">continue</span>;
+<a href=#374 id=374 data-nosnippet>374</a>            }
+<a href=#375 id=375 data-nosnippet>375</a>            <span class="kw">let </span>n = list.len();
+<a href=#376 id=376 data-nosnippet>376</a>            <span class="kw">let </span>idx: Vec&lt;u32&gt; = list.iter().map(|f| f.q <span class="kw">as </span>u32).collect();
+<a href=#377 id=377 data-nosnippet>377</a>            <span class="kw">let </span>class = (<span class="number">0</span>..n_classes)
+<a href=#378 id=378 data-nosnippet>378</a>                .map(|cl| Array::from_slice_on(ctx, <span class="kw-2">&amp;</span>list.iter().map(|f| f.class == cl).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(), [n]))
+<a href=#379 id=379 data-nosnippet>379</a>                .collect::&lt;<span class="prelude-ty">Result</span>&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;&gt;()<span class="question-mark">?</span>;
+<a href=#380 id=380 data-nosnippet>380</a>            <span class="kw-2">*</span>slot = <span class="prelude-val">Some</span>(TractionFam3 {
+<a href=#381 id=381 data-nosnippet>381</a>                idx: Array::from_slice_on(ctx, <span class="kw-2">&amp;</span>idx, [n])<span class="question-mark">?</span>,
+<a href=#382 id=382 data-nosnippet>382</a>                wa: up(ctx, <span class="kw-2">&amp;</span>list.iter().map(|f| -f.sigma * f.area).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(), [n])<span class="question-mark">?</span>,
+<a href=#383 id=383 data-nosnippet>383</a>                cx: up(ctx, <span class="kw-2">&amp;</span>list.iter().map(|f| f.cx).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(), [n])<span class="question-mark">?</span>,
+<a href=#384 id=384 data-nosnippet>384</a>                class,
+<a href=#385 id=385 data-nosnippet>385</a>            });
+<a href=#386 id=386 data-nosnippet>386</a>        }
+<a href=#387 id=387 data-nosnippet>387</a>        <span class="self">self</span>.traction = <span class="prelude-val">Some</span>(TractionGeo3 { fam, n_classes });
+<a href=#388 id=388 data-nosnippet>388</a>        <span class="prelude-val">Ok</span>(())
+<a href=#389 id=389 data-nosnippet>389</a>    }
+<a href=#390 id=390 data-nosnippet>390</a>
+<a href=#391 id=391 data-nosnippet>391</a>    <span class="doccomment">/// The viscous force on the body by class, `[Fx, Fz, Mz]` as in `wall_forces`, reduced on the device from the face fluxes `fv` of [`LazySolver3::viscous_fluxes3`]
+<a href=#392 id=392 data-nosnippet>392</a>    /// (`tau = -sigma Fv.n[1..4]`, `viscous::wall_tractions`); one download of `3 n_classes` numbers.
+<a href=#393 id=393 data-nosnippet>393</a>    </span><span class="kw">fn </span>wall_tractions3(<span class="kw-2">&amp;</span><span class="self">self</span>, fv: <span class="kw-2">&amp;</span>[Vec4; <span class="number">3</span>]) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;[f64; <span class="number">3</span>]&gt;&gt; {
+<a href=#394 id=394 data-nosnippet>394</a>        <span class="kw">let </span>tg = <span class="self">self</span>.traction.as_ref().ok_or_else(|| luma::LumaError::Unsupported(<span class="string">"traction faces are not set"</span>.into()))<span class="question-mark">?</span>;
+<a href=#395 id=395 data-nosnippet>395</a>        <span class="kw">let </span><span class="kw-2">mut </span>total: <span class="prelude-ty">Option</span>&lt;A&gt; = <span class="prelude-val">None</span>;
+<a href=#396 id=396 data-nosnippet>396</a>        <span class="kw">for </span>(dir, slot) <span class="kw">in </span>tg.fam.iter().enumerate() {
+<a href=#397 id=397 data-nosnippet>397</a>            <span class="kw">let </span><span class="prelude-val">Some</span>(f) = slot <span class="kw">else </span>{ <span class="kw">continue </span>};
+<a href=#398 id=398 data-nosnippet>398</a>            <span class="kw">let </span>fx = fv[dir][<span class="number">0</span>].take(<span class="kw-2">&amp;</span>f.idx) * <span class="kw-2">&amp;</span>f.wa;
+<a href=#399 id=399 data-nosnippet>399</a>            <span class="kw">let </span>fz = fv[dir][<span class="number">2</span>].take(<span class="kw-2">&amp;</span>f.idx) * <span class="kw-2">&amp;</span>f.wa;
+<a href=#400 id=400 data-nosnippet>400</a>            <span class="kw">let </span>mz = <span class="kw-2">&amp;</span>fz * <span class="kw-2">&amp;</span>f.cx;
+<a href=#401 id=401 data-nosnippet>401</a>            <span class="kw">let </span>sums: Vec&lt;A&gt; = f.class.iter().flat_map(|m| [fx.sum_where(m).reshape([<span class="number">1</span>]), fz.sum_where(m).reshape([<span class="number">1</span>]), mz.sum_where(m).reshape([<span class="number">1</span>])]).collect();
+<a href=#402 id=402 data-nosnippet>402</a>            <span class="kw">if </span>sums.is_empty() {
+<a href=#403 id=403 data-nosnippet>403</a>                <span class="kw">continue</span>;
+<a href=#404 id=404 data-nosnippet>404</a>            }
+<a href=#405 id=405 data-nosnippet>405</a>            <span class="kw">let </span>s = luma::concat_slice(<span class="number">0</span>, <span class="kw-2">&amp;</span>sums);
+<a href=#406 id=406 data-nosnippet>406</a>            total = <span class="prelude-val">Some</span>(<span class="kw">match </span>total {
+<a href=#407 id=407 data-nosnippet>407</a>                <span class="prelude-val">None </span>=&gt; s,
+<a href=#408 id=408 data-nosnippet>408</a>                <span class="prelude-val">Some</span>(t) =&gt; t + s,
+<a href=#409 id=409 data-nosnippet>409</a>            });
+<a href=#410 id=410 data-nosnippet>410</a>        }
+<a href=#411 id=411 data-nosnippet>411</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(total) = total <span class="kw">else </span>{ <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="macro">vec!</span>[[<span class="number">0.0</span>; <span class="number">3</span>]; tg.n_classes]) };
+<a href=#412 id=412 data-nosnippet>412</a>        <span class="prelude-val">Ok</span>(to_f64(<span class="kw-2">&amp;</span>total)<span class="question-mark">?</span>.chunks(<span class="number">3</span>).map(|t| [t[<span class="number">0</span>], t[<span class="number">1</span>], t[<span class="number">2</span>]]).collect())
+<a href=#413 id=413 data-nosnippet>413</a>    }
+<a href=#414 id=414 data-nosnippet>414</a>
+<a href=#415 id=415 data-nosnippet>415</a>    <span class="doccomment">/// Runs the viscous kernels on a padded primitive state of the host (`w`: `(ni + 4) (nj + 4) (nk + 4)` states in the layout of `pidx3`; `mu_t` per cell, the
+<a href=#416 id=416 data-nosnippet>416</a>    /// wall eddy viscosity per cell `wall_mut` or `None`) and returns everything they produce, downloaded: the kernel-level comparison with the CPU `viscous`.
+<a href=#417 id=417 data-nosnippet>417</a>    </span><span class="kw">pub fn </span>viscous_probe3(<span class="kw-2">&amp;</span><span class="self">self</span>, w_host: <span class="kw-2">&amp;</span>[<span class="kw">crate</span>::solver::three_d::gas::Prim3], mu_t: <span class="kw-2">&amp;</span>[f64], wall_mut: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>[f64]&gt;) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="kw">crate</span>::solver::gpu::VisProbe&gt; {
+<a href=#418 id=418 data-nosnippet>418</a>        <span class="kw">let </span>vg = <span class="self">self</span>.visc.as_ref().ok_or_else(|| luma::LumaError::Unsupported(<span class="string">"viscous terms are not set"</span>.into()))<span class="question-mark">?</span>;
+<a href=#419 id=419 data-nosnippet>419</a>        <span class="kw">let </span>(ni, nj, nk) = (<span class="self">self</span>.ni, <span class="self">self</span>.nj, <span class="self">self</span>.nk);
+<a href=#420 id=420 data-nosnippet>420</a>        <span class="kw">let </span>shape = [ni + <span class="number">4</span>, nj + <span class="number">4</span>, nk + <span class="number">4</span>];
+<a href=#421 id=421 data-nosnippet>421</a>        <span class="kw">let </span>comp = |q: usize| up(<span class="kw-2">&amp;</span><span class="self">self</span>.ctx, <span class="kw-2">&amp;</span>w_host.iter().map(|x| x[q]).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(), shape);
+<a href=#422 id=422 data-nosnippet>422</a>        <span class="kw">let </span>w: Rec3 = [comp(<span class="number">0</span>)<span class="question-mark">?</span>, comp(<span class="number">1</span>)<span class="question-mark">?</span>, comp(<span class="number">2</span>)<span class="question-mark">?</span>, comp(<span class="number">3</span>)<span class="question-mark">?</span>, comp(<span class="number">4</span>)<span class="question-mark">?</span>];
+<a href=#423 id=423 data-nosnippet>423</a>        <span class="kw">let </span>p: Rec3 = rec3(|q| w[q].slice(<span class="number">0</span>, <span class="number">2</span>..ni + <span class="number">2</span>).slice(<span class="number">1</span>, <span class="number">2</span>..nj + <span class="number">2</span>).slice(<span class="number">2</span>, <span class="number">2</span>..nk + <span class="number">2</span>));
+<a href=#424 id=424 data-nosnippet>424</a>        <span class="kw">let </span>cell_shape = [ni, nj, nk];
+<a href=#425 id=425 data-nosnippet>425</a>        <span class="kw">let </span>mu_t_a = up(<span class="kw-2">&amp;</span><span class="self">self</span>.ctx, mu_t, cell_shape)<span class="question-mark">?</span>;
+<a href=#426 id=426 data-nosnippet>426</a>        <span class="kw">let </span>wall_a = wall_mut.map(|m| up(<span class="kw-2">&amp;</span><span class="self">self</span>.ctx, m, cell_shape)).transpose()<span class="question-mark">?</span>;
+<a href=#427 id=427 data-nosnippet>427</a>        <span class="kw">let </span>cell = <span class="self">self</span>.viscous_cells3(vg, <span class="kw-2">&amp;</span>p, <span class="kw-2">&amp;</span>w);
+<a href=#428 id=428 data-nosnippet>428</a>        <span class="kw">let </span>fv = <span class="self">self</span>.viscous_fluxes3(vg, <span class="kw-2">&amp;</span>w, <span class="kw-2">&amp;</span>cell, <span class="kw-2">&amp;</span>mu_t_a, wall_a.as_ref());
+<a href=#429 id=429 data-nosnippet>429</a>        <span class="kw">let </span>res = <span class="self">self</span>.viscous_residual3(<span class="kw-2">&amp;</span>fv);
+<a href=#430 id=430 data-nosnippet>430</a>        <span class="kw">let </span>lam = <span class="self">self</span>.lambda_pass3(vg, <span class="kw-2">&amp;</span>w, <span class="kw-2">&amp;</span>cell, <span class="kw-2">&amp;</span>mu_t_a, wall_a.as_ref());
+<a href=#431 id=431 data-nosnippet>431</a>        <span class="kw">let </span>dr = <span class="self">self</span>.diffusion_rates3(<span class="kw-2">&amp;</span>cell, <span class="kw-2">&amp;</span>mu_t_a, <span class="kw-2">&amp;</span>p[<span class="number">0</span>]);
+<a href=#432 id=432 data-nosnippet>432</a>        <span class="kw">let </span>tractions = <span class="kw">if </span><span class="self">self</span>.traction.is_some() { <span class="self">self</span>.wall_tractions3(<span class="kw-2">&amp;</span>fv)<span class="question-mark">? </span>} <span class="kw">else </span>{ Vec::new() };
+<a href=#433 id=433 data-nosnippet>433</a>        <span class="kw">let </span>down = |a: <span class="kw-2">&amp;</span>[A]| -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;Vec&lt;f64&gt;&gt;&gt; { a.iter().map(to_f64).collect() };
+<a href=#434 id=434 data-nosnippet>434</a>        <span class="kw">let </span>rows = |v: <span class="kw-2">&amp;</span>[Vec&lt;f64&gt;]| -&gt; Vec&lt;Vec&lt;f64&gt;&gt; { (<span class="number">0</span>..v[<span class="number">0</span>].len()).map(|i| v.iter().map(|c| c[i]).collect()).collect() };
+<a href=#435 id=435 data-nosnippet>435</a>        <span class="kw">let </span>grad = rows(<span class="kw-2">&amp;</span>down(<span class="kw-2">&amp;</span>cell.grad)<span class="question-mark">?</span>).into_iter().map(|r| std::array::from_fn(|q| r[q])).collect();
+<a href=#436 id=436 data-nosnippet>436</a>        <span class="kw">let </span>fv_rows = |f: <span class="kw-2">&amp;</span>Vec4| -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;[f64; <span class="number">5</span>]&gt;&gt; { <span class="prelude-val">Ok</span>(rows(<span class="kw-2">&amp;</span>down(f)<span class="question-mark">?</span>).into_iter().map(|r| [<span class="number">0.0</span>, r[<span class="number">0</span>], r[<span class="number">1</span>], r[<span class="number">2</span>], r[<span class="number">3</span>]]).collect()) };
+<a href=#437 id=437 data-nosnippet>437</a>        <span class="kw">let </span>res_rows = rows(<span class="kw-2">&amp;</span>down(<span class="kw-2">&amp;</span>res)<span class="question-mark">?</span>).into_iter().map(|r| [<span class="number">0.0</span>, r[<span class="number">0</span>], r[<span class="number">1</span>], r[<span class="number">2</span>], r[<span class="number">3</span>]]).collect();
+<a href=#438 id=438 data-nosnippet>438</a>        <span class="prelude-val">Ok</span>(<span class="kw">crate</span>::solver::gpu::VisProbe {
+<a href=#439 id=439 data-nosnippet>439</a>            grad,
+<a href=#440 id=440 data-nosnippet>440</a>            mu: to_f64(<span class="kw-2">&amp;</span>cell.mu)<span class="question-mark">?</span>,
+<a href=#441 id=441 data-nosnippet>441</a>            fv: [fv_rows(<span class="kw-2">&amp;</span>fv[<span class="number">0</span>])<span class="question-mark">?</span>, fv_rows(<span class="kw-2">&amp;</span>fv[<span class="number">1</span>])<span class="question-mark">?</span>, fv_rows(<span class="kw-2">&amp;</span>fv[<span class="number">2</span>])<span class="question-mark">?</span>],
+<a href=#442 id=442 data-nosnippet>442</a>            lambda: [to_f64(<span class="kw-2">&amp;</span>lam[<span class="number">0</span>])<span class="question-mark">?</span>, to_f64(<span class="kw-2">&amp;</span>lam[<span class="number">1</span>])<span class="question-mark">?</span>, to_f64(<span class="kw-2">&amp;</span>lam[<span class="number">2</span>])<span class="question-mark">?</span>],
+<a href=#443 id=443 data-nosnippet>443</a>            dr: rows(<span class="kw-2">&amp;</span>down(<span class="kw-2">&amp;</span>dr)<span class="question-mark">?</span>).into_iter().map(|r| [r[<span class="number">0</span>], r[<span class="number">1</span>], r[<span class="number">2</span>]]).collect(),
+<a href=#444 id=444 data-nosnippet>444</a>            residual: res_rows,
+<a href=#445 id=445 data-nosnippet>445</a>            tractions,
+<a href=#446 id=446 data-nosnippet>446</a>        })
+<a href=#447 id=447 data-nosnippet>447</a>    }
+<a href=#448 id=448 data-nosnippet>448</a>}
+<a href=#449 id=449 data-nosnippet>449</a>
+<a href=#450 id=450 data-nosnippet>450</a><span class="kw">impl </span>LazySolver3 {
+<a href=#451 id=451 data-nosnippet>451</a>    <span class="doccomment">/// One evaluation of the laminar viscous residual of the current state, padded primitives evaluated before the profile starts: launches and GPU time of the kernels alone.
+<a href=#452 id=452 data-nosnippet>452</a>    /// Needs [`LazySolver3::set_viscous3`] and a state.
+<a href=#453 id=453 data-nosnippet>453</a>    </span><span class="kw">pub fn </span>profile_viscous3(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;luma::Profile&gt; {
+<a href=#454 id=454 data-nosnippet>454</a>        <span class="kw">let </span>ctx = <span class="self">self</span>.ctx.clone();
+<a href=#455 id=455 data-nosnippet>455</a>        <span class="kw">let </span>run = |s: <span class="kw-2">&amp;</span>LazySolver3| -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
+<a href=#456 id=456 data-nosnippet>456</a>            <span class="kw">let </span>vg = s.visc.as_ref().ok_or_else(|| luma::LumaError::Unsupported(<span class="string">"viscous terms are not set"</span>.into()))<span class="question-mark">?</span>;
+<a href=#457 id=457 data-nosnippet>457</a>            <span class="kw">let </span>u = unpack3(s.state.as_ref().ok_or_else(no_state)<span class="question-mark">?</span>);
+<a href=#458 id=458 data-nosnippet>458</a>            <span class="kw">let </span>(p, w) = s.padded3(<span class="kw-2">&amp;</span>u);
+<a href=#459 id=459 data-nosnippet>459</a>            <span class="kw">let </span>cell = s.viscous_cells3(vg, <span class="kw-2">&amp;</span>p, <span class="kw-2">&amp;</span>w);
+<a href=#460 id=460 data-nosnippet>460</a>            <span class="kw">let </span>mu_t = <span class="kw-2">&amp;</span>cell.mu * c(<span class="number">0.0</span>);
+<a href=#461 id=461 data-nosnippet>461</a>            <span class="kw">let </span>fv = s.viscous_fluxes3(vg, <span class="kw-2">&amp;</span>w, <span class="kw-2">&amp;</span>cell, <span class="kw-2">&amp;</span>mu_t, <span class="prelude-val">None</span>);
+<a href=#462 id=462 data-nosnippet>462</a>            <span class="kw">let </span>res = s.viscous_residual3(<span class="kw-2">&amp;</span>fv);
+<a href=#463 id=463 data-nosnippet>463</a>            <span class="kw">let </span>lam = s.lambda_pass3(vg, <span class="kw-2">&amp;</span>w, <span class="kw-2">&amp;</span>cell, <span class="kw-2">&amp;</span>mu_t, <span class="prelude-val">None</span>);
+<a href=#464 id=464 data-nosnippet>464</a>            <span class="kw">let </span><span class="kw-2">mut </span>all: Vec&lt;<span class="kw-2">&amp;</span>A&gt; = res.iter().collect();
+<a href=#465 id=465 data-nosnippet>465</a>            all.extend(lam.iter());
+<a href=#466 id=466 data-nosnippet>466</a>            luma::eval_all(<span class="kw-2">&amp;</span>all)<span class="question-mark">?</span>;
+<a href=#467 id=467 data-nosnippet>467</a>            s.ctx.sync()
+<a href=#468 id=468 data-nosnippet>468</a>        };
+<a href=#469 id=469 data-nosnippet>469</a>        run(<span class="self">self</span>)<span class="question-mark">?</span>;
+<a href=#470 id=470 data-nosnippet>470</a>        <span class="kw">let </span>(out, profile) = ctx.profile(|| run(<span class="self">self</span>))<span class="question-mark">?</span>;
+<a href=#471 id=471 data-nosnippet>471</a>        out<span class="question-mark">?</span>;
+<a href=#472 id=472 data-nosnippet>472</a>        <span class="prelude-val">Ok</span>(profile)
+<a href=#473 id=473 data-nosnippet>473</a>    }
+<a href=#474 id=474 data-nosnippet>474</a>}
+</code></pre></div></section></main></body></html>

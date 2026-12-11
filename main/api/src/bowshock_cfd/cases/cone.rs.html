@@ -2,10 +2,10 @@
 <a href=#2 id=2 data-nosnippet>2</a>
 <a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">use </span><span class="kw">crate</span>::cases::wedge::Meridian;
 <a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span><span class="kw">crate</span>::engine::result::StopReason;
-<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span><span class="kw">crate</span>::solver::gas::freestream;
-<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span><span class="kw">crate</span>::solver::grid::{cone_grid, ConeGridParams, Grid};
-<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span><span class="kw">crate</span>::solver::limiter::Limiter;
-<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::solver::solver::{Bc, Config, Solver};
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span><span class="kw">crate</span>::solver::axisymmetric::gas::freestream;
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span><span class="kw">crate</span>::solver::axisymmetric::grid::{cone_grid, ConeGridParams, Grid};
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span><span class="kw">crate</span>::solver::axisymmetric::solver::{Bc, Config, Solver};
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::solver::limiter::Limiter;
 <a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>bowshock_gasdynamics::taylor_maccoll::ConeSolution;
 <a href=#10 id=10 data-nosnippet>10</a>
 <a href=#11 id=11 data-nosnippet>11</a><span class="attr">#[derive(Clone, Debug)]
@@ -74,7 +74,7 @@
 <a href=#74 id=74 data-nosnippet>74</a>    })
 <a href=#75 id=75 data-nosnippet>75</a>}
 <a href=#76 id=76 data-nosnippet>76</a>
-<a href=#77 id=77 data-nosnippet>77</a><span class="doccomment">/// The 2D solver of the case grid (the deletion set: `bowshock_cfd::gpu_cases`, `examples`; the wedge runner builds [`build_grid`] only).
+<a href=#77 id=77 data-nosnippet>77</a><span class="doccomment">/// The 2D solver of the case grid.
 <a href=#78 id=78 data-nosnippet>78</a></span><span class="kw">pub fn </span>build_solver(case: <span class="kw-2">&amp;</span>ConeCase, beta: f64) -&gt; Solver {
 <a href=#79 id=79 data-nosnippet>79</a>    <span class="kw">let </span>cfg = Config {
 <a href=#80 id=80 data-nosnippet>80</a>        cfl: case.cfl,
@@ -214,30 +214,29 @@
 <a href=#214 id=214 data-nosnippet>214</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
 <a href=#215 id=215 data-nosnippet>215</a>    <span class="kw">use </span>bowshock_gasdynamics::taylor_maccoll::solve_cone;
 <a href=#216 id=216 data-nosnippet>216</a>
-<a href=#217 id=217 data-nosnippet>217</a>    <span class="doccomment">/// Regression for the convergence stall (README, "Convergence stall"): with SSP-RK2 + plain HLLC this case
-<a href=#218 id=218 data-nosnippet>218</a>    /// plateaued at ~4 orders (density residual ~3e-4); it must now reach 6 orders well inside the budget.
-<a href=#219 id=219 data-nosnippet>219</a>    </span><span class="attr">#[test]
-<a href=#220 id=220 data-nosnippet>220</a>    </span><span class="kw">fn </span>minmod_10deg_200x100_converges_six_orders() {
-<a href=#221 id=221 data-nosnippet>221</a>        <span class="kw">let </span>tm = solve_cone(<span class="number">2.0</span>, <span class="number">10f64</span>.to_radians()).unwrap();
-<a href=#222 id=222 data-nosnippet>222</a>        <span class="kw">let </span><span class="kw-2">mut </span>case = ConeCase::new(<span class="number">2.0</span>, <span class="number">10.0</span>, <span class="number">200</span>, <span class="number">100</span>);
-<a href=#223 id=223 data-nosnippet>223</a>        case.max_iter = <span class="number">6000</span>;
-<a href=#224 id=224 data-nosnippet>224</a>        <span class="kw">let </span>res = run_cone(<span class="kw-2">&amp;</span>case, <span class="kw-2">&amp;</span>tm);
-<a href=#225 id=225 data-nosnippet>225</a>        <span class="macro">assert_eq!</span>(res.stop_reason, StopReason::ResidualDrop, <span class="string">"only {:.1} orders in {} iters"</span>, res.drop_orders, res.iters);
-<a href=#226 id=226 data-nosnippet>226</a>        <span class="macro">assert!</span>((res.cp_avg - tm.cp_surface).abs() / tm.cp_surface &lt; <span class="number">0.003</span>, <span class="string">"Cp {} vs TM {}"</span>, res.cp_avg, tm.cp_surface);
-<a href=#227 id=227 data-nosnippet>227</a>    }
-<a href=#228 id=228 data-nosnippet>228</a>
-<a href=#229 id=229 data-nosnippet>229</a>    <span class="doccomment">/// The wedge reproduces the 2D case: the cone Cp and the shock angle on the coarse grid, and Taylor-Maccoll.
-<a href=#230 id=230 data-nosnippet>230</a>    </span><span class="attr">#[test]
-<a href=#231 id=231 data-nosnippet>231</a>    </span><span class="kw">fn </span>wedge_10deg_100x50_matches_the_2d_case() {
-<a href=#232 id=232 data-nosnippet>232</a>        <span class="kw">let </span>tm = solve_cone(<span class="number">2.0</span>, <span class="number">10f64</span>.to_radians()).unwrap();
-<a href=#233 id=233 data-nosnippet>233</a>        <span class="kw">let </span><span class="kw-2">mut </span>case = ConeCase::new(<span class="number">2.0</span>, <span class="number">10.0</span>, <span class="number">100</span>, <span class="number">50</span>);
-<a href=#234 id=234 data-nosnippet>234</a>        case.max_iter = <span class="number">3000</span>;
-<a href=#235 id=235 data-nosnippet>235</a>        <span class="kw">let </span>two_d = run_cone(<span class="kw-2">&amp;</span>case, <span class="kw-2">&amp;</span>tm);
-<a href=#236 id=236 data-nosnippet>236</a>        <span class="kw">let </span>wedge = run_cone_wedge(<span class="kw-2">&amp;</span>case, <span class="kw-2">&amp;</span>tm).unwrap();
-<a href=#237 id=237 data-nosnippet>237</a>        <span class="macro">assert_eq!</span>(wedge.stop_reason, StopReason::ResidualDrop, <span class="string">"only {:.1} orders in {} iters"</span>, wedge.drop_orders, wedge.iters);
-<a href=#238 id=238 data-nosnippet>238</a>        <span class="macro">assert!</span>((wedge.cp_avg / two_d.cp_avg - <span class="number">1.0</span>).abs() &lt; <span class="number">0.005</span>, <span class="string">"Cp wedge {} vs 2D {}"</span>, wedge.cp_avg, two_d.cp_avg);
-<a href=#239 id=239 data-nosnippet>239</a>        <span class="macro">assert!</span>((wedge.cp_avg / tm.cp_surface - <span class="number">1.0</span>).abs() &lt; <span class="number">0.01</span>, <span class="string">"Cp wedge {} vs TM {}"</span>, wedge.cp_avg, tm.cp_surface);
-<a href=#240 id=240 data-nosnippet>240</a>        <span class="macro">assert!</span>((wedge.beta_num - two_d.beta_num).abs().to_degrees() &lt; <span class="number">0.1</span>, <span class="string">"beta wedge {} vs 2D {}"</span>, wedge.beta_num, two_d.beta_num);
-<a href=#241 id=241 data-nosnippet>241</a>    }
-<a href=#242 id=242 data-nosnippet>242</a>}
+<a href=#217 id=217 data-nosnippet>217</a>    <span class="doccomment">/// Regression for the convergence stall (README, "Convergence stall"): SSP-RK2 + plain HLLC plateaued at ~4 orders; it must reach 6 orders in budget.
+<a href=#218 id=218 data-nosnippet>218</a>    </span><span class="attr">#[test]
+<a href=#219 id=219 data-nosnippet>219</a>    </span><span class="kw">fn </span>minmod_10deg_200x100_converges_six_orders() {
+<a href=#220 id=220 data-nosnippet>220</a>        <span class="kw">let </span>tm = solve_cone(<span class="number">2.0</span>, <span class="number">10f64</span>.to_radians()).unwrap();
+<a href=#221 id=221 data-nosnippet>221</a>        <span class="kw">let </span><span class="kw-2">mut </span>case = ConeCase::new(<span class="number">2.0</span>, <span class="number">10.0</span>, <span class="number">200</span>, <span class="number">100</span>);
+<a href=#222 id=222 data-nosnippet>222</a>        case.max_iter = <span class="number">6000</span>;
+<a href=#223 id=223 data-nosnippet>223</a>        <span class="kw">let </span>res = run_cone(<span class="kw-2">&amp;</span>case, <span class="kw-2">&amp;</span>tm);
+<a href=#224 id=224 data-nosnippet>224</a>        <span class="macro">assert_eq!</span>(res.stop_reason, StopReason::ResidualDrop, <span class="string">"only {:.1} orders in {} iters"</span>, res.drop_orders, res.iters);
+<a href=#225 id=225 data-nosnippet>225</a>        <span class="macro">assert!</span>((res.cp_avg - tm.cp_surface).abs() / tm.cp_surface &lt; <span class="number">0.003</span>, <span class="string">"Cp {} vs TM {}"</span>, res.cp_avg, tm.cp_surface);
+<a href=#226 id=226 data-nosnippet>226</a>    }
+<a href=#227 id=227 data-nosnippet>227</a>
+<a href=#228 id=228 data-nosnippet>228</a>    <span class="doccomment">/// The wedge reproduces the 2D case: the cone Cp and the shock angle on the coarse grid, and Taylor-Maccoll.
+<a href=#229 id=229 data-nosnippet>229</a>    </span><span class="attr">#[test]
+<a href=#230 id=230 data-nosnippet>230</a>    </span><span class="kw">fn </span>wedge_10deg_100x50_matches_the_2d_case() {
+<a href=#231 id=231 data-nosnippet>231</a>        <span class="kw">let </span>tm = solve_cone(<span class="number">2.0</span>, <span class="number">10f64</span>.to_radians()).unwrap();
+<a href=#232 id=232 data-nosnippet>232</a>        <span class="kw">let </span><span class="kw-2">mut </span>case = ConeCase::new(<span class="number">2.0</span>, <span class="number">10.0</span>, <span class="number">100</span>, <span class="number">50</span>);
+<a href=#233 id=233 data-nosnippet>233</a>        case.max_iter = <span class="number">3000</span>;
+<a href=#234 id=234 data-nosnippet>234</a>        <span class="kw">let </span>two_d = run_cone(<span class="kw-2">&amp;</span>case, <span class="kw-2">&amp;</span>tm);
+<a href=#235 id=235 data-nosnippet>235</a>        <span class="kw">let </span>wedge = run_cone_wedge(<span class="kw-2">&amp;</span>case, <span class="kw-2">&amp;</span>tm).unwrap();
+<a href=#236 id=236 data-nosnippet>236</a>        <span class="macro">assert_eq!</span>(wedge.stop_reason, StopReason::ResidualDrop, <span class="string">"only {:.1} orders in {} iters"</span>, wedge.drop_orders, wedge.iters);
+<a href=#237 id=237 data-nosnippet>237</a>        <span class="macro">assert!</span>((wedge.cp_avg / two_d.cp_avg - <span class="number">1.0</span>).abs() &lt; <span class="number">0.005</span>, <span class="string">"Cp wedge {} vs 2D {}"</span>, wedge.cp_avg, two_d.cp_avg);
+<a href=#238 id=238 data-nosnippet>238</a>        <span class="macro">assert!</span>((wedge.cp_avg / tm.cp_surface - <span class="number">1.0</span>).abs() &lt; <span class="number">0.01</span>, <span class="string">"Cp wedge {} vs TM {}"</span>, wedge.cp_avg, tm.cp_surface);
+<a href=#239 id=239 data-nosnippet>239</a>        <span class="macro">assert!</span>((wedge.beta_num - two_d.beta_num).abs().to_degrees() &lt; <span class="number">0.1</span>, <span class="string">"beta wedge {} vs 2D {}"</span>, wedge.beta_num, two_d.beta_num);
+<a href=#240 id=240 data-nosnippet>240</a>    }
+<a href=#241 id=241 data-nosnippet>241</a>}
 </code></pre></div></section></main></body></html>

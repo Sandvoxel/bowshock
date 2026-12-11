@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["cone","ogive","run","wedge3"]};
+window.SIDEBAR_ITEMS = {"mod":["cone","ogive","run","wedge"]};

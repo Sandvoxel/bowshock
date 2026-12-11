@@ -1,0 +1,262 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/bowshock-cfd/src/engine/three_d/grid/fin_rows.rs`."><title>fin_rows.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../../../" data-static-root-path="../../../../../static.files/" data-current-crate="bowshock_cfd" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../../src-files.js"></script><script defer src="../../../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">bowshock_cfd/engine/three_d/grid/</div>fin_rows.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Shaping of the fin layer on the meridian lines: the swept and tapered fin outline as a row-wise remap of the axial nodes, the radial bend to the tip's cylinder and the layer half-angle at every node.
+<a href=#2 id=2 data-nosnippet>2</a>
+<a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">use </span><span class="kw">crate</span>::engine::three_d::grid::params::Fins3;
+<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span><span class="kw">crate</span>::engine::three_d::grid::plan::{half_thickness, FinPlan, ZONE_REACH};
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span><span class="kw">crate</span>::error::Error;
+<a href=#6 id=6 data-nosnippet>6</a>
+<a href=#7 id=7 data-nosnippet>7</a><span class="doccomment">/// How much longer, in largest moves of the leading edge, the fade of the tip's radial bending ahead of the edge is when the zone is widened.
+<a href=#8 id=8 data-nosnippet>8</a></span><span class="kw">const </span>RAMP_REACH: f64 = <span class="number">0.3</span>;
+<a href=#9 id=9 data-nosnippet>9</a>
+<a href=#10 id=10 data-nosnippet>10</a><span class="doccomment">/// Slope of the node rows beside a fin edge (bent to meet the tip's cylinder) as a fraction of the slope of the edge the rows are sheared along.
+<a href=#11 id=11 data-nosnippet>11</a></span><span class="kw">const </span>RAMP_SLOPE: f64 = <span class="number">0.5</span>;
+<a href=#12 id=12 data-nosnippet>12</a>
+<a href=#13 id=13 data-nosnippet>13</a><span class="doccomment">/// Smallest angle between the edges of the cells beside a trailing edge that overhangs the root's, and the least row slope the fade may ask for to keep it.
+<a href=#14 id=14 data-nosnippet>14</a></span><span class="kw">const </span>OVERHANG_EDGE_ANGLE_DEG: f64 = <span class="number">25.0</span>;
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">const </span>OVERHANG_MIN_SLOPE: f64 = <span class="number">0.25</span>;
+<a href=#16 id=16 data-nosnippet>16</a>
+<a href=#17 id=17 data-nosnippet>17</a><span class="doccomment">/// A zone that is not widened still fades the move over more than four rows above the tip when four rows lift less than this many moves above it (a shear steeper than 59 degrees).
+<a href=#18 id=18 data-nosnippet>18</a></span><span class="kw">const </span>FADE_TRIGGER: f64 = <span class="number">0.6</span>;
+<a href=#19 id=19 data-nosnippet>19</a>
+<a href=#20 id=20 data-nosnippet>20</a><span class="doccomment">/// A zone is widened when the move of an edge is more than this fraction of the room the segment has for it.
+<a href=#21 id=21 data-nosnippet>21</a></span><span class="kw">const </span>ZONE_TRIGGER: f64 = <span class="number">0.5</span>;
+<a href=#22 id=22 data-nosnippet>22</a>
+<a href=#23 id=23 data-nosnippet>23</a><span class="doccomment">/// Height over the tip row, in largest moves of the edges, over which the move fades away above the fin (at least four rows).
+<a href=#24 id=24 data-nosnippet>24</a></span><span class="kw">const </span>FADE_REACH: f64 = <span class="number">1.5</span>;
+<a href=#25 id=25 data-nosnippet>25</a>
+<a href=#26 id=26 data-nosnippet>26</a><span class="doccomment">/// Columns over which the layer ahead of a wide swept flat face tapers from the fin's thickness to the nominal width (otherwise 4).
+<a href=#27 id=27 data-nosnippet>27</a></span><span class="kw">const </span>SWEPT_FLAT_LE_COLUMNS: f64 = <span class="number">12.0</span>;
+<a href=#28 id=28 data-nosnippet>28</a>
+<a href=#29 id=29 data-nosnippet>29</a><span class="doccomment">/// Columns over which the layer behind a flush trailing edge tapers from the fin's thickness to the nominal cell width: fewer tilt the faces of the cell behind the edge too much.
+<a href=#30 id=30 data-nosnippet>30</a></span><span class="kw">const </span>TE_TAPER_COLUMNS: f64 = <span class="number">8.0</span>;
+<a href=#31 id=31 data-nosnippet>31</a>
+<a href=#32 id=32 data-nosnippet>32</a><span class="kw">fn </span>smoothstep(u: f64) -&gt; f64 {
+<a href=#33 id=33 data-nosnippet>33</a>    <span class="kw">let </span>u = u.clamp(<span class="number">0.0</span>, <span class="number">1.0</span>);
+<a href=#34 id=34 data-nosnippet>34</a>    u * u * (<span class="number">3.0 </span>- <span class="number">2.0 </span>* u)
+<a href=#35 id=35 data-nosnippet>35</a>}
+<a href=#36 id=36 data-nosnippet>36</a>
+<a href=#37 id=37 data-nosnippet>37</a><span class="doccomment">/// The meridian grid and fin plan the fin layer is shaped on.
+<a href=#38 id=38 data-nosnippet>38</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">struct </span>FinShape&lt;<span class="lifetime">'a</span>&gt; {
+<a href=#39 id=39 data-nosnippet>39</a>    <span class="kw">pub </span>plan: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>FinPlan,
+<a href=#40 id=40 data-nosnippet>40</a>    <span class="kw">pub </span>fins: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>Fins3,
+<a href=#41 id=41 data-nosnippet>41</a>    <span class="doccomment">/// Axial nodes (with the rebuilt fin segment) and the body radius under each.
+<a href=#42 id=42 data-nosnippet>42</a>    </span><span class="kw">pub </span>xs: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>[f64],
+<a href=#43 id=43 data-nosnippet>43</a>    <span class="kw">pub </span>r_in: <span class="kw-2">&amp;</span><span class="lifetime">'a </span>[f64],
+<a href=#44 id=44 data-nosnippet>44</a>    <span class="kw">pub </span>r_far: f64,
+<a href=#45 id=45 data-nosnippet>45</a>    <span class="kw">pub </span>ni: usize,
+<a href=#46 id=46 data-nosnippet>46</a>    <span class="kw">pub </span>nj: usize,
+<a href=#47 id=47 data-nosnippet>47</a>    <span class="doccomment">/// First row above the body surface.
+<a href=#48 id=48 data-nosnippet>48</a>    </span><span class="kw">pub </span>j_off: usize,
+<a href=#49 id=49 data-nosnippet>49</a>    <span class="doccomment">/// Nominal angular width of a layer cell away from the fin: one uniform cell of the domain, or the first cell of a stack.
+<a href=#50 id=50 data-nosnippet>50</a>    </span><span class="kw">pub </span>cell_ang: f64,
+<a href=#51 id=51 data-nosnippet>51</a>    <span class="kw">pub </span>n_fin: usize,
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">pub </span>wide_flat: bool,
+<a href=#53 id=53 data-nosnippet>53</a>}
+<a href=#54 id=54 data-nosnippet>54</a>
+<a href=#55 id=55 data-nosnippet>55</a><span class="doccomment">/// Remaps the `(x, r)` nodes `xn`, `rn` of the rows around the fin to its outline and returns the layer half-angle and half-thickness at every `(i, j)` node (`NaN` thickness on the axis).
+<a href=#56 id=56 data-nosnippet>56</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>shape_fin_layer(s: <span class="kw-2">&amp;</span>FinShape, xn: <span class="kw-2">&amp;mut </span>[f64], rn: <span class="kw-2">&amp;mut </span>[f64]) -&gt; <span class="prelude-ty">Result</span>&lt;(Vec&lt;f64&gt;, Vec&lt;f64&gt;), Error&gt; {
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">let </span>(pl, f, xs, r_in) = (s.plan, s.fins, s.xs, s.r_in);
+<a href=#58 id=58 data-nosnippet>58</a>    <span class="kw">let </span>(r_far, ni, nj, j_off, n_fin, wide_flat, cell_ang) = (s.r_far, s.ni, s.nj, s.j_off, s.n_fin, s.wide_flat, s.cell_ang);
+<a href=#59 id=59 data-nosnippet>59</a>    <span class="kw">let </span>sj = <span class="kw-2">&amp;</span>pl.sj;
+<a href=#60 id=60 data-nosnippet>60</a>    <span class="kw">let </span>n2 = (ni + <span class="number">1</span>) * (nj + <span class="number">1</span>);
+<a href=#61 id=61 data-nosnippet>61</a>    <span class="kw">let </span>row = |jj: usize| -&gt; (f64, f64, f64) {
+<a href=#62 id=62 data-nosnippet>62</a>        <span class="kw">let </span>frac = pl.span_fraction(jj);
+<a href=#63 id=63 data-nosnippet>63</a>        <span class="kw">match </span><span class="kw-2">&amp;</span>pl.planform {
+<a href=#64 id=64 data-nosnippet>64</a>            <span class="prelude-val">Some</span>(pf) =&gt; {
+<a href=#65 id=65 data-nosnippet>65</a>                <span class="kw">let </span>h = frac * pl.span;
+<a href=#66 id=66 data-nosnippet>66</a>                (frac, pl.x_le_root + pf.x_le(h), pf.chord(h))
+<a href=#67 id=67 data-nosnippet>67</a>            }
+<a href=#68 id=68 data-nosnippet>68</a>            <span class="prelude-val">None </span>=&gt; (frac, pl.x_le_root + f.sweep * frac, f.root_chord + (f.tip_chord - f.root_chord) * frac),
+<a href=#69 id=69 data-nosnippet>69</a>        }
+<a href=#70 id=70 data-nosnippet>70</a>    };
+<a href=#71 id=71 data-nosnippet>71</a>    <span class="kw">let </span><span class="kw-2">mut </span>up = <span class="number">0.0f64</span>;
+<a href=#72 id=72 data-nosnippet>72</a>    <span class="kw">let </span>row_offs: Vec&lt;Vec&lt;f64&gt;&gt; = <span class="kw">if </span>pl.round_rows { (<span class="number">0</span>..=pl.j_tip).map(|jj| pl.row_offsets(row(jj).<span class="number">2</span>)).collect() } <span class="kw">else </span>{ Vec::new() };
+<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">for </span>jj <span class="kw">in </span><span class="number">0</span>..=pl.j_tip {
+<a href=#74 id=74 data-nosnippet>74</a>        up = up.max((row(jj).<span class="number">1 </span>- pl.x_le_root).abs());
+<a href=#75 id=75 data-nosnippet>75</a>    }
+<a href=#76 id=76 data-nosnippet>76</a>    <span class="comment">// the zone is widened only where the leading edge's move exceeds `ZONE_TRIGGER` of the room the segment has for it (or of the one cell that absorbs it when it has none);
+<a href=#77 id=77 data-nosnippet>77</a>    // behind the trailing edge the one cell takes the taper's move unwidened
+<a href=#78 id=78 data-nosnippet>78</a>    </span><span class="kw">let </span>room_up = <span class="kw">if </span>pl.i_seg0 &lt; pl.i_le { pl.x_le_root - xs[pl.i_seg0] } <span class="kw">else </span>{ xs[pl.i_le] - xs[pl.i_le.saturating_sub(<span class="number">1</span>)] };
+<a href=#79 id=79 data-nosnippet>79</a>    <span class="kw">let </span>widened = up &gt; ZONE_TRIGGER * room_up;
+<a href=#80 id=80 data-nosnippet>80</a>    <span class="comment">// the move fades over the rows above the tip: four, or as many as lift a row `FADE_REACH` moves above it (a steeper shear folds the cells beside the fin)
+<a href=#81 id=81 data-nosnippet>81</a>    </span><span class="kw">let </span>height = |jj: usize| (pl.sj[jj] - pl.sj[pl.j_tip]) * (r_far - pl.r_t);
+<a href=#82 id=82 data-nosnippet>82</a>    <span class="kw">let </span>nfade = <span class="kw">if </span>widened || (height((pl.j_tip + <span class="number">4</span>).min(nj - j_off)) &lt; FADE_TRIGGER * up) {
+<a href=#83 id=83 data-nosnippet>83</a>        (<span class="number">4</span>..=nj - j_off - pl.j_tip).find(|<span class="kw-2">&amp;</span>n| height(pl.j_tip + n) &gt;= FADE_REACH * up).unwrap_or(nj - j_off - pl.j_tip)
+<a href=#84 id=84 data-nosnippet>84</a>    } <span class="kw">else </span>{
+<a href=#85 id=85 data-nosnippet>85</a>        <span class="number">4
+<a href=#86 id=86 data-nosnippet>86</a>    </span>};
+<a href=#87 id=87 data-nosnippet>87</a>    <span class="kw">let </span>vj_of = |jj: usize| <span class="kw">if </span>jj &lt;= pl.j_tip { <span class="number">1.0 </span>} <span class="kw">else </span>{ <span class="number">1.0 </span>- (jj - pl.j_tip) <span class="kw">as </span>f64 / nfade <span class="kw">as </span>f64 };
+<a href=#88 id=88 data-nosnippet>88</a>    <span class="comment">// the tip row stands on one cylinder `r_tip`: its fraction of the way from the body surface under each column to the boundary
+<a href=#89 id=89 data-nosnippet>89</a>    </span><span class="kw">let </span>target_ref = pl.span / (r_far - pl.r_t);
+<a href=#90 id=90 data-nosnippet>90</a>    <span class="kw">let </span>tcol: Vec&lt;f64&gt; = r_in.iter().map(|<span class="kw-2">&amp;</span>r| ((pl.r_tip - r) / (r_far - r)).max(<span class="number">0.2 </span>* target_ref)).collect();
+<a href=#91 id=91 data-nosnippet>91</a>    <span class="comment">// Length the fade of the rows' radial bend beside an edge must have: a cell folds where the bend's slope reaches the edge's `dr / shift`, and fading over `bend * shift / dr / RAMP_SLOPE`
+<a href=#92 id=92 data-nosnippet>92</a>    // keeps it at `RAMP_SLOPE` of the edge's. `x_edge(jj)` is where the edge of row `jj` ends up and `i_ref` the column of the bend.
+<a href=#93 id=93 data-nosnippet>93</a>    </span><span class="kw">let </span>ramp_need = |i_ref: usize, x_edge: <span class="kw-2">&amp;</span><span class="kw">dyn </span>Fn(usize) -&gt; f64| -&gt; f64 {
+<a href=#94 id=94 data-nosnippet>94</a>        <span class="kw">let </span>scale = r_far - r_in[i_ref];
+<a href=#95 id=95 data-nosnippet>95</a>        <span class="kw">let </span><span class="kw-2">mut </span>need = <span class="number">0.0f64</span>;
+<a href=#96 id=96 data-nosnippet>96</a>        <span class="kw">for </span>jj <span class="kw">in </span><span class="number">0</span>..(pl.j_tip + nfade).min(nj - j_off) {
+<a href=#97 id=97 data-nosnippet>97</a>            <span class="kw">let </span>bend = (pl.remap(jj, tcol[i_ref]) - sj[jj]).abs() * scale;
+<a href=#98 id=98 data-nosnippet>98</a>            <span class="kw">let </span>dr = (pl.remap(jj + <span class="number">1</span>, tcol[i_ref]) - pl.remap(jj, tcol[i_ref])) * scale;
+<a href=#99 id=99 data-nosnippet>99</a>            <span class="kw">let </span>shift = (x_edge(jj + <span class="number">1</span>) - x_edge(jj)).abs();
+<a href=#100 id=100 data-nosnippet>100</a>            <span class="kw">if </span>dr &gt; <span class="number">0.0 </span>{
+<a href=#101 id=101 data-nosnippet>101</a>                need = need.max(bend * shift / dr / RAMP_SLOPE);
+<a href=#102 id=102 data-nosnippet>102</a>            }
+<a href=#103 id=103 data-nosnippet>103</a>        }
+<a href=#104 id=104 data-nosnippet>104</a>        need
+<a href=#105 id=105 data-nosnippet>105</a>    };
+<a href=#106 id=106 data-nosnippet>106</a>    <span class="comment">// The same for a trailing edge that overhangs the root's: the rows bent to the tip's cylinder and the sheared column then lean one way and the edges of the cell between them go nearly
+<a href=#107 id=107 data-nosnippet>107</a>    // antiparallel; the fade is long enough that a row of slope `S` beside a column of lean `L` keeps the angle `asin((1 - S L) / sqrt((1 + S^2)(1 + L^2)))` above `OVERHANG_EDGE_ANGLE_DEG`.
+<a href=#108 id=108 data-nosnippet>108</a>    </span><span class="kw">let </span>overhang_need = |i_ref: usize, x_edge: <span class="kw-2">&amp;</span><span class="kw">dyn </span>Fn(usize) -&gt; f64| -&gt; f64 {
+<a href=#109 id=109 data-nosnippet>109</a>        <span class="comment">// only a trailing edge aft of the root's somewhere along the span counts: other fins keep their grids
+<a href=#110 id=110 data-nosnippet>110</a>        </span><span class="kw">if </span>!(<span class="number">0</span>..=pl.j_tip).any(|jj| x_edge(jj) &gt; pl.x_te_root + <span class="number">1e-9</span>) {
+<a href=#111 id=111 data-nosnippet>111</a>            <span class="kw">return </span><span class="number">0.0</span>;
+<a href=#112 id=112 data-nosnippet>112</a>        }
+<a href=#113 id=113 data-nosnippet>113</a>        <span class="kw">let </span>scale = r_far - r_in[i_ref];
+<a href=#114 id=114 data-nosnippet>114</a>        <span class="kw">let </span>sin_min = OVERHANG_EDGE_ANGLE_DEG.to_radians().sin();
+<a href=#115 id=115 data-nosnippet>115</a>        <span class="kw">let </span>bend = |jj: usize| (pl.remap(jj, tcol[i_ref]) - sj[jj]) * scale;
+<a href=#116 id=116 data-nosnippet>116</a>        <span class="kw">let </span><span class="kw-2">mut </span>need = <span class="number">0.0f64</span>;
+<a href=#117 id=117 data-nosnippet>117</a>        <span class="kw">for </span>jj <span class="kw">in </span><span class="number">0</span>..(pl.j_tip + nfade).min(nj - j_off) {
+<a href=#118 id=118 data-nosnippet>118</a>            <span class="kw">let </span>dr = (pl.remap(jj + <span class="number">1</span>, tcol[i_ref]) - pl.remap(jj, tcol[i_ref])) * scale;
+<a href=#119 id=119 data-nosnippet>119</a>            <span class="kw">let </span>shift = x_edge(jj + <span class="number">1</span>) - x_edge(jj);
+<a href=#120 id=120 data-nosnippet>120</a>            <span class="kw">if </span>dr &lt;= <span class="number">0.0 </span>|| shift == <span class="number">0.0 </span>{
+<a href=#121 id=121 data-nosnippet>121</a>                <span class="kw">continue</span>;
+<a href=#122 id=122 data-nosnippet>122</a>            }
+<a href=#123 id=123 data-nosnippet>123</a>            <span class="kw">let </span>lean = shift.abs() / dr;
+<a href=#124 id=124 data-nosnippet>124</a>            <span class="comment">// the largest row slope that keeps the angle: (1 - S L) / sqrt((1 + S^2)(1 + L^2)) falls with S
+<a href=#125 id=125 data-nosnippet>125</a>            </span><span class="kw">let </span>angle_ok = |s: f64| (<span class="number">1.0 </span>- s * lean) / ((<span class="number">1.0 </span>+ s * s) * (<span class="number">1.0 </span>+ lean * lean)).sqrt() &gt;= sin_min;
+<a href=#126 id=126 data-nosnippet>126</a>            <span class="kw">let </span>s_max = <span class="kw">if </span>lean &gt;= <span class="number">1.0 </span>|| !angle_ok(<span class="number">0.0</span>) {
+<a href=#127 id=127 data-nosnippet>127</a>                OVERHANG_MIN_SLOPE
+<a href=#128 id=128 data-nosnippet>128</a>            } <span class="kw">else </span>{
+<a href=#129 id=129 data-nosnippet>129</a>                <span class="kw">let </span>(<span class="kw-2">mut </span>lo, <span class="kw-2">mut </span>hi) = (<span class="number">0.0f64</span>, <span class="number">1.0 </span>/ lean);
+<a href=#130 id=130 data-nosnippet>130</a>                <span class="kw">for _ in </span><span class="number">0</span>..<span class="number">60 </span>{
+<a href=#131 id=131 data-nosnippet>131</a>                    <span class="kw">let </span>m = <span class="number">0.5 </span>* (lo + hi);
+<a href=#132 id=132 data-nosnippet>132</a>                    <span class="kw">if </span>angle_ok(m) {
+<a href=#133 id=133 data-nosnippet>133</a>                        lo = m;
+<a href=#134 id=134 data-nosnippet>134</a>                    } <span class="kw">else </span>{
+<a href=#135 id=135 data-nosnippet>135</a>                        hi = m;
+<a href=#136 id=136 data-nosnippet>136</a>                    }
+<a href=#137 id=137 data-nosnippet>137</a>                }
+<a href=#138 id=138 data-nosnippet>138</a>                lo.max(OVERHANG_MIN_SLOPE)
+<a href=#139 id=139 data-nosnippet>139</a>            };
+<a href=#140 id=140 data-nosnippet>140</a>            <span class="comment">// the columns behind the edge are the segment's nodes remapped linearly: a row whose edge moved aft by `m` has them `1 - m / room` as far apart
+<a href=#141 id=141 data-nosnippet>141</a>            </span><span class="kw">let </span>squeeze = <span class="kw">if </span>pl.i_te == pl.i_seg1 { <span class="number">1.0 </span>} <span class="kw">else </span>{ ((xs[pl.i_seg1] - x_edge(jj)) / (xs[pl.i_seg1] - pl.x_te_root)).max(<span class="number">0.05</span>) };
+<a href=#142 id=142 data-nosnippet>142</a>            <span class="kw">for </span>b <span class="kw">in </span>[bend(jj), bend(jj + <span class="number">1</span>)] {
+<a href=#143 id=143 data-nosnippet>143</a>                <span class="comment">// `b &lt; 0`: the row rises going aft (squeezed toward the body); the column leans aft when `shift &gt; 0`: antiparallel edges are a falling row beside
+<a href=#144 id=144 data-nosnippet>144</a>                // a forward lean or a rising row beside an aft lean
+<a href=#145 id=145 data-nosnippet>145</a>                </span><span class="kw">if </span>b * shift &lt; <span class="number">0.0 </span>{
+<a href=#146 id=146 data-nosnippet>146</a>                    need = need.max(b.abs() / (s_max * squeeze));
+<a href=#147 id=147 data-nosnippet>147</a>                }
+<a href=#148 id=148 data-nosnippet>148</a>            }
+<a href=#149 id=149 data-nosnippet>149</a>        }
+<a href=#150 id=150 data-nosnippet>150</a>        need
+<a href=#151 id=151 data-nosnippet>151</a>    };
+<a href=#152 id=152 data-nosnippet>152</a>    <span class="kw">let </span>x_le_eff = |jj: usize| pl.x_le_root + vj_of(jj) * (row(jj).<span class="number">1 </span>- pl.x_le_root);
+<a href=#153 id=153 data-nosnippet>153</a>    <span class="kw">let </span>x_te_eff = |jj: usize| pl.x_te_root + vj_of(jj) * (row(jj).<span class="number">1 </span>+ row(jj).<span class="number">2 </span>- pl.x_te_root);
+<a href=#154 id=154 data-nosnippet>154</a>    <span class="kw">let </span>(need_le, need_te) = (ramp_need(pl.i_le, <span class="kw-2">&amp;</span>x_le_eff), ramp_need(pl.i_te, <span class="kw-2">&amp;</span>x_te_eff).max(overhang_need(pl.i_te, <span class="kw-2">&amp;</span>x_te_eff)));
+<a href=#155 id=155 data-nosnippet>155</a>    <span class="comment">// columns beside the edges: the rows follow the tip's cylinder at full weight over the 4 columns next to the edge and fade over the next 4; a widened zone (`ZONE_REACH`) shears them
+<a href=#156 id=156 data-nosnippet>156</a>    // by up to the edge's move, so the fade is `RAMP_REACH` times the move longer, and where the columns give less than `ramp_need` the fade is that long in x instead
+<a href=#157 id=157 data-nosnippet>157</a>    </span><span class="kw">let </span>wcol = |i: usize| -&gt; f64 {
+<a href=#158 id=158 data-nosnippet>158</a>        <span class="kw">let </span>columns = |d: usize| <span class="kw">if </span>d &lt;= <span class="number">4 </span>{ <span class="number">1.0 </span>} <span class="kw">else </span>{ (<span class="number">1.0 </span>- (d <span class="kw">as </span>f64 - <span class="number">4.0</span>) / <span class="number">4.0</span>).max(<span class="number">0.0</span>) };
+<a href=#159 id=159 data-nosnippet>159</a>        <span class="kw">if </span>i &lt; pl.i_le {
+<a href=#160 id=160 data-nosnippet>160</a>            <span class="kw">let </span>dx = |n: usize| xs[pl.i_le] - xs[pl.i_le.saturating_sub(n)];
+<a href=#161 id=161 data-nosnippet>161</a>            <span class="kw">let </span>x8 = <span class="kw">if </span>widened { dx(<span class="number">8</span>).max(dx(<span class="number">4</span>) + RAMP_REACH * up) } <span class="kw">else </span>{ dx(<span class="number">8</span>) };
+<a href=#162 id=162 data-nosnippet>162</a>            <span class="kw">if </span>!widened &amp;&amp; need_le &lt;= x8 - dx(<span class="number">4</span>) {
+<a href=#163 id=163 data-nosnippet>163</a>                <span class="kw">return </span>columns(pl.i_le - i);
+<a href=#164 id=164 data-nosnippet>164</a>            }
+<a href=#165 id=165 data-nosnippet>165</a>            <span class="kw">let </span>(x4, x8) = (dx(<span class="number">4</span>), x8.max(dx(<span class="number">4</span>) + need_le));
+<a href=#166 id=166 data-nosnippet>166</a>            <span class="kw">return if </span>xs[pl.i_le] - xs[i] &lt;= x4 { <span class="number">1.0 </span>} <span class="kw">else </span>{ (<span class="number">1.0 </span>- (xs[pl.i_le] - xs[i] - x4) / (x8 - x4)).max(<span class="number">0.0</span>) };
+<a href=#167 id=167 data-nosnippet>167</a>        }
+<a href=#168 id=168 data-nosnippet>168</a>        <span class="kw">let </span>ex = |n: usize| xs[(pl.i_te + n).min(ni)] - xs[pl.i_te];
+<a href=#169 id=169 data-nosnippet>169</a>        <span class="kw">if </span>i &gt; pl.i_te &amp;&amp; need_te &gt; ex(<span class="number">8</span>) - ex(<span class="number">4</span>) {
+<a href=#170 id=170 data-nosnippet>170</a>            <span class="kw">let </span>(x4, x8) = (ex(<span class="number">4</span>), ex(<span class="number">4</span>) + need_te);
+<a href=#171 id=171 data-nosnippet>171</a>            <span class="kw">return if </span>xs[i] - xs[pl.i_te] &lt;= x4 { <span class="number">1.0 </span>} <span class="kw">else </span>{ (<span class="number">1.0 </span>- (xs[i] - xs[pl.i_te] - x4) / (x8 - x4)).max(<span class="number">0.0</span>) };
+<a href=#172 id=172 data-nosnippet>172</a>        }
+<a href=#173 id=173 data-nosnippet>173</a>        columns(i.saturating_sub(pl.i_te))
+<a href=#174 id=174 data-nosnippet>174</a>    };
+<a href=#175 id=175 data-nosnippet>175</a>    <span class="kw">let </span>exposed = (pl.i_le..=pl.i_te).map(|i| pl.r_tip - r_in[i]);
+<a href=#176 id=176 data-nosnippet>176</a>    <span class="comment">// the tip stands `span` above the largest root radius, so the exposed span is at least `span` there
+<a href=#177 id=177 data-nosnippet>177</a>    </span><span class="kw">let </span>(h_min, h_max) = (exposed.clone().fold(f64::INFINITY, f64::min), exposed.fold(<span class="number">0.0</span>, f64::max));
+<a href=#178 id=178 data-nosnippet>178</a>    <span class="kw">if </span>h_max &gt; <span class="number">3.0 </span>* h_min {
+<a href=#179 id=179 data-nosnippet>179</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Unsupported(<span class="macro">format!</span>(
+<a href=#180 id=180 data-nosnippet>180</a>            <span class="string">"the exposed span of the fin varies from {h_min:.3} d to {h_max:.3} d along its root (a steep boattail or flare under the fin): the grid rows cannot follow a fin whose exposed span changes by more than a factor 3"
+<a href=#181 id=181 data-nosnippet>181</a>        </span>)));
+<a href=#182 id=182 data-nosnippet>182</a>    }
+<a href=#183 id=183 data-nosnippet>183</a>    <span class="kw">for </span>j <span class="kw">in </span>j_off..=nj {
+<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=ni {
+<a href=#185 id=185 data-nosnippet>185</a>            <span class="kw">let </span>s = sj[j - j_off] + wcol(i) * (pl.remap(j - j_off, tcol[i]) - sj[j - j_off]);
+<a href=#186 id=186 data-nosnippet>186</a>            rn[j * (ni + <span class="number">1</span>) + i] = r_in[i] + s * (r_far - r_in[i]);
+<a href=#187 id=187 data-nosnippet>187</a>        }
+<a href=#188 id=188 data-nosnippet>188</a>    }
+<a href=#189 id=189 data-nosnippet>189</a>    <span class="comment">// sweep and taper: piecewise-linear remap of the segment nodes; the nodes ahead of the leading edge absorb its move over a zone `ZONE_REACH` largest moves wide, from the segment's start
+<a href=#190 id=190 data-nosnippet>190</a>    // node (or past it to the end of the nose when the segment has less room), so that no cell takes the whole sweep
+<a href=#191 id=191 data-nosnippet>191</a>    </span><span class="kw">let </span>i_up = <span class="kw">if </span>widened { (pl.i_floor..=pl.i_seg0).rev().find(|<span class="kw-2">&amp;</span>i| pl.x_le_root - xs[i] &gt;= ZONE_REACH * up).unwrap_or(pl.i_floor) } <span class="kw">else </span>{ pl.i_seg0 };
+<a href=#192 id=192 data-nosnippet>192</a>    <span class="kw">for </span>jj <span class="kw">in </span><span class="number">0</span>..(pl.j_tip + nfade).min(nj - j_off + <span class="number">1</span>) {
+<a href=#193 id=193 data-nosnippet>193</a>        <span class="kw">let </span>j = j_off + jj;
+<a href=#194 id=194 data-nosnippet>194</a>        <span class="kw">let </span>vj = vj_of(jj);
+<a href=#195 id=195 data-nosnippet>195</a>        <span class="kw">let </span>(<span class="kw">_</span>, x_le, chord) = row(jj);
+<a href=#196 id=196 data-nosnippet>196</a>        <span class="kw">let </span><span class="kw-2">mut </span>knots = Vec::new();
+<a href=#197 id=197 data-nosnippet>197</a>        <span class="kw">if </span>i_up &lt; pl.i_le {
+<a href=#198 id=198 data-nosnippet>198</a>            knots.push((i_up, xs[i_up], xs[i_up]));
+<a href=#199 id=199 data-nosnippet>199</a>        }
+<a href=#200 id=200 data-nosnippet>200</a>        knots.push((pl.i_le, pl.x_le_root, x_le));
+<a href=#201 id=201 data-nosnippet>201</a>        knots.push((pl.i_te, pl.x_te_root, x_le + chord));
+<a href=#202 id=202 data-nosnippet>202</a>        <span class="kw">if </span>pl.i_te != pl.i_seg1 {
+<a href=#203 id=203 data-nosnippet>203</a>            knots.push((pl.i_seg1, xs[pl.i_seg1], xs[pl.i_seg1]));
+<a href=#204 id=204 data-nosnippet>204</a>        }
+<a href=#205 id=205 data-nosnippet>205</a>        <span class="kw">for </span>w <span class="kw">in </span>knots.windows(<span class="number">2</span>) {
+<a href=#206 id=206 data-nosnippet>206</a>            <span class="kw">for </span>i <span class="kw">in </span>w[<span class="number">0</span>].<span class="number">0</span>..=w[<span class="number">1</span>].<span class="number">0 </span>{
+<a href=#207 id=207 data-nosnippet>207</a>                <span class="kw">let </span>old = xs[i];
+<a href=#208 id=208 data-nosnippet>208</a>                <span class="kw">let </span>d = w[<span class="number">1</span>].<span class="number">1 </span>- w[<span class="number">0</span>].<span class="number">1</span>;
+<a href=#209 id=209 data-nosnippet>209</a>                <span class="kw">let </span>t = <span class="kw">if </span>d.abs() &gt; <span class="number">0.0 </span>{ (old - w[<span class="number">0</span>].<span class="number">1</span>) / d } <span class="kw">else </span>{ <span class="number">1.0 </span>};
+<a href=#210 id=210 data-nosnippet>210</a>                <span class="kw">let </span>new = w[<span class="number">0</span>].<span class="number">2 </span>+ t * (w[<span class="number">1</span>].<span class="number">2 </span>- w[<span class="number">0</span>].<span class="number">2</span>);
+<a href=#211 id=211 data-nosnippet>211</a>                xn[j * (ni + <span class="number">1</span>) + i] = old + vj * (new - old);
+<a href=#212 id=212 data-nosnippet>212</a>            }
+<a href=#213 id=213 data-nosnippet>213</a>        }
+<a href=#214 id=214 data-nosnippet>214</a>        <span class="kw">if </span>pl.round_rows &amp;&amp; chord &gt; <span class="number">1e-12 </span>{
+<a href=#215 id=215 data-nosnippet>215</a>            <span class="comment">// a rounded section keeps the first chord cell of the root down the span ([`FinPlan::row_offsets`])
+<a href=#216 id=216 data-nosnippet>216</a>            </span><span class="kw">for </span>i <span class="kw">in </span>pl.i_le..=pl.i_te {
+<a href=#217 id=217 data-nosnippet>217</a>                <span class="kw">let </span>old = xs[i];
+<a href=#218 id=218 data-nosnippet>218</a>                xn[j * (ni + <span class="number">1</span>) + i] = old + vj * (x_le + row_offs[jj.min(pl.j_tip)][i - pl.i_le] - old);
+<a href=#219 id=219 data-nosnippet>219</a>            }
+<a href=#220 id=220 data-nosnippet>220</a>        }
+<a href=#221 id=221 data-nosnippet>221</a>    }
+<a href=#222 id=222 data-nosnippet>222</a>    <span class="comment">// layer half-angle and half-thickness at every (i, j) node
+<a href=#223 id=223 data-nosnippet>223</a>    </span><span class="kw">let </span><span class="kw-2">mut </span>alpha = <span class="macro">vec!</span>[<span class="number">0.0</span>; n2];
+<a href=#224 id=224 data-nosnippet>224</a>    <span class="kw">let </span><span class="kw-2">mut </span>half_w = <span class="macro">vec!</span>[f64::NAN; n2];
+<a href=#225 id=225 data-nosnippet>225</a>    <span class="kw">let </span>t = f.thickness;
+<a href=#226 id=226 data-nosnippet>226</a>    <span class="kw">let </span>h_at = |i: usize, jj: usize| -&gt; f64 {
+<a href=#227 id=227 data-nosnippet>227</a>        <span class="kw">let </span>(<span class="kw">_</span>, <span class="kw">_</span>, chord) = row(jj);
+<a href=#228 id=228 data-nosnippet>228</a>        <span class="kw">let </span>xi = <span class="kw">if </span>pl.round_rows &amp;&amp; chord &gt; <span class="number">1e-12 </span>{
+<a href=#229 id=229 data-nosnippet>229</a>            row_offs[jj.min(pl.j_tip)][i.clamp(pl.i_le, pl.i_te) - pl.i_le] / chord
+<a href=#230 id=230 data-nosnippet>230</a>        } <span class="kw">else </span>{
+<a href=#231 id=231 data-nosnippet>231</a>            (xs[i] - pl.x_le_root) / f.root_chord
+<a href=#232 id=232 data-nosnippet>232</a>        };
+<a href=#233 id=233 data-nosnippet>233</a>        half_thickness(<span class="kw-2">&amp;</span>f.profile, t, chord, xi)
+<a href=#234 id=234 data-nosnippet>234</a>    };
+<a href=#235 id=235 data-nosnippet>235</a>    <span class="kw">for </span>j <span class="kw">in </span>j_off..=nj {
+<a href=#236 id=236 data-nosnippet>236</a>        <span class="kw">let </span>jj = j - j_off;
+<a href=#237 id=237 data-nosnippet>237</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=ni {
+<a href=#238 id=238 data-nosnippet>238</a>            <span class="kw">let </span>r = rn[j * (ni + <span class="number">1</span>) + i];
+<a href=#239 id=239 data-nosnippet>239</a>            <span class="kw">let </span>di = <span class="kw">if </span>i &lt; pl.i_le { pl.i_le - i } <span class="kw">else </span>{ i.saturating_sub(pl.i_te) };
+<a href=#240 id=240 data-nosnippet>240</a>            <span class="kw">let </span>dj = jj.saturating_sub(pl.j_tip);
+<a href=#241 id=241 data-nosnippet>241</a>            <span class="kw">let </span>u_i = <span class="kw">if </span>i &gt; pl.i_te {
+<a href=#242 id=242 data-nosnippet>242</a>                di <span class="kw">as </span>f64 / TE_TAPER_COLUMNS
+<a href=#243 id=243 data-nosnippet>243</a>            } <span class="kw">else if </span>wide_flat {
+<a href=#244 id=244 data-nosnippet>244</a>                di <span class="kw">as </span>f64 / SWEPT_FLAT_LE_COLUMNS
+<a href=#245 id=245 data-nosnippet>245</a>            } <span class="kw">else </span>{
+<a href=#246 id=246 data-nosnippet>246</a>                di <span class="kw">as </span>f64 / <span class="number">4.0
+<a href=#247 id=247 data-nosnippet>247</a>            </span>};
+<a href=#248 id=248 data-nosnippet>248</a>            <span class="kw">let </span>u = u_i.max(dj <span class="kw">as </span>f64 / <span class="number">4.0</span>);
+<a href=#249 id=249 data-nosnippet>249</a>            <span class="kw">let </span>(ic, jc) = (i.clamp(pl.i_le, pl.i_te), jj.min(pl.j_tip));
+<a href=#250 id=250 data-nosnippet>250</a>            <span class="kw">let </span>h_f = h_at(ic, jc);
+<a href=#251 id=251 data-nosnippet>251</a>            <span class="comment">// a layer of `n_fin` cells across is as wide as that many neighbouring cells away from the fin (a half fin: half of it)
+<a href=#252 id=252 data-nosnippet>252</a>            </span><span class="kw">let </span>nominal = <span class="number">0.5 </span>* r * cell_ang * n_fin <span class="kw">as </span>f64;
+<a href=#253 id=253 data-nosnippet>253</a>            <span class="kw">let </span>w = <span class="kw">if </span>u == <span class="number">0.0 </span>{ h_f } <span class="kw">else </span>{ h_f + (nominal - h_f) * smoothstep(u) };
+<a href=#254 id=254 data-nosnippet>254</a>            alpha[j * (ni + <span class="number">1</span>) + i] = <span class="kw">if </span>r &lt; <span class="number">1e-12 </span>{ (<span class="number">0.5 </span>* cell_ang).asin() } <span class="kw">else </span>{ (w / r).min(<span class="number">0.99</span>).asin() };
+<a href=#255 id=255 data-nosnippet>255</a>            <span class="kw">if </span>r &gt;= <span class="number">1e-12 </span>{
+<a href=#256 id=256 data-nosnippet>256</a>                half_w[j * (ni + <span class="number">1</span>) + i] = w;
+<a href=#257 id=257 data-nosnippet>257</a>            }
+<a href=#258 id=258 data-nosnippet>258</a>        }
+<a href=#259 id=259 data-nosnippet>259</a>    }
+<a href=#260 id=260 data-nosnippet>260</a>    <span class="prelude-val">Ok</span>((alpha, half_w))
+<a href=#261 id=261 data-nosnippet>261</a>}
+</code></pre></div></section></main></body></html>

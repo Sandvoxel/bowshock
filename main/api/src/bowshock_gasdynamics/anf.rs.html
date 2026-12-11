@@ -1,212 +1,127 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/bowshock-gasdynamics/src/anf.rs`."><title>anf.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../" data-static-root-path="../../static.files/" data-current-crate="bowshock_gasdynamics" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../static.files/storage-41dd4d93.js"></script><script defer src="../../static.files/src-script-813739b1.js"></script><script defer src="../../src-files.js"></script><script defer src="../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">bowshock_gasdynamics/</div>anf.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Army-Navy Basic Finner (ANF) reference projectile: geometry and measured static stability derivatives, used to gate the
-<a href=#2 id=2 data-nosnippet>2</a>//! 3D Euler stability solver and to judge the Barrowman-style (`Extended`) estimate.
-<a href=#3 id=3 data-nosnippet>3</a>//!
-<a href=#4 id=4 data-nosnippet>4</a>//! # Source
-<a href=#5 id=5 data-nosnippet>5</a>//!
-<a href=#6 id=6 data-nosnippet>6</a>//! Dupuis, A., "Aeroballistic range and wind tunnel tests of the basic finner reference projectile from subsonic to high
-<a href=#7 id=7 data-nosnippet>7</a>//! supersonic velocities", DRDC Valcartier TM 2002-136 (wind tunnel and free flight), with the supersonic free-flight part
-<a href=#8 id=8 data-nosnippet>8</a>//! in Dupuis &amp; Hathaway, DTIC ADA636861. Neither report was reachable when this module was written (DTIC was under
-<a href=#9 id=9 data-nosnippet>9</a>//! maintenance), so the numbers below are **digitised from Yayla (2021), METU thesis, Figure 3.10 (C_Nα vs Mach, p. 35 of
-<a href=#10 id=10 data-nosnippet>10</a>//! the thesis, PDF p. 57) and Figure 4.4 (C_mα vs Mach, p. 40, PDF p. 62)**, which replot Dupuis's wind-tunnel (WT) and
-<a href=#11 id=11 data-nosnippet>11</a>//! free-flight (FF) points (&lt;https://open.metu.edu.tr/bitstream/handle/11511/93161/index.pdf&gt;). Replace them with the
-<a href=#12 id=12 data-nosnippet>12</a>//! tabulated values from Dupuis when a copy is available.
-<a href=#13 id=13 data-nosnippet>13</a>//!
-<a href=#14 id=14 data-nosnippet>14</a>//! # Drag
-<a href=#15 id=15 data-nosnippet>15</a>//!
-<a href=#16 id=16 data-nosnippet>16</a>//! [`CD0`] is the zero-incidence drag the 3D solver is gated against: **zero-cant** free-flight single fits (supersonic, DREV-TM-9703 Table VIII; Dupuis &amp; Hathaway,
-<a href=#17 id=17 data-nosnippet>17</a>//! DTIC ADA636861, &lt;https://archive.org/details/DTIC_ADA636861&gt;) and, subsonic, the one free-flight point (Mach 0.766, `C_X0` 0.508, pooled, fin cant 2 degrees, 1 % standard
-<a href=#18 id=18 data-nosnippet>18</a>//! error) of DRDC TM 2002-136 Table 7 as replotted in ARL-TR-6725 Fig. 5 (DTIC ADA592550, &lt;https://archive.org/details/DTIC_ADA592550&gt;; the replot only, TM 2002-136 does
-<a href=#19 id=19 data-nosnippet>19</a>//! not allow redistribution of its tables, so no other value of it is committed). The sting-mounted wind-tunnel points of the same figure ([`CD0_TUNNEL`], 0 degree roll,
-<a href=#20 id=20 data-nosnippet>20</a>//! Mach 0.5 / 0.7) are INFO: the sting and its support interfere with the base flow. The solver models uncanted fins;
-<a href=#21 id=21 data-nosnippet>21</a>//! the shots with 2 and 4 degree fin cant spin up and carry roll-induced drag, and the pooled fits of Table IX ([`CD0_POOLED`]) mix all three cants. The range
-<a href=#22 id=22 data-nosnippet>22</a>//! models flew with a cold wall (launched at ambient temperature, so well below the recovery temperature), the solver's wall is adiabatic: the friction of the
-<a href=#23 id=23 data-nosnippet>23</a>//! data is higher (Van Driest II, estimated at about +14 % body and +12 % fin friction at Mach 1.8), a bias of the references no choice of table removes. In Table VIII a shot is zero-cant when its roll-moment-due-to-cant `Cl_delta` is 0.00 (the
-<a href=#24 id=24 data-nosnippet>24</a>//! second line of each entry) and it is the Table IV model of cant 0 at that mid-range Mach number; the Mach number of a single fit is the mid-range one.
-<a href=#25 id=25 data-nosnippet>25</a>//!
-<a href=#26 id=26 data-nosnippet>26</a>//! # Digitisation
-<a href=#27 id=27 data-nosnippet>27</a>//!
-<a href=#28 id=28 data-nosnippet>28</a>//! The thesis pages were rendered at 200 dpi, the axis frames located to the pixel, and the marker centres found by
-<a href=#29 id=29 data-nosnippet>29</a>//! template correlation (green squares = WT, purple circles = FF). Marker overlaps were resolved by hand. Both figures
-<a href=#30 id=30 data-nosnippet>30</a>//! are in 1/deg about the CG; they are converted to per radian here. Digitised, ±3 % on each of C_Nα and C_mα. The centre
-<a href=#31 id=31 data-nosnippet>31</a>//! of pressure is derived, so its error is larger: x_cp − x_cg = −C_mα/C_Nα·d is a ratio of two ±3 % numbers, about
-<a href=#32 id=32 data-nosnippet>32</a>//! ±0.1 cal at 3 cal of lever arm (more in the transonic scatter band, where individual shots differ by 0.05 in C_Nα).
-<a href=#33 id=33 data-nosnippet>33</a>//!
-<a href=#34 id=34 data-nosnippet>34</a>//! Where several wind-tunnel markers sit within ΔM ≈ 0.04 of each other (Fig. 3.10 and 4.4 overlap them), they are
-<a href=#35 id=35 data-nosnippet>35</a>//! averaged into one row; the free-flight shots are kept individually. One free-flight C_mα (M 1.376) was hidden behind a
-<a href=#36 id=36 data-nosnippet>36</a>//! WT marker in Fig. 4.4 and is read by eye (±0.02).
-<a href=#37 id=37 data-nosnippet>37</a>//!
-<a href=#38 id=38 data-nosnippet>38</a>//! # Geometry (Yayla Fig. 3.1, from Dupuis; one caliber = 0.03 m)
-<a href=#39 id=39 data-nosnippet>39</a>//!
-<a href=#40 id=40 data-nosnippet>40</a>//! Verified against the figure: length 10 cal; cone half-angle 10° with nose length 2.84 cal (= 0.5/tan 10°) and nose-tip
-<a href=#41 id=41 data-nosnippet>41</a>//! radius 0.004 cal; cylindrical afterbody 1 cal in diameter; four rectangular fins, chord 1 cal, **exposed** span 1 cal
-<a href=#42 id=42 data-nosnippet>42</a>//! (3 cal tip to tip), root trailing edge flush with the base; fin thickness 0.08 cal; CG 5.5 cal from the nose; fins
-<a href=#43 id=43 data-nosnippet>43</a>//! canted 2° (roll only, ignored by the pitch-plane methods). Yayla's text says "20 degree nose cone", which is the
-<a href=#44 id=44 data-nosnippet>44</a>//! included angle (the figure dimensions 10.0° and 2.84).
-<a href=#45 id=45 data-nosnippet>45</a>//!
-<a href=#46 id=46 data-nosnippet>46</a>//! Fin edges are not dimensioned in Fig. 3.1. Abiza et al. (XFlow LBM study of the ANF, p. 3,
-<a href=#47 id=47 data-nosnippet>47</a>//! &lt;https://www.3ds.com/assets/invest/2024-02/prediction_of_finned_projectile_aerodynamics_using_a_lattice-boltzmann_method_cfd_solution.pdf&gt;)
-<a href=#48 id=48 data-nosnippet>48</a>//! give a sharp leading edge and a blunt 0.08 cal trailing edge; Shelton, Martin &amp; Silva (NASA, Kestrel/FUN3D, p. 2 and
-<a href=#49 id=49 data-nosnippet>49</a>//! Table 1, &lt;https://ntrs.nasa.gov/api/citations/20180006293/downloads/20180006293.pdf&gt;) a leading-edge fillet r/d = 0.005
-<a href=#50 id=50 data-nosnippet>50</a>//! and a 0.1 d trailing edge. The nose geometry above agrees with both.
-<a href=#51 id=51 data-nosnippet>51</a>//!
-<a href=#52 id=52 data-nosnippet>52</a>//! # Measurement spread
-<a href=#53 id=53 data-nosnippet>53</a>//!
-<a href=#54 id=54 data-nosnippet>54</a>//! Two wind tunnels (DREV, ISL) measuring a similar finned projectile differ by about 11 % in C_Nα and 0.4 cal in x_cp at
-<a href=#55 id=55 data-nosnippet>55</a>//! M 3 (Dupuis &amp; Berner, ISBS 2001, &lt;http://www.xrayct.com/documents/data/IBS19/EB11_495.pdf&gt;, Fig. 5); treat the
-<a href=#56 id=56 data-nosnippet>56</a>//! high-supersonic points with that spread in mind, on top of the digitisation error.
-<a href=#57 id=57 data-nosnippet>57</a>//!
-<a href=#58 id=58 data-nosnippet>58</a>//! The reference area is the body cross-section π d²/4 and the reference length d. Pitching moment is about the CG, so
-<a href=#59 id=59 data-nosnippet>59</a>//! `x_cp = x_cg − C_mα / C_Nα` (calibers from the nose tip; C_mα &lt; 0 is stable).
-<a href=#60 id=60 data-nosnippet>60</a>
-<a href=#61 id=61 data-nosnippet>61</a></span><span class="kw">use </span>std::f64::consts::PI;
-<a href=#62 id=62 data-nosnippet>62</a>
-<a href=#63 id=63 data-nosnippet>63</a><span class="doccomment">/// One measured point.
-<a href=#64 id=64 data-nosnippet>64</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq)]
-<a href=#65 id=65 data-nosnippet>65</a></span><span class="kw">pub struct </span>AnfPoint {
-<a href=#66 id=66 data-nosnippet>66</a>    <span class="kw">pub </span>mach: f64,
-<a href=#67 id=67 data-nosnippet>67</a>    <span class="doccomment">/// Normal-force slope per radian, reference area π d²/4.
-<a href=#68 id=68 data-nosnippet>68</a>    </span><span class="kw">pub </span>cn_alpha: f64,
-<a href=#69 id=69 data-nosnippet>69</a>    <span class="doccomment">/// Centre of pressure from the nose tip (calibers), from `x_cg − C_mα/C_Nα` with the CG at [`CG_CAL`].
-<a href=#70 id=70 data-nosnippet>70</a>    </span><span class="kw">pub </span>x_cp_cal: f64,
-<a href=#71 id=71 data-nosnippet>71</a>    <span class="doccomment">/// Uncertainty of `cn_alpha` as a fraction of it: the source's probable error of the fit (DREV-TM-9703 Table VIII), or the ±3 % reading of a digitised figure.
-<a href=#72 id=72 data-nosnippet>72</a>    </span><span class="kw">pub </span>cn_alpha_unc: f64,
-<a href=#73 id=73 data-nosnippet>73</a>    <span class="doccomment">/// Uncertainty of `x_cp_cal` (calibers): `|C_mα/C_Nα|` times the sum of the two fractional uncertainties.
-<a href=#74 id=74 data-nosnippet>74</a>    </span><span class="kw">pub </span>x_cp_unc_cal: f64,
-<a href=#75 id=75 data-nosnippet>75</a>}
-<a href=#76 id=76 data-nosnippet>76</a>
-<a href=#77 id=77 data-nosnippet>77</a><span class="doccomment">/// Total length (calibers).
-<a href=#78 id=78 data-nosnippet>78</a></span><span class="kw">pub const </span>LENGTH_CAL: f64 = <span class="number">10.0</span>;
-<a href=#79 id=79 data-nosnippet>79</a><span class="doccomment">/// Nose cone half-angle (degrees), verified (Fig. 3.1).
-<a href=#80 id=80 data-nosnippet>80</a></span><span class="kw">pub const </span>NOSE_HALF_ANGLE_DEG: f64 = <span class="number">10.0</span>;
-<a href=#81 id=81 data-nosnippet>81</a><span class="doccomment">/// Nose length (calibers), verified (Fig. 3.1: 2.84).
-<a href=#82 id=82 data-nosnippet>82</a></span><span class="kw">pub const </span>NOSE_LENGTH_CAL: f64 = <span class="number">2.84</span>;
-<a href=#83 id=83 data-nosnippet>83</a><span class="doccomment">/// Fin chord (calibers), verified (Fig. 3.1).
-<a href=#84 id=84 data-nosnippet>84</a></span><span class="kw">pub const </span>FIN_CHORD_CAL: f64 = <span class="number">1.0</span>;
-<a href=#85 id=85 data-nosnippet>85</a><span class="doccomment">/// Exposed fin span (calibers), verified (Fig. 3.1).
-<a href=#86 id=86 data-nosnippet>86</a></span><span class="kw">pub const </span>FIN_SPAN_CAL: f64 = <span class="number">1.0</span>;
-<a href=#87 id=87 data-nosnippet>87</a><span class="doccomment">/// Fin thickness (calibers), verified (Fig. 3.1: 0.08).
-<a href=#88 id=88 data-nosnippet>88</a></span><span class="kw">pub const </span>FIN_THICKNESS_CAL: f64 = <span class="number">0.08</span>;
-<a href=#89 id=89 data-nosnippet>89</a><span class="doccomment">/// Number of fins.
-<a href=#90 id=90 data-nosnippet>90</a></span><span class="kw">pub const </span>FIN_COUNT: u32 = <span class="number">4</span>;
-<a href=#91 id=91 data-nosnippet>91</a><span class="doccomment">/// Centre of gravity from the nose tip (calibers), verified (Fig. 3.1: 5.50).
-<a href=#92 id=92 data-nosnippet>92</a></span><span class="kw">pub const </span>CG_CAL: f64 = <span class="number">5.5</span>;
-<a href=#93 id=93 data-nosnippet>93</a>
-<a href=#94 id=94 data-nosnippet>94</a><span class="kw">const </span>DEG: f64 = <span class="number">180.0 </span>/ PI;
-<a href=#95 id=95 data-nosnippet>95</a>
-<a href=#96 id=96 data-nosnippet>96</a><span class="doccomment">/// Reading error of a digitised figure (fraction).
-<a href=#97 id=97 data-nosnippet>97</a></span><span class="kw">const </span>DIGITISED: f64 = <span class="number">0.03</span>;
-<a href=#98 id=98 data-nosnippet>98</a>
-<a href=#99 id=99 data-nosnippet>99</a><span class="doccomment">/// Builds a point from the figures' per-degree values, read to ±3 % each.
-<a href=#100 id=100 data-nosnippet>100</a></span><span class="kw">const fn </span>pt(mach: f64, cn_per_deg: f64, cm_per_deg: f64) -&gt; AnfPoint {
-<a href=#101 id=101 data-nosnippet>101</a>    <span class="kw">let </span>arm = -cm_per_deg / cn_per_deg;
-<a href=#102 id=102 data-nosnippet>102</a>    AnfPoint { mach, cn_alpha: cn_per_deg * DEG, x_cp_cal: CG_CAL + arm, cn_alpha_unc: DIGITISED, x_cp_unc_cal: arm * <span class="number">2.0 </span>* DIGITISED }
-<a href=#103 id=103 data-nosnippet>103</a>}
-<a href=#104 id=104 data-nosnippet>104</a>
-<a href=#105 id=105 data-nosnippet>105</a><span class="doccomment">/// Builds a point from one shot of DREV-TM-9703 Table VIII (per-radian values and their printed probable errors as fractions; a printed 0 % is taken as 0.5 %).
-<a href=#106 id=106 data-nosnippet>106</a></span><span class="kw">const fn </span>shot(mach: f64, cn_alpha: f64, cn_pe: f64, cm_alpha: f64, cm_pe: f64) -&gt; AnfPoint {
-<a href=#107 id=107 data-nosnippet>107</a>    <span class="kw">let </span>arm = -cm_alpha / cn_alpha;
-<a href=#108 id=108 data-nosnippet>108</a>    AnfPoint { mach, cn_alpha, x_cp_cal: CG_CAL + arm, cn_alpha_unc: cn_pe, x_cp_unc_cal: arm * (cn_pe + cm_pe) }
-<a href=#109 id=109 data-nosnippet>109</a>}
-<a href=#110 id=110 data-nosnippet>110</a>
-<a href=#111 id=111 data-nosnippet>111</a><span class="doccomment">/// Zero-incidence drag coefficient `C_D0` of the ANF (reference area `pi d^2 / 4`, base drag included) as `(Mach, C_D0)`: what the G-F5 gate of the 3D engine is set
-<a href=#112 id=112 data-nosnippet>112</a>/// against. Fin cant 0 degrees throughout, see the module documentation, "Drag".
-<a href=#113 id=113 data-nosnippet>113</a>///
-<a href=#114 id=114 data-nosnippet>114</a>/// - Supersonic (Mach 1.850, 2.364, 2.741, 2.970): the **single-fit** `C_X0` of the zero-cant shots, Dupuis &amp; Hathaway, DREV-TM-9703 (DTIC ADA636861), **Table VIII**
-<a href=#115 id=115 data-nosnippet>115</a>///   (pdf pp. 44-47): shot DA95021308 (A08) Mach 1.850 0.567; DA95020907 (A07) 2.364 0.478; DA95020906 (A06) 2.741 0.400; the two zero-cant shots at the nominal
-<a href=#116 id=116 data-nosnippet>116</a>///   Mach 3 charge, DA95030603 (A05) 2.969 0.385 and DA95022205 (A03) 2.970 0.376, are one row here at their mean 0.3805 (2 % apart; the printed probable errors of C_X0 round to 0 %). The pooled table has no zero-cant point at Mach 3.147, so the gate point moved to Mach 2.970.
-<a href=#117 id=117 data-nosnippet>117</a>/// - Transonic (Mach 1.056, 1.332): the same table's zero-cant single fits (pdf p. 44; image checked): shot DA95022010 Mach 1.056 `C_X0` 0.868 (`Cl_delta` -0.001) and shot DA95022009
-<a href=#118 id=118 data-nosnippet>118</a>///   Mach 1.332 0.701 (`Cl_delta` -0.011, against 0.29-0.93 of every canted shot of the page: 1.058 / 1.116 / 1.254 / 1.377 with 0.288 / 0.562 / 0.340 / 0.925). The canted shot DA95022219 at Mach 1.058
-<a href=#119 id=119 data-nosnippet>119</a>///   reads the same 0.868, which is the only evidence of the cant's size here (none at 1.056); the other canted shots, 0.854 at 1.116, 0.760 at 1.254, 0.708 at 1.377, are not used. The
-<a href=#120 id=120 data-nosnippet>120</a>///   printed probable error of `C_X0` is 0 % in both. The 8 % gate band is kept: the source scatter does not justify a wider one, but the Mach spread is the limit of what it can resolve:
-<a href=#121 id=121 data-nosnippet>121</a>///   the table's drag falls by 0.6 per Mach number between the two points (0.868 to 0.701), the Mach number of a shot is the mid-range one of its flight, so +-0.02 in Mach is +-1.4 %.
-<a href=#122 id=122 data-nosnippet>122</a>/// - Subsonic (Mach 0.766): the free-flight pooled `C_X0` 0.508 of DRDC TM 2002-136 Table 7 (fin cant 2 degrees, standard error 1 %), read from the ARL-TR-6725 Fig. 5
-<a href=#123 id=123 data-nosnippet>123</a>///   replot (see the module documentation). It is the only subsonic gate point; the fin cant adds roll-induced drag the uncanted solver does not model.
-<a href=#124 id=124 data-nosnippet>124</a></span><span class="attr">#[allow(clippy::approx_constant)] </span><span class="comment">// 2.718 is a Mach number of the table, not e
-<a href=#125 id=125 data-nosnippet>125</a></span><span class="kw">pub const </span>CD0: <span class="kw-2">&amp;</span>[(f64, f64)] = <span class="kw-2">&amp;</span>[(<span class="number">0.766</span>, <span class="number">0.508</span>), (<span class="number">1.056</span>, <span class="number">0.868</span>), (<span class="number">1.332</span>, <span class="number">0.701</span>), (<span class="number">1.850</span>, <span class="number">0.567</span>), (<span class="number">2.364</span>, <span class="number">0.478</span>), (<span class="number">2.741</span>, <span class="number">0.400</span>), (<span class="number">2.970</span>, <span class="number">0.3805</span>)];
-<a href=#126 id=126 data-nosnippet>126</a>
-<a href=#127 id=127 data-nosnippet>127</a><span class="doccomment">/// The sting-mounted wind-tunnel (DRDC WT, 0 degree roll) subsonic `C_D0` as replotted in Fig. 5 of Bhagwandin &amp; Sahu, ARL-TR-6725 (DTIC ADA592550, p. 15, top left panel,
-<a href=#128 id=128 data-nosnippet>128</a>/// filled markers): 0.467 at Mach 0.497 and 0.479 at Mach 0.692, read off the figure at 600 dpi to **+-0.015** (marker size and the 0.2 gridline spacing) and **+-0.02 in
-<a href=#129 id=129 data-nosnippet>129</a>/// Mach**; used at the nominal Mach 0.5 and 0.7. **INFO only** (sting interference), see [`CD0`].
-<a href=#130 id=130 data-nosnippet>130</a></span><span class="kw">pub const </span>CD0_TUNNEL: <span class="kw-2">&amp;</span>[(f64, f64)] = <span class="kw-2">&amp;</span>[(<span class="number">0.5</span>, <span class="number">0.467</span>), (<span class="number">0.7</span>, <span class="number">0.479</span>)];
-<a href=#131 id=131 data-nosnippet>131</a>
-<a href=#132 id=132 data-nosnippet>132</a><span class="doccomment">/// The pooled ("multiple-fit") range values, DREV-TM-9703 **Table IX** (pdf pp. 48-49): `C_X0` 0.585 / 0.484 / 0.435 / 0.373 at Mach 1.832 / 2.375 / 2.718 / 3.147.
-<a href=#133 id=133 data-nosnippet>133</a>/// Each is one fit over shots of fin cant 0, 2 and 4 degrees (unique `C_X0` per group, solved with the roll-coupled 6-DOF model), so it carries whatever drag the
-<a href=#134 id=134 data-nosnippet>134</a>/// canted shots' roll adds and is **INFO only**, not a gate reference. This is the table (and the
-<a href=#135 id=135 data-nosnippet>135</a>/// open circles of Fig. 5 of ARL-TR-6725) the earlier gate was set against.
-<a href=#136 id=136 data-nosnippet>136</a></span><span class="attr">#[allow(clippy::approx_constant)] </span><span class="comment">// 2.718 is a Mach number of the table, not e
-<a href=#137 id=137 data-nosnippet>137</a></span><span class="kw">pub const </span>CD0_POOLED: <span class="kw-2">&amp;</span>[(f64, f64)] = <span class="kw-2">&amp;</span>[(<span class="number">1.832</span>, <span class="number">0.585</span>), (<span class="number">2.375</span>, <span class="number">0.484</span>), (<span class="number">2.718</span>, <span class="number">0.435</span>), (<span class="number">3.147</span>, <span class="number">0.373</span>)];
-<a href=#138 id=138 data-nosnippet>138</a>
-<a href=#139 id=139 data-nosnippet>139</a><span class="doccomment">/// Wind-tunnel points (Dupuis; digitised from Yayla 2021 Fig. 3.10 p. 35 and Fig. 4.4 p. 40, digitised, ±3 %).
-<a href=#140 id=140 data-nosnippet>140</a>/// Clusters within ΔM ≈ 0.04 are averaged.
-<a href=#141 id=141 data-nosnippet>141</a></span><span class="attr">#[allow(clippy::approx_constant)] </span><span class="comment">// 0.318 is a digitised reading, not 1/π
-<a href=#142 id=142 data-nosnippet>142</a></span><span class="kw">pub const </span>WIND_TUNNEL: <span class="kw-2">&amp;</span>[AnfPoint] = <span class="kw-2">&amp;</span>[
-<a href=#143 id=143 data-nosnippet>143</a>    pt(<span class="number">0.69</span>, <span class="number">0.274</span>, -<span class="number">0.742</span>),
-<a href=#144 id=144 data-nosnippet>144</a>    pt(<span class="number">0.79</span>, <span class="number">0.284</span>, -<span class="number">0.779</span>),
-<a href=#145 id=145 data-nosnippet>145</a>    pt(<span class="number">0.914</span>, <span class="number">0.313</span>, -<span class="number">0.898</span>),
-<a href=#146 id=146 data-nosnippet>146</a>    pt(<span class="number">1.064</span>, <span class="number">0.343</span>, -<span class="number">1.021</span>),
-<a href=#147 id=147 data-nosnippet>147</a>    pt(<span class="number">1.175</span>, <span class="number">0.318</span>, -<span class="number">0.940</span>),
-<a href=#148 id=148 data-nosnippet>148</a>    pt(<span class="number">1.245</span>, <span class="number">0.303</span>, -<span class="number">0.888</span>),
-<a href=#149 id=149 data-nosnippet>149</a>    pt(<span class="number">1.28</span>, <span class="number">0.299</span>, -<span class="number">0.880</span>),
-<a href=#150 id=150 data-nosnippet>150</a>    pt(<span class="number">1.36</span>, <span class="number">0.279</span>, -<span class="number">0.786</span>),
-<a href=#151 id=151 data-nosnippet>151</a>    pt(<span class="number">1.484</span>, <span class="number">0.247</span>, -<span class="number">0.668</span>),
-<a href=#152 id=152 data-nosnippet>152</a>    pt(<span class="number">1.728</span>, <span class="number">0.208</span>, -<span class="number">0.507</span>),
-<a href=#153 id=153 data-nosnippet>153</a>    pt(<span class="number">1.99</span>, <span class="number">0.185</span>, -<span class="number">0.403</span>),
-<a href=#154 id=154 data-nosnippet>154</a>    pt(<span class="number">2.48</span>, <span class="number">0.163</span>, -<span class="number">0.288</span>),
-<a href=#155 id=155 data-nosnippet>155</a>];
-<a href=#156 id=156 data-nosnippet>156</a>
-<a href=#157 id=157 data-nosnippet>157</a><span class="doccomment">/// Free-flight points, one shot per row, zero fin cant unless stated. Below Mach 1: DRDC free flight digitised from Yayla 2021 Fig. 3.10 p. 35 and Fig. 4.4 p. 40 (±3 %).
-<a href=#158 id=158 data-nosnippet>158</a>/// From Mach 1.05: the **single-fit** `C_Nα` and `C_mα` of Dupuis &amp; Hathaway, DREV-TM-9703 (DTIC ADA636861) **Table VIII** (pdf pp. 44-45), with each fit's printed probable
-<a href=#159 id=159 data-nosnippet>159</a>/// error. Shots whose `C_Nα` the fit held fixed (printed `(*)`: 1.058, 1.116, 1.846, 1.850) measured no slope and are in [`FREE_FLIGHT_FIXED`], not here. Yayla's figure
-<a href=#160 id=160 data-nosnippet>160</a>/// also shows points at Mach 1.077 and 1.134 (`C_Nα` 21.2) that are not in Table VIII; they are not used.
-<a href=#161 id=161 data-nosnippet>161</a></span><span class="kw">pub const </span>FREE_FLIGHT: <span class="kw-2">&amp;</span>[AnfPoint] = <span class="kw-2">&amp;</span>[
-<a href=#162 id=162 data-nosnippet>162</a>    pt(<span class="number">0.727</span>, <span class="number">0.288</span>, -<span class="number">0.710</span>),
-<a href=#163 id=163 data-nosnippet>163</a>    pt(<span class="number">0.803</span>, <span class="number">0.292</span>, -<span class="number">0.729</span>),
-<a href=#164 id=164 data-nosnippet>164</a>    pt(<span class="number">0.904</span>, <span class="number">0.329</span>, -<span class="number">0.810</span>),
-<a href=#165 id=165 data-nosnippet>165</a>    pt(<span class="number">0.929</span>, <span class="number">0.320</span>, -<span class="number">0.837</span>),
-<a href=#166 id=166 data-nosnippet>166</a>    pt(<span class="number">0.966</span>, <span class="number">0.320</span>, -<span class="number">0.826</span>),
-<a href=#167 id=167 data-nosnippet>167</a>    shot(<span class="number">1.056</span>, <span class="number">18.73</span>, <span class="number">0.07</span>, -<span class="number">50.489</span>, <span class="number">0.005</span>),
-<a href=#168 id=168 data-nosnippet>168</a>    shot(<span class="number">1.254</span>, <span class="number">18.81</span>, <span class="number">0.05</span>, -<span class="number">52.604</span>, <span class="number">0.005</span>),
-<a href=#169 id=169 data-nosnippet>169</a>    shot(<span class="number">1.332</span>, <span class="number">16.29</span>, <span class="number">0.07</span>, -<span class="number">49.917</span>, <span class="number">0.005</span>),
-<a href=#170 id=170 data-nosnippet>170</a>    shot(<span class="number">1.377</span>, <span class="number">16.37</span>, <span class="number">0.03</span>, -<span class="number">45.883</span>, <span class="number">0.005</span>),
-<a href=#171 id=171 data-nosnippet>171</a>    shot(<span class="number">1.799</span>, <span class="number">11.29</span>, <span class="number">0.07</span>, -<span class="number">28.977</span>, <span class="number">0.005</span>),
-<a href=#172 id=172 data-nosnippet>172</a>    shot(<span class="number">2.348</span>, <span class="number">10.37</span>, <span class="number">0.10</span>, -<span class="number">19.738</span>, <span class="number">0.005</span>),
-<a href=#173 id=173 data-nosnippet>173</a>    shot(<span class="number">2.364</span>, <span class="number">10.17</span>, <span class="number">0.06</span>, -<span class="number">19.021</span>, <span class="number">0.005</span>),
-<a href=#174 id=174 data-nosnippet>174</a>    shot(<span class="number">2.414</span>, <span class="number">9.92</span>, <span class="number">0.03</span>, -<span class="number">18.120</span>, <span class="number">0.005</span>),
-<a href=#175 id=175 data-nosnippet>175</a>    shot(<span class="number">2.663</span>, <span class="number">8.95</span>, <span class="number">0.04</span>, -<span class="number">15.964</span>, <span class="number">0.005</span>),
-<a href=#176 id=176 data-nosnippet>176</a>    shot(<span class="number">2.741</span>, <span class="number">8.92</span>, <span class="number">0.03</span>, -<span class="number">14.877</span>, <span class="number">0.005</span>),
-<a href=#177 id=177 data-nosnippet>177</a>];
-<a href=#178 id=178 data-nosnippet>178</a>
-<a href=#179 id=179 data-nosnippet>179</a><span class="doccomment">/// The Table VIII shots whose `C_Nα` the fit held fixed (printed `(*)`, no probable error): not measurements of the slope, so **reference only**. The uncertainty
-<a href=#180 id=180 data-nosnippet>180</a>/// fields are zero because there is none to state.
-<a href=#181 id=181 data-nosnippet>181</a></span><span class="kw">pub const </span>FREE_FLIGHT_FIXED: <span class="kw-2">&amp;</span>[AnfPoint] = <span class="kw-2">&amp;</span>[
-<a href=#182 id=182 data-nosnippet>182</a>    shot(<span class="number">1.058</span>, <span class="number">18.02</span>, <span class="number">0.0</span>, -<span class="number">51.605</span>, <span class="number">0.0</span>),
-<a href=#183 id=183 data-nosnippet>183</a>    shot(<span class="number">1.116</span>, <span class="number">18.50</span>, <span class="number">0.0</span>, -<span class="number">54.595</span>, <span class="number">0.0</span>),
-<a href=#184 id=184 data-nosnippet>184</a>    shot(<span class="number">1.846</span>, <span class="number">11.80</span>, <span class="number">0.0</span>, -<span class="number">27.450</span>, <span class="number">0.0</span>),
-<a href=#185 id=185 data-nosnippet>185</a>    shot(<span class="number">1.850</span>, <span class="number">11.80</span>, <span class="number">0.0</span>, -<span class="number">27.511</span>, <span class="number">0.0</span>),
-<a href=#186 id=186 data-nosnippet>186</a>];
-<a href=#187 id=187 data-nosnippet>187</a>
-<a href=#188 id=188 data-nosnippet>188</a><span class="attr">#[cfg(test)]
-<a href=#189 id=189 data-nosnippet>189</a></span><span class="kw">mod </span>tests {
-<a href=#190 id=190 data-nosnippet>190</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
-<a href=#191 id=191 data-nosnippet>191</a>
-<a href=#192 id=192 data-nosnippet>192</a>    <span class="attr">#[test]
-<a href=#193 id=193 data-nosnippet>193</a>    </span><span class="kw">fn </span>drag_tables_are_ordered() {
-<a href=#194 id=194 data-nosnippet>194</a>        <span class="kw">for </span>t <span class="kw">in </span>[CD0, CD0_TUNNEL, CD0_POOLED] {
-<a href=#195 id=195 data-nosnippet>195</a>            <span class="macro">assert!</span>(t.windows(<span class="number">2</span>).all(|w| w[<span class="number">0</span>].<span class="number">0 </span>&lt; w[<span class="number">1</span>].<span class="number">0</span>));
-<a href=#196 id=196 data-nosnippet>196</a>        }
-<a href=#197 id=197 data-nosnippet>197</a>    }
-<a href=#198 id=198 data-nosnippet>198</a>
-<a href=#199 id=199 data-nosnippet>199</a>    <span class="attr">#[test]
-<a href=#200 id=200 data-nosnippet>200</a>    </span><span class="kw">fn </span>data_is_sane() {
-<a href=#201 id=201 data-nosnippet>201</a>        <span class="kw">for </span>set <span class="kw">in </span>[WIND_TUNNEL, FREE_FLIGHT] {
-<a href=#202 id=202 data-nosnippet>202</a>            <span class="macro">assert!</span>(set.windows(<span class="number">2</span>).all(|w| w[<span class="number">0</span>].mach &lt; w[<span class="number">1</span>].mach));
-<a href=#203 id=203 data-nosnippet>203</a>            <span class="kw">for </span>p <span class="kw">in </span>set {
-<a href=#204 id=204 data-nosnippet>204</a>                <span class="comment">// CNα 8..25 per rad; CP behind the CG and ahead of the base.
-<a href=#205 id=205 data-nosnippet>205</a>                </span><span class="macro">assert!</span>(p.cn_alpha &gt; <span class="number">8.0 </span>&amp;&amp; p.cn_alpha &lt; <span class="number">25.0</span>, <span class="string">"{p:?}"</span>);
-<a href=#206 id=206 data-nosnippet>206</a>                <span class="macro">assert!</span>(p.x_cp_cal &gt; CG_CAL &amp;&amp; p.x_cp_cal &lt; LENGTH_CAL, <span class="string">"{p:?}"</span>);
-<a href=#207 id=207 data-nosnippet>207</a>            }
-<a href=#208 id=208 data-nosnippet>208</a>        }
-<a href=#209 id=209 data-nosnippet>209</a>        <span class="macro">assert!</span>((NOSE_LENGTH_CAL - <span class="number">0.5 </span>/ NOSE_HALF_ANGLE_DEG.to_radians().tan()).abs() &lt; <span class="number">0.01</span>);
-<a href=#210 id=210 data-nosnippet>210</a>    }
-<a href=#211 id=211 data-nosnippet>211</a>}
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/bowshock-gasdynamics/src/anf.rs`."><title>anf.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../" data-static-root-path="../../static.files/" data-current-crate="bowshock_gasdynamics" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../static.files/storage-41dd4d93.js"></script><script defer src="../../static.files/src-script-813739b1.js"></script><script defer src="../../src-files.js"></script><script defer src="../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">bowshock_gasdynamics/</div>anf.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Army-Navy Basic Finner (ANF): geometry and measured static derivatives (C_Nα per radian on S = π d²/4, x_cp in calibers from the nose tip).
+<a href=#2 id=2 data-nosnippet>2</a>//! Sources: Dupuis DRDC TM 2002-136 and Dupuis &amp; Hathaway DREV-TM-9703 (DTIC ADA636861); subsonic points digitised (±3 %) from Yayla (2021) Figs. 3.10, 4.4.
+<a href=#3 id=3 data-nosnippet>3</a>
+<a href=#4 id=4 data-nosnippet>4</a></span><span class="kw">use </span>std::f64::consts::PI;
+<a href=#5 id=5 data-nosnippet>5</a>
+<a href=#6 id=6 data-nosnippet>6</a><span class="doccomment">/// One measured point.
+<a href=#7 id=7 data-nosnippet>7</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq)]
+<a href=#8 id=8 data-nosnippet>8</a></span><span class="kw">pub struct </span>AnfPoint {
+<a href=#9 id=9 data-nosnippet>9</a>    <span class="kw">pub </span>mach: f64,
+<a href=#10 id=10 data-nosnippet>10</a>    <span class="doccomment">/// Normal-force slope per radian, reference area π d²/4.
+<a href=#11 id=11 data-nosnippet>11</a>    </span><span class="kw">pub </span>cn_alpha: f64,
+<a href=#12 id=12 data-nosnippet>12</a>    <span class="doccomment">/// Centre of pressure from the nose tip (calibers): `x_cg − C_mα/C_Nα` with the CG at [`CG_CAL`].
+<a href=#13 id=13 data-nosnippet>13</a>    </span><span class="kw">pub </span>x_cp_cal: f64,
+<a href=#14 id=14 data-nosnippet>14</a>    <span class="doccomment">/// Uncertainty of `cn_alpha` as a fraction of it (DREV-TM-9703 Table VIII probable error, or ±3 % for digitised points).
+<a href=#15 id=15 data-nosnippet>15</a>    </span><span class="kw">pub </span>cn_alpha_unc: f64,
+<a href=#16 id=16 data-nosnippet>16</a>    <span class="doccomment">/// Uncertainty of `x_cp_cal` (calibers): `|C_mα/C_Nα|` times the sum of the fractional uncertainties.
+<a href=#17 id=17 data-nosnippet>17</a>    </span><span class="kw">pub </span>x_cp_unc_cal: f64,
+<a href=#18 id=18 data-nosnippet>18</a>}
+<a href=#19 id=19 data-nosnippet>19</a>
+<a href=#20 id=20 data-nosnippet>20</a><span class="doccomment">/// Total length (calibers).
+<a href=#21 id=21 data-nosnippet>21</a></span><span class="kw">pub const </span>LENGTH_CAL: f64 = <span class="number">10.0</span>;
+<a href=#22 id=22 data-nosnippet>22</a><span class="doccomment">/// Nose cone half-angle (degrees), verified (Fig. 3.1).
+<a href=#23 id=23 data-nosnippet>23</a></span><span class="kw">pub const </span>NOSE_HALF_ANGLE_DEG: f64 = <span class="number">10.0</span>;
+<a href=#24 id=24 data-nosnippet>24</a><span class="doccomment">/// Nose length (calibers), verified (Fig. 3.1: 2.84).
+<a href=#25 id=25 data-nosnippet>25</a></span><span class="kw">pub const </span>NOSE_LENGTH_CAL: f64 = <span class="number">2.84</span>;
+<a href=#26 id=26 data-nosnippet>26</a><span class="doccomment">/// Fin chord (calibers), verified (Fig. 3.1).
+<a href=#27 id=27 data-nosnippet>27</a></span><span class="kw">pub const </span>FIN_CHORD_CAL: f64 = <span class="number">1.0</span>;
+<a href=#28 id=28 data-nosnippet>28</a><span class="doccomment">/// Exposed fin span (calibers), verified (Fig. 3.1).
+<a href=#29 id=29 data-nosnippet>29</a></span><span class="kw">pub const </span>FIN_SPAN_CAL: f64 = <span class="number">1.0</span>;
+<a href=#30 id=30 data-nosnippet>30</a><span class="doccomment">/// Fin thickness (calibers), verified (Fig. 3.1: 0.08).
+<a href=#31 id=31 data-nosnippet>31</a></span><span class="kw">pub const </span>FIN_THICKNESS_CAL: f64 = <span class="number">0.08</span>;
+<a href=#32 id=32 data-nosnippet>32</a><span class="doccomment">/// Number of fins.
+<a href=#33 id=33 data-nosnippet>33</a></span><span class="kw">pub const </span>FIN_COUNT: u32 = <span class="number">4</span>;
+<a href=#34 id=34 data-nosnippet>34</a><span class="doccomment">/// Centre of gravity from the nose tip (calibers), verified (Fig. 3.1: 5.50).
+<a href=#35 id=35 data-nosnippet>35</a></span><span class="kw">pub const </span>CG_CAL: f64 = <span class="number">5.5</span>;
+<a href=#36 id=36 data-nosnippet>36</a>
+<a href=#37 id=37 data-nosnippet>37</a><span class="kw">const </span>DEG: f64 = <span class="number">180.0 </span>/ PI;
+<a href=#38 id=38 data-nosnippet>38</a>
+<a href=#39 id=39 data-nosnippet>39</a><span class="doccomment">/// Reading error of a digitised figure (fraction).
+<a href=#40 id=40 data-nosnippet>40</a></span><span class="kw">const </span>DIGITISED: f64 = <span class="number">0.03</span>;
+<a href=#41 id=41 data-nosnippet>41</a>
+<a href=#42 id=42 data-nosnippet>42</a><span class="doccomment">/// Builds a point from the figures' per-degree values, read to ±3 % each.
+<a href=#43 id=43 data-nosnippet>43</a></span><span class="kw">const fn </span>pt(mach: f64, cn_per_deg: f64, cm_per_deg: f64) -&gt; AnfPoint {
+<a href=#44 id=44 data-nosnippet>44</a>    <span class="kw">let </span>arm = -cm_per_deg / cn_per_deg;
+<a href=#45 id=45 data-nosnippet>45</a>    AnfPoint { mach, cn_alpha: cn_per_deg * DEG, x_cp_cal: CG_CAL + arm, cn_alpha_unc: DIGITISED, x_cp_unc_cal: arm * <span class="number">2.0 </span>* DIGITISED }
+<a href=#46 id=46 data-nosnippet>46</a>}
+<a href=#47 id=47 data-nosnippet>47</a>
+<a href=#48 id=48 data-nosnippet>48</a><span class="doccomment">/// Builds a point from a DREV-TM-9703 Table VIII shot (per-radian values and printed probable errors as fractions).
+<a href=#49 id=49 data-nosnippet>49</a></span><span class="kw">const fn </span>shot(mach: f64, cn_alpha: f64, cn_pe: f64, cm_alpha: f64, cm_pe: f64) -&gt; AnfPoint {
+<a href=#50 id=50 data-nosnippet>50</a>    <span class="kw">let </span>arm = -cm_alpha / cn_alpha;
+<a href=#51 id=51 data-nosnippet>51</a>    AnfPoint { mach, cn_alpha, x_cp_cal: CG_CAL + arm, cn_alpha_unc: cn_pe, x_cp_unc_cal: arm * (cn_pe + cm_pe) }
+<a href=#52 id=52 data-nosnippet>52</a>}
+<a href=#53 id=53 data-nosnippet>53</a>
+<a href=#54 id=54 data-nosnippet>54</a><span class="doccomment">/// Zero-incidence drag `C_D0` (reference area π d²/4, base drag included) as `(Mach, C_D0)`: the 3D-solver gate, zero fin cant.
+<a href=#55 id=55 data-nosnippet>55</a>/// Supersonic: zero-cant single fits of DREV-TM-9703 Table VIII (Mach 2.970 is the mean of two shots); Mach 1.056, 1.332 likewise; Mach 0.766: DRDC TM 2002-136 Table 7 (cant 2°) via ARL-TR-6725 Fig. 5.
+<a href=#56 id=56 data-nosnippet>56</a></span><span class="attr">#[allow(clippy::approx_constant)] </span><span class="comment">// 2.718 is a Mach number of the table, not e
+<a href=#57 id=57 data-nosnippet>57</a></span><span class="kw">pub const </span>CD0: <span class="kw-2">&amp;</span>[(f64, f64)] = <span class="kw-2">&amp;</span>[(<span class="number">0.766</span>, <span class="number">0.508</span>), (<span class="number">1.056</span>, <span class="number">0.868</span>), (<span class="number">1.332</span>, <span class="number">0.701</span>), (<span class="number">1.850</span>, <span class="number">0.567</span>), (<span class="number">2.364</span>, <span class="number">0.478</span>), (<span class="number">2.741</span>, <span class="number">0.400</span>), (<span class="number">2.970</span>, <span class="number">0.3805</span>)];
+<a href=#58 id=58 data-nosnippet>58</a>
+<a href=#59 id=59 data-nosnippet>59</a><span class="doccomment">/// Sting-mounted wind-tunnel subsonic `C_D0` (ARL-TR-6725 Fig. 5, ±0.015) at nominal Mach 0.5 / 0.7; INFO only (sting interference), see [`CD0`].
+<a href=#60 id=60 data-nosnippet>60</a></span><span class="kw">pub const </span>CD0_TUNNEL: <span class="kw-2">&amp;</span>[(f64, f64)] = <span class="kw-2">&amp;</span>[(<span class="number">0.5</span>, <span class="number">0.467</span>), (<span class="number">0.7</span>, <span class="number">0.479</span>)];
+<a href=#61 id=61 data-nosnippet>61</a>
+<a href=#62 id=62 data-nosnippet>62</a><span class="doccomment">/// Pooled fits over fin cants 0, 2 and 4° (DREV-TM-9703 Table IX); INFO only because the canted shots add roll-induced drag.
+<a href=#63 id=63 data-nosnippet>63</a></span><span class="attr">#[allow(clippy::approx_constant)] </span><span class="comment">// 2.718 is a Mach number of the table, not e
+<a href=#64 id=64 data-nosnippet>64</a></span><span class="kw">pub const </span>CD0_POOLED: <span class="kw-2">&amp;</span>[(f64, f64)] = <span class="kw-2">&amp;</span>[(<span class="number">1.832</span>, <span class="number">0.585</span>), (<span class="number">2.375</span>, <span class="number">0.484</span>), (<span class="number">2.718</span>, <span class="number">0.435</span>), (<span class="number">3.147</span>, <span class="number">0.373</span>)];
+<a href=#65 id=65 data-nosnippet>65</a>
+<a href=#66 id=66 data-nosnippet>66</a><span class="doccomment">/// Wind-tunnel points digitised from Yayla (2021) Figs. 3.10 and 4.4 (±3 %); clusters within ΔM ≈ 0.04 are averaged.
+<a href=#67 id=67 data-nosnippet>67</a></span><span class="attr">#[allow(clippy::approx_constant)] </span><span class="comment">// 0.318 is a digitised reading, not 1/π
+<a href=#68 id=68 data-nosnippet>68</a></span><span class="kw">pub const </span>WIND_TUNNEL: <span class="kw-2">&amp;</span>[AnfPoint] = <span class="kw-2">&amp;</span>[
+<a href=#69 id=69 data-nosnippet>69</a>    pt(<span class="number">0.69</span>, <span class="number">0.274</span>, -<span class="number">0.742</span>),
+<a href=#70 id=70 data-nosnippet>70</a>    pt(<span class="number">0.79</span>, <span class="number">0.284</span>, -<span class="number">0.779</span>),
+<a href=#71 id=71 data-nosnippet>71</a>    pt(<span class="number">0.914</span>, <span class="number">0.313</span>, -<span class="number">0.898</span>),
+<a href=#72 id=72 data-nosnippet>72</a>    pt(<span class="number">1.064</span>, <span class="number">0.343</span>, -<span class="number">1.021</span>),
+<a href=#73 id=73 data-nosnippet>73</a>    pt(<span class="number">1.175</span>, <span class="number">0.318</span>, -<span class="number">0.940</span>),
+<a href=#74 id=74 data-nosnippet>74</a>    pt(<span class="number">1.245</span>, <span class="number">0.303</span>, -<span class="number">0.888</span>),
+<a href=#75 id=75 data-nosnippet>75</a>    pt(<span class="number">1.28</span>, <span class="number">0.299</span>, -<span class="number">0.880</span>),
+<a href=#76 id=76 data-nosnippet>76</a>    pt(<span class="number">1.36</span>, <span class="number">0.279</span>, -<span class="number">0.786</span>),
+<a href=#77 id=77 data-nosnippet>77</a>    pt(<span class="number">1.484</span>, <span class="number">0.247</span>, -<span class="number">0.668</span>),
+<a href=#78 id=78 data-nosnippet>78</a>    pt(<span class="number">1.728</span>, <span class="number">0.208</span>, -<span class="number">0.507</span>),
+<a href=#79 id=79 data-nosnippet>79</a>    pt(<span class="number">1.99</span>, <span class="number">0.185</span>, -<span class="number">0.403</span>),
+<a href=#80 id=80 data-nosnippet>80</a>    pt(<span class="number">2.48</span>, <span class="number">0.163</span>, -<span class="number">0.288</span>),
+<a href=#81 id=81 data-nosnippet>81</a>];
+<a href=#82 id=82 data-nosnippet>82</a>
+<a href=#83 id=83 data-nosnippet>83</a><span class="doccomment">/// Free-flight shots, zero cant. Below Mach 1: digitised from Yayla (2021) (±3 %); from Mach 1.05: DREV-TM-9703 Table VIII single fits
+<a href=#84 id=84 data-nosnippet>84</a>/// with their probable errors (shots whose `C_Nα` the fit held fixed are omitted).
+<a href=#85 id=85 data-nosnippet>85</a></span><span class="kw">pub const </span>FREE_FLIGHT: <span class="kw-2">&amp;</span>[AnfPoint] = <span class="kw-2">&amp;</span>[
+<a href=#86 id=86 data-nosnippet>86</a>    pt(<span class="number">0.727</span>, <span class="number">0.288</span>, -<span class="number">0.710</span>),
+<a href=#87 id=87 data-nosnippet>87</a>    pt(<span class="number">0.803</span>, <span class="number">0.292</span>, -<span class="number">0.729</span>),
+<a href=#88 id=88 data-nosnippet>88</a>    pt(<span class="number">0.904</span>, <span class="number">0.329</span>, -<span class="number">0.810</span>),
+<a href=#89 id=89 data-nosnippet>89</a>    pt(<span class="number">0.929</span>, <span class="number">0.320</span>, -<span class="number">0.837</span>),
+<a href=#90 id=90 data-nosnippet>90</a>    pt(<span class="number">0.966</span>, <span class="number">0.320</span>, -<span class="number">0.826</span>),
+<a href=#91 id=91 data-nosnippet>91</a>    shot(<span class="number">1.056</span>, <span class="number">18.73</span>, <span class="number">0.07</span>, -<span class="number">50.489</span>, <span class="number">0.005</span>),
+<a href=#92 id=92 data-nosnippet>92</a>    shot(<span class="number">1.254</span>, <span class="number">18.81</span>, <span class="number">0.05</span>, -<span class="number">52.604</span>, <span class="number">0.005</span>),
+<a href=#93 id=93 data-nosnippet>93</a>    shot(<span class="number">1.332</span>, <span class="number">16.29</span>, <span class="number">0.07</span>, -<span class="number">49.917</span>, <span class="number">0.005</span>),
+<a href=#94 id=94 data-nosnippet>94</a>    shot(<span class="number">1.377</span>, <span class="number">16.37</span>, <span class="number">0.03</span>, -<span class="number">45.883</span>, <span class="number">0.005</span>),
+<a href=#95 id=95 data-nosnippet>95</a>    shot(<span class="number">1.799</span>, <span class="number">11.29</span>, <span class="number">0.07</span>, -<span class="number">28.977</span>, <span class="number">0.005</span>),
+<a href=#96 id=96 data-nosnippet>96</a>    shot(<span class="number">2.348</span>, <span class="number">10.37</span>, <span class="number">0.10</span>, -<span class="number">19.738</span>, <span class="number">0.005</span>),
+<a href=#97 id=97 data-nosnippet>97</a>    shot(<span class="number">2.364</span>, <span class="number">10.17</span>, <span class="number">0.06</span>, -<span class="number">19.021</span>, <span class="number">0.005</span>),
+<a href=#98 id=98 data-nosnippet>98</a>    shot(<span class="number">2.414</span>, <span class="number">9.92</span>, <span class="number">0.03</span>, -<span class="number">18.120</span>, <span class="number">0.005</span>),
+<a href=#99 id=99 data-nosnippet>99</a>    shot(<span class="number">2.663</span>, <span class="number">8.95</span>, <span class="number">0.04</span>, -<span class="number">15.964</span>, <span class="number">0.005</span>),
+<a href=#100 id=100 data-nosnippet>100</a>    shot(<span class="number">2.741</span>, <span class="number">8.92</span>, <span class="number">0.03</span>, -<span class="number">14.877</span>, <span class="number">0.005</span>),
+<a href=#101 id=101 data-nosnippet>101</a>];
+<a href=#102 id=102 data-nosnippet>102</a>
+<a href=#103 id=103 data-nosnippet>103</a><span class="attr">#[cfg(test)]
+<a href=#104 id=104 data-nosnippet>104</a></span><span class="kw">mod </span>tests {
+<a href=#105 id=105 data-nosnippet>105</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#106 id=106 data-nosnippet>106</a>
+<a href=#107 id=107 data-nosnippet>107</a>    <span class="attr">#[test]
+<a href=#108 id=108 data-nosnippet>108</a>    </span><span class="kw">fn </span>drag_tables_are_ordered() {
+<a href=#109 id=109 data-nosnippet>109</a>        <span class="kw">for </span>t <span class="kw">in </span>[CD0, CD0_TUNNEL, CD0_POOLED] {
+<a href=#110 id=110 data-nosnippet>110</a>            <span class="macro">assert!</span>(t.windows(<span class="number">2</span>).all(|w| w[<span class="number">0</span>].<span class="number">0 </span>&lt; w[<span class="number">1</span>].<span class="number">0</span>));
+<a href=#111 id=111 data-nosnippet>111</a>        }
+<a href=#112 id=112 data-nosnippet>112</a>    }
+<a href=#113 id=113 data-nosnippet>113</a>
+<a href=#114 id=114 data-nosnippet>114</a>    <span class="attr">#[test]
+<a href=#115 id=115 data-nosnippet>115</a>    </span><span class="kw">fn </span>data_is_sane() {
+<a href=#116 id=116 data-nosnippet>116</a>        <span class="kw">for </span>set <span class="kw">in </span>[WIND_TUNNEL, FREE_FLIGHT] {
+<a href=#117 id=117 data-nosnippet>117</a>            <span class="macro">assert!</span>(set.windows(<span class="number">2</span>).all(|w| w[<span class="number">0</span>].mach &lt; w[<span class="number">1</span>].mach));
+<a href=#118 id=118 data-nosnippet>118</a>            <span class="kw">for </span>p <span class="kw">in </span>set {
+<a href=#119 id=119 data-nosnippet>119</a>                <span class="comment">// CNα 8..25 per rad; CP behind the CG and ahead of the base.
+<a href=#120 id=120 data-nosnippet>120</a>                </span><span class="macro">assert!</span>(p.cn_alpha &gt; <span class="number">8.0 </span>&amp;&amp; p.cn_alpha &lt; <span class="number">25.0</span>, <span class="string">"{p:?}"</span>);
+<a href=#121 id=121 data-nosnippet>121</a>                <span class="macro">assert!</span>(p.x_cp_cal &gt; CG_CAL &amp;&amp; p.x_cp_cal &lt; LENGTH_CAL, <span class="string">"{p:?}"</span>);
+<a href=#122 id=122 data-nosnippet>122</a>            }
+<a href=#123 id=123 data-nosnippet>123</a>        }
+<a href=#124 id=124 data-nosnippet>124</a>        <span class="macro">assert!</span>((NOSE_LENGTH_CAL - <span class="number">0.5 </span>/ NOSE_HALF_ANGLE_DEG.to_radians().tan()).abs() &lt; <span class="number">0.01</span>);
+<a href=#125 id=125 data-nosnippet>125</a>    }
+<a href=#126 id=126 data-nosnippet>126</a>}
 </code></pre></div></section></main></body></html>
