@@ -8,7 +8,7 @@ Guide: <https://sandvoxel.github.io/bowshock/> (source in [`guide/`](guide/src/i
 
 ## Build and run
 
-You need a recent stable Rust toolchain. Installers (macOS `.dmg`, Windows `.exe` and `.msi`, Linux `.deb` and AppImage) are built
+You need a recent stable Rust toolchain. Installers (macOS `.dmg`, Windows `.exe` and `.msi`, Linux `.deb`) are built
 with [cargo-packager](https://github.com/crabnebula-dev/cargo-packager): `cargo packager --release -p bowshock` (configuration in
 `crates/bowshock/Cargo.toml`); a `v<version>` tag builds them all in `.github/workflows/release.yml`. The bundled data (the motor and parts catalogues, the parts bin's tiles and the presets, all as editable text)
 is the [`bowshock-data`](https://github.com/Sandvoxel/bowshock-data) submodule at `data/`: clone with

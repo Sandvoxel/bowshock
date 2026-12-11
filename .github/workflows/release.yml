@@ -1,6 +1,7 @@
 name: release
 # Installers, built with cargo-packager (configuration: `[package.metadata.packager]` in crates/bowshock/Cargo.toml):
-# macOS .dmg (universal), Windows NSIS .exe and WiX .msi, Linux .deb and AppImage.
+# macOS .dmg (universal), Windows NSIS .exe and WiX .msi, Linux .deb. (AppImage is left out: cargo-packager's AppRun is mode 0744, which
+# current appimagetool rejects.)
 # A tag `v<version>` (equal to the workspace version in Cargo.toml) builds them and attaches them to a draft GitHub release;
 # a manual run (Actions > release > Run workflow) builds them as workflow artifacts only. Unsigned until the release is signed.
 on:
@@ -38,7 +39,7 @@ jobs:
           - os: windows-latest
             formats: nsis,wix
           - os: ubuntu-22.04
-            formats: deb,appimage
+            formats: deb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -50,9 +51,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install cargo-packager
         run: cargo install cargo-packager --locked
-      - name: AppImage tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libfuse2
       - name: Build (macOS, universal)
         if: runner.os == 'macOS'
         run: |
@@ -77,7 +75,6 @@ jobs:
             target/dist/*.exe
             target/dist/*.msi
             target/dist/*.deb
-            target/dist/*.AppImage
           if-no-files-found: error
 
   publish:
