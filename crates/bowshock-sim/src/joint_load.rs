@@ -48,9 +48,8 @@ pub struct JointLoad {
     pub burnout: f64,
 }
 
-/// How long after a canopy opens its inflation transient is searched for the opening shock (s): the longest inflation time of the
-/// flight model (`flight`'s `Chute`).
-pub const INFLATION_WINDOW: f64 = 1.5;
+/// How long after a canopy opens its inflation and rebound transient is searched for the opening shock (s): `1.4 * 1.5` (`flight`'s `Chute`).
+pub const INFLATION_WINDOW: f64 = 2.1;
 
 /// What hangs from a joint under a canopy, and from when.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -379,6 +378,17 @@ mod tests {
         let settled = [Sample { drag: 98.0665, ..at(10.0, 0.0) }];
         let load = joint_load(&settled, 9.0, 3.0, |_| 0.0, None, Some(hang), &[]);
         assert_eq!(load.cause, LoadCause::Hanging, "{load:?}");
+    }
+
+    #[test]
+    fn the_opening_shock_window_covers_the_full_rebound_transient() {
+        let at = |t: f64, drag: f64| Sample { t, mass: 10.0, drag, ..Sample::default() };
+        // A slow canopy (t_inflate = 1.5 s, transient 2.1 s) peaking at +1.85 s is inside INFLATION_WINDOW; +2.2 s is outside.
+        let samples = [at(10.0, 100.0), at(11.85, 800.0), at(12.2, 1500.0)];
+        let hang = Hang { mass: 6.0, from: 10.0, to: 25.0, canopy_aft: false };
+        let load = joint_load(&samples, 9.0, 4.0, |_| 0.0, None, Some(hang), &[]);
+        assert_eq!((load.cause, load.time), (LoadCause::OpeningShock, 11.85));
+        assert!((load.opening_shock - 0.6 * 800.0).abs() < 1e-9, "{load:?}");
     }
 
     #[test]

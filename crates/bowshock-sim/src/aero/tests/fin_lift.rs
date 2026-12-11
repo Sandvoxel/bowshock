@@ -156,12 +156,15 @@ fn fin_roll_forcing_follows_cant_and_damping_is_the_strip_sum() {
 }
 
 #[test]
-fn axial_drag_multiplier_shape() {
-    assert!((axial_drag_multiplier(0.0) - 1.0).abs() < 1e-12);
-    assert!((axial_drag_multiplier(17f64.to_radians()) - 1.3).abs() < 1e-9);
-    assert!(axial_drag_multiplier(PI / 2.0).abs() < 1e-9);
-    let a = 17f64.to_radians();
-    assert!((axial_drag_multiplier(a - 1e-9) - axial_drag_multiplier(a + 1e-9)).abs() < 1e-6);
+fn axial_force_increment_matches_ap09_nodes_and_vanishes_broadside() {
+    let ca0 = 0.35;
+    assert!(axial_force_increment(0.8, 0.0, 1, ca0).abs() < 1e-15);
+    assert!((axial_force_increment(0.8, 30f64.to_radians(), 1, ca0) - (-0.160)).abs() < 1e-12);
+    assert!((axial_force_increment(2.0, 30f64.to_radians(), 1, ca0) - 0.150).abs() < 1e-12);
+    assert!((axial_force_increment(2.0, 60f64.to_radians(), 1, ca0) - 0.200).abs() < 1e-12);
+    assert!((ca0 + axial_force_increment(2.0, PI / 2.0, 1, ca0)).abs() < 1e-12);
+    let h = 1e-6;
+    assert!((axial_force_increment(2.0, h, 1, ca0) / h - 0.330).abs() < 1e-4);
 }
 
 #[test]
@@ -194,8 +197,8 @@ fn fin_variants() -> Vec<Vehicle> {
 
 #[test]
 fn cna_and_cp_are_c1_continuous_through_transonic() {
-    // Fin CNa is blended with a quartic over Mach 0.9..1.05 and the CP and the load share of the fin with a C2 smootherstep over
-    // the same band, the lifting-surface table is interpolated monotonically (C1) in between its nodes: no corners may remain.
+    // Fin CNa is blended with a C1 Hermite cubic over Mach 0.9..1.2 and the CP and load share of the fin with a C2 smootherstep
+    // over the same band, the lifting-surface table is interpolated monotonically (C1) in between its nodes: no corners may remain.
     for v in fin_variants() {
         let a = Aero::new(&v);
         let len = v.length();
@@ -220,17 +223,17 @@ fn cna_and_cp_are_c1_continuous_through_transonic() {
     }
 }
 
-/// Regression: the transonic fin CNa is ONE quartic in Mach through 0.9..1.05 with the derivative at Mach 0.9 taken at 0.9 (Niskanen 2009, section 3.2.2), so its fifth finite difference vanishes.
+/// Regression: the transonic fin CNa is ONE Hermite cubic in Mach through 0.9..1.2 with the derivative at Mach 0.9 taken at 0.9 (AP09 section 2.3), so its fourth finite difference vanishes.
 #[test]
 fn transonic_fin_cna_is_a_single_quartic_with_the_slope_taken_at_mach_0_9() {
     for v in fin_variants() {
         let a = Aero::new(&v);
         let a_ref = v.reference_area();
         for fin in &a.fins {
-            let step = 0.02;
-            let f: Vec<f64> = (0..6).map(|i| fin.cna1(0.91 + step * f64::from(i), 0.0, a_ref)).collect();
-            let fifth = f[5] - 5.0 * f[4] + 10.0 * f[3] - 10.0 * f[2] + 5.0 * f[1] - f[0];
-            assert!(fifth.abs() < 1e-9 * f[0].abs().max(1.0), "fifth difference {fifth} of {f:?}");
+            let step = 0.05;
+            let f: Vec<f64> = (0..5).map(|i| fin.cna1(0.92 + step * f64::from(i), 0.0, a_ref)).collect();
+            let fourth = f[4] - 4.0 * f[3] + 6.0 * f[2] - 4.0 * f[1] + f[0];
+            assert!(fourth.abs() < 1e-9 * f[0].abs().max(1.0), "fourth difference {fourth} of {f:?}");
             // The slope leaving Mach 0.9 is the Diederich slope there, not the one at the Mach being evaluated.
             let h = 1e-5;
             let left = (fin.cna1(0.9, 0.0, a_ref) - fin.cna1(0.9 - h, 0.0, a_ref)) / h;
@@ -340,15 +343,15 @@ fn supersonic_fin_k3_matches_exact_series() {
     }
 }
 
-/// The supersonic branch meets the transonic quartic with value and slope at Mach 1.05, the Busemann angle-of-attack term starts
-/// at Mach 1.2 and reaches its full size smoothly at Mach 1.7, also at angle of attack.
+/// The supersonic branch meets the transonic quartic with value and slope at Mach 1.2, where the Busemann angle-of-attack term also starts
+/// and reaches its full size smoothly at Mach 1.7.
 #[test]
 fn fin_cna_is_c1_at_the_joins_at_angle_of_attack() {
     let v = typical();
     let a_ref = v.reference_area();
     let aero = Aero::new(&v);
     let fin = &aero.fins[0];
-    for m in [0.9, 1.05, 1.2, 1.7] {
+    for m in [0.9, 1.2, 1.7] {
         for alpha in [0.0, 5.0 * PI / 180.0, 15.0 * PI / 180.0] {
             let h = 1e-5;
             let left = (fin.cna1(m, alpha, a_ref) - fin.cna1(m - h, alpha, a_ref)) / h;

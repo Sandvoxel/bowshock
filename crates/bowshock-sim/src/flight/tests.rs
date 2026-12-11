@@ -328,3 +328,18 @@ fn a_summary_flight_takes_the_long_step_only_through_a_steady_descent() {
         }
     });
 }
+
+#[test]
+fn chute_overinflates_to_knacke_peak_and_settles_after_rebound() {
+    let cda = 0.8;
+    let chute = Chute::new(cda, 10.0, 20.0, false);
+    let tf = chute.t_inflate;
+    assert_eq!(chute.area_at(10.0), 0.0);
+    assert!(chute.inflating_at(10.0) && chute.inflating_at(10.0 + 1.39 * tf));
+    assert!(!chute.inflating_at(10.0 + 1.4 * tf));
+    // Peaks at 1.4 * CdA at t_deploy + t_inflate with zero slope, then settles to 1.0 * CdA at 1.4 * t_inflate.
+    assert!((chute.area_at(10.0 + tf) - 1.4 * cda).abs() < 1e-12);
+    assert!(chute.area_at(10.0 + 0.5 * tf) < 1.4 * cda && chute.area_at(10.0 + 1.2 * tf) > cda);
+    assert!((chute.area_at(10.0 + 1.4 * tf) - cda).abs() < 1e-12);
+    assert!((chute.area_at(25.0) - cda).abs() < 1e-12);
+}

@@ -26,7 +26,7 @@ use tables::Table;
 pub use uncertainty::{AeroDraw, AeroUncertainty};
 use wing_theory::LazyWing;
 
-pub use drag::axial_drag_multiplier;
+pub use drag::axial_force_increment;
 pub(crate) use drag::lug_drag;
 pub use fin::{fin_fin_factor, roll_factor, CROSSFLOW_ROLL};
 pub(crate) use fin_lift::FIN_STALL;
@@ -224,9 +224,9 @@ struct BodyCalc {
     /// Blunted nose: `(share of the base area the tip sphere covers, station of the sphere's middle)`; supersonically the sphere carries no normal force
     /// (Newtonian), so the slender-body nose lift of that share is removed, blended in from Mach 1.0 to 1.4 ([`CARRY_BLEND_LO`], [`CARRY_BLEND_TOP`]).
     cap: Option<(f64, f64)>,
-    /// A conical nose: the normal-force slope of the yawing cone over the slender-body 2 (`nose::cone_cna`, the value the carry-over behind it is
-    /// built on, NACA Rep. 1328 Fig. 4), taken in supersonically with the carry-over's weight; 1 for every other segment.
-    cone_lift: f64,
+    /// A conical nose or flare: the normal-force slope of the yawing cone over the slender-body 2 (`nose::cone_lift_table`, Sims NASA SP-3007; Moore & Hymer
+    /// NSWCDD/TR-00/009 eq. 2), taken in supersonically with the carry-over's weight; `None` for other segments.
+    cone_lift: Option<Table>,
 }
 
 /// The lift that the flow over the nose induces on the cylindrical segment behind it (NACA Rep. 1328 Appendix C, [`nose::carry_over_table`]).
@@ -242,7 +242,9 @@ struct CarryOver {
     /// Start and end of the segment behind the shoulder, in nose base diameters.
     s0: f64,
     s1: f64,
-    /// `exp(-s0)` and `exp(-s1)`: the ends of the segment in the subsonic increment's decay.
+    /// Scale `f_3(L_a) / (1 - exp(-k L_a))`, decay rate `k` (1/cal) matching AP09 Fig. 4's centroid on `[0, L_a]`, and `(exp(-k s0), exp(-k s1))`.
+    sub_scale: f64,
+    sub_rate: f64,
     e: (f64, f64),
 }
 
@@ -259,11 +261,11 @@ impl CarryOver {
         let w = self.closed_form_weight(mach);
         let (e0, e1) = self.e;
         let (mut lift, mut moment) = (0.0, 0.0);
-        if w < 1.0 {
-            // the subsonic increment: loading `delta exp(-s)` per caliber behind the shoulder
-            let delta = (1.0 - w) * afterbody_increment(mach);
+        if w < 1.0 && self.sub_rate > 0.0 {
+            let delta = (1.0 - w) * afterbody_increment(mach) * self.sub_scale;
+            let inv = 1.0 / self.sub_rate;
             lift += delta * (e0 - e1);
-            moment += delta * ((self.fineness + self.s0 + 1.0) * e0 - (self.fineness + self.s1 + 1.0) * e1);
+            moment += delta * ((self.fineness + self.s0 + inv) * e0 - (self.fineness + self.s1 + inv) * e1);
         }
         if w > 0.0 && !self.table.is_empty() {
             let t = &self.table;
@@ -305,6 +307,55 @@ fn afterbody_increment(mach: f64) -> f64 {
     }
     let (p, q) = (NODES[i - 1], NODES[i]);
     p.1 + (q.1 - p.1) * (mach - p.0) / (q.0 - p.0)
+}
+
+/// Fraction of [`afterbody_increment`] carried by an afterbody of length `la` calibers (AP09 Fig. 3, `M = 1.0` curve normalised by its plateau).
+pub(super) fn afterbody_length_factor(la: f64) -> f64 {
+    const NODES: [(f64, f64); 7] = [(0.0, 0.0), (0.5, 0.42), (1.0, 0.67), (1.5, 0.82), (2.0, 0.91), (3.0, 0.985), (4.0, 1.0)];
+    if la <= 0.0 {
+        return 0.0;
+    }
+    let i = NODES.partition_point(|n| n.0 <= la);
+    if i >= NODES.len() {
+        return 1.0;
+    }
+    let (p, q) = (NODES[i - 1], NODES[i]);
+    p.1 + (q.1 - p.1) * (la - p.0) / (q.0 - p.0)
+}
+
+/// Centre of pressure `(X_cp)_a / l_a` behind the nose shoulder of the subsonic/transonic afterbody lift (AP09 Fig. 4, digitised from p. 9).
+pub(super) fn afterbody_cp_fraction(la: f64) -> f64 {
+    const NODES: [(f64, f64); 10] =
+        [(0.0, 0.500), (0.5, 0.415), (1.0, 0.348), (1.5, 0.315), (2.0, 0.293), (2.5, 0.276), (3.0, 0.264), (3.5, 0.255), (4.0, 0.249), (4.5, 0.245)];
+    if la <= 0.0 {
+        return 0.5;
+    }
+    let i = NODES.partition_point(|n| n.0 <= la);
+    if i >= NODES.len() {
+        return 0.245;
+    }
+    let (p, q) = (NODES[i - 1], NODES[i]);
+    p.1 + (q.1 - p.1) * (la - p.0) / (q.0 - p.0)
+}
+
+/// `(sub_scale, sub_rate)` of [`CarryOver`] for a contiguous cylindrical afterbody of `la` calibers behind the nose shoulder.
+pub(super) fn afterbody_subsonic_shape(la: f64) -> (f64, f64) {
+    if la <= 1e-9 {
+        return (0.0, 0.0);
+    }
+    let target = afterbody_cp_fraction(la).clamp(0.05, 0.499_999);
+    let (mut lo, mut hi) = (1e-6f64, 20.0f64);
+    for _ in 0..40 {
+        let mid = 0.5 * (lo + hi);
+        let c = 1.0 / mid - 1.0 / (mid.exp() - 1.0);
+        if c > target {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let u = 0.5 * (lo + hi);
+    (afterbody_length_factor(la) / (1.0 - (-u).exp()), u / la)
 }
 
 /// Mach numbers between which the supersonic nose-induced lift (Rep. 1328 Appendix C) takes over from the subsonic increment of Moore, as a

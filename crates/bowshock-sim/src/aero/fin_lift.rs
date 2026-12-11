@@ -9,8 +9,8 @@ use std::f64::consts::{FRAC_PI_4, PI};
 const GAMMA: f64 = 1.4;
 /// Highest Mach number of the subsonic (Barrowman, Diederich) fin lift.
 const M_SUB: f64 = 0.9;
-/// Lowest Mach number of the supersonic (finite-span linear theory) fin lift: the first node of its table.
-const M_SUP: f64 = 1.05;
+/// Lowest Mach number of the supersonic (finite-span linear theory) fin lift (AP09 section 2.3).
+const M_SUP: f64 = 1.2;
 /// Mach numbers between which the third-order Busemann angle-of-attack term grows from nothing to its full size: its series
 /// is valid from about Mach 1.5 and the term is blended in from 1.2 so that the lift slope has no corner there.
 const M_NONLINEAR: (f64, f64) = (1.2, 1.7);
@@ -239,14 +239,14 @@ impl FinCalc {
             let k = self.wb.0 + carry.unwrap_or_else(|| self.carry_over_supersonic(mach)).0;
             return table.cl_alpha(mach).0 * self.area * k / a_ref;
         }
-        // Quartic p(t), t = M - 0.9: p(0) = sub_v, p'(0) = sub_d, p''(0) = 0, p(h) = sup_v, p'(h) = sup_d. Its coefficients are constants of the fin.
+        // Hermite cubic p(t), t = M - 0.9: p(0) = sub_v, p'(0) = sub_d, p(h) = sup_v, p'(h) = sup_d (AP09 section 2.3).
         let q = self.quartic.get_or_init(|| (a_ref.to_bits(), self.quartic_of(a_ref)));
-        let [sub_v, sub_d, a3, a4] = if q.0 == a_ref.to_bits() { q.1 } else { self.quartic_of(a_ref) };
+        let [sub_v, sub_d, a2, a3] = if q.0 == a_ref.to_bits() { q.1 } else { self.quartic_of(a_ref) };
         let t = mach - M_SUB;
-        sub_v + sub_d * t + a3 * t.powi(3) + a4 * t.powi(4)
+        sub_v + t * (sub_d + t * (a2 + a3 * t))
     }
 
-    /// `[p(0), p'(0), a3, a4]` of the quartic of the transonic band of [`FinCalc::cna1_linear`].
+    /// `[p(0), p'(0), a2, a3]` of the Hermite cubic of the transonic band of [`FinCalc::cna1_linear`].
     fn quartic_of(&self, a_ref: f64) -> [f64; 4] {
         let p = self.span * self.span / self.area;
         let t2 = 1.0 / (self.cos_mid * self.cos_mid) - 1.0;
@@ -264,9 +264,9 @@ impl FinCalc {
         let h = M_SUP - M_SUB;
         let r1 = sup_v - sub_v - sub_d * h;
         let r2 = sup_d - sub_d;
-        let a4 = (r2 - 3.0 * r1 / h) / h.powi(3);
-        let a3 = (r1 - a4 * h.powi(4)) / h.powi(3);
-        [sub_v, sub_d, a3, a4]
+        let a3 = (r2 - 2.0 * r1 / h) / (h * h);
+        let a2 = (r1 - a3 * h.powi(3)) / (h * h);
+        [sub_v, sub_d, a2, a3]
     }
 
     /// Total CN slope of the fin set: one fin's slope times the set's lift multiplier (roll dependence and fin-fin
@@ -370,7 +370,7 @@ impl FinCalc {
     }
 
     /// CP station of the fin set at `mach`: Niskanen's subsonic CP ([`fin_cp_fraction`]) up to Mach 0.9, the centre of pressure of the finite-span solution
-    /// ([`super::wing_theory`]) from Mach 1.05, a smootherstep between.
+    /// ([`super::wing_theory`]) from Mach 1.2, a smootherstep between (AP09 section 2.3).
     pub(super) fn cp(&self, mach: f64) -> f64 {
         let sub = self.mac_lead + fin_cp_fraction(mach, self.ar) * self.mac;
         if mach <= M_SUB || self.degenerate() {

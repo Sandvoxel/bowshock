@@ -12,6 +12,7 @@ pub mod flight;
 pub mod flutter;
 pub mod from_model;
 pub mod joint_load;
+pub mod loads;
 pub mod rng;
 pub mod roll;
 pub mod staging;
@@ -31,6 +32,7 @@ pub use flight::{
     EventKind, FlightModel, FlightResult, Launch, RecoveryDevice, Sample, SimInput, Summary, Trajectory, Turbulence, WindPoint, EARTH_RATE, HANGING_CD,
 };
 pub use flutter::{flutter_velocity, FlutterFin, FlutterGeometry, FlutterInputs, FlutterPoint, FlutterTrace, FlutterWarning};
+pub use loads::{rocket_loads, section_loads, sp8007_critical_stresses, LoadEnvelope, MassSpan, ShellCheck, StationEnvelope, StationLoad};
 pub use roll::{pitch_frequency, roll_resonance, RollResonance};
 pub use staging::{has_altitude_trigger, staging_times, Timeline};
 pub use vehicle::{

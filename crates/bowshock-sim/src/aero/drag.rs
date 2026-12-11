@@ -5,24 +5,90 @@ use super::wing_theory::{LazyWing, Planform};
 use super::{BodyCalc, FinCalc, Pressure};
 use crate::vehicle::{BodyKind, BodySegment, FinPlanform, FinSet, NoseShape};
 use std::f64::consts::PI;
-/// Multiplier turning zero-alpha drag into axial drag at angle of attack `alpha` (Niskanen 2009 section 3.4.7;
-/// the shape is our own engineering fit): a cubic from 1 at 0 to 1.3 at 17 deg, then a quartic falling to 0 at 90 deg.
-pub fn axial_drag_multiplier(alpha: f64) -> f64 {
+/// `(Mach, f'(M, 0)/rad, f(M, 30 deg), f(M, 60 deg))` of Moore & Hymer's axial-force-at-AoA quartic (NSWCDD/TR-96/240 Table 1: body alone).
+const AOA_BODY_ALONE: [(f64, f64, f64, f64); 13] = [
+    (0.0, 0.31, -0.030, -1.00),
+    (0.6, 0.31, -0.030, -1.00),
+    (0.8, 0.31, -0.083, -1.00),
+    (0.9, 0.31, -0.095, -0.81),
+    (1.0, 0.40, -0.030, -0.54),
+    (1.15, 0.67, 0.060, -0.36),
+    (1.3, 0.65, 0.090, -0.27),
+    (1.5, 0.63, 0.120, -0.04),
+    (2.0, 0.49, 0.142, 0.19),
+    (2.5, 0.29, 0.147, 0.24),
+    (3.0, 0.20, 0.150, 0.30),
+    (4.5, 0.18, 0.173, 0.38),
+    (6.0, 0.16, 0.210, 0.40),
+];
+
+/// `(Mach, f'(M, 0)/rad, f(M, 30 deg), f(M, 60 deg))` for one fin set (AP09 section 2.7 Fig. 11; the printed `-.016` at M 0.6 between `-0.16` and `-0.160` is `-0.160`).
+const AOA_BODY_TAIL: [(f64, f64, f64, f64); 15] = [
+    (0.0, 0.20, -0.160, -0.79),
+    (0.6, 0.20, -0.160, -0.66),
+    (0.8, 0.15, -0.160, -0.46),
+    (0.9, 0.12, -0.135, -0.38),
+    (1.0, 0.120, -0.110, -0.26),
+    (1.15, 0.160, -0.020, -0.18),
+    (1.2, 0.186, 0.0, -0.12),
+    (1.3, 0.200, 0.040, -0.06),
+    (1.5, 0.258, 0.100, 0.06),
+    (2.0, 0.330, 0.150, 0.20),
+    (2.5, 0.350, 0.180, 0.28),
+    (3.0, 0.346, 0.190, 0.30),
+    (3.5, 0.325, 0.200, 0.32),
+    (4.5, 0.230, 0.220, 0.33),
+    (6.0, 0.180, 0.230, 0.34),
+];
+
+/// `(Mach, f'(M, 0)/rad, f(M, 30 deg), f(M, 60 deg))` for two or more fin sets (NSWCDD/TR-96/240 Table 3: wing-body-tail).
+const AOA_WING_BODY_TAIL: [(f64, f64, f64, f64); 13] = [
+    (0.0, 0.02, -0.48, -0.40),
+    (0.6, 0.02, -0.40, -0.54),
+    (0.8, 0.02, -0.37, -0.58),
+    (0.9, 0.02, -0.35, -0.60),
+    (1.0, 0.03, -0.33, -0.61),
+    (1.15, 0.04, -0.30, -0.60),
+    (1.3, 0.05, -0.27, -0.58),
+    (1.5, 0.09, -0.23, -0.55),
+    (2.0, 0.20, -0.12, -0.40),
+    (2.5, 0.31, 0.0, -0.20),
+    (3.0, 0.42, 0.11, 0.0),
+    (3.5, 0.53, 0.22, 0.12),
+    (4.5, 0.75, 0.41, 0.23),
+];
+
+/// Axial-force increment `CA(M, alpha) - CA0` on `A_ref` at `mach` and `alpha` (rad) for a vehicle with `lifting_sets` core fin sets and zero-alpha axial
+/// force `ca0` (Moore & Hymer, NSWCDD/TR-96/240 eqs. 2-5 and AP09 section 2.7 Fig. 11; `CA(90 deg) = 0` so tail-first mirror symmetry has no jump there).
+pub fn axial_force_increment(mach: f64, alpha: f64, lifting_sets: usize, ca0: f64) -> f64 {
     let a = alpha.abs();
-    let a = if a > PI / 2.0 { PI - a } else { a };
-    let a17 = 17f64.to_radians();
-    if a < a17 {
-        // Hermite cubic: p(0) = 1, p(a17) = 1.3, zero slope at both ends.
-        let t = a / a17;
-        1.0 + 0.3 * t * t * (3.0 - 2.0 * t)
-    } else {
-        // p(x) = c3 t^3 + c4 t^4 with t = x - pi/2: zero value, slope and curvature at 90 deg.
-        let t = a - PI / 2.0;
-        let ta = a17 - PI / 2.0;
-        let c4 = -3.9 / ta.powi(4);
-        let c3 = 5.2 / ta.powi(3);
-        (c3 * t.powi(3) + c4 * t.powi(4)).max(0.0)
+    let a = if a > 0.5 * PI { PI - a } else { a };
+    if a <= 1e-12 {
+        return 0.0;
     }
+    let table: &[(f64, f64, f64, f64)] = match lifting_sets {
+        0 => &AOA_BODY_ALONE,
+        1 => &AOA_BODY_TAIL,
+        _ => &AOA_WING_BODY_TAIL,
+    };
+    let (fp0, f30, f60) = if lifting_sets >= 2 && mach > 4.5 {
+        let t = ((mach - 4.5) / 1.5).clamp(0.0, 1.0);
+        (0.75 + 0.05 * t, 0.41 + 0.04 * t, 0.23 + 0.03 * t)
+    } else {
+        let m = mach.clamp(table[0].0, table[table.len() - 1].0);
+        let i = table.partition_point(|r| r.0 <= m).clamp(1, table.len() - 1);
+        let ((m0, a0, b0, c0), (m1, a1, b1, c1)) = (table[i - 1], table[i]);
+        let t = (m - m0) / (m1 - m0);
+        (a0 + (a1 - a0) * t, b0 + (b1 - b0) * t, c0 + (c1 - c0) * t)
+    };
+    let h = PI / 6.0;
+    let u = a / h;
+    let c1 = h * fp0;
+    let (r1, r2, r3) = (f30 - c1, 0.25 * f60 - 0.5 * c1, -ca0 / 9.0 - c1 / 3.0);
+    let c4 = 0.5 * (r3 - 2.0 * r2 + r1);
+    let c3 = (r2 - r1) - 3.0 * c4;
+    let c2 = r1 - c3 - c4;
+    u * (c1 + u * (c2 + u * (c3 + u * c4)))
 }
 
 /// Launch lug drag (Niskanen 2009 section 3.4.6): Darcy-Weisbach pressure drop
@@ -222,7 +288,7 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         strips,
         carry: None,
         cap: None,
-        cone_lift: 1.0,
+        cone_lift: None,
     }
 }
 

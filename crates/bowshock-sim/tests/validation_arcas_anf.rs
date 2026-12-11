@@ -15,8 +15,8 @@ const SECANT_ALPHA: f64 = 4.0 * std::f64::consts::PI / 180.0;
 
 /// The Arcas fin section of the primary comparison (not stated in the committed sources, see the module docs).
 const ARCAS_FIN_SECTION: FinCrossSection = FinCrossSection::DoubleWedge;
-/// The Basic Finner fin section of the primary comparison (see the module docs).
-const ANF_FIN_SECTION: FinCrossSection = FinCrossSection::DoubleWedge;
+/// The Basic Finner fin section: single wedge over the whole chord with a blunt 0.08 cal trailing edge (`basic-finner/geometry.toml`).
+const ANF_FIN_SECTION: FinCrossSection = FinCrossSection::LeWedge(1.0);
 
 fn fin_set(count: u32, station: f64, r: f64, root: f64, tip: f64, span: f64, sweep: f64, thickness: f64, section: FinCrossSection) -> FinSet {
     FinSet {
@@ -258,10 +258,6 @@ fn anf_rows() -> Vec<Row> {
     for &(mach, cd0) in anf::CD0.iter().filter(|p| p.0 >= FROM_ALL) {
         let dr = a.drag(mach, anf_re_per_m(mach), None);
         rows.push(Row::new("ANF CD0", mach, cd0, dr.total, format!("(base {:.4}, fins {:.4}, body pressure {:.4})", dr.base, dr.fins, dr.pressure)));
-        // The real fin has a blunt (0.08 cal) trailing edge no `FinCrossSection` combines with a sharp leading edge; the printed (not asserted) row adds its base drag by hand
-        // at Love's supersonic base pressure (`bowshock_gasdynamics::blunt_trailing_edge`).
-        let te = bowshock_gasdynamics::blunt_trailing_edge::blunt_trailing_edge_drag(mach, 0.004) * 4.0 * 0.08 / (std::f64::consts::FRAC_PI_4);
-        rows.push(Row::new("INFO ANF CD0 + hand-added trailing-edge base", mach, cd0, dr.total + te, format!("(trailing-edge base {te:.4})")));
     }
     for (label_cna, label_cp, data) in
         [("ANF CNa wind tunnel", "ANF x_cp wind tunnel", anf::WIND_TUNNEL), ("ANF CNa free flight", "ANF x_cp free flight", anf::FREE_FLIGHT)]

@@ -2,16 +2,16 @@
   "flight_slack_pct": 0.75,
   "flights": {
     "holdout": {
-      "bias_pct": 10.944889616554173,
-      "mean_abs_pct": 11.940280168668783,
+      "bias_pct": 10.942961552063826,
+      "mean_abs_pct": 11.93886335124832,
       "n": 30,
-      "worst_abs_pct": 33.22308223617534
+      "worst_abs_pct": 33.21990489489248
     },
     "training": {
-      "bias_pct": 3.5881606001096817,
-      "mean_abs_pct": 5.944176022270836,
+      "bias_pct": 3.587462693155397,
+      "mean_abs_pct": 5.943511206439567,
       "n": 21,
-      "worst_abs_pct": 19.327324017514535
+      "worst_abs_pct": 19.326856833363372
     }
   },
   "headline": {
@@ -38,26 +38,26 @@
       },
       "CD_prot": null,
       "CNa": {
-        "bias": -0.07689135535717644,
-        "mean_abs": 0.6330986630670539,
-        "mean_rel_pct": 8.712123168473623,
+        "bias": -0.09974798191809103,
+        "mean_abs": 0.6345278710638491,
+        "mean_rel_pct": 8.798375584938098,
         "n": 255,
-        "rms_z": 2.646680946196481,
-        "within_1": 0.34509803921568627,
+        "rms_z": 2.673268680847491,
+        "within_1": 0.3411764705882353,
         "within_2": 0.6078431372549019,
         "worst_abs": 2.8529637874094753
       },
       "Clp": null,
       "Cmq": null,
       "Xcp_cal": {
-        "bias": -0.4853920843343152,
-        "mean_abs": 0.5893581961142632,
-        "mean_rel_pct": 12.513158739852715,
+        "bias": -0.48679194403331244,
+        "mean_abs": 0.5899245985597897,
+        "mean_rel_pct": 12.529468585976598,
         "n": 270,
-        "rms_z": 5.596530210564829,
-        "within_1": 0.16666666666666666,
-        "within_2": 0.2851851851851852,
-        "worst_abs": 2.2290513966709122
+        "rms_z": 5.591009717498339,
+        "within_1": 0.15925925925925927,
+        "within_2": 0.2740740740740741,
+        "worst_abs": 2.235101721782935
       }
     },
     "training": {
@@ -92,60 +92,60 @@
         "worst_abs": 0.1274388441268327
       },
       "CNa": {
-        "bias": -0.1730475057454093,
-        "mean_abs": 0.7159335719867197,
-        "mean_rel_pct": 11.035848119030497,
+        "bias": -0.2284598401429254,
+        "mean_abs": 0.6933788088956238,
+        "mean_rel_pct": 10.640622042414488,
         "n": 281,
-        "rms_z": 4.315439786468211,
-        "within_1": 0.3309608540925267,
-        "within_2": 0.5622775800711743,
-        "worst_abs": 3.725446834734095
+        "rms_z": 4.177973670405031,
+        "within_1": 0.3416370106761566,
+        "within_2": 0.5765124555160143,
+        "worst_abs": 3.36333791674738
       },
       "Clp": {
-        "bias": -2.3323128630522523,
-        "mean_abs": 2.3654101430322396,
-        "mean_rel_pct": 23.83920861623396,
+        "bias": -2.1443202716619436,
+        "mean_abs": 2.177417551641931,
+        "mean_rel_pct": 22.860248493952362,
         "n": 26,
-        "rms_z": 5.061440339005333,
+        "rms_z": 4.555607105961869,
         "within_1": 0.07692307692307693,
         "within_2": 0.4230769230769231,
-        "worst_abs": 12.726739930990377
+        "worst_abs": 11.34614448472023
       },
       "Cmq": {
-        "bias": -13.643216863300513,
-        "mean_abs": 63.43098270347392,
-        "mean_rel_pct": 19.224414107291913,
+        "bias": -13.881880324125461,
+        "mean_abs": 64.69935739824876,
+        "mean_rel_pct": 19.618815273425387,
         "n": 32,
-        "rms_z": 3.4640546006635,
+        "rms_z": 3.485922427636428,
         "within_1": 0.21875,
         "within_2": 0.40625,
-        "worst_abs": 189.68415260790118
+        "worst_abs": 194.8235188271716
       },
       "Xcp_cal": {
-        "bias": -0.3213894564645936,
-        "mean_abs": 0.5275007411027096,
-        "mean_rel_pct": 7.305756097494081,
+        "bias": -0.30999817546846875,
+        "mean_abs": 0.5236161089696818,
+        "mean_rel_pct": 7.225291490910219,
         "n": 295,
-        "rms_z": 9.640202451463026,
-        "within_1": 0.2711864406779661,
+        "rms_z": 9.445588864159019,
+        "within_1": 0.26440677966101694,
         "within_2": 0.5457627118644067,
-        "worst_abs": 4.089430937138101
+        "worst_abs": 3.9567852712608103
       }
     }
   },
   "note": "Written by `cargo run --release -p bowshock-sim --example scorecard -- --write-baseline`. tests/scorecard_regression.rs fails when a headline rms_z exceeds its value here by more than `rms_z_slack_rel` (relative) + `rms_z_slack_abs`, or a flight mean_abs_pct by more than `flight_slack_pct` percentage points, or a peak-speed mean_abs_pct by more than `peak_speed_slack_pct` percentage points.",
   "peak_speed": {
     "holdout": {
-      "bias_pct": 10.567216959621398,
-      "mean_abs_pct": 10.975726939123579,
+      "bias_pct": 10.565311697564754,
+      "mean_abs_pct": 10.974755387045052,
       "n": 8,
-      "worst_abs_pct": 18.801208360125553
+      "worst_abs_pct": 18.79697096775086
     },
     "training": {
-      "bias_pct": 2.4357891912053304,
-      "mean_abs_pct": 3.324740441065789,
+      "bias_pct": 2.435148692696267,
+      "mean_abs_pct": 3.3244694752709982,
       "n": 7,
-      "worst_abs_pct": 5.447592288937808
+      "worst_abs_pct": 5.447352614975998
     }
   },
   "peak_speed_slack_pct": 1.5,

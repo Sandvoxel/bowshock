@@ -11,6 +11,8 @@ pub(super) const G_RATIO: f64 = GAMMA / GM1;
 /// Taylor-Maccoll solution at the surface of a cone.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ConeFlow {
+    /// Shock wave angle `beta` (rad).
+    pub(super) shock_angle: f64,
     /// Mach number at the cone surface.
     pub surface_mach: f64,
     /// Surface pressure over the free-stream static pressure.
@@ -142,10 +144,10 @@ pub(super) fn cone_flow(m: f64, half_angle: f64) -> Option<ConeFlow> {
         }
         w = next;
     }
-    let (_, vr, p21, m2) = sol?;
+    let (beta, vr, p21, m2) = sol?;
     let t_t0 = 1.0 - vr * vr;
     let p02_p1 = p21 * (1.0 + 0.5 * GM1 * m2 * m2).powf(G_RATIO);
-    Some(ConeFlow { surface_mach: (vr * vr / (0.5 * GM1 * t_t0)).sqrt(), p_ratio: p02_p1 * t_t0.powf(G_RATIO) })
+    Some(ConeFlow { shock_angle: beta, surface_mach: (vr * vr / (0.5 * GM1 * t_t0)).sqrt(), p_ratio: p02_p1 * t_t0.powf(G_RATIO) })
 }
 
 /// Cone angles (rad) below which `ln(beta - mu)` < about -20 and shooting loses precision; the slender-cone relation scaled to the smallest exact cone applies.
@@ -297,4 +299,105 @@ pub(super) fn max_cone_angle(m: f64) -> f64 {
         }
     }
     f1.max(f2)
+}
+
+/// Exact initial normal-force slope `(dCN/dalpha)|_{alpha=0}` per radian on the base area of a sharp cone of `half_angle` (rad) at Mach `m`
+/// (Stone 1948; Sims, NASA SP-3007, 1964; NACA Rep. 1135 Chart 8); `None` when the conical shock is detached.
+pub(super) fn yawing_cone_cna(m: f64, half_angle: f64) -> Option<f64> {
+    if m <= 1.0 || half_angle <= 0.0 {
+        return None;
+    }
+    if half_angle < SLENDER {
+        let mut t = half_angle;
+        while t < 2.0 * SLENDER {
+            t *= 1.5;
+            if let Some(c) = yawing_cone_cna_at(m, t) {
+                let r = half_angle / t;
+                return Some(2.0 - (2.0 - c) * r * r);
+            }
+        }
+        return None;
+    }
+    yawing_cone_cna_at(m, half_angle)
+}
+
+fn yawing_cone_cna_at(m: f64, half_angle: f64) -> Option<f64> {
+    let flow = cone_flow(m, half_angle)?;
+    let beta = flow.shock_angle;
+    let a = 0.5 * GM1 * m * m;
+    let v_inf = (a / (1.0 + a)).sqrt();
+    let mn1 = m * beta.sin();
+    let u0 = v_inf * beta.cos();
+    let v1n0 = v_inf * beta.sin();
+    let v2n0 = (GM1 / (GAMMA + 1.0)) * (1.0 - u0 * u0) / v1n0;
+    let v0 = -v2n0;
+    let (_, v0p) = rhs(beta, u0, v0);
+    let ds_dmn = (4.0 * GAMMA * mn1 / (2.0 * GAMMA * mn1 * mn1 - GM1) - GAMMA * (2.0 / mn1 - 2.0 * GM1 * mn1 / (GM1 * mn1 * mn1 + 2.0))) / GM1;
+    let init = |eps: f64| {
+        let om = 1.0 - eps;
+        let u2_s = v_inf * om * beta.sin();
+        let v1n_1 = -v_inf * om * beta.cos();
+        let v2n_1 = (-(GM1 / (GAMMA + 1.0)) * 2.0 * u0 * u2_s - v2n0 * v1n_1) / v1n0;
+        let x = u2_s - eps * v0;
+        let y = -v2n_1 - eps * v0p;
+        let z = -v_inf * om + (eps / beta.sin()) * v0;
+        let sig = ds_dmn * (-m * om * beta.cos());
+        ([x, y, z], sig)
+    };
+    let (mut p0, sig0) = init(0.0);
+    let (mut p1, sig1) = init(1.0);
+    let (mut u, mut v) = (u0, v0);
+    let deriv = |th: f64, u: f64, v: f64, vp: f64, p: [f64; 3], sig: f64| -> [f64; 3] {
+        let c0sq = 0.5 * GM1 * (1.0 - u * u - v * v);
+        let (sin_t, cot_t) = (th.sin(), 1.0 / th.tan());
+        let [x, y, z] = p;
+        let zp = (-(u + v * cot_t) * z - (u * x + v * y + (c0sq / GAMMA) * sig) / sin_t) / v;
+        let f0 = 2.0 * u + v * cot_t + vp;
+        let c1 = -GM1 * (u * x + v * y);
+        let yp = (-c0sq * (2.0 * x + y * cot_t + z / sin_t) - c1 * f0 + v * (2.0 * u + 2.0 * vp) * y + v * v * x) / (c0sq - v * v);
+        [y, yp, zp]
+    };
+    let step_all = |th: f64, st: (f64, f64, [f64; 3], [f64; 3]), h: f64| {
+        let f = |t: f64, s: (f64, f64, [f64; 3], [f64; 3])| {
+            let (du, dv) = rhs(t, s.0, s.1);
+            (du, dv, deriv(t, s.0, s.1, dv, s.2, sig0), deriv(t, s.0, s.1, dv, s.3, sig1))
+        };
+        let add = |s: (f64, f64, [f64; 3], [f64; 3]), k: (f64, f64, [f64; 3], [f64; 3]), w: f64| {
+            (
+                s.0 + w * k.0,
+                s.1 + w * k.1,
+                [s.2[0] + w * k.2[0], s.2[1] + w * k.2[1], s.2[2] + w * k.2[2]],
+                [s.3[0] + w * k.3[0], s.3[1] + w * k.3[1], s.3[2] + w * k.3[2]],
+            )
+        };
+        let k1 = f(th, st);
+        let k2 = f(th + 0.5 * h, add(st, k1, 0.5 * h));
+        let k3 = f(th + 0.5 * h, add(st, k2, 0.5 * h));
+        let k4 = f(th + h, add(st, k3, h));
+        (
+            st.0 + h / 6.0 * (k1.0 + 2.0 * k2.0 + 2.0 * k3.0 + k4.0),
+            st.1 + h / 6.0 * (k1.1 + 2.0 * k2.1 + 2.0 * k3.1 + k4.1),
+            std::array::from_fn(|j| st.2[j] + h / 6.0 * (k1.2[j] + 2.0 * k2.2[j] + 2.0 * k3.2[j] + k4.2[j])),
+            std::array::from_fn(|j| st.3[j] + h / 6.0 * (k1.3[j] + 2.0 * k2.3[j] + 2.0 * k3.3[j] + k4.3[j])),
+        )
+    };
+    let n: usize = 160;
+    let th_end = half_angle + 1e-5 * (beta - half_angle);
+    let h = (th_end - beta) / n as f64;
+    let mut th = beta;
+    for _ in 0..n {
+        (u, v, p0, p1) = step_all(th, (u, v, p0, p1), h);
+        th += h;
+    }
+    let denom = p1[1] - p0[1];
+    if !denom.is_finite() || denom.abs() < 1e-15 {
+        return None;
+    }
+    let eps = -p0[1] / denom;
+    let x_c = p0[0] + eps * (p1[0] - p0[0]);
+    let sig_c = sig0 + eps * (sig1 - sig0);
+    let tau_c = (1.0 - u * u).max(1e-12);
+    let pc_pert = -(2.0 * GAMMA / GM1) * (u * x_c / tau_c) - sig_c;
+    let cna = -(flow.p_ratio * pc_pert / half_angle.tan()) / (GAMMA * m * m);
+    (cna.is_finite() && cna > 0.0).then_some(cna)
 }

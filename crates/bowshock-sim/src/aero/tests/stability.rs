@@ -91,7 +91,7 @@ fn a_blunt_tip_loses_its_share_of_the_nose_lift_supersonically() {
     let seg = &nose(0.5 * r).body[0];
     let bn = seg.blunt_nose().unwrap();
     let share = (seg.radius_at(bn.x_t - bn.apex()) / r).powi(2);
-    let cone = crate::aero::nose::cone_cna((r / bn.sharp_length).atan());
+    let cone = crate::aero::nose::cone_cna(3.0, (r / bn.sharp_length).atan());
     assert!((0.2..0.26).contains(&share), "{share}");
     assert!((sup.cn_alpha - cone * (1.0 - share)).abs() < 1e-6, "{} vs {}", sup.cn_alpha, cone * (1.0 - share));
     assert!(sup.cp > sub.cp);

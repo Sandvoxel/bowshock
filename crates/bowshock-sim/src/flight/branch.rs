@@ -189,7 +189,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff, f
             steady(fidelity, mode, t, pos[2], above, vel[2], rise, apogee.is_some(), &d0, &chutes, pending)
         } {
             input.dt.max(step)
-        } else if chutes.iter().any(|c| t < c.t_deploy + c.t_inflate) {
+        } else if chutes.iter().any(|c| c.inflating_at(t)) {
             input.dt.max(0.005)
         } else if !chutes.is_empty() {
             input.dt.max(0.02)

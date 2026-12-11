@@ -1,6 +1,6 @@
 //! Lift carried over from the nose onto the cylinder behind it (NACA Rep. 1328, Appendix C).
 
-use super::cone::{cone_flow, GAMMA};
+use super::cone::{cone_flow, yawing_cone_cna, GAMMA};
 use super::shock_expansion::{distribution, mach_from_prandtl_meyer, omega, prandtl_meyer, total_over_static, Profile, MIN_FAN_MACH};
 
 /// Free-stream Mach numbers of the carry-over table.
@@ -28,17 +28,40 @@ pub(super) fn carry_over(m: f64, fineness: f64) -> Option<(f64, f64)> {
     }
     let psi = GAMMA * p_sa * m_sa * m_sa / (2.0 * (1.0 - p_sa) * (m_sa * m_sa - 1.0)) * omega(m_v) / omega(m_sa);
     let g2 = 2.0 * psi * d_v.sin();
-    let dcn = cone_cna(d_v);
+    let dcn = cone_cna(m, d_v);
     let (mu_v, mu_sa) = ((1.0 / m_v).asin(), (1.0 / m_sa).asin());
     // G1 exp(-G2 f_n) with the exponents combined (each is large for a slender nose)
     let a = 2.0 / (psi * d_v.cos()) * (p_sa / p_v) * (2.0 * mu_v).sin() / (2.0 * mu_sa).sin() * dcn * (psi * d_v.cos() - g2 * fineness).exp();
     (a.is_finite() && g2.is_finite() && g2 > 0.0).then_some((a, g2))
 }
 
-/// `(dCN/dalpha)|tc` of a cone of half angle `d` (the report's Fig. 4, from Ferri and Kopal's yawing-cone solutions: 2 at a vanishing angle, 1.6 at 24
-/// degrees) taken as the Newtonian `2 cos^2(d)` less 0.08, 0.05 to 0.1 above the figure at Mach 3 (a few per cent of the carry-over).
-pub(in crate::aero) fn cone_cna(d: f64) -> f64 {
-    2.0 * d.cos().powi(2) - 0.08
+/// `(dCN/dalpha)|tc` of a cone of half angle `d` at Mach `m`: the exact Stone-Sims yawing-cone value ([`yawing_cone_cna`], NASA SP-3007; NACA Rep. 1135 Chart 8),
+/// falling back to `2 cos^2(d) - 0.08` only when detached.
+pub(in crate::aero) fn cone_cna(m: f64, d: f64) -> f64 {
+    yawing_cone_cna(m, d).unwrap_or_else(|| (2.0 * d.cos().powi(2) - 0.08).max(0.0))
+}
+
+/// Supersonic normal-force factor `(dCN/dalpha)|tc / 2` over [`CARRY_MACH`] for a conical nose or flare of half angle `d` (rad) where the shock is attached;
+/// `None` when no Mach in the table attaches.
+pub(in crate::aero) fn cone_lift_table(d: f64) -> Option<crate::aero::tables::Table> {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex, PoisonError};
+    static MEMO: LazyLock<Mutex<HashMap<u64, Option<crate::aero::tables::Table>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    if d <= 1e-6 {
+        return None;
+    }
+    let key = d.to_bits();
+    if let Some(t) = MEMO.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
+        return t.clone();
+    }
+    let pts: Vec<(f64, f64)> = CARRY_MACH.iter().filter_map(|&m| yawing_cone_cna(m, d).map(|c| (m, 0.5 * c))).collect();
+    let out = (!pts.is_empty()).then(|| crate::aero::tables::Table::new(pts));
+    let mut guard = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.len() >= 256 {
+        guard.clear();
+    }
+    guard.insert(key, out.clone());
+    out
 }
 
 /// `(M, a, g2)` of the carry-over behind a nose over the Mach range where it exists: closed form for a cone ([`carry_over`]), tangent-element loading for curved profiles ([`distribution`], eq. 19).

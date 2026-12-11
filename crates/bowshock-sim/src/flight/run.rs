@@ -300,7 +300,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
             steady(fidelity, mode, t, pos[2], above, vel[2], rise, apogee.is_some(), &d0, &chutes, pending)
         } {
             input.dt.max(step)
-        } else if chutes.iter().any(|c| t < c.t_deploy + c.t_inflate) {
+        } else if chutes.iter().any(|c| c.inflating_at(t)) {
             // Step finely through canopy inflation.
             input.dt.max(0.005)
         } else if !chutes.is_empty() {

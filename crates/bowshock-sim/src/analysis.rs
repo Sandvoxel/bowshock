@@ -66,18 +66,17 @@ pub struct AlphaPoint {
     pub cn_alpha: f64,
     /// Normal force coefficient `CN = cn_alpha * alpha`.
     pub cn: f64,
-    /// Drag coefficient `CD = CA cos(alpha) + CN sin(alpha)` (along the wind), each category scaled by the same factor `CD/CA` from the zero-alpha build-up
-    /// times [`crate::aero::axial_drag_multiplier`] (`CA` is the axial force the flight resolves in body axes).
+    /// Drag coefficient `CD = CA cos(alpha) + CN sin(alpha)` (along the wind), each category scaled by `CD/CA0` from the zero-alpha build-up
+    /// (`CA` is the axial force [`Aero::drag_at_alpha`] resolves in body axes).
     pub drag: DragBreakdown,
 }
 
-/// The drag along the wind: `CA cos(alpha) + CN sin(alpha)` for the axial-force build-up `axial` and normal force `cn`, with the categories scaled in
-/// proportion.
-fn wind_axis_drag(axial: DragBreakdown, cn: f64, alpha: f64) -> DragBreakdown {
-    if axial.total.abs() < 1e-12 {
-        return axial;
+/// The drag along the wind: `CA cos(alpha) + CN sin(alpha)` for zero-alpha build-up `ca0`, axial force `ca` and normal force `cn`, with categories scaled in proportion.
+fn wind_axis_drag(ca0: DragBreakdown, ca: f64, cn: f64, alpha: f64) -> DragBreakdown {
+    if ca0.total.abs() < 1e-12 {
+        return ca0;
     }
-    axial.scaled((axial.total * alpha.cos() + cn * alpha.sin()) / axial.total)
+    ca0.scaled((ca * alpha.cos() + cn * alpha.sin()) / ca0.total)
 }
 
 /// Aerodynamics against angle of attack at fixed `mach`: `n` points over `alpha_range` (rad),
@@ -86,18 +85,20 @@ pub fn vs_alpha(vehicle: &Vehicle, cg: f64, mach: f64, alpha_range: (f64, f64), 
     let aero = Aero::new(vehicle);
     let air = Atmosphere::standard().at_agl(0.0);
     let re = mach * air.speed_of_sound / air.kinematic_viscosity();
+    let ca0 = aero.drag(mach, re, None);
     (0..n)
         .map(|i| {
             let alpha = lerp_range(alpha_range, i, n);
             let st = aero.stability(mach, re, alpha);
             let cn = st.cn_alpha * alpha;
+            let ca = ca0.total + aero.axial_increment(mach, alpha, ca0.total);
             AlphaPoint {
                 alpha,
                 margin_cal: (st.cp - cg) / aero.reference_diameter(),
                 cp: st.cp,
                 cn_alpha: st.cn_alpha,
                 cn,
-                drag: wind_axis_drag(aero.drag_at_alpha(mach, re, None, alpha), cn, alpha),
+                drag: wind_axis_drag(ca0, ca, cn, alpha),
             }
         })
         .collect()

@@ -1810,6 +1810,18 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** One scorecard run, decided on the training rows. The holdout moved the other way and is reported: supersonic CNa 8.2 -> 9.0 %, CP 0.452 -> 0.490 cal; allen2005 CNa 9.8 -> 11.2 %, its CP 0.946 -> 1.040 cal; f9/f12 CP 0.487 -> 0.378 cal. `--sealed` not run.
 
+## 38. AP09/AP02 supersonic cones & flares, Figs. 3-4 afterbody CP, Mach 1.2 fin join, and AoA axial force (11 Dec 2026; published methods, nothing fitted)
+
+**Change:** four remaining approximate/own rows moved onto their Aeroprediction / NACA primary methods:
+1. `aero/nose/cone.rs::yawing_cone_cna`, `carry_over.rs::cone_lift_table`, `aero/model.rs`: exact Stone-Sims first-order yawing-cone ODE (Stone 1948; Sims NASA SP-3007; NACA Rep. 1135 Chart 8) replaces `2 cos^2(d) - 0.08` on conical noses and cone carry-over, and extends to widening conical flares per Moore & Hymer NSWCDD/TR-00/009 eqs. 1-9.
+2. `aero/mod.rs::afterbody_length_factor`, `afterbody_cp_fraction`, `aero/model.rs`: subsonic/transonic cylinder lift and CP behind the nose follow digitised AP09 Figs. 3-4 via a cut-invariant exponential decay rate solved from Fig. 4's centroid, removing the fitted 1-caliber constant.
+3. `aero/fin_lift.rs`: supersonic 3D thin-wing / carry-over / roll join moved from Mach 1.05 to AP09 section 2.3's Mach 1.2, with a C1 Hermite cubic bridge across Mach 0.9-1.2.
+4. `aero/drag.rs::axial_force_increment`, `aero/model.rs`, `flight/dynamics.rs`, `analysis.rs`: `axial_drag_multiplier` (own cubic/quartic) replaced by Moore & Hymer NSWCDD/TR-96/240 Tables 1, 3 and AP09 section 2.7 Fig. 11 (`CA(90 deg) = 0` for tail-first mirror continuity).
+
+**Result** (rms z, mean % in brackets): training `CNa` 4.32 -> 4.18 [11.0 -> 10.7 %], `Xcp_cal` 9.64 -> 9.45 [7.3 -> 7.2 %], `Clp` 5.06 -> 4.56 [23.8 -> 22.9 %], `Cmq` 3.46 -> 3.49 [19.2 -> 18.8 %], `CD` unchanged at 4.40; holdout `CNa` 2.65 -> 2.67 [8.7 -> 8.8 %], `Xcp_cal` 5.60 -> 5.59 [12.5 -> 12.5 %], `CD` unchanged at 5.90; training and holdout flight apogee errors unchanged (5.9 % / 11.4 %).
+
+**Disclosure.** Prototyped against training-only splits before running the full scorecard and `--calibrate` (training only); `--sealed` and `--calibrate-holdout` not run.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

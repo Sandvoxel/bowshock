@@ -11,5 +11,7 @@ mod tests;
 #[cfg(test)]
 pub(super) use afterbody::afterbody_pressure_cd;
 pub(super) use afterbody::afterbody_tables;
-pub(super) use carry_over::{carry_over_table, cone_cna, smootherstep};
+#[cfg(test)]
+pub(super) use carry_over::cone_cna;
+pub(super) use carry_over::{carry_over_table, cone_lift_table, smootherstep};
 pub(super) use shock_expansion::{nose_cd, Profile};

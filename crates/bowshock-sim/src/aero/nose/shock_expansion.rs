@@ -174,7 +174,7 @@ pub(super) fn distribution(profile: Profile, fineness: f64, m: f64) -> Option<Di
     let mut out = Distribution { tip: (t0, cp_of(p_v)), strips: Vec::with_capacity(STRIPS), carry: None };
     // the loading of the inclined body (eq. 19): `tan d (dCN/dalpha)|tcx` of the tangent cone, relaxing from the value behind each corner with the
     // pressure's `exp(-eta)`, and carried round a corner by `lambda_2/lambda_1` (eq. 17, `lambda = 2 gamma p/sin 2 mu`, B16)
-    let cone_loading = |d: f64| d.tan() * cone_cna(d);
+    let cone_loading = |d: f64| d.tan() * cone_cna(m, d);
     let lambda = |p: f64, mach: f64| GAMMA * p * mach * mach / (mach * mach - 1.0).sqrt();
     let b = |p: f64, mach: f64| GAMMA * p * mach * mach / (2.0 * (mach * mach - 1.0));
     // end-of-element state: pressure, gradient dp/ds, loading

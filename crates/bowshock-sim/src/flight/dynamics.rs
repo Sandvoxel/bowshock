@@ -1,7 +1,7 @@
 use super::descent::Body;
 use super::input::wind_in;
 use super::{Chute, Ctx, Diag, Flow, Mode, Props, State};
-use crate::aero::{axial_drag_multiplier, DragBreakdown, RollAero};
+use crate::aero::{DragBreakdown, RollAero};
 use crate::attitude::{dot, from_axis, rotate, rotate_inv};
 use crate::roll::pitch_frequency;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -268,7 +268,7 @@ impl Ctx<'_> {
             protuberances: w * b.protuberances,
             total: w * b.total,
         };
-        let axial = -vb[0].signum() * q * cd.total * axial_drag_multiplier(alpha_eff) * self.a_ref;
+        let axial = -vb[0].signum() * q * (cd.total + w * aero.axial_increment(f.mach, alpha_eff, b.total)) * self.a_ref;
 
         // Normal force against the lateral velocity.
         let mut nf = aero.normal_force(f.mach, f.re_per_m, alpha_eff);

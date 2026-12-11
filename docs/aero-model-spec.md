@@ -19,22 +19,22 @@ The registry and the flights are the check of the whole; none of the rows below 
 |---|---|---|---|---|
 | L1 | Nose, shoulder, boattail, flare: slender-body `CN_alpha = 2 (A_aft - A_fore)/A_ref`, CP at the volume centroid | all | Barrowman 1967; Niskanen eqs. 3.19-3.28 | P below ~1.2; **P+** supersonic (slender-body theory is Mach independent; the curved nose's own supersonic loading from Rep. 1328 eq. 14 was tried and rejected, changelog 32) |
 | L2 | Supersonic boattail lift factor `K(M)/2` | > 1.4 | Moore & Hymer AP09 Fig. 5, read from the figure | P (figure reading O); Moore's subsonic/transonic branch not used (O choice) |
-| L3 | Flare lift and CP | all | Army handbook eqs. 5-8, 5-9 (= slender body); its Mach 1.5-4 charts not applied | **P+** |
-| L4b | Conical nose supersonic: the yawing cone's slope (Rep. 1328 Fig. 4), as its carry-over (changelog 36) | > 1.0, full at 1.4 | Kopal's yawing cone via Rep. 1328 | P; ramp O |
+| L3 | Flare lift and CP | all | slender body to 1.0; exact Stone-Sims yawing cone on `(A_aft - A_fore)/A_ref` from 1.4, SBT frustum CP (Moore & Hymer NSWCDD/TR-00/009 eqs. 1-9; Sims NASA SP-3007) | P; 1.0-1.4 ramp O |
+| L4b | Conical nose supersonic: exact Stone-Sims yawing cone ODE (`yawing_cone_cna`) | > 1.0, full at 1.4 | Stone 1948; Sims NASA SP-3007; NACA Rep. 1135 Chart 8 | P; ramp O |
 | L4 | Blunt tip sphere carries no lift | > 1.0, full at 1.4 | Newtonian (pressure through the sphere's centre) | P; the 1.0-1.4 ramp O |
 | L5 | Lift the nose induces on the cylinder behind it | ≥ first Mach of the method (~1.05-1.5) | NACA Rep. 1328 eq. 19 carried down the tangent elements (Appendix C closed form for a cone) | P; held at its first value below its range (O) |
-| L6 | Afterbody lift increment | ≤ 1.2 | Moore, *Approximate Methods for Weapon Aerodynamics* (Fig. 3, AP09) | P; decay length one calibre **F** (own fit of Moore's Fig. 4); blend to L5 over M/f_n 0.2-0.4 and Mach 1.0-1.4 **O** |
+| L6 | Afterbody lift increment and CP | ≤ 1.2 | Moore & Moore AP09 Figs. 3-4 (`afterbody_length_factor`, `afterbody_cp_fraction`, cut-invariant exponential decay) | P; blend to L5 over M/f_n 0.2-0.4 and Mach 1.0-1.4 **O** |
 | L7 | Boundary-layer displacement lift `0.00015 (l/d)` per degree | all | Hoerner & Borst, *Fluid-Dynamic Lift* ch. XIX (low speed) | P; faded out over Mach 1.0-1.4 as AP09 has none supersonically (changelog 37) |
 | L8 | Body lift at angle of attack (viscous crossflow) `eta Cd_n sin^2 alpha` | all | Allen & Perkins TR 1048; Jorgensen TN D-7228 / TR R-474 (digitised) | P |
 | L9 | Fin `CN_alpha` | ≤ 0.9 | Diederich (DATCOM 4.1.3.2 form) | P |
-| L10 | Fin `CN_alpha` | ≥ 1.05 | finite-span linear lifting-surface theory by Mach box (Rep. 1041, TN 2114; DATCOM 4.1.3.2 charts) | P |
-| L11 | Fin `CN_alpha` bridge | 0.9-1.05 | quartic through both ends | **O** |
+| L10 | Fin `CN_alpha` | ≥ 1.2 | finite-span linear lifting-surface theory by Mach box (Rep. 1041, TN 2114; AP09 s. 2.3) | P |
+| L11 | Fin `CN_alpha` bridge | 0.9-1.2 | C1 Hermite cubic from Diederich at 0.9 to 3D thin-wing theory at 1.2 (AP09 s. 2.3 band) | **O** |
 | L12 | Fin second-order lift of a blunt trailing edge `(K2/K1) t/c` | ≥ 1.5, ramp from 1.2 | Busemann second-order series | P; ramp O |
 | L13 | Fin lift growth with angle of attack `(K3/K1) alpha^2`, stall at 20 deg | ≥ 1.5, ramp from 1.2 | Busemann third order (Barrowman App. A); stall Niskanen | P; ramp O |
 | L14 | Body-fin interference `K_W(B)`, `K_B(W)` and the carried lift's station | ≤ 0.9 | slender body (Spreiter, Rep. 1307) with Chart 16 | P; below `beta A` 0.5 extrapolated **O** |
-| L15 | Body-fin interference | ≥ 1.05 | Rep. 1307 slender body / planar charts 4(a), 4(b), 14 | P; the afterbody-length mix O |
+| L15 | Body-fin interference | ≥ 1.2 | Rep. 1307 slender body / planar charts 4(a), 4(b), 14 | P; the afterbody-length mix and 0.9-1.2 smootherstep O |
 | L16 | Fin CP | ≤ 0.9 | quarter chord of the MAC to 0.5, Niskanen transonic quintic | P (Niskanen) |
-| L17 | Fin CP | ≥ 1.05 | chordwise loading of the Mach-box solution | P; 0.9-1.05 smootherstep O |
+| L17 | Fin CP | ≥ 1.2 | chordwise loading of the Mach-box solution (AP09 s. 2.3) | P; 0.9-1.2 smootherstep O |
 | L18 | Wing-tail vortex interference (fin sets in line) | all | Rep. 1307 vortex model, simplified (one vortex per panel, strip theory) | **P+** |
 | L19 | Fin-fin interference, 5+ fins | all | Barrowman 1967 | P |
 | L20 | Tube fins: ring-airfoil lift, Fleeman CP with low-AR bridge | all | Ribner 1947; Fleeman | P; bridge O |
@@ -62,7 +62,7 @@ The registry and the flights are the check of the whole; none of the rows below 
 | D17 | Transonic rise of fin wave drag | 0.80-1.05 | smoothstep shape from NACA TN 3501 and the Arcas fin data; onset from Korn's relation | shape P (read by eye); onset constant **O** |
 | D18 | Launch lug, rail buttons | all | Swamee-Jain bore flow; Gaudet & Winter RAE TM Aero 1538 (buttons) | P; lug ring factor 0.7 **O** |
 | D19 | Open aft end (hollow skirt) | all | Hart RM L52E06 measured ratio 0.8 | **F** (one measured body pair) |
-| D20 | Axial drag at angle of attack (1 to 1.3 at 17 deg, 0 at 90) | all | shape of Niskanen 3.4.7 | **O** |
+| D20 | Axial force at angle of attack (`CA(M, alpha) - CA0` quartic by lifting-surface count) | all | Moore & Hymer NSWCDD/TR-96/240 Tables 1, 3; AP09 s. 2.7 Fig. 11 | P (`CA(90 deg) = 0` for tail-first symmetry) |
 | D21 | Thrust at altitude (exit-area pressure term) | all | `(p_ref - p_amb) A_e` | P; `p_ref` choice documented |
 
 ## Damping and roll
@@ -72,16 +72,16 @@ The registry and the flights are the check of the whole; none of the rows below 
 | R1 | Pitch damping, strip theory `sum CN_alpha_i (x_i - x_cg)^2` | all | Barrowman 1967; Mandell et al. 1973 | P |
 | R2 | Body crossflow damping `eta Cd_n` at subcritical crossflow | all | Jorgensen TR R-474 | **P+** (cylinder in uniform crossflow applied to a rotating body: O) |
 | R3 | Jet damping | all | Zipfel 2014 | P |
-| R4 | Roll forcing and damping of canted fins | ≤ 0.9 / ≥ 1.05 | strip theory with Diederich slope / Mach-box of one panel | P |
+| R4 | Roll forcing and damping of canted fins | ≤ 0.9 / ≥ 1.2 | strip theory with Diederich slope / Mach-box of one panel (AP09 s. 2.3, 2.9) | P |
 
 ## Counts (by the row's main status; 45 rows)
 
 | Status | Rows |
 |---|---|
-| P (as written) | 34 |
-| P+ (extended past its source, or with an own choice inside) | 5: L1, L3, L7, L18, R2 |
-| O (own construction as the row's main content) | 3: L11, D7, D20 |
-| F (fitted to measured data) | 3: D9, D16, D19 (and the decay length inside L6) |
+| P (as written) | 36 |
+| P+ (extended past its source, or with an own choice inside) | 4: L1, L7, L18, R2 |
+| O (own construction as the row's main content) | 2: L11, D7 |
+| F (fitted to measured data) | 3: D9, D16, D19 |
 
 Most P rows also carry an O piece: a blend at a Mach boundary (0.9-1.05, 1.0-1.4, 1.2-1.7), a hold below a method's range, or a reading of a
 figure. Those are named in the rows and are the first thing a backbone with continuous Mach coverage replaces.

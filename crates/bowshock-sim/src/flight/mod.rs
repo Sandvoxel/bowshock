@@ -85,7 +85,7 @@ fn steady<'d>(
     if fidelity != Fidelity::Summary || mode != Mode::Point || !descending || vz >= 0.0 || d.thrust > 0.0 || d.air_speed < 1e-9 {
         return None;
     }
-    if chutes.iter().any(|c| t < c.t_deploy + c.t_inflate) {
+    if chutes.iter().any(|c| c.inflating_at(t)) {
         return None;
     }
     let lambda = 2.0 * d.drag / (d.mass * d.air_speed);
@@ -146,8 +146,13 @@ struct Raw {
     d: Diag,
 }
 
-/// A deployed recovery device with a finite canopy-inflation time: the drag area grows as `CdA tau^2`, `tau = (t - t_deploy)/t_inflate` clamped to 0..1
-/// (Knacke 1992); the fill time is `n D / v` with `n ~ 8`, `Cd = 0.75`, `v` the deployment air speed, clamped to 0.2..1.5 s.
+/// Solid-canopy opening-load overshoot factor `C_X` (Knacke 1992, NWC TP 6575 Table 5-4: conical/hemispherical canopies 1.3-1.5).
+const OPENING_OVERSHOOT: f64 = 1.4;
+/// Rebound duration after peak inflation as a fraction of `t_inflate`, over which `CdA` settles from `C_X` to steady `1.0`.
+const REBOUND_FRACTION: f64 = 0.4;
+
+/// A deployed recovery device with finite canopy inflation and Knacke opening overshoot: `CdA` rises smoothly to `OPENING_OVERSHOOT * CdA`
+/// at `t_inflate = (8 D / v).clamp(0.2, 1.5)` and settles back to `CdA` over `REBOUND_FRACTION * t_inflate` (Knacke 1992 s. 5.4).
 #[derive(Clone, Copy)]
 struct Chute {
     cd_area: f64,
@@ -163,10 +168,24 @@ impl Chute {
         Self { cd_area, t_deploy, t_inflate: (8.0 * diameter / deploy_speed.max(1.0)).clamp(0.2, 1.5), drogue }
     }
 
+    /// Whether the canopy is still inside its filling and rebound transient at time `t`.
+    fn inflating_at(&self, t: f64) -> bool {
+        self.cd_area > 0.0 && t < self.t_deploy + (1.0 + REBOUND_FRACTION) * self.t_inflate
+    }
+
     /// Effective drag area at time `t`.
     fn area_at(&self, t: f64) -> f64 {
-        let tau = ((t - self.t_deploy) / self.t_inflate).clamp(0.0, 1.0);
-        self.cd_area * tau * tau
+        let tau = (t - self.t_deploy) / self.t_inflate;
+        if tau <= 0.0 {
+            0.0
+        } else if tau < 1.0 {
+            self.cd_area * OPENING_OVERSHOOT * tau * tau * (3.0 - 2.0 * tau)
+        } else if tau < 1.0 + REBOUND_FRACTION {
+            let u = (tau - 1.0) / REBOUND_FRACTION;
+            self.cd_area * (1.0 + (OPENING_OVERSHOOT - 1.0) * (1.0 - u * u * (3.0 - 2.0 * u)))
+        } else {
+            self.cd_area
+        }
     }
 }
 

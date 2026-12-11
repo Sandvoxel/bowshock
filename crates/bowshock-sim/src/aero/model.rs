@@ -4,7 +4,7 @@ use super::drag::{boat_tail_cd, body_calc, button_drag, fin_calc, merge_afterbod
 use super::jet::power_on_base_drag;
 use super::tables::{blunt_nose_cd, cap_cd, fleeman_base_cd, roughness_correction, stagnation_cd, SkinMach};
 use super::{
-    axial_drag_multiplier, fin_fin_factor, lug_drag, Aero, CarryOver, Comp, ComponentAero, DragBreakdown, Exhaust, FinCalc, NormalForce, Pressure, ProtCalc,
+    axial_force_increment, fin_fin_factor, lug_drag, Aero, CarryOver, Comp, ComponentAero, DragBreakdown, Exhaust, FinCalc, NormalForce, Pressure, ProtCalc,
     RollAero, Stability, LUG_ROUGHNESS,
 };
 use crate::atmosphere::Atmosphere;
@@ -92,6 +92,11 @@ impl Aero {
                 b.base_ahead = area;
             }
         }
+        for (i, s) in v.body.iter().enumerate() {
+            if matches!(s.kind, BodyKind::Transition) && s.length >= 0.001 && s.aft_radius > s.fore_radius + 1e-9 {
+                bodies[i].cone_lift = super::nose::cone_lift_table(((s.aft_radius - s.fore_radius) / s.length).atan());
+            }
+        }
         // The nose induces lift on the cylinder behind it: attach it to the tube segments that follow a nose and have its radius.
         for (i, s) in v.body.iter().enumerate() {
             let BodyKind::Nose(shape) = s.kind else { continue };
@@ -108,7 +113,7 @@ impl Aero {
                 continue;
             }
             if profile == super::nose::Profile::Cone && matches!(shape, crate::vehicle::NoseShape::Conical) {
-                bodies[i].cone_lift = super::nose::cone_cna((0.5 * 2.0 * r / s.sharp_length().max(1e-12)).atan()) / 2.0;
+                bodies[i].cone_lift = super::nose::cone_lift_table((r / s.sharp_length().max(1e-12)).atan());
             }
             if let Some(bn) = s.blunt_nose() {
                 // the spherical cap ahead of the tangent point, as seen along the axis
@@ -116,12 +121,18 @@ impl Aero {
                 let r_t = s.radius_at(x_t);
                 bodies[i].cap = Some(((r_t / r) * (r_t / r), s.station + 0.5 * x_t));
             }
-            let mut j = i + 1;
-            while j < v.body.len() {
-                let t = &v.body[j];
+            let mut j_end = i + 1;
+            while j_end < v.body.len() {
+                let t = &v.body[j_end];
                 if !(matches!(t.kind, BodyKind::Tube) && (t.fore_radius - r).abs() < 1e-9 && (t.aft_radius - r).abs() < 1e-9) {
                     break;
                 }
+                j_end += 1;
+            }
+            let la = if j_end > i + 1 { (v.body[j_end - 1].station + v.body[j_end - 1].length - end) / (2.0 * r) } else { 0.0 };
+            let (sub_scale, sub_rate) = super::afterbody_subsonic_shape(la);
+            for j in (i + 1)..j_end {
+                let t = &v.body[j];
                 let (s0, s1) = ((t.station - end) / (2.0 * r), (t.station + t.length - end) / (2.0 * r));
                 bodies[j].carry = Some(CarryOver {
                     table: table.clone(),
@@ -131,9 +142,10 @@ impl Aero {
                     vertex: s.station - (s.sharp_length() - s.length),
                     s0,
                     s1,
-                    e: ((-s0).exp(), (-s1).exp()),
+                    sub_scale,
+                    sub_rate,
+                    e: ((-sub_rate * s0).exp(), (-sub_rate * s1).exp()),
                 });
-                j += 1;
             }
         }
         let max_r = v.body.iter().map(|s| s.fore_radius.max(s.aft_radius)).fold(0.0, f64::max);
@@ -299,7 +311,8 @@ impl Aero {
         // Viscous crossflow of every body: Jorgensen's `eta Cd_n` at the flight condition (the same for all bodies; the body is the whole vehicle).
         let crossflow_cd = if alpha.abs() > 1e-9 { body_lift_cd(mach, re_per_m * self.max_diameter, alpha.abs(), self.fineness()) } else { 0.0 };
         for (i, b) in self.bodies.iter().enumerate() {
-            let cone = 1.0 - super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach) * (1.0 - b.cone_lift);
+            let cone =
+                b.cone_lift.as_ref().map_or(1.0, |t| 1.0 - super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach) * (1.0 - t.at(mach)));
             let mut cna = boattail_slope(b.cna, mach) * sinc * cone;
             let mut moment = cna * b.cp;
             // `sum CN_i x_i^2` over the terms of the body, each at its own station: `moment^2/cna` is unbounded where a boat-tail's negative slender term
@@ -391,9 +404,15 @@ impl Aero {
     /// Normal force and drag of every component at `mach`, `re_per_m` and `alpha`, from the build-up, in the vehicle's order and named by its labels.
     /// The drags sum to [`Aero::drag_at_alpha`] without a table.
     pub fn components(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, alpha: f64) -> Vec<ComponentAero> {
-        let k = axial_drag_multiplier(alpha);
-        let mut out = Vec::with_capacity(self.bodies.len() + self.fins.len() + self.tube_fins.len() + self.prots.len());
+        let mut parts: Vec<(Comp, DragBreakdown)> = Vec::with_capacity(self.bodies.len() + self.fins.len() + self.tube_fins.len() + self.prots.len());
+        let mut ca0 = 0.0;
         self.each_drag(mach, re_per_m, exhaust, true, |c, d| {
+            ca0 += d.total;
+            parts.push((c, d));
+        });
+        let k = if ca0.abs() > 1e-12 { (ca0 + self.axial_increment(mach, alpha, ca0)) / ca0 } else { 1.0 };
+        let mut out = Vec::with_capacity(parts.len());
+        for (c, d) in parts {
             let label = match c {
                 Comp::Body(i) => self.labels.body(i),
                 Comp::Fin(i) => self.labels.fin_set(i),
@@ -402,7 +421,7 @@ impl Aero {
             };
             let overridden = label.cd_override.is_some();
             out.push(ComponentAero { name: label.name, part: label.part, cn_alpha: 0.0, cp: f64::NAN, drag: d.scaled(k), overridden });
-        });
+        }
         self.each_component(mach, re_per_m, alpha, |c, _, cna, cp, _| {
             let i = self.flat_index(c);
             out[i].cn_alpha = cna;
@@ -673,9 +692,23 @@ impl Aero {
         }
     }
 
-    /// Drag at angle of attack `alpha`: the zero-alpha build-up scaled by the axial-drag multiplier (1 at 0 deg, 1.3 at 17 deg, 0 at 90 deg).
+    /// Number of core lifting-surface sets for the axial-force-at-AoA tables ([`axial_force_increment`]).
+    fn lifting_sets(&self) -> usize {
+        self.fins.iter().filter(|f| f.on_core && !f.degenerate()).count() + self.tube_fins.len()
+    }
+
+    /// Axial-force increment `CA(mach, alpha) - CA0` on `A_ref` for zero-alpha axial force `ca0` ([`axial_force_increment`]).
+    pub(crate) fn axial_increment(&self, mach: f64, alpha: f64, ca0: f64) -> f64 {
+        axial_force_increment(mach, alpha, self.lifting_sets(), ca0)
+    }
+
+    /// Axial force at angle of attack `alpha`: the zero-alpha build-up plus Moore & Hymer's Mach-dependent AoA increment ([`axial_force_increment`]).
     pub fn drag_at_alpha(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, alpha: f64) -> DragBreakdown {
-        self.drag(mach, re_per_m, exhaust).scaled(axial_drag_multiplier(alpha))
+        let d = self.drag(mach, re_per_m, exhaust);
+        if d.total.abs() <= 1e-12 {
+            return d;
+        }
+        d.scaled((d.total + self.axial_increment(mach, alpha, d.total)) / d.total)
     }
 }
 

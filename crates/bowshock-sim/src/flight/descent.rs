@@ -237,7 +237,7 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
             steady(fidelity, Mode::Point, t, pos[2], above, vel[2], rise, apogee.is_some(), &d0, &chutes, pending)
         } {
             parent.dt.max(step)
-        } else if chutes.iter().any(|c| t < c.t_deploy + c.t_inflate) {
+        } else if chutes.iter().any(|c| c.inflating_at(t)) {
             parent.dt.max(0.005)
         } else if !chutes.is_empty() {
             parent.dt.max(0.02)
