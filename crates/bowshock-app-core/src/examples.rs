@@ -21,13 +21,31 @@ pub const DEFAULT: &str = "hpr_l1_cert";
 
 /// Every example, in the order the menu lists them (smallest first).
 pub const ALL: &[Example] = &[
+    Example { id: "lark_lpr", name: "Lark (low power)", blurb: "C6-5", bytes: include_bytes!("../../bowshock/assets/examples/lark_lpr.bowshock") },
     Example {
         id: "hpr_l1_cert",
         name: "L1 certification rocket",
         blurb: "H128W",
         bytes: include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock"),
     },
+    Example {
+        id: "cluster_three", name: "Cluster of three", blurb: "3× H70W", bytes: include_bytes!("../../bowshock/assets/examples/cluster_three.bowshock")
+    },
     Example { id: "two_stage", name: "Two-stage", blurb: "I284W + H128W", bytes: include_bytes!("../../bowshock/assets/examples/two_stage.bowshock") },
+    Example { id: "dual_deploy_l2", name: "Dual-deploy L2", blurb: "J415W", bytes: include_bytes!("../../bowshock/assets/examples/dual_deploy_l2.bowshock") },
+    Example { id: "l3_cert", name: "L3 certification rocket", blurb: "M1297W", bytes: include_bytes!("../../bowshock/assets/examples/l3_cert.bowshock") },
+    Example {
+        id: "sounding_rocket",
+        name: "Sounding rocket",
+        blurb: "L1150R",
+        bytes: include_bytes!("../../bowshock/assets/examples/sounding_rocket.bowshock"),
+    },
+    Example {
+        id: "min_diameter_mach2",
+        name: "Minimum diameter, Mach 2",
+        blurb: "K1440",
+        bytes: include_bytes!("../../bowshock/assets/examples/min_diameter_mach2.bowshock"),
+    },
 ];
 
 /// The example with this id.
