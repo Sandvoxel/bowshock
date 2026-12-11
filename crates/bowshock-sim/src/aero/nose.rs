@@ -706,48 +706,150 @@ pub(super) fn carry_over_table(profile: Profile, fineness: f64) -> Vec<(f64, f64
 /// Free-stream Mach numbers of the afterbody pressure tables ([`afterbody_pressure_cd`]).
 pub(super) const AFTERBODY_MACH: &[f64] = &[1.2, 1.3, 1.4, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0];
 
-/// Pressure drag of a converging afterbody, a run of frusta `(fore radius, aft radius, length)` each starting where the last ended, by the
-/// second-order shock-expansion method as the Aeroprediction code applies it to boat-tails (Moore, NSWCDD/TR-93/551, section 2.2): the chain of
-/// [`distribution`] (Syvertson & Dennis, NACA Rep. 1328, eqs. 7-10, B15-B17) from the free-stream state at the shoulder, each frustum an element,
-/// with the tangent-cone pressure `p_c` replaced by the free-stream pressure on the negative angles of a boat-tail, and the first-order
-/// (generalized) shock-expansion pressure `p_2` held where `eta` would not be positive. Returns each frustum's drag coefficient on the area of the
-/// run's fore section, `integral of -Cp d(r^2)/r_0^2` (each frustum integrated in closed form). `None` below Mach 1.15 (the expansion needs
-/// supersonic flow) or where an expansion runs past the Prandtl-Meyer limit. Frusta that do not converge are elements of zero turning.
+/// `(M, each frustum's drag)` of [`afterbody_pressure_cd`] at the Mach numbers of [`AFTERBODY_MACH`] where it applies, kept by the shape of the run
+/// (scaled by its fore radius: the solution is the same for a run of any size).
+pub(super) fn afterbody_tables(run: &[(f64, f64, f64)]) -> Vec<(f64, Vec<f64>)> {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex, PoisonError};
+    static MEMO: LazyLock<Mutex<HashMap<Vec<u64>, Vec<(f64, Vec<f64>)>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    let r0 = run.first().map_or(1.0, |r| r.0).max(1e-12);
+    let scaled: Vec<(f64, f64, f64)> = run.iter().map(|&(a, b, l)| (a / r0, b / r0, l / r0)).collect();
+    let key: Vec<u64> = scaled.iter().flat_map(|&(a, b, l)| [a.to_bits(), b.to_bits(), l.to_bits()]).collect();
+    if let Some(t) = MEMO.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
+        return t.clone();
+    }
+    let t: Vec<(f64, Vec<f64>)> = AFTERBODY_MACH.iter().filter_map(|&m| afterbody_pressure_cd(&scaled, m).map(|c| (m, c))).collect();
+    let mut guard = MEMO.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.len() >= 256 {
+        guard.clear();
+    }
+    guard.insert(key, t.clone());
+    t
+}
+
+/// Pressure drag of a converging afterbody, a run of frusta `(fore radius, aft radius, length)` each starting where the last ended, behind a long
+/// cylinder in supersonic flow: the exact inviscid solution by the axisymmetric method of characteristics. Behind the shoulder only expansion waves
+/// arise, so the flow is isentropic and irrotational and the characteristic relations hold exactly (Zucrow & Hoffman, *Gas Dynamics* vol. 2 ch. 16;
+/// Anderson, *Modern Compressible Flow* ch. 11): along `C-` (slope `tan(theta - mu)`) `d(theta + nu) = Q dr/r`, `Q = sin theta/(beta sin theta - cos theta)`,
+/// along `C+` (slope `tan(theta + mu)`) `d(theta - nu) = -P dr/r`, `P = sin theta/(beta sin theta + cos theta)`, `beta = sqrt(M^2 - 1)`, each unit process
+/// with the coefficients averaged over its step (predictor-corrector, three passes). The mesh starts on the leading Mach line from the shoulder
+/// (free stream on it); each body point is where the `C-` from the second point of the last `C+` line meets the wall, with the wall's slope imposed (at
+/// a corner the flow is locally plane and the relation gives the Prandtl-Meyer turn exactly), and the new `C+` line is built outward by interior points.
+/// The Aeroprediction code uses Van Dyke's second-order theory (NACA TN 2744) at Mach 1.2-2.4 and second-order shock expansion above as
+/// approximations of this solution; on Stoney's parabolic afterbodies (NASA TR R-100) the exact solution is the closest of the three to the measured
+/// drag (changelog 35). Returns each frustum's drag coefficient on the area of the run's fore section, `integral of -Cp d(r^2)/r_0^2`; `None` below
+/// Mach 1.15, where an expansion runs past the Prandtl-Meyer limit, or where the mesh does not reach the end of the run.
 pub(super) fn afterbody_pressure_cd(run: &[(f64, f64, f64)], m: f64) -> Option<Vec<f64>> {
+    /// Points on the leading Mach line: about half as many steps along the body (100 against 200 changes the drag of a parabolic afterbody at
+    /// Mach 1.5 by 0.06 %).
+    const LINE_POINTS: usize = 120;
     if m < MIN_FAN_MACH || run.is_empty() {
         return None;
     }
     let r0 = run[0].0.max(1e-12);
-    let p_t = total_over_static(m);
-    let b = |p: f64, mach: f64| GAMMA * p * mach * mach / (2.0 * (mach * mach - 1.0));
-    let (mut p_end, mut g_end, mut d_prev) = (1.0f64, 0.0f64, 0.0f64);
-    let mut out = Vec::with_capacity(run.len());
-    for &(ra, rb, len) in run {
-        let len = len.max(1e-12);
-        let d = ((rb - ra) / len).atan().min(0.0);
-        let m_1 = mach_from_pressure(p_t, p_end);
-        let m_2 = mach_from_prandtl_meyer(prandtl_meyer(m_1) + (d_prev - d).max(0.0), m_1)?;
-        let p_2 = p_t / total_over_static(m_2);
-        let g_2 =
-            b(p_2, m_2) / ra.max(1e-12) * (omega(m_1) / omega(m_2) * d_prev.sin() - d.sin()) + b(p_2, m_2) / b(p_end, m_1) * (omega(m_1) / omega(m_2)) * g_end;
-        let rate = if p_2 < 1.0 && g_2 > 0.0 { g_2 / (1.0 - p_2) } else { 0.0 };
-        let s_len = len / d.cos();
-        // `-Cp = 2 (1 - p_2) exp(-k s)/(gamma M^2)` over the annulus `-d(r^2) = 2 r (ra - rb)/S ds`, `r = ra + c s`: the integral of `exp(-k s) (ra + c s)`
-        // in closed form (its series where `k S` is small), so that a frustum cut in two has the same drag
-        let (k, c) = (rate, (rb - ra) / s_len);
-        let ks = k * s_len;
-        let moment = if ks < 1e-6 {
-            ra * s_len * (1.0 - 0.5 * ks) + c * s_len * s_len * (0.5 - ks / 3.0)
-        } else {
-            let e = (-ks).exp();
-            ra * (1.0 - e) / k + c * ((1.0 - e) / (k * k) - s_len * e / k)
-        };
-        out.push(2.0 * (1.0 - p_2) / (GAMMA * m * m) * 2.0 * (ra - rb) / s_len * moment / (r0 * r0));
-        let decay = (-rate * s_len).exp();
-        // as in [`distribution`]: no gradient is carried on from an element where the first-order pressure was held
-        (p_end, g_end, d_prev) = (1.0 - (1.0 - p_2) * decay, if rate > 0.0 { g_2 * decay } else { 0.0 }, d);
+    // the wall: frusta from x = 0 (the shoulder), their stations and slopes
+    let mut stations = Vec::with_capacity(run.len() + 1);
+    stations.push(0.0);
+    for &(_, _, len) in run {
+        stations.push(stations.last().copied().unwrap_or(0.0) + len.max(1e-12));
     }
-    out.iter().all(|c| c.is_finite()).then_some(out)
+    let x_end = *stations.last()?;
+    let frustum = |x: f64| stations.partition_point(|&s| s <= x).clamp(1, run.len()) - 1;
+    let wall = |x: f64| {
+        let k = frustum(x);
+        let (ra, rb, len) = run[k];
+        let t = ((x - stations[k]) / len.max(1e-12)).clamp(0.0, 1.0);
+        (ra + (rb - ra) * t, ((rb - ra) / len.max(1e-12)).atan())
+    };
+    let nu_inf = prandtl_meyer(m);
+    // `(mu, Q, P)` of a state `(theta, nu)`
+    let coef = |th: f64, nu: f64| -> Option<(f64, f64, f64)> {
+        let mach = mach_from_prandtl_meyer(nu, m)?;
+        let beta = (mach * mach - 1.0).sqrt();
+        let (s, c) = th.sin_cos();
+        Some(((1.0 / mach).asin(), s / (beta * s - c), s / (beta * s + c)))
+    };
+    let (mu_inf, _, _) = coef(0.0, nu_inf)?;
+    let h = 1.6 * x_end * mu_inf.tan() / LINE_POINTS as f64;
+    // a point: (x, r, theta, nu)
+    let mut line: Vec<(f64, f64, f64, f64)> = (0..=LINE_POINTS).map(|j| (j as f64 * h / mu_inf.tan(), r0 + j as f64 * h, 0.0, nu_inf)).collect();
+    // the shoulder, just behind its corner: the plane Prandtl-Meyer turn through the first frustum's slope
+    let mut body: Vec<(f64, f64, f64)> = vec![(0.0, r0, nu_inf - wall(0.0).1)];
+    loop {
+        if line.len() < 3 {
+            return None;
+        }
+        // body point from the C- of line[1]
+        let (xa, ra, tha, nua) = line[1];
+        let (mua, qa, _) = coef(tha, nua)?;
+        let (mut th, mut nu, mut x, mut r) = (tha, nua, xa, ra);
+        for _ in 0..3 {
+            let (mu, q, _) = coef(th, nu)?;
+            let slope = (0.5 * (tha - mua + th - mu)).tan();
+            // the C- from (xa, ra) meets the wall: bisect on x
+            let (mut lo, mut hi) = (xa, xa + 20.0 * r0 + 2.0 * x_end);
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if ra + slope * (mid - xa) > wall(mid).0 {
+                    lo = mid
+                } else {
+                    hi = mid
+                }
+            }
+            x = 0.5 * (lo + hi);
+            let (rw, slope_w) = wall(x);
+            r = rw;
+            th = slope_w;
+            nu = tha + nua + 0.5 * (qa + q) * (r - ra) / (0.5 * (r + ra)) - th;
+        }
+        if x > x_end {
+            break;
+        }
+        body.push((x, r, nu));
+        let mut next = Vec::with_capacity(line.len() - 1);
+        next.push((x, r, th, nu));
+        for j in 1..line.len() - 1 {
+            let (x1, r1, t1, n1) = next[j - 1];
+            let (x2, r2, t2, n2) = line[j + 1];
+            let (mu1, _, p1) = coef(t1, n1)?;
+            let (mu2, q2, _) = coef(t2, n2)?;
+            let (mut th, mut nu, mut xp, mut rp) = (0.5 * (t1 + t2), 0.5 * (n1 + n2), x2, r2);
+            for _ in 0..3 {
+                let (mu, q, p) = coef(th, nu)?;
+                let (s1, s2) = ((0.5 * (t1 + mu1 + th + mu)).tan(), (0.5 * (t2 - mu2 + th - mu)).tan());
+                xp = (r2 - r1 + s1 * x1 - s2 * x2) / (s1 - s2);
+                rp = r1 + s1 * (xp - x1);
+                let a1 = t1 - n1 - 0.5 * (p1 + p) * (rp - r1) / (0.5 * (rp + r1));
+                let a2 = t2 + n2 + 0.5 * (q2 + q) * (rp - r2) / (0.5 * (rp + r2));
+                th = 0.5 * (a1 + a2);
+                nu = 0.5 * (a2 - a1);
+            }
+            next.push((xp, rp, th, nu));
+        }
+        line = next;
+    }
+    // the last stretch to the end of the run at the last state
+    let (_, _, nu_last) = *body.last()?;
+    body.push((x_end, wall(x_end).0, nu_last));
+    let cp = |nu: f64| -> Option<f64> {
+        let mach = mach_from_prandtl_meyer(nu, m)?;
+        Some(2.0 * (total_over_static(m) / total_over_static(mach) - 1.0) / (GAMMA * m * m))
+    };
+    let mut out = vec![0.0; run.len()];
+    for w in body.windows(2) {
+        let ((xa, _, na), (xb, _, nb)) = (w[0], w[1]);
+        let c = -0.5 * (cp(na)? + cp(nb)?);
+        // split the interval at the frustum boundaries it crosses, the annulus area shared in proportion to r^2
+        let (ka, kb) = (frustum(xa), frustum(xb.min(x_end - 1e-12)));
+        for (k, slot) in out.iter_mut().enumerate().take(kb + 1).skip(ka) {
+            let (lo, hi) = (xa.max(stations[k]), xb.min(stations[k + 1]));
+            if hi > lo {
+                let (r_lo, r_hi) = (wall(lo).0, wall(hi).0);
+                *slot += c * (r_lo * r_lo - r_hi * r_hi) / (r0 * r0);
+            }
+        }
+    }
+    out.iter().all(|v| v.is_finite()).then_some(out)
 }
 
 #[cfg(test)]

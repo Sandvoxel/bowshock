@@ -214,7 +214,7 @@ pub struct Scorecard {
 
 impl Scorecard {
     pub fn run(configs: &[Config]) -> Scorecard {
-        Scorecard { points: configs.iter().flat_map(evaluate).collect() }
+        Scorecard { points: super::par_map(configs, evaluate).into_iter().flatten().collect() }
     }
 
     /// The scorecard of the model `make` builds for each vehicle.

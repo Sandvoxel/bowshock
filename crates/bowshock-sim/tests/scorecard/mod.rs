@@ -69,6 +69,23 @@ impl Run {
     }
 }
 
+/// `f` over `items` on every core (scoped threads, each taking every `threads`-th item), the results in the order of `items`: the registry
+/// configurations and the flights are independent, so the scorecard is the same as a serial run.
+pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(items.len().max(1));
+    let mut out: Vec<(usize, R)> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|t| {
+                let f = &f;
+                s.spawn(move || items.iter().enumerate().skip(t).step_by(threads).map(|(i, x)| (i, f(x))).collect::<Vec<_>>())
+            })
+            .collect();
+        handles.into_iter().flat_map(|h| h.join().expect("scorecard worker panicked")).collect()
+    });
+    out.sort_by_key(|(i, _)| *i);
+    out.into_iter().map(|(_, r)| r).collect()
+}
+
 /// Mean absolute, signed and worst percent apogee error of the flights of `split` (restricted to a band when given).
 /// `local` includes the flights of the owner's RASP file (flown now or stored); the regression baseline excludes them.
 pub fn flight_stats(rows: &[flights::FlightRow], split: Split, band: Option<Band>, local: bool) -> Option<(usize, f64, f64, f64)> {

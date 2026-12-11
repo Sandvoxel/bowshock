@@ -1804,6 +1804,14 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** One scorecard run, decided on the training rows; the holdout was printed with it. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run. Checked first and not adopted in the same restructure (docs/aero-model-spec.md): Van Driest II skin friction, Moore's fin base-pressure term.
 
+## 35. Supersonic boat-tail pressure drag: the exact inviscid solution by the method of characteristics (11 Dec 2026; physics, nothing fitted)
+
+**Change** (`aero/nose.rs::afterbody_pressure_cd`, `afterbody_tables`): behind the shoulder of a boat-tail only expansion waves arise, so the inviscid flow is isentropic and irrotational and the axisymmetric method of characteristics solves it exactly (Zucrow & Hoffman vol. 2 ch. 16; Anderson, *Modern Compressible Flow* ch. 11). It replaces the second-order shock expansion of changelog 34, which the Aeroprediction code itself rates poor below about Mach 2 (where it uses Van Dyke's second-order theory, NACA TN 2744, an approximation of this same solution). Checked before adoption against a Python prototype (equal to 0.1 % on Stoney's configuration 75 at Mach 1.2-2.5), for mesh convergence (0.06 % from 100 to 200 points) and in the unit tests (cut-independent; between nothing and the plane Prandtl-Meyer pressure). The tables are kept per afterbody shape.
+
+**Result** (training, mean |e| CD0): supersonic 9.95 -> 9.04 %, transonic 11.78 -> 11.79 %; Stoney R-100 bodies 13.8 -> 12.9 %, Violent Agreement coast 23.5 -> 23.2 %, RM-10 L52J23A 17.5 -> 17.6 %. Holdout: cone-finned body 19.4 -> 19.1 %, RM-10 TN 3320 unchanged (12.0 %). Head-to-head unchanged (CD0 6 / 1 / 4). Against the drag Stoney's parabolic afterbodies need at Mach 1.2-1.5, the exact solution is within 0.000-0.013 where the shock expansion was 0.006-0.032 high. On the short conical boat-tail of Violent Agreement it equals the shock expansion: that flight's error at Mach 1.0-1.6 is not the inviscid boat-tail pressure.
+
+**Disclosure.** One scorecard run of the change (a second after fixing the shoulder state the unit test caught), decided on the training rows. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.
