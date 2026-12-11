@@ -23,7 +23,7 @@ const USAGE: &str = "usage: bowshock [--example]                         open th
        bowshock gallery [script [out-dir]]            the widget gallery
        bowshock import <file.ork> <out.bowshock>      convert an OpenRocket design (warnings on stderr)
        bowshock export-ork <file> <out.ork>           write a document (.bowshock or .ork) as an OpenRocket design (what it cannot hold on stderr)
-       bowshock icons <out-dir>                       write bowshock.ico and bowshock.icns (the application icon files)
+       bowshock icons <out-dir>                       write bowshock.ico, bowshock.icns and bowshock.png (the application icon files)
        bowshock thumbnail <file> <out.png> <width>    write a file's preview image (the stored one, else drawn at width x width*5/16)";
 
 fn main() -> std::process::ExitCode {
@@ -86,7 +86,7 @@ fn main() -> std::process::ExitCode {
         },
         ["icons", dir] => match bowshock_ui::icons::write_all(std::path::Path::new(dir)) {
             Ok(()) => {
-                println!("wrote {dir}/bowshock.ico and {dir}/bowshock.icns");
+                println!("wrote {dir}/bowshock.ico, {dir}/bowshock.icns and {dir}/bowshock.png");
                 std::process::ExitCode::SUCCESS
             }
             Err(e) => {

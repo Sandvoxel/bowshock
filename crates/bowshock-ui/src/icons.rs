@@ -107,11 +107,12 @@ pub fn icns() -> Vec<u8> {
     out
 }
 
-/// Writes `bowshock.ico` and `bowshock.icns` into `dir` (created if missing).
+/// Writes `bowshock.ico`, `bowshock.icns` and `bowshock.png` (256 px, the Linux desktop entry's icon) into `dir` (created if missing).
 pub fn write_all(dir: &Path) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     std::fs::write(dir.join("bowshock.ico"), ico())?;
-    std::fs::write(dir.join("bowshock.icns"), icns())
+    std::fs::write(dir.join("bowshock.icns"), icns())?;
+    std::fs::write(dir.join("bowshock.png"), png(256))
 }
 
 #[cfg(test)]
@@ -213,5 +214,8 @@ mod tests {
         let (code, len) = (&icns_bytes[8..12], u32::from_be_bytes(icns_bytes[12..16].try_into().unwrap()) as usize);
         assert_eq!(code, b"icp4");
         assert!(matches_master(16, &decode(&icns_bytes[16..8 + len]).1, 2), "bowshock.icns is stale");
+
+        let png_bytes = std::fs::read(dir.join("bowshock.png")).expect("assets/icons/bowshock.png; regenerate with `bowshock icons`");
+        assert!(matches_master(256, &decode(&png_bytes).1, 2), "bowshock.png is stale");
     }
 }
