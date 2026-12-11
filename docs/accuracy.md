@@ -65,15 +65,15 @@ Where Bowshock differs from OpenRocket or RASAero II the measurements decide som
 | | 2.5-5 | 97 | 10.0 | −0.313 | 49 | 3.4 | −0.014 |
 | | **all** | **270** | **11.8** (0.56 cal mean) | −0.442 | 300 | 7.3 | −0.325 |
 | CD0 (total drag, with base) | < 0.8 | 2 | 9.1 | +0.028 | 19 | 12.5 | +0.023 |
-| | 0.8-1.2 | 87 | 16.4 | +0.049 | 278 | 13.6 | +0.004 |
-| | 1.2-2.5 | 74 | 16.8 | −0.030 | 141 | 13.6 | −0.013 |
-| | 2.5-5 | 15 | 16.9 | −0.033 | 31 | 10.2 | −0.032 |
-| | **all** | **178** | **16.5** | +0.009 | 478 | 13.2 | −0.003 |
+| | 0.8-1.2 | 87 | 19.1 | +0.064 | 278 | 11.8 | +0.016 |
+| | 1.2-2.5 | 74 | 12.2 | −0.015 | 141 | 9.9 | +0.011 |
+| | 2.5-5 | 15 | 11.0 | −0.021 | 31 | 10.2 | −0.032 |
+| | **all** | **178** | **15.5** | +0.024 | 478 | 11.1 | +0.011 |
 | CA (axial force without base) | < 0.8 | 35 | 11.0 | +0.014 | 95 | 20.0 | +0.005 |
-| | 0.8-1.2 | 59 | 7.2 | +0.009 | 168 | 24.5 | −0.006 |
-| | 1.2-2.5 | 58 | 7.4 | −0.010 | 96 | 9.5 | +0.002 |
-| | 2.5-5 | 47 | 7.7 | −0.007 | 23 | 8.3 | −0.021 |
-| | **all** | **199** | **8.0** | +0.001 | 382 | 18.6 | −0.002 |
+| | 0.8-1.2 | 59 | 7.4 | +0.011 | 168 | 24.8 | −0.001 |
+| | 1.2-2.5 | 58 | 7.0 | −0.009 | 96 | 8.6 | +0.013 |
+| | 2.5-5 | 47 | 7.7 | −0.005 | 23 | 7.8 | −0.019 |
+| | **all** | **199** | **8.0** | +0.002 | 382 | 18.5 | +0.003 |
 | nose pressure drag | all bands | 6 | 4.4 | −0.001 | 210 | 1.1 | −0.000 |
 <!-- /table -->
 
@@ -103,13 +103,13 @@ Seven are the `.ork` flights; six are the supersonic flights of `pending/`: five
 | holdout | subsonic | 16 | 9.8 | +8.9 | 33.2 |
 | | transonic | 13 | 14.3 | +13.1 | 31.1 |
 | | supersonic | 4 | 5.2 | −0.3 | 8.3 |
-| | high (> 2.5) | 2 | 19.6 | +19.6 | 20.3 |
-| | **all** | **35** | **11.5** | **+10.0** | 33.2 |
+| | high (> 2.5) | 2 | 17.7 | +17.7 | 20.3 |
+| | **all** | **35** | **11.4** | **+9.9** | 33.2 |
 | training | subsonic | 3 | 5.9 | −5.8 | 14.8 |
-| | transonic | 8 | 6.8 | +6.8 | 19.3 |
-| | supersonic | 8 | 5.5 | +5.5 | 13.6 |
+| | transonic | 8 | 6.3 | +6.3 | 19.3 |
+| | supersonic | 8 | 5.2 | +5.2 | 13.6 |
 | | high | 2 | 7.3 | +0.1 | 7.5 |
-| | **all** | **21** | **6.2** | **+3.9** | 19.3 |
+| | **all** | **21** | **5.9** | **+3.6** | 19.3 |
 <!-- /table -->
 
 **Apogee error by where the flown mass comes from** (V; flights by `mass_provenance`):
@@ -117,12 +117,12 @@ Seven are the `.ork` flights; six are the supersonic flights of `pending/`: five
 <!-- table:apogee-mass -->
 | split | mass | n | mean \|error\| | bias | worst |
 |---|---|---|---|---|---|
-| holdout | launch weight recorded for the flight | 27 | 10.8 | +8.8 | 33.2 |
+| holdout | launch weight recorded for the flight | 27 | 10.6 | +8.7 | 33.2 |
 | holdout | dry weighed (Goblin 10) | 1 | 14.2 | +14.2 | 14.2 |
 | holdout | design file (`.ork` flights) | 7 | 14.0 | +14.0 | 25.2 |
 | training | launch weight recorded | 7 | 5.3 | −1.7 | 14.8 |
-| training | **dry weighed** (the 13 Harvey Mudd course flights: 7 E190 at +7.6 %, 6 Adventurer at +5.8 %) | 13 | 6.8 | +6.8 | 19.3 |
-| training | design file (Wildhorn) | 1 | 4.8 | +4.8 | 4.8 |
+| training | **dry weighed** (the 13 Harvey Mudd course flights: 7 E190 at +7.6 %, 6 Adventurer at +5.2 %) | 13 | 6.5 | +6.5 | 19.3 |
+| training | design file (Wildhorn) | 1 | 2.4 | +2.4 | 2.4 |
 <!-- /table -->
 
 **The weighed rockets are still high.** The 13 Harvey Mudd rockets, whose dry mass was weighed, read 6.8 % / +6.8 % [computed from V's flight table]; they are not in the "recorded launch weight" rows, which are therefore not a clean test of the model either. With them the 20 training flights that have a recorded or weighed mass read 6.6 % / +4.1 % rather than 6.2 % / −0.9 % [computed from V's flight table]; the grouping by mass source was made after the errors were seen. The recorded-launch-weight holdout group holds Proteus 6 (+20.3 %); Qu8k (−7.2 %, −9.6 % before CL 27; since CL 24 it flies the thrust reduced from its own flight record) is training since CL 26 and is now in the training group; the 14 holdout flights that were in the group before CL 22 read 6.4 % / +3.1 %, the 13 added there 15.5 % / +15.1 % [computed from V's flight table]. Thirteen of the 21 training flights are two Harvey Mudd airframes, so the training figure is closer to two rockets than to twenty.
@@ -140,7 +140,7 @@ Seven are the `.ork` flights; six are the supersonic flights of `pending/`: five
 <!-- table:coverage -->
 | dispersion | inside 68 % | inside 90 % | holdout (68 / 90 %, n 30) |
 |---|---|---|---|
-| thrust 3 % + dry mass 2 % | 0.32 | 0.46 | 0.27 / 0.37 |
+| thrust 3 % + dry mass 2 % | 0.34 | 0.46 | 0.27 / 0.37 |
 | + scalar drag 5 % | 0.38 | 0.50 | 0.27 / 0.40 |
 | + aero model form | **0.72** | **0.88** | 0.60 / 0.80 |
 | + aero model form, thrust centred 2.7 % below the certified impulse (the app) | 0.76 | 0.92 | 0.67 / 0.87 |

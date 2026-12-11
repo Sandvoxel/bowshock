@@ -703,6 +703,53 @@ pub(super) fn carry_over_table(profile: Profile, fineness: f64) -> Vec<(f64, f64
     t
 }
 
+/// Free-stream Mach numbers of the afterbody pressure tables ([`afterbody_pressure_cd`]).
+pub(super) const AFTERBODY_MACH: &[f64] = &[1.2, 1.3, 1.4, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0];
+
+/// Pressure drag of a converging afterbody, a run of frusta `(fore radius, aft radius, length)` each starting where the last ended, by the
+/// second-order shock-expansion method as the Aeroprediction code applies it to boat-tails (Moore, NSWCDD/TR-93/551, section 2.2): the chain of
+/// [`distribution`] (Syvertson & Dennis, NACA Rep. 1328, eqs. 7-10, B15-B17) from the free-stream state at the shoulder, each frustum an element,
+/// with the tangent-cone pressure `p_c` replaced by the free-stream pressure on the negative angles of a boat-tail, and the first-order
+/// (generalized) shock-expansion pressure `p_2` held where `eta` would not be positive. Returns each frustum's drag coefficient on the area of the
+/// run's fore section, `integral of -Cp d(r^2)/r_0^2` (each frustum integrated in closed form). `None` below Mach 1.15 (the expansion needs
+/// supersonic flow) or where an expansion runs past the Prandtl-Meyer limit. Frusta that do not converge are elements of zero turning.
+pub(super) fn afterbody_pressure_cd(run: &[(f64, f64, f64)], m: f64) -> Option<Vec<f64>> {
+    if m < MIN_FAN_MACH || run.is_empty() {
+        return None;
+    }
+    let r0 = run[0].0.max(1e-12);
+    let p_t = total_over_static(m);
+    let b = |p: f64, mach: f64| GAMMA * p * mach * mach / (2.0 * (mach * mach - 1.0));
+    let (mut p_end, mut g_end, mut d_prev) = (1.0f64, 0.0f64, 0.0f64);
+    let mut out = Vec::with_capacity(run.len());
+    for &(ra, rb, len) in run {
+        let len = len.max(1e-12);
+        let d = ((rb - ra) / len).atan().min(0.0);
+        let m_1 = mach_from_pressure(p_t, p_end);
+        let m_2 = mach_from_prandtl_meyer(prandtl_meyer(m_1) + (d_prev - d).max(0.0), m_1)?;
+        let p_2 = p_t / total_over_static(m_2);
+        let g_2 =
+            b(p_2, m_2) / ra.max(1e-12) * (omega(m_1) / omega(m_2) * d_prev.sin() - d.sin()) + b(p_2, m_2) / b(p_end, m_1) * (omega(m_1) / omega(m_2)) * g_end;
+        let rate = if p_2 < 1.0 && g_2 > 0.0 { g_2 / (1.0 - p_2) } else { 0.0 };
+        let s_len = len / d.cos();
+        // `-Cp = 2 (1 - p_2) exp(-k s)/(gamma M^2)` over the annulus `-d(r^2) = 2 r (ra - rb)/S ds`, `r = ra + c s`: the integral of `exp(-k s) (ra + c s)`
+        // in closed form (its series where `k S` is small), so that a frustum cut in two has the same drag
+        let (k, c) = (rate, (rb - ra) / s_len);
+        let ks = k * s_len;
+        let moment = if ks < 1e-6 {
+            ra * s_len * (1.0 - 0.5 * ks) + c * s_len * s_len * (0.5 - ks / 3.0)
+        } else {
+            let e = (-ks).exp();
+            ra * (1.0 - e) / k + c * ((1.0 - e) / (k * k) - s_len * e / k)
+        };
+        out.push(2.0 * (1.0 - p_2) / (GAMMA * m * m) * 2.0 * (ra - rb) / s_len * moment / (r0 * r0));
+        let decay = (-rate * s_len).exp();
+        // as in [`distribution`]: no gradient is carried on from an element where the first-order pressure was held
+        (p_end, g_end, d_prev) = (1.0 - (1.0 - p_2) * decay, if rate > 0.0 { g_2 * decay } else { 0.0 }, d);
+    }
+    out.iter().all(|c| c.is_finite()).then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

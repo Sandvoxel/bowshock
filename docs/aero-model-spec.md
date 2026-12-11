@@ -49,7 +49,7 @@ The registry and the flights are the check of the whole; none of the rows below 
 | D5 | Cone pressure drag | supersonic | Taylor-Maccoll, exact | P |
 | D6 | Ogive, von Karman, parabolic pressure drag | supersonic | second-order shock-expansion, Rep. 1328 | P |
 | D7 | Blunt tip: area-weighted sharp + cap drag; cap Newtonian above Mach 1 | all | modified Newtonian (Anderson); the weighting | cap P; weighting **O** |
-| D8 | Boattail pressure drag | ≥ 1.2 / < 0.8 | Stoney TR R-100 eq. 1 (Missile DATCOM) / Niskanen eq. 3.88; one afterbody as one cone | P; 0.8-1.2 blend and the chord cone **O** |
+| D8 | Boattail pressure drag | ≥ 1.2 / < 0.8 | second-order shock expansion over the afterbody, Moore's boat-tail rule (Stoney TR R-100 eq. 1 where it does not apply) / Niskanen eq. 3.88 | P; 0.8-1.2 blend **O** |
 | D9 | Base drag (power off) | ≤ 0.9 | `0.040/sqrt(C_fB)` (Hoerner's law) | constant 0.040 **F** (mean of two finned bodies measured in free flight, Hart RM L52E06); law P |
 | D10 | Base drag (power off) | ≥ 1.0 | Aeroprediction mean body-alone base pressure table | P; 0.9-1.0 rise form **O** |
 | D11 | Base drag (power on) | ≥ 1.2 | modified Brazzel correlation (Moore, power-on base drag report) | P; exit conditions (M_j 2.5, gamma 1.2) and the subsonic half **O** |
@@ -112,7 +112,7 @@ nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" m
 | D1-D2 | Schlichting flat plate + compressibility factor | **Van Driest II** (AP93 T6, T7) | differs | **tried, kept Barrowman's factor**: Van Driest II (adiabatic wall, r 0.89, n 0.76) made training CD0 worse subsonic (12.5 -> 13.2 %) and transonic (13.6 -> 14.3 %) and left supersonic unchanged (12.78 -> 12.76 %); the measured wall friction of Gaudet & Winter's tunnel (fig. 2: 0.95, 0.71, 0.62 of incompressible at Mach 0.8, 2.2, 2.8) is Barrowman's 0.94, 0.73, 0.64 and not Van Driest II's 0.97, 0.79, 0.72 |
 | D3-D6 | Niskanen subsonic; Stoney data transonic; Taylor-Maccoll, SOSE supersonic | none subsonic; Euler-based table transonic; Van Dyke second order + MNT 1.2-2.4; SOSET + IMNT > 2.4 (AP93 T6) | supersonic same family; transonic differs | keep supersonic; compare transonic table with Stoney's data |
 | D7 | own blunt weighting | MNT / IMNT on the cap (AP93 T6) | own vs published | replace |
-| D8 | Stoney / Niskanen boattail drag | Wu & Aoyoma transonic; Van Dyke 1.2-2.4; SOSET > 2.4 (AP93 T6) | differs | replace |
+| D8 | Stoney / Niskanen boattail drag | Wu & Aoyoma transonic; Van Dyke 1.2-2.4; SOSET > 2.4 (AP93 T6) | differs | **done (changelog 34)**: SOSET with Moore's boat-tail rule from Mach 1.2 (closer than Stoney at the chord slope on Stoney's own parabolic afterbodies); Van Dyke's hybrid theory (AP's method at Mach 1.2-2.4, where SOSET overshoots behind short boat-tails: Violent Agreement, RM-10 L52J23A) **next**; transonic unchanged |
 | D9-D10 | Hoerner law (fitted constant) / AP base table | improved empirical base drag (AP93 2.0; ADA258753) | partly same | replace the fitted subsonic constant with the AP method |
 | — | **none** | **body base pressure caused by tail fins**, improved empirical (AP93 T7; ADA258753) | **missing in Bowshock** | **tried, not adopted**: `-0.01 F3(M) (t/d)` (TR-92/509 eq. 6, Fig. 9) faded to none one chord ahead of the base (Fig. 10a), from Mach 1 (Hart's subsonic free-flight bodies show the opposite sign): training CD0 worse transonic (13.6 -> 13.9 %) and supersonic (12.8 -> 13.0 %; RM-10 L52J23A, AGARD-B TN 3300, Hart, A53D02 worse, Basic Finner better), training flights better (6.2 -> 5.9 %); the holdout RM-10 TN 3320 would gain (17 -> 13 %) but does not decide |
 | D11 | modified Brazzel power on | AP02 power-on report (ADA390967) | same | keep |
@@ -125,4 +125,4 @@ nonlinear damping). AP05 is not in the collection (not on archive.org). "Same" m
 | R2 | Jorgensen crossflow damping | body empirical (AP93 T8) | differs | read |
 | R4 | strip / Mach-box roll | lifting surface / thin wing (AP93 T8); AP09 2.9 | same | keep |
 
-**Order of work** (supersonic first, as the use case asks): ~~D1 Van Driest II~~ (checked, not adopted); ~~the missing fin base-pressure term~~ (checked, not adopted); D9-D10; ~~D16~~ (kept: the theory is worse on the data); D8 boattail drag; L1 and L3 supersonic body lift; then the transonic rows (L11, D17, D3-D6 transonic) and the rest.
+**Order of work** (supersonic first, as the use case asks): ~~D1 Van Driest II~~ (checked, not adopted); ~~the missing fin base-pressure term~~ (checked, not adopted); D9-D10; ~~D16~~ (kept: the theory is worse on the data); ~~D8 boattail drag~~ (done, changelog 34); L1 and L3 supersonic body lift; then the transonic rows (L11, D17, D3-D6 transonic) and the rest.

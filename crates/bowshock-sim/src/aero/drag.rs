@@ -119,14 +119,33 @@ const BOAT_TAIL_MAX_ANGLE: f64 = 15.0;
 /// `n = 4` below Mach 3.5 and 3 above (the base term of the equation, `C_D,b (r_b/R)^3`, is the base drag of [`super::base`]). It is a second-order-theory fit tested at Mach 1.2
 /// (free flight, 16 afterbodies, +-0.01) and valid for M >= 1.5 theory. Below Mach 0.8 Niskanen's rule (eq. 3.88, `fallback`, the Fleeman base coefficient times the
 /// annulus area and a fineness scale: a subsonic interpolation) and between the two a smootherstep (own estimate; Missile DATCOM fairs the same range with a cubic).
-pub(super) fn boat_tail_cd(mach: f64, area_max: f64, radius_ratio: f64, slope_deg: f64, niskanen: f64, a_ref: f64) -> f64 {
+///
+/// From Mach 1.2 the frustum's own pressure drag by second-order shock expansion over the whole afterbody (`supersonic`, [`super::nose::afterbody_pressure_cd`], the
+/// Aeroprediction code's boat-tail method above Mach 2.4; on Stoney's own parabolic afterbodies it is the closer of the two from Mach 1.2, changelog 34), held at its
+/// Mach 1.2 value into the blend; Stoney's equation (`share` of the run's) where it does not apply. The result is this frustum's, on `a_ref`.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn boat_tail_cd(
+    mach: f64,
+    area_max: f64,
+    radius_ratio: f64,
+    slope_deg: f64,
+    niskanen: f64,
+    share: f64,
+    supersonic: Option<&super::tables::Table>,
+    a_ref: f64,
+) -> f64 {
     let w = super::nose::smootherstep(0.8, 1.2, mach);
     if w <= 0.0 {
-        return niskanen;
+        return share * niskanen;
     }
-    let n = if mach < 3.5 { 4 } else { 3 };
-    let stoney = (0.001 * slope_deg + 0.00071 * slope_deg * slope_deg) / mach * (1.0 - radius_ratio.powi(n)) * area_max / a_ref;
-    (1.0 - w) * niskanen + w * stoney
+    let high = match supersonic {
+        Some(t) => t.at(mach.max(1.2)) * area_max / a_ref,
+        None => {
+            let n = if mach < 3.5 { 4 } else { 3 };
+            share * (0.001 * slope_deg + 0.00071 * slope_deg * slope_deg) / mach * (1.0 - radius_ratio.powi(n)) * area_max / a_ref
+        }
+    };
+    (1.0 - w) * share * niskanen + w * high
 }
 
 /// Numerically integrates a body segment's geometry and selects its pressure-drag model.
@@ -188,7 +207,7 @@ pub(super) fn body_calc(s: &BodySegment, prev_aft: f64, next_fore: Option<f64>, 
         };
         let slope_deg = ((r0 - r1) / l).atan().to_degrees();
         if slope_deg <= BOAT_TAIL_MAX_ANGLE {
-            Pressure::BoatTail { area_max: a_fore, radius_ratio: r1 / r0, slope_deg, annulus: frontal, scale, share: 1.0 }
+            Pressure::BoatTail { area_max: a_fore, radius_ratio: r1 / r0, slope_deg, annulus: frontal, scale, share: 1.0, supersonic: None }
         } else if scale > 0.0 {
             Pressure::Base { area: frontal, scale }
         } else {
@@ -256,8 +275,14 @@ pub(super) fn merge_afterbodies(body: &[BodySegment], calcs: &mut [BodyCalc]) {
         {
             j += 1;
         }
-        if j - i >= 2 {
+        {
             let (r0, r1) = (body[i].fore_radius, body[j - 1].aft_radius);
+            // each frustum's own supersonic pressure drag from the shock-expansion chain over the whole run
+            let run: Vec<(f64, f64, f64)> = body[i..j].iter().map(|s| (s.fore_radius, s.aft_radius, s.length)).collect();
+            let rows: Vec<(f64, Vec<f64>)> =
+                super::nose::AFTERBODY_MACH.iter().filter_map(|&m| super::nose::afterbody_pressure_cd(&run, m).map(|c| (m, c))).collect();
+            let supersonic: Vec<Option<super::tables::Table>> =
+                (0..j - i).map(|k| (!rows.is_empty()).then(|| super::tables::Table::new(rows.iter().map(|(m, c)| (*m, c[k])).collect()))).collect();
             let length = body[j - 1].aft_station() - body[i].station;
             let annulus = PI * (r0 * r0 - r1 * r1);
             let fineness = length / (2.0 * (r0 - r1));
@@ -272,7 +297,15 @@ pub(super) fn merge_afterbodies(body: &[BodySegment], calcs: &mut [BodyCalc]) {
             for k in i..j {
                 let share = PI * (body[k].fore_radius.powi(2) - body[k].aft_radius.powi(2)) / annulus;
                 calcs[k].pressure = if slope_deg <= BOAT_TAIL_MAX_ANGLE {
-                    Pressure::BoatTail { area_max: PI * r0 * r0, radius_ratio: r1 / r0, slope_deg, annulus, scale, share }
+                    Pressure::BoatTail {
+                        area_max: PI * r0 * r0,
+                        radius_ratio: r1 / r0,
+                        slope_deg,
+                        annulus,
+                        scale,
+                        share,
+                        supersonic: supersonic[k - i].clone(),
+                    }
                 } else if scale > 0.0 {
                     Pressure::Base { area: annulus * share, scale }
                 } else {

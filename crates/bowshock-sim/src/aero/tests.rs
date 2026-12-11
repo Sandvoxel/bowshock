@@ -1417,20 +1417,55 @@ fn physics_only_stays_available_and_a_factor_fades_out_above_its_bands() {
     assert_eq!(Aero::new(&v).calibrated().factors().is_some(), !calibration::Calibration::shipped().factors_in_use().is_zero());
 }
 
-/// A converging frustum has Stoney's afterbody pressure drag (TR R-100 eq. 1, first term) from Mach 1.2: the Arcas boat-tail (2.25 -> 1.47 in over 1.81 in, 12.2 degrees) at Mach 2 is
-/// `(0.001 theta + 0.00071 theta^2)/M (1 - (r_b/R)^4)` on the maximum section, Niskanen's rule below Mach 0.8, and the two meet through a smootherstep.
+/// Where the shock-expansion afterbody method does not apply, a converging frustum has Stoney's afterbody pressure drag (TR R-100 eq. 1, first term) from Mach 1.2: the Arcas
+/// boat-tail (2.25 -> 1.47 in over 1.81 in, 12.2 degrees) at Mach 2 is `(0.001 theta + 0.00071 theta^2)/M (1 - (r_b/R)^4)` on the maximum section, Niskanen's rule below
+/// Mach 0.8, and the two meet through a smootherstep.
 #[test]
-fn a_boat_tail_has_stoneys_afterbody_pressure_drag_from_mach_one_point_two() {
+fn a_boat_tail_without_the_shock_expansion_table_has_stoneys_afterbody_pressure_drag() {
     use super::drag::boat_tail_cd;
     let (area_max, ratio, theta, a_ref): (f64, f64, f64, f64) = (1.0, 1.47 / 2.25, ((2.25 - 1.47) / 2.0 / 1.81f64).atan().to_degrees(), 1.0);
     let stoney = |m: f64| (0.001 * theta + 0.00071 * theta * theta) / m * (1.0 - ratio.powi(4)) * area_max / a_ref;
-    assert!((boat_tail_cd(2.0, area_max, ratio, theta, 0.02, a_ref) - stoney(2.0)).abs() < 1e-12);
-    assert!((boat_tail_cd(2.0, area_max, ratio, theta, 0.02, a_ref) - 0.0480).abs() < 0.001, "{}", stoney(2.0));
-    assert_eq!(boat_tail_cd(0.7, area_max, ratio, theta, 0.02, a_ref), 0.02);
-    let mid = boat_tail_cd(1.0, area_max, ratio, theta, 0.02, a_ref);
-    assert!((mid - 0.5 * (0.02 + stoney(1.0))).abs() < 1e-12);
+    let cd = |m: f64, niskanen: f64| boat_tail_cd(m, area_max, ratio, theta, niskanen, 1.0, None, a_ref);
+    assert!((cd(2.0, 0.02) - stoney(2.0)).abs() < 1e-12);
+    assert!((cd(2.0, 0.02) - 0.0480).abs() < 0.001, "{}", stoney(2.0));
+    assert_eq!(cd(0.7, 0.02), 0.02);
+    assert!((cd(1.0, 0.02) - 0.5 * (0.02 + stoney(1.0))).abs() < 1e-12);
     // the exponent 3 above Mach 3.5
-    assert!((boat_tail_cd(4.0, area_max, ratio, theta, 0.0, a_ref) - (0.001 * theta + 0.00071 * theta * theta) / 4.0 * (1.0 - ratio.powi(3))).abs() < 1e-12);
+    assert!((cd(4.0, 0.0) - (0.001 * theta + 0.00071 * theta * theta) / 4.0 * (1.0 - ratio.powi(3))).abs() < 1e-12);
+}
+
+/// The second-order shock-expansion afterbody (Moore's boat-tail form of NACA Rep. 1328): a conical boat-tail has the same drag however it is cut into frusta (the pressure and its
+/// gradient run on through a joint of zero turning), lies between nothing and the first-order (Prandtl-Meyer) pressure held over the whole annulus, and the method does not run
+/// below Mach 1.15.
+#[test]
+fn the_shock_expansion_afterbody_is_cut_independent_and_bounded_by_first_order_theory() {
+    use super::nose::afterbody_pressure_cd;
+    let (r0, r1, len) = (1.0, 0.6, 2.4);
+    let mid = 0.5 * (r0 + r1);
+    for m in [1.3, 2.0, 3.0] {
+        let whole: f64 = afterbody_pressure_cd(&[(r0, r1, len)], m).unwrap().iter().sum();
+        let split: f64 = afterbody_pressure_cd(&[(r0, mid, 0.5 * len), (mid, r1, 0.5 * len)], m).unwrap().iter().sum();
+        assert!((whole - split).abs() < 1e-3 * whole, "Mach {m}: {whole} whole, {split} in two");
+        // first order: Prandtl-Meyer expansion through the cone angle from the free stream, held
+        let pm = |mach: f64| {
+            let g = 1.4f64;
+            ((g + 1.0) / (g - 1.0)).sqrt() * ((g - 1.0) / (g + 1.0) * (mach * mach - 1.0)).sqrt().atan() - (mach * mach - 1.0).sqrt().atan()
+        };
+        let theta = ((r0 - r1) / len).atan();
+        let (mut lo, mut hi) = (m, 20.0);
+        for _ in 0..100 {
+            let x = 0.5 * (lo + hi);
+            if pm(x) < pm(m) + theta {
+                lo = x
+            } else {
+                hi = x
+            }
+        }
+        let p2 = ((1.0 + 0.2 * m * m) / (1.0 + 0.2 * lo * lo)).powf(3.5);
+        let first_order = -2.0 * (p2 - 1.0) / (1.4 * m * m) * (1.0 - r1 * r1);
+        assert!(whole > 0.0 && whole < first_order, "Mach {m}: {whole} against first order {first_order}");
+    }
+    assert!(afterbody_pressure_cd(&[(r0, r1, len)], 1.1).is_none());
 }
 
 /// A cone-cylinder-flare body of revolution (calibres of 0.05 m), the flare ending the body, closed or with an open aft end of bore radius `bore`.
