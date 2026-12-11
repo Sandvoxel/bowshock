@@ -4,15 +4,17 @@
 
 - [Getting started](getting-started.md)
 - [Building a rocket](building.md)
+- [Motors and configurations](motors.md)
+- [Recovery](recovery.md)
 - [Assemblies and the library](assemblies.md)
-- [Recovery setup](recovery.md)
 - [Simulating flights](simulating.md)
 - [Analysis](analyzing.md)
-- [CFD (experimental)](cfd.md)
-- [Import and export](import-export.md)
+- [Files, import and export](files.md)
 - [Preferences](preferences.md)
+- [Accuracy](accuracy.md)
 - [Keyboard shortcuts](shortcuts.md)
-- [FAQ and troubleshooting](faq.md)
+- [FAQ](faq.md)
+- [CFD (experimental)](cfd.md)
 
 # Developers
 

@@ -1,34 +1,48 @@
-# FAQ and troubleshooting
+# FAQ
 
-## Where are my settings, motors and assemblies?
+## What does PRE-ALPHA mean?
 
-Under `~/.config/bowshock/`; **Preferences > Storage** opens each folder. See
-[Import and export](import-export.md#where-your-data-lives).
+Bowshock is early software. Its predictions are checked against measured data ([Accuracy](accuracy.md)) but not validated for flight
+safety. Check the stability margin and the apogee with another tool or by hand before you fly.
 
-## A motor in my imported design is not found
+## How do I update?
 
-`bowshock import` and the import warnings list each motor and whether the bundled database or your motors folder has it. The app
-looks up missing motors on ThrustCurve.org when a document loads (exactly one match is accepted), so offline you can drop the motor's
-`.eng` file in `~/.config/bowshock/motors/`.
+When a newer version is out, an **UPDATE** chip appears in the top bar. Click it, then **Download** to open the release page, and
+install the new version over the old one. Your settings, library and rockets are kept. **Preferences > About > Check now** checks
+at any time.
 
-## The CFD controls are missing
+## How do I report a bug?
 
-You need both a build with `--features cfd` and **Preferences > Experimental > CFD** ticked: [CFD](cfd.md).
+**Preferences > About > Report a bug** opens a GitHub issue with your version and system filled in. Say what happened and what you
+expected, and attach the `.bowshock` file if you can.
+
+## macOS says Bowshock "cannot be opened"
+
+The installers are not signed yet. Right-click Bowshock in Applications, choose **Open**, then **Open** again. You only need to do
+this once.
+
+## Windows says it "protected your PC"
+
+Click **More info**, then **Run anyway**. This is because the installer is not signed yet.
+
+## Bowshock closed and I had not saved
+
+Start it again: your unsaved rocket comes back as it was, with its undo history.
 
 ## A flight result looks faint
 
-It is stale: the rocket or the flight's conditions changed since it was flown. Run it again (**F5**).
+The rocket or the flight's conditions changed since it was flown. Press **F5** to fly it again.
 
-## Landing drift or descent looks too simple
+## A motor in my design is not found
 
-Descent and drift modelling is simpler than ascent. The known gaps and a plan are in
-[docs/research/descent-and-drift.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md).
+Bowshock looks up missing motors on ThrustCurve.org when a rocket opens. Offline, or for a motor ThrustCurve.org does not list, put
+its `.eng` or `.rse` file in the `motors` folder (see [Files](files.md#where-bowshock-keeps-things)) or use **Load .eng / .rse…** in
+the motor chooser.
 
-## The app or a CFD run hangs at exit on Linux with an NVIDIA driver
+## Where are my settings and assemblies?
 
-A driver bug seen with a process that used the GPU; the results are already written. See the
-[library FAQ](library/faq.md#the-program-hangs-or-crashes-when-it-exits).
+In `~/.config/bowshock/`. **Preferences > Storage** opens each folder. See [Files](files.md#where-bowshock-keeps-things).
 
-## Questions about the `bowshock-core` library
+## The CFD controls are missing
 
-[Library FAQ](library/faq.md).
+CFD is experimental and not in the installers. See [CFD](cfd.md).

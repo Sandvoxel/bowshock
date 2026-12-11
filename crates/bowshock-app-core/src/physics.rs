@@ -669,10 +669,13 @@ mod tests {
     }
 
     /// The example with its motor's delay set to 14 s, far from the flight's burnout-to-apogee time (the shipped example fires at 8 s).
+    /// The example with its charge fired far too late and its fins in 3.18 mm birch plywood, which flutters on the H128W: two issues.
     fn late_example() -> Rocket {
         let mut r = example();
         let (id, mount) = (r.active_config_id(), r.motor_mounts()[0].id);
         r.set_motor_delay(id, mount, 14.0).unwrap();
+        let fins = r.radials().iter().find(|p| p.kind.is_fin()).unwrap().id;
+        r.set_material(fins, bowshock_model::MaterialId::BIRCH_PLYWOOD);
         r
     }
 

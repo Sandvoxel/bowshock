@@ -17,9 +17,9 @@ fn delay_issue(app: &mut App) -> bool {
 
 #[test]
 fn turning_a_warning_off_for_this_rocket_is_one_undoable_dirtying_step_and_only_this_rocket() {
-    let mut app = App::with_example();
-    let mut other = App::with_example();
-    assert!(flutter_issue(&mut app) && flutter_issue(&mut other), "the example's fins flutter");
+    let mut app = super::example_with_plywood_fins();
+    let mut other = super::example_with_plywood_fins();
+    assert!(flutter_issue(&mut app) && flutter_issue(&mut other), "plywood fins flutter");
     assert!(!app.ctx.doc.is_dirty());
     app.update(Message::Inspector(inspector::Message::TurnOffCheck(Id::Flutter)));
     assert!(!flutter_issue(&mut app), "off for this rocket");
@@ -60,7 +60,7 @@ fn a_threshold_override_changes_the_warning_for_this_rocket() {
 
 #[test]
 fn the_preferences_stance_follows_forces_on_or_off_and_overrides_survive_a_save() {
-    let mut app = App::with_example();
+    let mut app = super::example_with_plywood_fins();
     app.ctx.set_checks({
         let mut checks = app.ctx.checks.clone();
         checks.set_on(Id::Flutter, false);

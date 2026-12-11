@@ -1,0 +1,18 @@
+# Simulate: the L3 rocket's flights run, the plots, the map, the 3D replay and the per-phase table.
+# env: BOWSHOCK_EXAMPLE=l3_cert
+viewport 1440x900
+scale 2
+click "Simulate"
+click "Run"
+expect "Apogee"
+move (1430, 890)
+screenshot simulate-plots.png
+click "Map"
+move (1430, 890)
+screenshot simulate-map.png
+click "3D"
+move (1430, 890)
+screenshot simulate-3d.png
+click "Table"
+move (1430, 890)
+screenshot simulate-table.png

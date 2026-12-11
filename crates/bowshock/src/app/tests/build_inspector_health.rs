@@ -37,7 +37,11 @@ mod tests {
     fn the_example_flies_and_its_fins_and_chute_are_judged() {
         let app = app();
         let ctx = app.ctx();
-        let rocket = ctx.doc.rocket();
+        // The example's fins are G10; in 3.18 mm birch plywood they would flutter, which is what this checks.
+        let mut plywood = ctx.doc.rocket().clone();
+        let fin_set = plywood.radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
+        plywood.set_material(fin_set, bowshock_model::MaterialId::BIRCH_PLYWOOD);
+        let rocket = &plywood;
         let flight = fly(rocket, ctx.physics.motors()).expect("the example flies");
         let analysis = flight.flutter.as_ref().expect("the example has fins");
         let top = analysis.trace.points.iter().map(|p| p.speed).fold(0.0, f64::max);
@@ -182,6 +186,9 @@ mod delay_tests {
         let mut late = ctx.doc.rocket().clone();
         let (id, mount) = (late.active_config_id(), late.motor_mounts()[0].id);
         late.set_motor_delay(id, mount, 14.0).unwrap();
+        // Plywood fins, which flutter on the H128W (the example's are G10).
+        let fin_set = late.radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
+        late.set_material(fin_set, bowshock_model::MaterialId::BIRCH_PLYWOOD);
         let rocket = &late;
         let flight = fly(rocket, ctx.physics.motors()).expect("the example flies");
         let (mut checks, text) = (Checks::default(), |i: &[Warning]| i.iter().map(|w| w.message.clone()).collect::<Vec<_>>().join(" | "));

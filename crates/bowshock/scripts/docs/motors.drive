@@ -1,0 +1,8 @@
+# The motor chooser on the L2 rocket (Edit > New configuration, Cmd/Ctrl+L).
+# env: BOWSHOCK_EXAMPLE=dual_deploy_l2
+viewport 1440x900
+scale 2
+click "J415W"
+click "New configuration…"
+move (1430, 890)
+screenshot motor-chooser.png

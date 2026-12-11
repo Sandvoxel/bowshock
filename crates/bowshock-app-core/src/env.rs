@@ -99,8 +99,10 @@ fn var(name: &str) -> Option<OsString> {
     std::env::var_os(name).filter(|s| !s.is_empty())
 }
 
+/// `~/.config/bowshock/<name>`: the home folder is `HOME`, else `USERPROFILE` (Windows sets only the latter), so the installed app
+/// keeps its settings, library and recovery files there on every platform.
 fn config_file(name: &str) -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("bowshock").join(name))
+    var("HOME").or_else(|| var("USERPROFILE")).map(|h| PathBuf::from(h).join(".config").join("bowshock").join(name))
 }
 
 /// Where the user's own motors live: `$BOWSHOCK_MOTORS_DIR`, else `~/.config/bowshock/motors/`.

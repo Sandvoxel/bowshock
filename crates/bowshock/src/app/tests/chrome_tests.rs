@@ -74,17 +74,17 @@ fn a_new_rocket_shows_no_issue_chip_and_the_example_with_a_fault_shows_one() {
     assert!(app.ctx().physics.issues().count() > 0, "an empty rocket is not flyable");
     assert!(bowshock_chrome::chrome::status_strip::chips(app.ctx()).is_empty(), "but the strip does not call a new rocket an error");
 
-    let mut app = App::with_example();
+    let mut app = super::example_with_plywood_fins();
     let _ = app.update(Message::Inspector(Insp::Band(Band::Stable, 3.0)));
-    // The example's fins flutter inside its flight (an error the strip now counts) and the raised band is a warning: two chips.
+    // Plywood fins flutter inside its flight (an error the strip now counts) and the raised band is a warning: two chips.
     assert_eq!(bowshock_chrome::chrome::status_strip::chips(app.ctx()).len(), 2, "an error chip for the flutter and a warning chip");
 }
 
 #[test]
 fn the_flights_flutter_and_ejection_delay_findings_are_issues_with_a_cause_part() {
-    let mut app = App::with_example();
+    let mut app = super::example_with_plywood_fins();
     app.sync();
-    let flutter = app.ctx().physics.issues().find(|w| w.message.contains("flutter")).cloned().expect("the example's fins flutter");
+    let flutter = app.ctx().physics.issues().find(|w| w.message.contains("flutter")).cloned().expect("plywood fins flutter");
     assert_eq!(flutter.level, Level::Err);
     let fins = app.ctx().doc.rocket().radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
     assert_eq!(flutter.part, Some(fins));

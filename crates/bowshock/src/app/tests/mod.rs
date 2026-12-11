@@ -58,6 +58,18 @@ use bowshock_ui::ui;
 use bowshock_ui::units::UnitSystem;
 use iced::{keyboard, mouse, Point};
 
+/// The example rocket with its G10 fins swapped for 3.18 mm birch plywood, which flutters on its H128W: an open, unmodified
+/// document with a known fault, for the tests of how issues are raised, overridden and shown.
+pub(super) fn example_with_plywood_fins() -> App {
+    let mut app = App::with_example();
+    let mut rocket = app.ctx.doc.rocket().clone();
+    let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
+    rocket.set_material(fins, bowshock_model::MaterialId::BIRCH_PLYWOOD);
+    app.ctx.doc.replace(rocket, None);
+    app.sync();
+    app
+}
+
 /// An app holding a nose, a tube and a transition (fore to aft).
 pub(super) fn app() -> (App, [PartId; 3]) {
     let mut app = App::new();

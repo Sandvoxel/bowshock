@@ -1,0 +1,10 @@
+# Analyze: the minimum-diameter rocket's aerodynamics against Mach, then fin flutter.
+# env: BOWSHOCK_EXAMPLE=min_diameter_mach2
+viewport 1440x900
+scale 2
+click "Analyze"
+move (1430, 890)
+screenshot analyze-aero.png
+click "Fin flutter"
+move (1430, 890)
+screenshot analyze-flutter.png

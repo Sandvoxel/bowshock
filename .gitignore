@@ -3,6 +3,7 @@ out/
 guide/book/
 *.png
 !crates/bowshock/assets/icons/*.png
+!guide/src/images/*.png
 *.gif
 *.mp4
 .idea/

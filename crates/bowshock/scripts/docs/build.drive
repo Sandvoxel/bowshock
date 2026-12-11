@@ -1,0 +1,17 @@
+# Build: the L2 dual-deploy rocket (solid, then cutaway), a fin set selected, the ejection-charge calculator.
+# env: BOWSHOCK_EXAMPLE=dual_deploy_l2
+viewport 1440x900
+scale 2
+click "3D"
+# the view cube's home button: the three-quarter view
+click (800, 101)
+move (1430, 890)
+screenshot build.png
+click "Solid"
+click "Cutaway"
+click lane "Fiberglass fins"
+move (1430, 890)
+screenshot inspector-fins.png
+click lane "Main charge"
+move (1430, 890)
+screenshot charge.png

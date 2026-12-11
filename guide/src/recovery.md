@@ -1,97 +1,65 @@
 # Recovery
 
-Recovery gear lives in the **Recovery** category of the parts bin: parachutes, streamers and shock cord. Place them inside a tube
-like any internal part.
+Recovery parts live in the **Recovery** category of the parts bin: parachutes, streamers, shock cord and ejection charges. Put
+them inside a tube like any internal part.
 
-## Deployment
+## When each device deploys
 
-Each parachute or streamer has a **deployment**: an event and a delay. The events are apogee, ejection (the motor's ejection
-charge), time from launch, altitude on descent, air speed below a value, and tilt above an angle. A parachute's drag area follows its
-diameter and Cd (default 0.8); a streamer's follows its length, width and Cd.
+Every parachute and streamer has a **deployment event** and an optional delay:
+
+| Event | Deploys |
+| --- | --- |
+| Apogee | at the top of the flight |
+| Ejection | when the motor's ejection charge fires |
+| Altitude | at a height on the way down (the usual main-parachute setting) |
+| Time | a set time after launch |
+| Speed | when the air speed drops below a value |
+| Tilt | when the rocket tilts past an angle |
+
+A parachute's drag comes from its diameter and drag coefficient (default 0.8); a streamer's from its length, width and drag
+coefficient.
 
 ## Where the rocket splits
 
-A device **opens one joint** of the airframe when it deploys: by default the end of its tube nearer to it, never a joint a coupler
-runs through and never one inside an assembly. In the inspector's *Recovery* rows you can choose another joint or let the device
-deploy without separating anything, choose what the device **hangs from**, and say whether an opened joint is **tethered** (held by
-a shock cord) or lets go. A shock cord has *Ties* rows saying which joint it holds, and an airframe part has an *Aft joint* row.
-A joint can also be set to separate with no canopy at all (drogueless dual deploy).
+When a device deploys it **opens a joint** in the airframe: by default the end of its tube nearest to it. A joint a coupler runs
+through stays closed. In the device's inspector you can pick another joint, let it deploy without separating anything, choose what
+it **hangs from**, and set whether the opened joint stays **tethered** by a shock cord or lets go. A joint can also be set to open
+with no canopy at all, for a drogueless descent.
 
-Station Lanes draws opened joints as dashed lines with a canopy (and cord) glyph and the event label. The warnings list reports a
-device that opens no joint, a device not at its joint, and a section that would come down loose.
+The rocket then comes down as separate **bodies**: each piece that is no longer tied to the others is flown on its own, under its
+canopy or tumbling. Station Lanes draws opened joints as dashed lines with the event, and the health checks warn about a device
+that opens no joint or a piece that would come down loose.
 
 ## Ejection charges and shear pins
 
-An **Ejection charge** is a part: add it from the parts bin to a body tube, typically on the bulkhead the joint's gas pushes
-against. It is a planning tool: the flight, the deploy events and the recovery plan never read it, so a rocket flies the same
-with or without charges (only the charge's few grams, the powder and its holder, count in mass and CG). Select a charge to
-see its calculator, the pins check, the flight load and the ground-test plan. It is a starting point for ground testing, never a
-substitute for it.
+![An ejection charge selected: the sizing, shear pins, flight load and ground-test plan](images/charge.png)
 
-* **Joint** is the end of its tube the charge fires: the joint a parachute packed in the tube opens, else the end at an avionics
-  bay, else the nearer end; pick the other end if you like. The gas fills the tube from the joint (or from the end of a coupler
-  that runs through it) to the nearest bulkhead, solid centering ring or coupler, else the tube's far end.
-* **Charge** is the black powder (FFFFg). Left automatic it is the charge for the sizing: `mass = P V / (R T)` with the constants
-  every published calculator uses (`R = 22.16 ft lbf/(lbm degR)`, `T = 3307 degR`, so `R T` is 219 J per gram). **Size by** is a
-  target pressure (default 15 psi above ambient; hobby practice is 10 to 20) or the force the pins need times a margin
-  (`(pins at their upper bound + the friction hold) x margin`, default 1.5). The force on the bulkhead is the pressure times
-  the tube's inner area; the chip on it is that over what the pins hold, and warns below 1.4: B. Fetter (*Using Black Powder for
-  Parachute Deployment*, 2025) puts the margin that shears the pins in an energetic deployment about 40 % above the minimum.
-  The grams are not scaled for altitude (the calculator is for pressure above ambient, as Fusion Space's *Charge* is), but a
-  charge that fires above 3 km warns: Fetter measured *less* pressure from black powder at altitude than at sea level, by more than
-  his model. Add some charge and ground test. The packed gear is not taken out of the volume: the parachute and its blanket
-  absorb much of the charge's energy (Fetter), so test it packed as it will fly (**Packing**, a blanket or a piston, only
-  changes the note).
-* A **Backup** charge is sized `max(1.2 x primary, primary + 0.5 g)` (the NASA Student Launch teams' convention), follows the
-  pins and sizing of the joint's primary charge, and is fired by the second altimeter.
-* **Shear pins**: a count and a type, with two strengths each. The pins must *hold* in flight: the lower bound is 9 600 psi on
-  the thread's minor area (2-56 nylon 31 lbf, 4-40 50 lbf, 6-32 75 lbf; Fetter's Table 6-1). The charge must *break* the
-  strongest plausible pins: the upper bound is Feretich's 10 500 psi on the pitch-diameter area (46, 76 and 114 lbf), what sizing
-  and the margin use. Measured pins scatter between and around them; a *Custom* strength is both bounds.
-* **Fit and friction hold**: how snug the joint's coupler or shoulder sits (*Tight*, *Normal*, *Loose*, normal by default; a
-  backup follows its primary). The fit gives the **friction hold** that keeps the joint shut without pins, as a taped friction
-  fit does on a low flight (STAR's *Tube Attachment* guide: friction fits for low and mid power, a layer of masking tape at a
-  time): 20, 10 and 5 lbf for a tight, normal and loose fit. That is the model's own estimate, in the 5 to 20 lbf range of a
-  masking-tape fit; pull the joint with a scale and type the number over it, and a badge returns it to the fit's. The friction
-  hold adds to the pins in what the joint holds and in what the charge has to break.
-* **Flight load** (needs a flown rocket, flown here with the default launch): the peak force that tries to pull the joint apart
-  before it opens, from the simulated flight, with its cause: drag separation (a heavy, slick nose on a draggy tail is pulled
-  back by it), the trapped air of a bay with no vent holes (below), the **burnout** transient when the thrust stops (the ICLR wiki
-  estimates half the mass times the drop in acceleration), the **opening shock** of an earlier canopy on what is on the far side
-  of the joint (the descent model inflates the canopy over 0.2 to 1.5 s, so it is the deceleration it records times that mass),
-  and the weight hanging below a canopy. **Pins needed** says what holds the peak load with a factor of two: when the friction
-  hold alone does, *friction fit is enough (no shear pins)*; otherwise the pins that hold it together with the friction, at the
-  pins' lower bound, never fewer than two (they sit opposite each other so the joint does not cock).
-* **Ground test** lists the shots to fire at 70, 85, 100 and 115 % of the estimate, and keeps a small log of your shots (date,
-  grams, pass or fail, note) in the document.
+An **ejection charge** is a part you add to the bay whose joint it opens, usually against the bulkhead the gas pushes on. It is a
+planning tool: the flight does not depend on it (only its few grams count toward mass). Select it to see:
 
-## Vent holes
+- **Charge:** the black powder (FFFFg) needed, sized either for a target pressure in the bay (15 psi by default; 10–20 psi is
+  common practice) or for the force that breaks the shear pins times a margin (1.5 by default). The bay volume is measured from the
+  joint to the nearest bulkhead.
+- **Shear pins:** count and size (2-56, 4-40, 6-32 nylon, or a custom strength). Bowshock checks both that the pins **hold** in
+  flight and that the charge **breaks** them, using the weakest and strongest plausible strength of each pin.
+- **Fit:** how snug the joint is (tight, normal, loose), which adds friction that the pins and the charge also have to overcome.
+  You can type a measured pull-apart force instead.
+- **Flight load:** the largest force the flight puts on the joint before it is meant to open (drag separation, burnout, trapped
+  air, an earlier canopy opening), and the number of **pins needed** to hold it with a factor of two.
+- **Backup:** a backup charge is sized at 1.2× the primary (at least 0.5 g more), for the second altimeter.
+- **Ground test:** the shots to fire at 70, 85, 100 and 115 % of the estimate, and a log for your own results. **View > Ground
+  tests…** (**Shift+Cmd/Ctrl+T**) shows the plan and log of every charge in the rocket in one window; clicking a step logs a shot.
 
-A body tube or coupler has a **Vent holes** checkbox with a count and a diameter. The inspector suggests the usual port for an
-altimeter's static pressure, a ¼ inch hole's area per 100 in³ of bay (V. Knowles, vernk.com *Altimeter Port Sizing*) spread over
-at least three holes, and says whether the holes you have reach it. That rule is about the altimeter's pressure lag, a
-different question from the load on the joint, which is worked out from the bay's air: it is integrated along the flight through
-the holes (compressible orifice flow, discharge coefficient 0.62), and the over-pressure on the bulkhead before the joint opens
-is the trapped-air load, shown in the charge's inspector with the fewest holes that keep it under half a psi.
+**The calculator is a starting point, never a substitute for ground testing.** Test the charge with the parachute packed as it
+will fly.
 
-No bay is airtight: the joint's fit leaks through its seam, the tape and the fastener holes. The model adds a leak area to the
-holes, a tenth of the joint's circumference open with a gap of 0.03, 0.075 and 0.2 mm for a tight, normal and loose fit (the
-model's own estimate, calibrated so that a normal fit leaves about 0.8 psi in a 5 litre bay in a Mach 1 climb), so a bay with
-no holes still bleeds on a slow climb and builds a load only on a fast one.
+### Vent holes
 
-Simulate's *Recovery* card repeats it in one row per joint (the charge, the load and its cause, the pins needed). With no charge
-part the parachute's inspector shows the calculator's suggestion for the joint. In the 3D replay the charge, or the suggestion
-when there is none, gives the two sides of a joint a separation impulse: the adiabatic work of the gas over the length the
-coupler or shoulder is engaged in the bay, less the pins and the fit, of which a fifth goes into the sections' motion (the rest
-heats the gas and the packed parachute), shared between the sides by their masses so that momentum is kept. It is purely visual.
+Body tubes and couplers have a **Vent holes** setting (count and diameter). Bowshock suggests the usual size for an altimeter's
+static port and works out whether air trapped in a bay with too few holes could push the joint open on a fast climb.
 
-## What the simulation does with it (and does not yet)
+## In the simulation
 
-The model derives from these choices the sections of the airframe, their masses, profile and fin areas, and the list of bodies that
-fall together after each deploy event. **The flight simulation does not yet fly those separate bodies.** The descent is still the
-intact rocket under the deployed canopies' drag area, with the airframe's own drag faded out as the canopies fill. Flying the
-separated sections (tumble drag, drogueless descent) is planned: see
-[docs/research/descent-and-drift.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md) and the
-[roadmap](https://github.com/Sandvoxel/bowshock/blob/main/ROADMAP.md).
-
-Dropped stages are flown on their own, from the separation to the ground, and are drawn with their flight in Simulate.
+Simulate's **Recovery** card lists each joint that opened, with its charge and whether the pins hold the load the flight put on
+them. Each separated body is flown to the ground and shown on the map with its own landing point. In the 3D replay the charge
+pushes the two halves apart (for show only).

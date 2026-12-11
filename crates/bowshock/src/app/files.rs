@@ -542,9 +542,11 @@ mod tests {
         let tube = r.insert(1, PartKind::BodyTube { length: 0.9134, diameter: 0.0762 }).unwrap();
         r.set_name(tube, Some("Body tube".to_string()));
 
-        // Three trapezoidal fins flush with the aft end of the airframe, a pair of rail buttons.
+        // Three trapezoidal fins of 1/8 in G10 fiberglass (plywood that thin would flutter on the H128W) flush with the aft end of
+        // the airframe, a pair of rail buttons.
         let fins = RadialKind::FinSet { root_chord: 0.120, tip_chord: 0.050, span: 0.0762, sweep: 0.060, thickness: 0.00318 };
-        r.attach_radial(tube, 0.9134 - 0.120, 0.0, 3, fins).unwrap();
+        let fin_set = r.attach_radial(tube, 0.9134 - 0.120, 0.0, 3, fins).unwrap();
+        r.set_material(fin_set, MaterialId::FIBERGLASS);
         let button = RadialKind::RailButton { height: 0.008, diameter: 0.011 };
         r.attach_radial(tube, 0.380, 0.0, 1, button.clone()).unwrap();
         r.attach_radial(tube, 0.620, 0.0, 1, button).unwrap();

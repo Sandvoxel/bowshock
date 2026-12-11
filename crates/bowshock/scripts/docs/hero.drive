@@ -1,0 +1,11 @@
+# README hero: the L2 dual-deploy rocket in 3D, cutaway on the Build screen.
+# env: BOWSHOCK_EXAMPLE=dual_deploy_l2
+viewport 1440x900
+scale 2
+click "3D"
+# the view cube's home button: the three-quarter view
+click (800, 101)
+click "Solid"
+click "Cutaway"
+move (1430, 890)
+screenshot hero.png

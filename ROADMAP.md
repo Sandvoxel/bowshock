@@ -28,7 +28,8 @@ and an Experimental setting ([the guide's CFD chapter](guide/src/cfd.md)).
 
 ## Known gaps
 
-- No prebuilt installers (only a macOS bundle script).
+- Installers are not signed yet (macOS asks for right-click > Open the first time; Windows shows SmartScreen). Linux ships as a
+  `.deb` only; an AppImage is blocked on the packaging tool.
 - The CFD solver's fin drag is empirical and under-predicted against wind-tunnel data, and the motor-on base pressure is not
   validated (see the [library validation chapter](guide/src/library/validation.md)).
 

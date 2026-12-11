@@ -1355,9 +1355,10 @@ mod tests {
         assert!(f.trace.points.iter().all(|p| p.flutter_velocity > 50.0 && p.flutter_velocity.is_finite()));
         assert!(f.trace.points.iter().map(|p| p.speed).fold(0.0, f64::max) > 100.0, "the example flies fast");
         assert!((f.min_margin() - f.trace.worst().flutter_velocity / f.trace.worst().speed).abs() < 1e-12);
-        // Hand check of the example's plywood fins (root 120 mm, tip 50 mm, 76 mm span, 3.18 mm; G 0.85 GPa): V_f ≈ 169 m/s at
-        // Mach 0.53 against 181 m/s, so the margin is a little under 1.
-        assert!((0.8..1.1).contains(&f.min_margin()), "{}", f.min_margin());
+        // Hand check of the example's G10 fins (root 120 mm, tip 50 mm, 76 mm span, 3.18 mm; G 4.14 GPa): plywood of the same size
+        // (G 0.85 GPa) flutters at about 169 m/s at Mach 0.53 against the rocket's 181 m/s; V_f scales with sqrt(G), so G10 gives
+        // about 373 m/s there, a margin of about 2.1.
+        assert!((1.9..2.4).contains(&f.min_margin()), "{}", f.min_margin());
     }
 
     #[test]

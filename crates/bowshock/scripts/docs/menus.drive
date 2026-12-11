@@ -1,0 +1,10 @@
+# File > Examples, and Preferences > About (opened from the PRE-ALPHA chip).
+viewport 1440x900
+scale 2
+click "File"
+click "Examples"
+screenshot examples-menu.png
+# the first click closes the menu
+click "PRE-ALPHA"
+click "PRE-ALPHA"
+screenshot about.png

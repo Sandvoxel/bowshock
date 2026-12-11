@@ -1,24 +1,22 @@
 # Assemblies and the library
 
-An **assembly** is a reusable group of parts: an avionics bay, a booster stage, a set of fins on a tube. Select parts and use
-**Edit > Group** (**Ctrl/Cmd+G**; **Shift+Ctrl/Cmd+G** ungroups). The group becomes one definition with one or more placed
-instances.
+An **assembly** is a group of parts you reuse: an avionics bay, a fin can, a booster stage. Select the parts and choose
+**Edit > Group** (**Cmd/Ctrl+G**); **Shift+Cmd/Ctrl+G** ungroups.
 
-* An instance behaves as one thing: selecting any member selects the whole instance, you move it by dragging, and its members
-  cannot be edited in place (the status strip says `Part of <name>. Ungroup to edit.`). Double-click opens one member read-only.
-* The **shelf** at the foot of the parts bin lists the definitions of the open document (`This rocket`, with how many instances
-  are placed) and of your library (`Library`). Drag a tile onto the rocket to place another instance. Dropping a carried part
-  or instance on the shelf saves it as an assembly.
-* The tile menu (right-click) has *Update*, *Edit*, *Rename*, *Duplicate as new assembly*, *Add to my library* and *Delete*
-  (disabled while instances use the definition).
-* **Edit** opens the assembly as a document of its own in a second Bowshock window; Save writes the `.bowasm` file.
+- An assembly placed in a rocket behaves as one piece: clicking any part of it selects the whole, and you move it by dragging. To
+  change its parts, ungroup it, or edit the assembly itself (below).
+- The **shelf** at the foot of the parts bin lists the assemblies in this rocket and those in your library. Drag one onto the rocket
+  to place another copy. Drop a part or a selection you are holding onto the shelf to save it as an assembly.
+- Right-click an assembly on the shelf for **Update**, **Edit**, **Rename**, **Duplicate as new assembly**, **Add to my library**
+  and **Delete**.
+- **Edit** opens the assembly in a second window as a document of its own. Its inspector has a **Publisher** section (maker, part
+  number, link, price, licence, what it fits) for assemblies you share.
 
 ## The library
 
-The library is a folder of `.bowasm` files, one per assembly, at `~/.config/bowshock/assemblies/` (override with
-`BOWSHOCK_ASSEMBLIES_DIR`). Grouping writes the definition there. When the library holds a newer version of an assembly your
-rocket uses, its tile is marked `update` and *Update* brings the rocket up to it as one undo step. **File > Import assemblies...**
-copies `.bowasm` files into the library. A file that cannot be read is skipped and counted, never fatal. Files are written
-atomically, so a second window scanning the folder never sees half a file.
+Your library is a folder of `.bowasm` files, one per assembly (see [Files](files.md#where-bowshock-keeps-things)). When the library
+has a newer version of an assembly your rocket uses, its tile is marked **update**; **Update** brings the rocket up to date in one
+undo step.
 
-A headless `bowshock drive` run keeps no library unless `BOWSHOCK_ASSEMBLIES_DIR` names one, so scripts never write into yours.
+**File > Import assemblies…** copies `.bowasm` files into your library, and opening or double-clicking a `.bowasm` adds it too. A
+manufacturer can publish an avionics bay or a fin can this way, ready to drop into a design.
