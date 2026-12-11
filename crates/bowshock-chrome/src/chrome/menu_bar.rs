@@ -17,6 +17,8 @@ use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 
 /// Width of the logo container at the left of the bar (the mark, `BOWSHOCK` and the pre-alpha chip).
 pub const LOGO_W: f32 = 200.0;
+/// How far an expanded row's items are indented, px.
+const SUB_INDENT: f32 = 14.0;
 /// Width of each menu label.
 pub const LABEL_W: f32 = 52.0;
 /// The bar's side padding and the spacing between its regions.
@@ -64,6 +66,8 @@ pub enum Row {
     Section(&'static str),
     /// A faint line of text that does nothing.
     Note(&'static str),
+    /// An item indented under an expanded row (File > Examples).
+    Sub(Box<Item>),
 }
 
 fn item(label: &str, hint: impl Into<String>, message: Message) -> Row {
@@ -103,10 +107,17 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
         item("Export OpenRocket (.ork)…", "", Message::Request(Request::ExportOrk)),
         item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)),
         Row::Separator,
-        Row::Section("EXAMPLES"),
+        item("Examples", if ctx.menu_examples { "▾" } else { "▸" }, Message::ToggleExamples),
     ];
-    for e in bowshock_app_core::examples::ALL {
-        rows.push(item(e.name, e.blurb, Message::Request(Request::OpenExample(e.id))));
+    if ctx.menu_examples {
+        for e in bowshock_app_core::examples::ALL {
+            rows.push(Row::Sub(Box::new(Item {
+                label: e.name.to_string(),
+                hint: e.blurb.to_string(),
+                message: Some(Message::Request(Request::OpenExample(e.id))),
+                checked: false,
+            })));
+        }
     }
     rows.extend([Row::Separator, Row::Section("RECENT")]);
     if ctx.recent.paths().is_empty() {
@@ -203,6 +214,10 @@ fn row_view<'a>(row_: Row, gutter: bool) -> Element<'a, Message> {
         Row::Separator => container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed(),
         Row::Section(name) => container(ui::label(name)).padding([6.0, 10.0]).boxed(),
         Row::Note(note) => container(text(note).size(12.5).style(theme::faint)).padding([4.0, 10.0]).boxed(),
+        Row::Sub(it) => {
+            let sub = row_view(Row::Item(it), gutter);
+            container(sub).padding(Padding { left: SUB_INDENT, ..Padding::ZERO }).boxed()
+        }
         Row::Item(it) => {
             let enabled = it.message.is_some();
             let mark: Element<'a, Message> = if it.checked { icon(Mark::Check, Tone::Accent, 13.0) } else { Space::new().boxed() };
@@ -235,7 +250,7 @@ mod tests {
     fn labels_of(rows: &[Row]) -> Vec<String> {
         rows.iter()
             .map(|r| match r {
-                Row::Item(i) => i.label.clone(),
+                Row::Item(i) | Row::Sub(i) => i.label.clone(),
                 Row::Separator => "|".to_string(),
                 Row::Section(s) => s.to_string(),
                 Row::Note(n) => n.to_string(),
@@ -245,7 +260,7 @@ mod tests {
 
     fn message(rows: &[Row], label: &str) -> Option<Message> {
         rows.iter().find_map(|r| match r {
-            Row::Item(i) if i.label == label => Some(i.message.clone()),
+            Row::Item(i) | Row::Sub(i) if i.label == label => Some(i.message.clone()),
             _ => None,
         })?
     }
@@ -255,7 +270,7 @@ mod tests {
     fn the_file_menu_routes_to_commands() {
         let ctx = Ctx::new();
         let rows = rows(TopMenu::File, &ctx);
-        let mut expected: Vec<String> = [
+        let expected: Vec<String> = [
             "New",
             "Open…",
             "Open example",
@@ -270,13 +285,22 @@ mod tests {
             "Export OpenRocket (.ork)…",
             "Print / export PDF…",
             "|",
-            "EXAMPLES",
+            "Examples",
+            "|",
+            "RECENT",
+            "No recent files",
         ]
         .map(String::from)
         .to_vec();
-        expected.extend(bowshock_app_core::examples::ALL.iter().map(|e| e.name.to_string()));
-        expected.extend(["|", "RECENT", "No recent files"].map(String::from));
-        assert_eq!(labels_of(&rows), expected);
+        assert_eq!(labels_of(&rows), expected, "the example list is folded away until Examples is expanded");
+        assert!(matches!(message(&rows, "Examples"), Some(Message::ToggleExamples)));
+        let mut ctx = ctx;
+        ctx.menu_examples = true;
+        let rows = super::rows(TopMenu::File, &ctx);
+        let names: Vec<String> = bowshock_app_core::examples::ALL.iter().map(|e| e.name.to_string()).collect();
+        let shown = labels_of(&rows);
+        let at = shown.iter().position(|l| l == "Examples").unwrap();
+        assert_eq!(shown[at + 1..at + 1 + names.len()], names[..]);
         for e in bowshock_app_core::examples::ALL {
             assert!(matches!(message(&rows, e.name), Some(Message::Request(Request::OpenExample(id))) if id == e.id), "{}", e.name);
         }
