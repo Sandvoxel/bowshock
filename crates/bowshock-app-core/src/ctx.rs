@@ -127,6 +127,8 @@ pub struct Ctx {
     pub import_notes: Vec<String>,
     /// The menu-bar menu that is open (File / Edit / View), if any.
     pub menu: Option<crate::menu::TopMenu>,
+    /// File > Examples is expanded (its rocket list shows under it).
+    pub menu_examples: bool,
     /// The recently opened or saved documents (File menu).
     pub recent: Recent,
     /// Ask the viewport to frame the rocket once its mesh is current (set after adding a part or loading a document).
@@ -233,6 +235,7 @@ impl Ctx {
             import_notes: Vec::new(),
             recent: Recent::default(),
             menu: None,
+            menu_examples: false,
             camera_fit: false,
             reloaded: false,
             load_ticket: 0,

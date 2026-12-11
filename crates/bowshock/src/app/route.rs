@@ -191,7 +191,8 @@ impl App {
         if !passive && !matches!(message, Message::OpenPartMenu(_) | Message::PartMenu(_) | Message::Chrome(chrome::Message::Nothing)) {
             self.ctx.part_menu = None;
         }
-        if !passive && !matches!(message, Message::Menu(_) | Message::Chrome(chrome::Message::Nothing)) {
+        // Expanding File > Examples keeps the menu open.
+        if !passive && !matches!(message, Message::Menu(_) | Message::Chrome(chrome::Message::Nothing | chrome::Message::ToggleExamples)) {
             self.ctx.menu = None;
         }
         // A part held with no button down (click to place) is out of the rocket: a command that reads or replaces the document

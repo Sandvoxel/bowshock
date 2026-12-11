@@ -78,6 +78,8 @@ pub enum Message {
     DeleteConfig(ConfigId),
     /// "Compare all in lanes".
     ToggleCompare,
+    /// File > Examples: show or hide the example list (the menu stays open).
+    ToggleExamples,
     /// Start renaming the current configuration (`F2`).
     BeginRename,
     /// The rename field changed.
@@ -207,6 +209,7 @@ impl State {
                 }
             }
             Message::ToggleCompare => ctx.compare_configs = !ctx.compare_configs,
+            Message::ToggleExamples => ctx.menu_examples = !ctx.menu_examples,
             Message::BeginRename => {
                 let rocket = ctx.doc.rocket();
                 self.rename = Some(rocket.configuration_name(rocket.active_config_id()).unwrap_or_default());
