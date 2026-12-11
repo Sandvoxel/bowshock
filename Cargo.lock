@@ -364,13 +364,12 @@ dependencies = [
  "bowshock-analyze",
  "bowshock-app-core",
  "bowshock-build",
+ "bowshock-cfd",
  "bowshock-chrome",
- "bowshock-core",
  "bowshock-model",
  "bowshock-motors",
  "bowshock-parts",
  "bowshock-parts-ui",
- "bowshock-remote",
  "bowshock-sim",
  "bowshock-simulate",
  "bowshock-ui",
@@ -388,10 +387,9 @@ name = "bowshock-analyze"
 version = "0.1.0"
 dependencies = [
  "bowshock-app-core",
- "bowshock-core",
+ "bowshock-cfd",
  "bowshock-model",
  "bowshock-motors",
- "bowshock-remote",
  "bowshock-sim",
  "bowshock-ui",
  "bytemuck",
@@ -409,10 +407,9 @@ dependencies = [
 name = "bowshock-app-core"
 version = "0.1.0"
 dependencies = [
- "bowshock-core",
+ "bowshock-cfd",
  "bowshock-model",
  "bowshock-motors",
- "bowshock-remote",
  "bowshock-sim",
  "bowshock-ui",
  "bytemuck",
@@ -448,22 +445,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "bowshock-cases"
-version = "0.1.0"
-dependencies = [
- "bowshock-cfd",
- "bowshock-core",
- "bowshock-reference",
- "gif",
- "image",
-]
-
-[[package]]
 name = "bowshock-cfd"
 version = "0.1.0"
 dependencies = [
+ "bowshock-gasdynamics",
+ "ciborium",
+ "flate2",
+ "gif",
+ "image",
  "luma",
  "rayon",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
 ]
 
 [[package]]
@@ -479,34 +474,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "bowshock-core"
+name = "bowshock-gasdynamics"
 version = "0.1.0"
-dependencies = [
- "bowshock-cases",
- "bowshock-cfd",
- "bowshock-gpu-cases",
- "bowshock-reference",
- "luma",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "bowshock-gpu-cases"
-version = "0.1.0"
-dependencies = [
- "bowshock-cases",
- "bowshock-cfd",
- "bowshock-core",
- "bowshock-reference",
- "luma",
-]
 
 [[package]]
 name = "bowshock-model"
 version = "0.1.0"
 dependencies = [
- "bowshock-reference",
+ "bowshock-gasdynamics",
  "ciborium",
  "flate2",
  "getrandom 0.3.4",
@@ -560,29 +535,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "bowshock-reference"
-version = "0.1.0"
-
-[[package]]
-name = "bowshock-remote"
-version = "0.1.0"
-dependencies = [
- "bowshock-core",
- "ciborium",
- "flate2",
- "serde",
- "serde_json",
- "sha2",
- "tar",
-]
-
-[[package]]
 name = "bowshock-sim"
 version = "0.1.0"
 dependencies = [
+ "bowshock-gasdynamics",
  "bowshock-model",
  "bowshock-motors",
- "bowshock-reference",
  "serde",
  "serde_json",
  "toml",
@@ -617,30 +575,6 @@ dependencies = [
  "iced_test",
  "png",
  "tiny-skia",
-]
-
-[[package]]
-name = "bowshock-validate"
-version = "0.1.0"
-dependencies = [
- "bowshock-cases",
- "bowshock-cfd",
- "bowshock-core",
- "bowshock-gpu-cases",
- "bowshock-reference",
- "ciborium",
- "flate2",
- "luma",
- "rayon",
- "serde_json",
-]
-
-[[package]]
-name = "bowshock-worker"
-version = "0.1.0"
-dependencies = [
- "bowshock-core",
- "bowshock-remote",
 ]
 
 [[package]]
@@ -4906,6 +4840,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "image",
  "serde",
  "toml",
 ]

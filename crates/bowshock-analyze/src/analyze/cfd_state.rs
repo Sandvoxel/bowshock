@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use bowshock_core::Field3;
+use bowshock_cfd::Field3;
 use bowshock_model::{CfdGrid, CfdTable};
 use bowshock_sim::from_model::Phase;
 use iced::Task;

@@ -11,7 +11,6 @@ guide/book/
 *.swp
 *~
 .DS_Store
-perf/.ledger.lock
 __pycache__/
 docs/research/papers/*.pdf
 docs/research/papers/*.txt

@@ -5,11 +5,11 @@
 [`Polar`](results.md). `run` takes `&self`; clone an `Analysis` to run variants.
 
 ```rust,no_run
-use bowshock_core::{
+use bowshock_cfd::{
     AftSpec, Analysis, Atmosphere, Backend, BodySpec, FlightConditions, NoseShape, NoseSpec, Resolution,
 };
 
-fn main() -> Result<(), bowshock_core::Error> {
+fn main() -> Result<(), bowshock_cfd::Error> {
     let spec = BodySpec {
         nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
         aft: vec![AftSpec::Tube { length: 0.60 }],
@@ -132,7 +132,7 @@ use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use bowshock_core::{AftSpec, Analysis, BodySpec, Error, NoseShape, NoseSpec};
+use bowshock_cfd::{AftSpec, Analysis, BodySpec, Error, NoseShape, NoseSpec};
 
 fn main() -> Result<(), Error> {
     let spec = BodySpec {
@@ -156,7 +156,7 @@ fn main() -> Result<(), Error> {
         }
     }
     // The GPU the solver runs on, if there is one: `Some("Apple M1 Max")`.
-    println!("{:?}", bowshock_core::gpu_name());
+    println!("{:?}", bowshock_cfd::gpu_name());
     Ok(())
 }
 ```

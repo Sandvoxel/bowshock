@@ -34,7 +34,7 @@ the file's `FX1`/`FX3`; the fixture value was wrong**: it divided by the root ch
 ## 3. Numerical check
 
 For each hexagonal fixture, the wave drag on the planform of the file's fin with the file's lengths, integrated over the span (constant lengths `FX1`, `FX3` and constant thickness `t`, as the manual's
-Fig. 15 has them; 4000 strips; exact pressures `wedge_compression_cp(theta_le)`, `wedge_expansion_cp(theta_te)` of `bowshock_reference::fin_wave`, at their Mach 1.15 floor below it):
+Fig. 15 has them; 4000 strips; exact pressures `wedge_compression_cp(theta_le)`, `wedge_expansion_cp(theta_te)` of `bowshock_gasdynamics::fin_wave`, at their Mach 1.15 floor below it):
 
 `cd_file = (1/S) integral t (Cp_c(atan(t/(2 FX1))) - Cp_e(atan(t/(2 FX3)))) dy = t (Cp_c - Cp_e) / ((c_r + c_t)/2)`
 
@@ -95,7 +95,7 @@ atmosphere, skin finish).
   registry configurations with tapered wedge fins (training split), so it is not made here.
 * The registry (`crates/bowshock-sim/tests/data/validation`) writes `hexagonal_fraction = (A + B)/2/CR` for the AEDC-TR-75-125 GRM fins (0.361, 0.286, 0.183; F34 and F35 are tapered, MAC 4.34 and 5.85 in,
   constant-length bevels 1.6 in, so the fractions of MAC are 0.37 and 0.27, and the registry's thin-wedge wave drag on those two fins is 29 % and 50 % above the file's, the ratio of the fractions); the Aerobee fin there is
-  written over the mean chord (33.5 in against a MAC of 33.8). `bowshock-core/tests/fin_gates/rockets.rs` (line 172) also divides by the root chord (that fin was not checked). Not edited: training data.
+  written over the mean chord (33.5 in against a MAC of 33.8). `bowshock-cfd/tests/fin_gates/rockets.rs` (line 172) also divides by the root chord (that fin was not checked). Not edited: training data.
 * `FinSection::MIN_WEDGE_FRACTION = 0.01` (model and both harnesses' `clamp(0.01, 0.5)`): the exact pressures are bounded, so the reason for the bound (Ackeret's `1/f` growth) is gone; the old Kinsel value
   (0.00735) was silently raised to it. The corrected Kinsel value is 0.0101, just above the bound; a fin with a bevel shorter than 0.8 % of its MAC (0.1 in on Kinsel's) would still be limited.
 * `wildhorn-euroc22`: its `.CDX1` is not in the repository or on disk; `FX = 0.9843` in is taken from the old value (0.083338 x 11.811 in, which is the team's 25 mm to the transcription's rounding).

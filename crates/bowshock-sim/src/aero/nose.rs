@@ -20,7 +20,7 @@
 //! cone, so the step is graded from the distance to the shock, and below a degree or two the surface pressure is the slender-cone
 //! limit `Cp = theta^2 (2 ln(2/(B theta)) - 1)` (Hayes and Probstein, *Hypersonic Flow Theory*) scaled to the smallest exact
 //! cone. [`cone_flow`] is checked against Sims' Table 9 (surface pressure coefficient, 138 cells) and the slower reference solver
-//! of `bowshock-reference` in the tests below.
+//! of `bowshock-gasdynamics` in the tests below.
 //!
 //! # Curved profiles
 //!
@@ -855,7 +855,7 @@ pub(super) fn afterbody_pressure_cd(run: &[(f64, f64, f64)], m: f64) -> Option<V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_reference::taylor_maccoll::solve_cone;
+    use bowshock_gasdynamics::taylor_maccoll::solve_cone;
 
     const DEG: f64 = PI / 180.0;
 

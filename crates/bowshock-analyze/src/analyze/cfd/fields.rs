@@ -1,11 +1,11 @@
 //! The flow fields of the points of the table on show: kept for the session beside the table, never saved.
 //!
-//! A solve brings back the final flow field of every point it solves ([`bowshock_core::Field3`], about 0.5 MB on the coarse grid and
+//! A solve brings back the final flow field of every point it solves ([`bowshock_cfd::Field3`], about 0.5 MB on the coarse grid and
 //! 1.1 MB on the medium one). The table in the document is a cache of drag numbers and stays small, so the fields live here, in the
 //! app's state: not in the `.bowshock` file, not in undo. A table loaded from a file has none until it is solved again. They are
 //! dropped as soon as the geometry they were solved for is no longer the document's (see [`FieldStore::retain_for`]).
 
-use bowshock_core as solver;
+use bowshock_cfd as solver;
 use bowshock_model::CfdTable;
 use std::fmt;
 use std::sync::Arc;

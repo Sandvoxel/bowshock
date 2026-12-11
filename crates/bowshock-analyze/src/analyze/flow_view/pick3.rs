@@ -5,14 +5,14 @@
 //! vehicle, at most a few 10^5 triangles, and the sheets in view): about a millisecond in a release build for the finned level 0 grid.
 
 use super::scene3::{Prepared3, SheetDraw, TileSel, Window};
-use bowshock_core::Tile;
+use bowshock_cfd::Tile;
 
 /// What a ray met.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HitKind {
     /// A cut sheet: the flow cell `(i, j, k)` index (`Field3::cell_index` order) the triangle belongs to.
     Sheet { cell: usize },
-    /// A wall face: the index into [`bowshock_core::Field3::walls`].
+    /// A wall face: the index into [`bowshock_cfd::Field3::walls`].
     Wall { face: usize },
 }
 
@@ -122,7 +122,7 @@ mod tests {
     use super::super::scene3::tests::anf;
     use super::super::scene3::{world, Extent, Sheet};
     use super::*;
-    use bowshock_core::Part;
+    use bowshock_cfd::Part;
     use std::sync::Arc;
 
     fn prepared() -> Prepared3 {

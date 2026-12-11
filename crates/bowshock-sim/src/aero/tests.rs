@@ -505,7 +505,7 @@ fn rounded_fin_edge_matches_closed_form() {
     assert!((round_edge_cd(2.0) - (1.214 - 0.1255 + 0.1095 / 16.0)).abs() < 1e-12);
 }
 
-/// The wedge sections take the pressures of the exact oblique shock and Prandtl-Meyer expansion (`bowshock_reference::fin_wave::exact_wedge_wave_drag`), which are Ackeret's wave
+/// The wedge sections take the pressures of the exact oblique shock and Prandtl-Meyer expansion (`bowshock_gasdynamics::fin_wave::exact_wedge_wave_drag`), which are Ackeret's wave
 /// drag to a percent for the thin wedges of this fin (the bound of a steep one is `a_steeply_bevelled_fin_is_not_charged_the_linear_theorys_wave_drag`); the biconvex section keeps Ackeret's.
 #[test]
 fn sharp_fin_sections_add_ackeret_wave_drag_above_mach_one() {
@@ -587,8 +587,8 @@ fn a_steeply_bevelled_fin_is_not_charged_the_linear_theorys_wave_drag() {
         // the section with the wedges as long as possible is the thin one; friction is the same, so the difference of the two is the difference of their wave drags
         let steep = fins_cd(0.01, m) - fins_cd(0.5, m);
         let cap = tau
-            * (bowshock_reference::fin_wave::wedge_compression_cp(m, std::f64::consts::FRAC_PI_2)
-                - bowshock_reference::fin_wave::wedge_expansion_cp(m, std::f64::consts::FRAC_PI_2))
+            * (bowshock_gasdynamics::fin_wave::wedge_compression_cp(m, std::f64::consts::FRAC_PI_2)
+                - bowshock_gasdynamics::fin_wave::wedge_expansion_cp(m, std::f64::consts::FRAC_PI_2))
             * calc.n
             * calc.area
             / v.reference_area();
@@ -658,7 +658,7 @@ fn the_chord_roughness_limit_is_larger_than_the_rocket_length_one() {
 
 #[test]
 fn blunt_trailing_edges_carry_hoerners_subsonic_and_loves_supersonic_base_drag() {
-    use bowshock_reference::blunt_trailing_edge::{subsonic_base_drag, supersonic_base_drag};
+    use bowshock_gasdynamics::blunt_trailing_edge::{subsonic_base_drag, supersonic_base_drag};
     // square minus rounded fins (same friction, same planform): (stag - round) cos^2 a_edge + (1 - 1/2) base a_edge,
     // the leading edge at the Mach number normal to it
     let nu = 1.46e-5;
@@ -686,7 +686,7 @@ fn blunt_trailing_edges_carry_hoerners_subsonic_and_loves_supersonic_base_drag()
 /// swept as far as its leading edge (a parallelogram) keeps the transonic ramp, and an unswept one all of it.
 #[test]
 fn a_swept_fin_behind_the_mach_cone_carries_a_fraction_of_the_wedge_plateau() {
-    use bowshock_reference::fin_wave::{exact_wedge_wave_drag, transonic_ramp};
+    use bowshock_gasdynamics::fin_wave::{exact_wedge_wave_drag, transonic_ramp};
     let m = 2.0;
     let fraction = |root: f64, tip: f64, span: f64, sweep: f64| {
         let mut v = typical();
@@ -713,7 +713,7 @@ fn a_swept_fin_behind_the_mach_cone_carries_a_fraction_of_the_wedge_plateau() {
 
 #[test]
 fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
-    use bowshock_reference::blunt_trailing_edge::supersonic_base_drag;
+    use bowshock_gasdynamics::blunt_trailing_edge::supersonic_base_drag;
     let (m, nu) = (2.0, 1.46e-5);
     let (air, calc, a_ref) = fin_drag_of(FinCrossSection::Airfoil, 10e-6, m, false);
     let (ro, _, _) = fin_drag_of(FinCrossSection::Rounded, 10e-6, m, false);
@@ -723,7 +723,7 @@ fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
     let edge = round_edge_cd(m * calc.cos_lead) * calc.cos_lead * calc.cos_lead * a_edge;
     let wave = air - ro + 0.5 * supersonic_base_drag(m) * a_edge + (1.0 - 2.0 * NACA_NOSE_RADIUS * tau) * edge;
     // Hoerner's two-dimensional value times the fraction a swept fin carries (the ramp is one at Mach 2: `fin_wave::swept_wave_fraction`)
-    let fraction = bowshock_reference::fin_wave::swept_wave_fraction(1.0, m, calc.cos_lead, calc.cos_mid);
+    let fraction = bowshock_gasdynamics::fin_wave::swept_wave_fraction(1.0, m, calc.cos_lead, calc.cos_mid);
     assert!(fraction < 1.0, "the typical fin is swept");
     let expected = fraction * 6.0 * tau * tau / (m * m - 1.0f64).sqrt() * calc.n * calc.area / a_ref;
     assert!((wave - expected).abs() <= 1e-12 * expected, "{wave} vs {expected}");
@@ -751,7 +751,7 @@ fn the_airfoil_has_hoerners_k_wave_drag_and_the_plates_have_none() {
 
 #[test]
 fn the_leading_edge_sees_the_normal_mach_number_and_an_airfoil_only_its_nose_circle() {
-    use bowshock_reference::fin_wave::{transonic_ramp, transonic_ramp_start};
+    use bowshock_gasdynamics::fin_wave::{transonic_ramp, transonic_ramp_start};
     // a slab with rounded edges has a leading-edge circle as thick as the fin (half the base drag of its rounded trailing edge is the rest), on the normal Mach number M cos(Lambda)
     for m in [0.4, 0.8] {
         let (dw, calc, a_ref) = fin_drag_of(FinCrossSection::DoubleWedge, 10e-6, m, false);
@@ -1052,11 +1052,11 @@ fn supersonic_margin_shrinks_but_stays_positive() {
 
 /// Exact flat-plate normal-force coefficient `CN = Cp_windward - Cp_leeward` (plate-normal, per unit planform area) at
 /// Mach `mach` and incidence `alpha` (rad): oblique shock on the windward side, Prandtl-Meyer expansion on the leeward
-/// side (the classical relations; `bowshock_reference` supplies the oblique-shock relations and `nu(M)`).
+/// side (the classical relations; `bowshock_gasdynamics` supplies the oblique-shock relations and `nu(M)`).
 fn exact_plate_cn(mach: f64, alpha: f64) -> f64 {
-    use bowshock_reference::shock_expansion::{cp_from_ratio, mach_from_pm, prandtl_meyer};
-    use bowshock_reference::taylor_maccoll::{oblique_deflection, oblique_post_shock};
-    const GAMMA: f64 = 1.4; // the gas constant of bowshock_cfd::gas, which the reference solvers use
+    use bowshock_gasdynamics::shock_expansion::{cp_from_ratio, mach_from_pm, prandtl_meyer};
+    use bowshock_gasdynamics::taylor_maccoll::{oblique_deflection, oblique_post_shock};
+    const GAMMA: f64 = 1.4; // the gas constant of bowshock_cfd::solver::gas, which the reference solvers use
                             // Weak-branch wave angle: first bracket of the deflection curve that crosses `alpha`, then bisection.
     let mu = (1.0 / mach).asin();
     let n = 20_000;
@@ -1126,7 +1126,7 @@ fn supersonic_fin_slope_matches_flat_plate_shock_expansion() {
 /// 1.5 and 0.17 at Mach 2, far beyond the tolerance, so a `K3` without it (Niskanen's eq. 3.44) fails.
 #[test]
 fn supersonic_fin_k3_matches_exact_series() {
-    use bowshock_reference::shock_expansion::{cp_from_ratio, mach_from_pm, prandtl_meyer};
+    use bowshock_gasdynamics::shock_expansion::{cp_from_ratio, mach_from_pm, prandtl_meyer};
     let isentropic_cp = |mach: f64, eta: f64| {
         let m2 = mach_from_pm(prandtl_meyer(mach) - eta); // eta > 0 compresses (Mach falls), eta < 0 expands
         let p_ratio = ((1.0 + 0.2 * mach * mach) / (1.0 + 0.2 * m2 * m2)).powf(3.5);

@@ -6,7 +6,7 @@
 //! the table is the empirical model's. When the engine swap makes one 3D viscous solver do all of it, the strings that say otherwise
 //! are the ones to change here (each constant below says what it claims); nothing else in the app describes the solver.
 
-use bowshock_core as solver;
+use bowshock_cfd as solver;
 use bowshock_model::{CfdLiftTable, CfdTable};
 
 /// Whether the 3D engine (`BOWSHOCK_ENGINE=3d`, [`solver::Engine::Solver3`]) is the one the screens describe. The strings that name the solver are [`Words`]; the

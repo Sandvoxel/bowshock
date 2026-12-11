@@ -1,4 +1,4 @@
-//! The `CFD table` method: the bridge from the document to `bowshock-core`'s solver, the solve itself (off the UI thread, one
+//! The `CFD table` method: the bridge from the document to `bowshock-cfd`'s solver, the solve itself (off the UI thread, one
 //! Mach number at a time; the solver's progress callback gives an [`Event::Iteration`] about ten times a second and a set cancel
 //! flag ends the point in flight within one report, see [`solve`]), the hashes that say whether a stored table still describes the
 //! rocket, and the table's interpolation onto the Mach grid the plots use. What the screen makes of the events is in [`super::solve`]
@@ -8,7 +8,7 @@
 //!
 //! One solve, one job: the drag at zero incidence at each Mach node of the table and, unless the Conditions leave them out, the
 //! normal force and centre of pressure at an angle of attack at the sparser stability nodes ([`lift_nodes`]). Both go through the
-//! one `bowshock_core::Analysis::run` (a node of each kind has its own [`Analysis`](bowshock_core::Analysis): the drag nodes are the
+//! one `bowshock_cfd::Analysis::run` (a node of each kind has its own [`Analysis`](bowshock_cfd::Analysis): the drag nodes are the
 //! viscous axisymmetric solve, the angle nodes the coarse 3D one), the result is one [`CfdTable`](bowshock_model::CfdTable) whose
 //! `lift` part is the angles, and the screen has one action, one progress screen, one cancel and one staleness verdict for it. The
 //! Analyze screen takes what the solve did not give (the margin, CP and `CNα` of a table without angles, the drag change with the
@@ -25,7 +25,7 @@
 //!
 //! # References
 //!
-//! `bowshock-core` and its guide (`guide/src/performance.md` for timings); Menter (1994) for the k-omega SST model it solves.
+//! `bowshock-cfd` and its guide (`guide/src/performance.md` for timings); Menter (1994) for the k-omega SST model it solves.
 
 mod fields;
 mod fresh;

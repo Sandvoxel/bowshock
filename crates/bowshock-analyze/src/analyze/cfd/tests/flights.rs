@@ -10,7 +10,7 @@
 //! * `flight_fixtures_build_and_fly` (CPU, every run) checks that every rocket builds a vehicle, a plan and a flight.
 //! * `flight_validation` (ignored) prints the table. `FLIGHTVAL_SOLVE=1` solves the tables first (GPU; the engine is `BOWSHOCK_ENGINE`: `3d`, or unset for the legacy
 //!   engine) for the rockets of `FLIGHTVAL_CASES` (comma separated ids, default all) and stores them:
-//!   `tools/gpuq/gpuq submit --host any --name flightval -- env BOWSHOCK_ENGINE=3d FLIGHTVAL_SOLVE=1 FLIGHTVAL_OUT=out cargo nextest run --release -p bowshock flight_validation --run-ignored only --no-capture`.
+//!   `gpuq/gpuq submit --host any --name flightval -- env BOWSHOCK_ENGINE=3d FLIGHTVAL_SOLVE=1 FLIGHTVAL_OUT=out cargo nextest run --release -p bowshock flight_validation --run-ignored only --no-capture`.
 //!   Without it the stored tables are flown (seconds, CPU). A queue job sets `FLIGHTVAL_OUT=out` and copies the tables from `~/.cache/bowshock-gpuq/done/<id>/out`.
 //!   A stored table's `other` column (rail buttons and lugs, the build-up's) is re-derived from the fixture when it is loaded (`refresh_other`); the last columns of the printed
 //!   table read the geometric apogee as a barometric altimeter would (`indicated_above_pad`), as all six measured altitudes are barometric.
@@ -585,7 +585,7 @@ fn print_table(fixtures: &[Fixture], db: &MotorDb) {
 /// A rocket with two real diameter steps solved on the GPU by the 3D engine (DESIGN3D item 56, `BOWSHOCK_ENGINE=3d`): the Rabia short-fin-can rocket with a 3.0 in nose behind
 /// which the 3.126 in airframe starts (a shoulder step) and with its 3.19 in fin can stepping out abruptly 6 in (2 calibres) ahead of the fin root instead of the conical shoulder
 /// 1 in ahead of it. Prints the table and the point qualities; every point must have settled or converged, none failed.
-/// `tools/gpuq/gpuq submit --host any --name stepped -- env BOWSHOCK_ENGINE=3d cargo nextest run --release -p bowshock stepped_rocket_solves_and_settles --run-ignored only --no-capture`.
+/// `gpuq/gpuq submit --host any --name stepped -- env BOWSHOCK_ENGINE=3d cargo nextest run --release -p bowshock stepped_rocket_solves_and_settles --run-ignored only --no-capture`.
 #[test]
 #[ignore = "BOWSHOCK_ENGINE=3d: solves a stepped rocket's table and angles on the GPU"]
 fn stepped_rocket_solves_and_settles() {

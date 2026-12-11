@@ -1,34 +1,47 @@
-# bowshock-cfd — axisymmetric Euler / RANS solver (f64 CPU reference, Luma GPU port)
+# bowshock-cfd — rocket drag from CFD: axisymmetric / 3D Euler and RANS solver (f64 CPU reference, Luma GPU port)
 
-Pure-Rust (f64, `rayon` for data-parallel loops) solver of the axisymmetric Euler and Reynolds-averaged Navier-Stokes (k-omega SST)
-equations, plus the same solver on the GPU behind the cargo feature `gpu` (on by default; `bowshock_cfd::gpu`, see "GPU solver" below).
-Kernels are plain per-face / per-cell functions of their inputs with no hidden state, so they port 1:1 to array operations.
+One crate holds all of Bowshock's CFD code. Pure-Rust (f64, `rayon` for data-parallel loops) solver of the compressible Euler and
+Reynolds-averaged Navier-Stokes (k-omega SST) equations, plus the same solver on the GPU behind the cargo feature `gpu`
+(`bowshock_cfd::solver::gpu`, see "GPU solver" below). Kernels are plain per-face / per-cell functions of their inputs with no hidden
+state, so they port 1:1 to array operations. On top of the solver sits the rocket layer (the crate root: `BodySpec`, `FinSpec`,
+`Analysis`, `Polar`, the meshing and run engine), validation cases, and the remote worker.
+
+| Cargo feature | On by default | What it adds |
+| --- | --- | --- |
+| `gpu` | yes | the Luma GPU solver (`solver::gpu`) and the GPU backend of `Analysis` |
+| `validation` | yes | `bowshock_cfd::cases` (and `gpu_cases` with `gpu`), the validation examples and the tests that use them |
+| `serde` | no | `Serialize` / `Deserialize` of the specs, conditions and results |
+| `remote` | no | `bowshock_cfd::remote`: solves on another machine over ssh, its self-provisioning, and the `bowshock-worker` binary (needs `gpu`, `remote`, `serde`) |
+
+Workspace users depend on it with `default-features = false`, which brings no GPU stack and no validation code.
 
 ```
 Cargo.toml                 workspace
 crates/bowshock/            desktop app
-crates/bowshock-core/       user-facing library (facade over the solver)
-  crates/bowshock-cfd/src/gas.rs         ideal gas, prim<->cons, physical flux, reflection
-  crates/bowshock-cfd/src/flux.rs        limiters (minmod, van Albada), MUSCL reconstruct, HLLC, Rusanov, shock sensor/blend   <- face kernels
-  crates/bowshock-cfd/src/grid.rs        structured grid metrics + algebraic cone grid
-  crates/bowshock-cfd/src/solver.rs      BCs/ghost cells, face flux pass, cell residual+dt pass, SSP-RK3
-  crates/bowshock-cfd/src/bc.rs          characteristic (Riemann-invariant) far-field + static-pressure outflow ghost states   <- BC kernels
-  crates/bowshock-cfd/src/implicit.rs    line-implicit (block-tridiagonal, approximate-factorization) pseudo-time scheme, Jacobians, ghost-state linearisation   <- convergence kernels
-  crates/bowshock-cfd/src/multigrid.rs   FAS multigrid (measured, not selected: see "Subsonic")
-  crates/bowshock-reference/src/taylor_maccoll.rs   oblique shock + Taylor-Maccoll (RK4) reference
-  crates/bowshock-reference/src/shock_expansion.rs  tangent-ogive geometry, tangent-cone and shock-expansion theory
-  crates/bowshock-reference/src/potential.rs   incompressible axisymmetric potential flow (axial source method) + Goethert rule: independent subsonic reference
-  crates/bowshock-cases/src/cone.rs        cone case set-up and post-processing
-  crates/bowshock-cases/src/ogive.rs       ogive-cylinder grid, case runner, wall post-processing, Perkins-Jorgensen data
-  crates/bowshock-cases/src/body_grid.rs   large-domain stretched grid for nose-cylinder bodies (ogive, cone, power/parabolic/Haack noses)
-  crates/bowshock-cases/src/transonic.rs   `transonic_case`, Stoney (RM L53K17) and Czarnecki-Monta (TN D-3516) data
-  crates/bowshock-cases/src/subsonic.rs    subsonic case runner (sting / flat base + wake), drag breakdown, NASA TM X-2439 data
-  crates/bowshock-cases/examples/diag.rs   convergence diagnostics (per-cell residual map -> out/diag/)
-  crates/bowshock-validate/src/bin/cone.rs      validation driver
-  crates/bowshock-validate/src/bin/ogive.rs     ogive validation driver -> out/ogive/
-  crates/bowshock-validate/src/bin/transonic.rs   transonic Mach sweep driver -> out/transonic/
-  crates/bowshock-validate/src/bin/subsonic.rs    subsonic Mach sweep, TM X-2439 validation, low-Mach study -> out/subsonic/
-  out/                       CSV output of `cone`
+crates/bowshock-gasdynamics/   analytic gas dynamics (Taylor-Maccoll cones, shock-expansion, potential flow): a separate small crate
+  src/taylor_maccoll.rs   oblique shock + Taylor-Maccoll (RK4) reference
+  src/shock_expansion.rs  tangent-ogive geometry, tangent-cone and shock-expansion theory
+  src/potential.rs        incompressible axisymmetric potential flow (axial source method) + Goethert rule: independent subsonic reference
+crates/bowshock-cfd/
+  src/lib.rs, spec.rs, analysis.rs, engine/, field*.rs, ...   the rocket layer (`bowshock_cfd::Analysis`, ...)
+  src/solver/             the solver (`bowshock_cfd::solver::*`)
+    gas.rs         ideal gas, prim<->cons, physical flux, reflection
+    flux.rs        limiters (minmod, van Albada), MUSCL reconstruct, HLLC, Rusanov, shock sensor/blend   <- face kernels
+    grid.rs        structured grid metrics + algebraic cone grid
+    solver.rs      BCs/ghost cells, face flux pass, cell residual+dt pass, SSP-RK3
+    bc.rs          characteristic (Riemann-invariant) far-field + static-pressure outflow ghost states   <- BC kernels
+    implicit.rs    line-implicit (block-tridiagonal, approximate-factorization) pseudo-time scheme, Jacobians, ghost-state linearisation
+    multigrid.rs   FAS multigrid (measured, not selected: see "Subsonic")
+    gpu/           the GPU port (feature `gpu`)
+  src/cases/       (feature `validation`) cone, ogive, transonic, subsonic, wedge case set-up and post-processing
+  src/gpu_cases/   (features `validation`, `gpu`) GPU runners of the cases, side by side with the CPU runs
+  src/remote/      (feature `remote`) wire protocol, client, provisioning, worker serve loop, source set
+  src/bin/bowshock-worker.rs   the process started on the remote machine
+  build.rs         embeds the worker source set (only with `remote`)
+  examples/        validation drivers (`cone`, `ogive`, `transonic`, `subsonic`, `*_gpu`), benchmarks, the rocket-layer examples
+  tests/           the gates (CPU and GPU), `required-features` in Cargo.toml
+  fixtures/        reference data used by the tests
+  out/             CSV output of the drivers (workspace root)
 ```
 
 ## Equations
@@ -118,15 +131,15 @@ Reference values, verified against independent sources:
 
 ```
 cargo test --release                        # unit tests (incl. a ~5 s convergence regression, BC / grid / transonic smoke tests)
-cargo run --release --bin cone              # M=2, 10° and 15°, grids 100x50, 200x100, 400x200 (≈2 min per limiter)
-cargo run --release --bin cone -- --quick   # skip the 400x200 grid
-cargo run --release --bin cone -- --limiter vanalbada [--mach 2.5]
-cargo run --release -p bowshock-cases --example diag -- 10 200 100 minmod 8000   # residual map -> out/diag/
-cargo run --release --bin ogive -- --sweep  # ogive-cylinder validation M=1.98 (+ Mach sweep), ≈7 min; --quick skips the fine grid
-cargo run --release --bin transonic -- --body ogive --level 1   # transonic Mach sweep 0.7 – 1.5 -> out/transonic/ (see "Transonic")
-cargo run --release --bin subsonic -- --quick            # M = 0.1 ... 0.8, base on/off, level 0 -> out/subsonic/ (see "Subsonic")
-cargo run --release --bin subsonic -- --validate         # NASA TM X-2439 bodies at M = 0.404 / 0.608 / 0.831
-cargo run --release --bin subsonic -- --lowmach-study    # low-Mach correction on/off vs potential flow, M = 0.1 ... 0.5
+cargo run --release -p bowshock-cfd --example cone              # M=2, 10° and 15°, grids 100x50, 200x100, 400x200 (≈2 min per limiter)
+cargo run --release -p bowshock-cfd --example cone -- --quick   # skip the 400x200 grid
+cargo run --release -p bowshock-cfd --example cone -- --limiter vanalbada [--mach 2.5]
+cargo run --release -p bowshock-cfd --example diag -- 10 200 100 minmod 8000   # residual map -> out/diag/
+cargo run --release -p bowshock-cfd --example ogive -- --sweep  # ogive-cylinder validation M=1.98 (+ Mach sweep), ≈7 min; --quick skips the fine grid
+cargo run --release -p bowshock-cfd --example transonic -- --body ogive --level 1   # transonic Mach sweep 0.7 – 1.5 -> out/transonic/ (see "Transonic")
+cargo run --release -p bowshock-cfd --example subsonic -- --quick            # M = 0.1 ... 0.8, base on/off, level 0 -> out/subsonic/ (see "Subsonic")
+cargo run --release -p bowshock-cfd --example subsonic -- --validate         # NASA TM X-2439 bodies at M = 0.404 / 0.608 / 0.831
+cargo run --release -p bowshock-cfd --example subsonic -- --lowmach-study    # low-Mach correction on/off vs potential flow, M = 0.1 ... 0.5
 ```
 
 CSV files go to `out/`: `cp_<angle>deg_<ni>x<nj>_<limiter>.csv` (x/L, p/p∞, Cp from the wall-extrapolated
@@ -386,7 +399,7 @@ Levels 0/1/2 = 144×70 / 288×140 / 576×280 cells.
 exercised by the characteristic BC. The forebody CD is reported referenced to the base area, `CD = ∫₀¹ Cp d(r²/R²)` over the nose (extrapolated-wall Cp; the first-cell variant is also in the CSV).
 Limitation: MUSCL slopes are limited in index space (they ignore the stretching); growth ratios are 1.08 / 1.04 / 1.02 radially and 1.25 / 1.12 / 1.06 upstream of the tip for levels 0/1/2.
 
-### Case runner and convergence (`bowshock_core::run::run_on`, `stop_reason`)
+### Case runner and convergence (`bowshock_cfd::run::run_on`, `stop_reason`)
 
 Same scheme as before (HLLC/Rusanov blend, minmod, SSP-RK3, local dt, CFL 0.5, 300 first-order iterations on a cold start). Stop rule: density-residual drop of 6 orders (from the peak after iteration 20), **or**
 (every 500 iterations, from iteration 4000) forebody CD varied by < 2e-4 over the last 2000 iterations once the residual has dropped ≥ 2 orders ("CD stationary"). `--warm` starts every Mach number from the
@@ -507,9 +520,9 @@ but needs 44 000 – 60 000 iterations. For M ≥ 1.0 the warm and cold L1 CD ag
 ### Reproduce
 
 ```
-cargo run --release --bin transonic -- --body ogive --level 1            # Cp vs TN D-3516 (M = 0.7 … 1.5), tables_ogive_L1.md, ≈ 10 min
-cargo run --release --bin transonic -- --body karman --level 1           # CD vs Stoney (Von Kármán), ≈ 20 min;  --body cone|parabola|sqrt|lvhaack likewise
-cargo run --release --bin transonic -- --quick                            # cone, level 0, ≈ 2 min;  --level 2 --mach 0.9,1.0,1.05,1.2 for the fine grid;  --warm, --domain n, --outflow pressure
+cargo run --release -p bowshock-cfd --example transonic -- --body ogive --level 1            # Cp vs TN D-3516 (M = 0.7 … 1.5), tables_ogive_L1.md, ≈ 10 min
+cargo run --release -p bowshock-cfd --example transonic -- --body karman --level 1           # CD vs Stoney (Von Kármán), ≈ 20 min;  --body cone|parabola|sqrt|lvhaack likewise
+cargo run --release -p bowshock-cfd --example transonic -- --quick                            # cone, level 0, ≈ 2 min;  --level 2 --mach 0.9,1.0,1.05,1.2 for the fine grid;  --warm, --domain n, --outflow pressure
 ```
 
 ### Still open
@@ -556,7 +569,7 @@ GPU vs CPU: max |ΔCp| (wall) ≤ 4.5e-6 on 15 of 16 rows. M 0.8 base-on reaches
 ### Base drag: Euler wake vs modelled
 
 * The inviscid (Euler) wake has no viscous mixing layer, so its base pressure is not physical: Cp_b stays slightly negative (-0.0092 at M 0.1 to -0.0450 at M 0.8), and CD base (Euler) is not monotone in M (0.02438 at M 0.3, 0.01981 at M 0.4, 0.05220 at M 0.5, 0.03320 at M 0.6) because the wake does not settle (see the convergence column above).
-* Modelled base drag: `bowshock_reference::base_drag::base_drag_coefficient(M)` = 0.12 + 0.13 M² for M < 1, 0.25 / M for M ≥ 1, referenced to the base area. Source: S. Niskanen, M.Sc. thesis (2009), eq. 3.94, after Fleeman, *Tactical Missile Design*.
+* Modelled base drag: `bowshock_gasdynamics::base_drag::base_drag_coefficient(M)` = 0.12 + 0.13 M² for M < 1, 0.25 / M for M ≥ 1, referenced to the base area. Source: S. Niskanen, M.Sc. thesis (2009), eq. 3.94, after Fleeman, *Tactical Missile Design*.
 * It is scaled by (r_b / R)² to the reference area; 0 without base; NaN (printed `-`) for sting-mounted bases (the TM X-2439 configurations below), because it is a free-flight correlation. It is reported next to, not instead of, the Euler values (`PointResult::cd_base_model`, `cd_total_model`). Here the full disc gives r_b = R, so `CD base corr.` = 0.12 + 0.13 M² (M 0.5: 0.15250).
 
 ### Validation: NASA TM X-2439 (Fox 1971), sting-mounted nose-cylinder-boattail bodies, level 1
@@ -600,25 +613,25 @@ crates/bowshock-cfd/src/gpu/
   turbulence.rs     the Menter SST (2003) k-omega update and its two scalar line solves
   control.rs        run control: `set_config` (a sweep point), `base_cells`, accessors
 crates/bowshock-cfd/ISSUES.md   issue list (Luma and this crate)
-crates/bowshock-validate/examples/bench.rs, bench_viscous.rs, eval_loop.rs, luma_issues.rs      speed tables (inviscid, viscous), where the `eval` loop spends its time, what still applies of the Luma issues
-crates/bowshock-gpu-cases/
+crates/bowshock-cfd/examples/bench.rs, bench_viscous.rs, eval_loop.rs, luma_issues.rs      speed tables (inviscid, viscous), where the `eval` loop spends its time, what still applies of the Luma issues
+crates/bowshock_cfd::gpu_cases/
   src/{cone,ogive,run}.rs     CPU / GPU runners of the validation cases with identical stopping criteria, comparison metrics
   tests/explicit.rs           explicit scheme vs the CPU, every `Staging` and both precisions; free-stream preservation, large grid, six orders, ogive wall Cp
   tests/implicit.rs           line-implicit scheme vs the CPU (sting, base block, Fox body), options of `ImplicitParams`, loop forms
   tests/loops.rs              the three loop forms compute the same iteration; threads on `default_context()`
-  tests/runs.rs               whole runs through `bowshock_core::gpu::GpuRunner` vs `bowshock_core::run::run_on` (transonic, subsonic, warm start, converged implicit)
+  tests/runs.rs               whole runs through `bowshock_cfd::gpu::GpuRunner` vs `bowshock_cfd::run::run_on` (transonic, subsonic, warm start, converged implicit)
   tests/viscous.rs            laminar plate G1, SST plate G2, G3 body (solid block) vs the CPU, explicit and implicit, stagings, converged G3 drag
-crates/bowshock-core/src/gpu.rs           `GpuRunner`: the GPU run of a `bowshock_core::case::Case`, same stop rules and post-processing as the CPU runner
+crates/bowshock-cfd/src/gpu.rs           `GpuRunner`: the GPU run of a `bowshock_cfd::case::Case`, same stop rules and post-processing as the CPU runner
 ```
 
 ```text
-cargo test --release -p bowshock-gpu-cases                       # accuracy vs the CPU solver, loop forms agree, whole runs
-cargo run --release -p bowshock-validate --example bench [-- --quick]  # speed tables (--quick skips 400x200; --profile-only, --staging Fusion|Lines|Fluxes|Split)
-cargo run --release -p bowshock-validate --example bench_viscous       # the viscous implicit scheme on the G3 body (--laminar, --levels 0,1, --staging ..)
-cargo run --release -p bowshock-validate --example bench -- --implicit # the line-implicit scheme only (--no-implicit skips it in the default run); LUMA_TRIDIAGONAL=thomas|cyclic
-cargo run --release -p bowshock-validate --example eval_loop           # where the time of the `eval` loop form goes
-cargo run --release -p bowshock-validate --example luma_issues         # what still applies of the Luma problems below
-cargo run --release --bin cone_gpu | ogive_gpu | transonic_gpu | subsonic_gpu    # validation + benchmark drivers (bowshock-validate; CSV in out/gpu*/)
+cargo test --release -p bowshock-cfd                       # accuracy vs the CPU solver, loop forms agree, whole runs
+cargo run --release -p bowshock-cfd --example bench [-- --quick]  # speed tables (--quick skips 400x200; --profile-only, --staging Fusion|Lines|Fluxes|Split)
+cargo run --release -p bowshock-cfd --example bench_viscous       # the viscous implicit scheme on the G3 body (--laminar, --levels 0,1, --staging ..)
+cargo run --release -p bowshock-cfd --example bench -- --implicit # the line-implicit scheme only (--no-implicit skips it in the default run); LUMA_TRIDIAGONAL=thomas|cyclic
+cargo run --release -p bowshock-cfd --example eval_loop           # where the time of the `eval` loop form goes
+cargo run --release -p bowshock-cfd --example luma_issues         # what still applies of the Luma problems below
+cargo run --release -p bowshock-cfd --example cone_gpu | ogive_gpu | transonic_gpu | subsonic_gpu    # validation + benchmark drivers (bowshock-cfd examples; CSV in out/gpu*/)
 ```
 
 ## API
@@ -635,7 +648,7 @@ let u = gpu.state_f64()?;       // conserved state as f64;  `base_cells()`: the 
 
 `Precision::F32` is `f32s::LazySolver` (`Array<f32>` everywhere), `Precision::Extended` is `df32s::LazySolver` (state, residual and time step in
 double-float `Array<Df32>`). Supported: `Scheme::Explicit` and `Scheme::Implicit`, with or without a solid block, low-Mach correction, and the viscous terms
-(laminar or Menter SST) of `bowshock_cfd::viscous` / `turbulence`. Not supported: the multigrid and smoothed schemes (`Unsupported`). `bowshock_core::gpu::GpuRunner` (facade) is the runner of a
+(laminar or Menter SST) of `bowshock_cfd::viscous` / `turbulence`. Not supported: the multigrid and smoothed schemes (`Unsupported`). `bowshock_cfd::gpu::GpuRunner` (facade) is the runner of a
 `Case`, Euler or RANS: `Backend::Auto` uses it when `luma::default_context()` opens a real GPU (a software Vulkan device counts as none).
 
 The `LazySolver`s are also public (`bowshock_cfd::gpu::{f32s, df32s}::LazySolver`) for the benchmarks and the tests that vary the `Staging` or the loop form
@@ -667,7 +680,7 @@ run after `set_config` with another free stream traces (and, if Luma's program c
   ghost-mirror geometry, the viscous face fluxes, the hoop stress, the diffusive time step and the `2 lam I` of the implicit operator).
   `src/gpu/turbulence.rs`: the Menter SST (2003) update (`bowshock_cfd::turbulence`): gradients, blending functions, face data, residual and line
   coefficients, the two scalar line solves (`solve_tridiagonal`), the clipped update and the eddy viscosity.
-* Tests: `crates/bowshock-gpu-cases/tests/`; examples: `crates/bowshock-validate/examples/`.
+* Tests: `crates/bowshock-cfd/tests/`; examples: `crates/bowshock-cfd/examples/`.
 
 The math reads like the CPU code, expression by expression (`body.rs`, HLLC star state; `c(x)` is the constant `x` rounded to the
 element type, `&` borrows an array):
@@ -706,12 +719,12 @@ as the first-order reconstruction, `rho` of the Riemann ghost state, ...) are `.
 
 ## Accuracy
 
-Tests in `crates/bowshock-gpu-cases/tests/explicit.rs` (`cone_state_after_20_iterations_matches_cpu`: 40x20 cone grid, M = 2, 15 degree cone, minmod and van
+Tests in `crates/bowshock-cfd/tests/explicit.rs` (`cone_state_after_20_iterations_matches_cpu`: 40x20 cone grid, M = 2, 15 degree cone, minmod and van
 Albada; `characteristic_far_field_matches_cpu_on_a_perturbed_state`: far-field box, M = 0.9 and 1.3, characteristic and fixed-pressure outflow;
 `transonic_state_after_20_iterations_matches_cpu`: ogive-cylinder 144x70, M = 0.9; `low_mach_correction_matches_cpu`: the box at M = 0.3;
 `base_block_explicit_state_matches_cpu`: base and Fox grids with the solid block): CPU and GPU solver start from the same state, run 20 iterations (the
 first 5 first order), and are compared by `max |dU|/(1+|U|)` (state) and `max |r_gpu - r_cpu| / r_cpu` over the 20 residual-history values.
-`cargo test --release -p bowshock-gpu-cases -- --nocapture` prints every row for all four stagings (default staging below; the other stagings give the same
+`cargo test --release -p bowshock-cfd -- --nocapture` prints every row for all four stagings (default staging below; the other stagings give the same
 numbers up to a few percent of the f32 rows).
 
 | case | f32 state / residual | df32 state / residual |
@@ -767,7 +780,7 @@ scales the update by 1e-7, it does not enter `R`. The options of `ImplicitParams
 history, which has dropped to 2.5e-3 of its start, 5e-4), each against the CPU run with the same parameters. The three loop forms give identical states and
 histories in both precisions: the line solves are traced and replayed like any other kernel.
 
-Converged states (`implicit_scheme_converged_state_matches_cpu` in `tests/runs.rs`, double-float, `GpuRunner` and `bowshock_core::run::run_on` to 5 orders of
+Converged states (`implicit_scheme_converged_state_matches_cpu` in `tests/runs.rs`, double-float, `GpuRunner` and `bowshock_cfd::run::run_on` to 5 orders of
 density-residual drop): M = 0.3 and 0.6 agree in iteration count (484 / 484 and 377 / 377 in the first measurement of this solver) and field
 (`max abs(p - p_cpu) / p_inf` 1.3e-8 and 1.6e-7).
 
@@ -794,9 +807,9 @@ implicit df32 rows are 1e-7, not 1e-14: the f32 left-hand side steers the update
 [INFERENCE: not isolated]) amplify its 1e-7 error more than the inviscid grids do (3e-9). `converged_body_total_drag_matches_cpu` (`#[ignore]`: the CPU's stop rule
 `CD stationary` after 4000 iterations, 4.1 orders; the GPU solver runs the same 4000 iterations from the free stream in 3.3 s (f32) / 4.0 s (df32), the CPU about 27 s):
 total CD 0.21300 on all three (f32 +0.001 %, df32 -0.000 %), `cd_friction` 0.09003, `cd_base` 0.12257, `cp_base` -0.1226, `y+` max 0.648, each equal to the printed digits;
-through the facade (`crates/bowshock-core/tests/viscous.rs::g3_gpu_matches_cpu`, `Analysis` on `Backend::Cpu` and `Backend::Gpu`) the same numbers.
+through the facade (`crates/bowshock-cfd/tests/viscous.rs::g3_gpu_matches_cpu`, `Analysis` on `Backend::Cpu` and `Backend::Gpu`) the same numbers.
 
-**Wall roughness** (`Viscous::roughness` = equivalent sand grain `ks` in nose diameters, `0` = smooth, bit-identical to before): the cells above the rough wall (the body surface; the base wall and the sting stay smooth) take the Aupoix (2015) "Colebrook" wall state `aupoix_wall(nu, |u_c|, d, ks)` (`turbulence.rs`, mirrored in `src/gpu/turbulence.rs`): `k_w = k_w+ u_tau^2`, `omega_w = min(omega_w+ u_tau^2 / nu, 60 nu / (0.075 d^2))`, `nu_t,w = min(k_w / omega_w, 1e5 nu)`, with `u_tau^2 = (nu + nu_t,w) |u_c| / d` found by 16 fixed-point iterations per cell. The `k` / `omega` ghosts are `2 k_w - k_c`, `2 omega_w - omega_c`, the face eddy viscosity of a no-slip face is `mu_t,w = rho nu_t,w` (`Solver::rough_wall`, read by `viscous::face_mu`; on the GPU `VFlow::rough`), so the discrete wall shear is `(mu + mu_t,w) u_c / d` (also in `bowshock_core::engine::run::friction`). The roughness is phased in over the first 8 wall cells (`ks min(1, (i + 1 - wall_i_start) / 8)`). Three things were needed for the solver to converge with it (found on the G2r plate and the ogive-cylinder at Coarse, Mach 0.3-3, 60 um, `ks / d` 6e-4): (1) 4 fixed-point iterations leave the start error of `u_tau^2` (up to `1 + nu_t,w / nu`) unresolved and the plate's residual stuck at 0.5-1 (5 or more converge); (2) on the base wall (cells 1.5e-2 thick against `ks`) the smooth `omega_w` bound is active, `nu_t,w ~ u_tau^2` and the iteration diverges (`mu_t,w / mu` 1e31 in the first step): the rough state is for the body surface only and `nu_t,w` is capped; (3) a roughness that starts as a step at the wall start feeds `k_w` with the low rough `omega_w` into the slip cells ahead of it (a column of `mu_t / mu` 15-45 against 3 smooth) and that column oscillates with period 2 at M 0.9-1.3 (80 000 iterations, stalled): ramps of 2 and 3 cells still do, 4 and 16 do not. Not the cause (tested): lagging the wall state (0.2 under-relaxation), under-relaxing `mu_t`, `lam` x2, the implicit operators (all of them already read the face `mu_t,w`). G2r (`sst_rough_flat_plate_cf`, ignored, G2 plate with `ks = 1e-3 x`, `x = 0.97`; the residual drops 4 orders in 350 iterations): local `cf` 5.409e-3, `ks+` 250, against Mills & Hang (1983) `(3.476 + 0.707 ln(x / ks))^-2.46` = 5.398e-3 (+0.2 %; Schlichting's fully rough formula, 6.272e-3, reads 14 % higher). Transitional trend of `cf(0.97)` (smooth 2.617e-3, `sst_rough_flat_plate_trend`, ignored): `ks/x` 1e-5 (`ks+` 1.8) 2.830e-3, 1e-4 (`ks+` 20.3, `k_w+` 0.36, `omega_w+` 4.73, `nu_t,w/nu` 0.075) 3.553e-3. GPU body check (Coarse ogive-cylinder + transition, `Backend::Gpu`, 60 um): all 13 Mach numbers 0.3-3 end `Stationary` in 4000-10 000 iterations (smooth 4000-5000, 14 050 at M 3), total CD 0.193 (M 0.8) / 0.288 (M 2.3) against 0.142 / 0.258 smooth (friction 0.089 -> 0.139 and 0.057 -> 0.090, base 0.0228 -> 0.0226 and 0.0798 -> 0.0755). The GPU port is checked against the CPU on the rough plate by `sst_rough_plate_state_matches_cpu_{f32,df32}` (same tolerances as the smooth plate; df32 state max 1.7e-7, f32 3.0e-5).
+**Wall roughness** (`Viscous::roughness` = equivalent sand grain `ks` in nose diameters, `0` = smooth, bit-identical to before): the cells above the rough wall (the body surface; the base wall and the sting stay smooth) take the Aupoix (2015) "Colebrook" wall state `aupoix_wall(nu, |u_c|, d, ks)` (`turbulence.rs`, mirrored in `src/gpu/turbulence.rs`): `k_w = k_w+ u_tau^2`, `omega_w = min(omega_w+ u_tau^2 / nu, 60 nu / (0.075 d^2))`, `nu_t,w = min(k_w / omega_w, 1e5 nu)`, with `u_tau^2 = (nu + nu_t,w) |u_c| / d` found by 16 fixed-point iterations per cell. The `k` / `omega` ghosts are `2 k_w - k_c`, `2 omega_w - omega_c`, the face eddy viscosity of a no-slip face is `mu_t,w = rho nu_t,w` (`Solver::rough_wall`, read by `viscous::face_mu`; on the GPU `VFlow::rough`), so the discrete wall shear is `(mu + mu_t,w) u_c / d` (also in `bowshock_cfd::engine::run::friction`). The roughness is phased in over the first 8 wall cells (`ks min(1, (i + 1 - wall_i_start) / 8)`). Three things were needed for the solver to converge with it (found on the G2r plate and the ogive-cylinder at Coarse, Mach 0.3-3, 60 um, `ks / d` 6e-4): (1) 4 fixed-point iterations leave the start error of `u_tau^2` (up to `1 + nu_t,w / nu`) unresolved and the plate's residual stuck at 0.5-1 (5 or more converge); (2) on the base wall (cells 1.5e-2 thick against `ks`) the smooth `omega_w` bound is active, `nu_t,w ~ u_tau^2` and the iteration diverges (`mu_t,w / mu` 1e31 in the first step): the rough state is for the body surface only and `nu_t,w` is capped; (3) a roughness that starts as a step at the wall start feeds `k_w` with the low rough `omega_w` into the slip cells ahead of it (a column of `mu_t / mu` 15-45 against 3 smooth) and that column oscillates with period 2 at M 0.9-1.3 (80 000 iterations, stalled): ramps of 2 and 3 cells still do, 4 and 16 do not. Not the cause (tested): lagging the wall state (0.2 under-relaxation), under-relaxing `mu_t`, `lam` x2, the implicit operators (all of them already read the face `mu_t,w`). G2r (`sst_rough_flat_plate_cf`, ignored, G2 plate with `ks = 1e-3 x`, `x = 0.97`; the residual drops 4 orders in 350 iterations): local `cf` 5.409e-3, `ks+` 250, against Mills & Hang (1983) `(3.476 + 0.707 ln(x / ks))^-2.46` = 5.398e-3 (+0.2 %; Schlichting's fully rough formula, 6.272e-3, reads 14 % higher). Transitional trend of `cf(0.97)` (smooth 2.617e-3, `sst_rough_flat_plate_trend`, ignored): `ks/x` 1e-5 (`ks+` 1.8) 2.830e-3, 1e-4 (`ks+` 20.3, `k_w+` 0.36, `omega_w+` 4.73, `nu_t,w/nu` 0.075) 3.553e-3. GPU body check (Coarse ogive-cylinder + transition, `Backend::Gpu`, 60 um): all 13 Mach numbers 0.3-3 end `Stationary` in 4000-10 000 iterations (smooth 4000-5000, 14 050 at M 3), total CD 0.193 (M 0.8) / 0.288 (M 2.3) against 0.142 / 0.258 smooth (friction 0.089 -> 0.139 and 0.057 -> 0.090, base 0.0228 -> 0.0226 and 0.0798 -> 0.0755). The GPU port is checked against the CPU on the rough plate by `sst_rough_plate_state_matches_cpu_{f32,df32}` (same tolerances as the smooth plate; df32 state max 1.7e-7, f32 3.0e-5).
 
 What is covered: `Scheme::Explicit` and `Scheme::Implicit`, laminar and SST, with and without the solid block. The no-slip walls are those of `bowshock_cfd::viscous::Walls`
 (the domain `jmin` wall from `wall_i_start`, the body surface from `wall_i_start`, every base-wall face, the sting surface), applied at all four mirror sites
@@ -872,7 +885,7 @@ one cell wide and has no nonlinear ghost expression.
 
 ### The eval loop
 
-`LazySolver::run_eval` builds the step in Rust and `eval_all`s it every iteration: 1.7-1.8 ms per iteration at 200x100 with `Fluxes`. `cargo run --release -p bowshock-validate --example eval_loop` splits it up (us per iteration, 200x100):
+`LazySolver::run_eval` builds the step in Rust and `eval_all`s it every iteration: 1.7-1.8 ms per iteration at 200x100 with `Fluxes`. `cargo run --release -p bowshock-cfd --example eval_loop` splits it up (us per iteration, 200x100):
 
 | precision | staging | loop total | build the step (Rust only, nothing evaluated) | rest of the loop (`eval_all`) | launches / step |
 |---|---|---|---|---|---|
@@ -891,7 +904,7 @@ what the 33-45 us per iteration of the tables above are.
 
 ### Line-implicit scheme
 
-`cargo run --release -p bowshock-validate --example bench -- --implicit` (RTX 3090, shared with other jobs): sting case of `subsonic_case`, M = 0.5, tangent
+`cargo run --release -p bowshock-cfd --example bench -- --implicit` (RTX 3090, shared with other jobs): sting case of `subsonic_case`, M = 0.5, tangent
 ogive + 6 d cylinder, grid levels 0 (144x70) and 1 (288x140), `Numerics::subsonic` (van Albada, low-Mach, `Scheme::Implicit`: CFL ramp
 1 -> 30, two defect-correction passes), 200 iterations from the free stream (the first 100 first order, so both limiter phases are
 compiled before the clock), best of 3, microseconds per iteration. CPU = f64 `Solver::step` on 32 rayon threads; lazy `until` = `iterate_until_all` with the residual recorded, `replay` =
@@ -949,7 +962,7 @@ the explicit scheme.
 
 ### Viscous terms and the SST model
 
-`cargo run --release -p bowshock-validate --example bench_viscous [-- --laminar] [--staging ..]` (RTX 3090, shared with other jobs): `Case::viscous` on the G3 body (tangent ogive 0.30 x
+`cargo run --release -p bowshock-cfd --example bench_viscous [-- --laminar] [--staging ..]` (RTX 3090, shared with other jobs): `Case::viscous` on the G3 body (tangent ogive 0.30 x
 0.10 m + 0.60 m tube, ISA 0 m, Mach 0.5, flat base and wake block, `Scheme::Implicit(ImplicitParams::VISCOUS)`, van Albada with the low-Mach correction), grid levels 0
 (156x122) and 1 (312x122), 200 iterations from the free stream (the first 100 first order), best of 3, microseconds per iteration; CPU = `Solver::step` (rayon), lazy `until` /
 `replay` as above. Default staging `Fluxes`. The line-solve stacks are built with `luma::stack_slice`.
@@ -1014,7 +1027,7 @@ workarounds are removed:
 3. **Input-buffer count after an evaluation: fixed** (buffers below a `cache()`d part no longer count toward the limit; the
    input-buffer limit is the device's, up to 256, not 16). The old repro prints 12 launches, or 15 with `s` cached, no cuts.
 4. **Wrong results with several threads on `default_context()`: fixed** (each thread evaluates only its own lazy arrays);
-   `crates/bowshock-gpu-cases/tests/loops.rs::threads_on_the_default_context_agree` runs four threads on it (the other tests keep a `Context::new()` each, for
+   `crates/bowshock-cfd/tests/loops.rs::threads_on_the_default_context_agree` runs four threads on it (the other tests keep a `Context::new()` each, for
    isolation).
 5. **API gaps: closed.** `Array: Clone` (a clone is another handle on the same data: all `dup` uses were shared handles, none needed
    `&a * 1.0`); `Fields` and `iterate_all` / `iterate_until_all` take `Df32` states (no `hi` / `lo` packing, no `pack` / `unpack` of
@@ -1022,7 +1035,7 @@ workarounds are removed:
    `Operand<f64> for f64` scalar on comparisons, `minimum` / `maximum` or `select` (a native `f64` variant would need `Array::full`
    constants; not done, the optional item of the task); the `iterate_until_all` history is `f32`.
 
-What still applies (`cargo run --release -p bowshock-validate --example luma_issues`):
+What still applies (`cargo run --release -p bowshock-cfd --example luma_issues`):
 
 6. **Ghost layers written as region assigns into a lazy padded array cost operations at every reader.** The array is
    `select(region, ghost, old)`; a kernel that reads it at a stencil cell evaluates the ghost expression there, for each of the four
@@ -1063,7 +1076,7 @@ What still applies (`cargo run --release -p bowshock-validate --example luma_iss
   viscous fluxes are slices and arithmetic as predicted; SST needed `tanh` (f32 even in `df32s`: `Array<Df32>` has no `tanh`), `sqrt`, Luma's scalar tridiagonal solves and a
   wall-distance array uploaded from `bowshock_cfd`.
 * **`iterate_until_all` as the run loop.** It already is one here (`LazySolver::run` is one per limiter phase). The convergence rules of
-  `bowshock_core::run::stop_reason` map onto it: `ResidualDrop` = `h["residual"].peak() / h["residual"].last() >= 1e6` (Luma's `peak` is over all steps, the CPU
+  `bowshock_cfd::run::stop_reason` map onto it: `ResidualDrop` = `h["residual"].peak() / h["residual"].last() >= 1e6` (Luma's `peak` is over all steps, the CPU
   rule over steps after 20: use `h.step()` to gate), the monitor "stationary" rules = `window_max(k) - window_min(k) < tol` of a recorded Cd / base-Cp,
   `NonFinite` = `last().le(x).not()`. What does not map: the limiter switch (the traced step is specific to the limiter: one loop per phase, or the CFL ramp as
   a `luma::Scalar`, which changes without recompiling), warm starts across a Mach sweep (the free stream could be `Scalar`s, again no recompile; today a new free
@@ -1075,7 +1088,7 @@ What still applies (`cargo run --release -p bowshock-validate --example luma_iss
 
 The 3D Euler stability solver of the bowshock plan: the finite-volume scheme of the axisymmetric solver on a Cartesian hexahedral grid of the half
 domain around a sting-mounted body with thick fins, f64 on the CPU and the same code in Luma array ops on the GPU (f32 and double-float). It gives
-normal force and centre of pressure at incidence (`bowshock_core::engine::{case3, run3, gpu3}`, `Analysis::run_lift`); the 2D solver stays the drag source.
+normal force and centre of pressure at incidence (`bowshock_cfd::engine::{case3, run3, gpu3}`, `Analysis::run_lift`); the 2D solver stays the drag source.
 
 ```
 crates/bowshock-cfd/src/gas3.rs         Cons3 / Prim3 = [rho, rho u, rho v, rho w, E] / [rho, u, v, w, p], physical flux, reflection, free stream
@@ -1086,7 +1099,7 @@ crates/bowshock-cfd/src/solver3.rs      Solver3: ghost fill, face fluxes, cell r
 crates/bowshock-cfd/src/implicit3.rs    three-factor approximate-factorisation scheme (Scheme3::Implicit), 5x5 Jacobians, block Thomas
 crates/bowshock-cfd/src/gpu/body3.rs    LazySolver3: the explicit scheme in array ops; GpuSolver3 (mod.rs) is the precision-independent handle
 crates/bowshock-cfd/src/gpu/implicit3.rs  the implicit scheme in array ops (5x5 blocks as 25 arrays, `solve_block_tridiagonal_parts::<25, 5>`)
-crates/bowshock-core/src/engine/grid3.rs  the mesher (Grid3Params, Fins3, body_grid3): axisymmetric sting grid revolved, one-cell-thick fin layers
+crates/bowshock-cfd/src/engine/grid3.rs  the mesher (Grid3Params, Fins3, body_grid3): axisymmetric sting grid revolved, one-cell-thick fin layers
 ```
 
 ## Conventions
@@ -1170,7 +1183,7 @@ cell lost its pressure and the run froze with a constant residual), slip wall an
 * `set_config` changes the free stream, CFL, limiter, `first_order_iters`, low-Mach flag and scheme between runs without touching the state or the geometry;
   changing the scheme (or its parameters) restarts the CFL ramp, a change of the free stream does not (`restart_ramp`).
 
-### Accuracy against the f64 `Solver3` (`cargo test --release -p bowshock-gpu-cases --test euler3d -- --nocapture`)
+### Accuracy against the f64 `Solver3` (`cargo test --release -p bowshock-cfd --test euler3d -- --nocapture`)
 
 Tiny ANF-like case (`body_grid3`, 106 x 24 x 8 cells, 2 solid boxes: 10 degree cone-cylinder, four square fins of chord 1 d, span 1 d, thickness 0.08 d, sting
 grid counts `n_up 10, n_nose 16, n_seg [12], n_ext 10, nj 24`), 2 degrees, 30 iterations with the first 5 first order from the free stream. `max |dU| / (1 + |U|)`, the
@@ -1189,7 +1202,7 @@ Every solid-face pattern (one-cell-wide box, two layers with one fluid cell betw
 explicit 1.8e-6 (f32) / 4.4e-14 (df32); implicit with frozen ghost Jacobians (`implicit_bc = false`, steep ramp, 30 iterations) 7.5e-7 / 6.2e-8; the characteristic far field is frozen on both sides, so CPU and GPU use the same operator there. Free-stream preservation on the GPU (perturbed far-field box, M 0.8 at 6 degrees, 5 iterations): explicit 1.7e-7 (f32) /
 9.4e-15 (df32), implicit 3.7e-7 / 1.0e-14.
 
-### Speed (`lift3d --case anf|ogive --level 0|1 --precision f32|df32 --bench N`; `PERF` lines in `perf/ledger.jsonl`)
+### Speed (`lift3d --case anf|ogive --level 0|1 --precision f32|df32 --bench N`; `PERF` lines go to the perf ledger, kept outside this repository)
 
 Implicit step, M 2, 2 degrees, second-order from the first iteration, replay of 200 iterations after 20 warm-up (RTX 3090; the RTX 3080 Laptop numbers are the
 `remote` rows of the ledger):
@@ -1224,8 +1237,8 @@ one f32 step now (3090, 27 launches, 3.13 ms): the six line solves 2.29 ms (73 %
 
 ```
 cargo test --release -p bowshock-cfd --lib          # CPU (solver3, implicit3, grid3, flux3, bc3): grids, kernels, free stream, symmetry, 2D consistency, fin walls
-tools/gpuq/gpuq submit --host local -- cargo test --release -p bowshock-gpu-cases --test euler3d -- --nocapture
-tools/gpuq/gpuq submit --host local -- cargo run --release -p bowshock-validate --example lift3d -- --case anf --level 0 --precision df32 --bench 200
+gpuq/gpuq submit --host local -- cargo test --release -p bowshock-cfd --test euler3d -- --nocapture
+gpuq/gpuq submit --host local -- cargo run --release -p bowshock-cfd --example lift3d -- --case anf --level 0 --precision df32 --bench 200
 ```
 
 ### The S1 topologies on the GPU (stage S2: `gpu/body3.rs`, `gpu/implicit3.rs`, `tests/s2.rs`, `examples/{bench3,cfl_scan,sector_vs_half}.rs`)
@@ -1243,7 +1256,7 @@ The GPU solver mirrors the CPU `Solver3` on the S1 grids (`Grid3`: per-cell part
   the class sums (all faces and the faces up to the base station) as masked reductions, one download of `6 n_classes` numbers every 50 iterations; the stop rule monitors `ca` for the wedge, a sector and a
   half domain at zero incidence. No state download in a run.
 
-Checks (`cargo test --release -p bowshock-gpu-cases --test s2`, through gpuq, `max |dU| / (1 + |U|)` against the f64 `Solver3` on tiny grids, 30 iterations explicit / block, 20 diagonal, targets of
+Checks (`cargo test --release -p bowshock-cfd --test s2`, through gpuq, `max |dU| / (1 + |U|)` against the f64 `Solver3` on tiny grids, 30 iterations explicit / block, 20 diagonal, targets of
 `euler3d.rs`): wedge (M 0.5, 2), base half domain at 2 degrees, sectors N = 4 and 3 (`nk` 6, 7): explicit f32 1.6e-6 - 2.0e-5 / df32 6e-13 - 1e-13 (the one-cell wedge amplifies the f32 round-off, target 5e-5 there),
 block 7.9e-7 - 3.9e-5 / 1.9e-8 - 7.2e-8, diagonal 5.6e-7 - 2.0e-5 / 2.3e-8 - 5.2e-8; the device forces equal the host `wall_forces` (class by class, all faces and cut) to 1e-13 (df32) and 3.8e-5 (f32).
 
@@ -1257,7 +1270,7 @@ block 7.9e-7 - 3.9e-5 / 1.9e-8 - 7.2e-8, diagonal 5.6e-7 - 2.0e-5 / 2.3e-8 - 5.2
 `DiagonalCorrected` is non-finite at iteration 72-88 at every `cfl_max`, on the CPU as on the GPU (ISSUES.md #24); the gates run the wedge with `Block`. `cfl_max` 10 stays the default (above it the transonic M 0.9 point
 does not settle).
 
-**Gates** (`BOWSHOCK_WEDGE_BACKEND=gpu cargo test --release -p bowshock-core --test wedge_gates -- --ignored --nocapture gate_w1 gate_w4`, through gpuq; the runner is `tests/wedge_gates/gpu.rs`): 99 PASS, 4 FAIL.
+**Gates** (`BOWSHOCK_WEDGE_BACKEND=gpu cargo test --release -p bowshock-cfd --test wedge_gates -- --ignored --nocapture gate_w1 gate_w4`, through gpuq; the runner is `tests/wedge_gates/gpu.rs`): 99 PASS, 4 FAIL.
 G-W1: all Euler base cases within 2 % except `table-euler-M0.90` (cd_total 0.17052 against 0.17480, -2.4 %; the CPU wedge gives the same 0.17052 as the GPU) and the M 0.5 cases, which the 2D reference ran to its
 iteration cap and the gate does not gate. G-W4: the four cones, the two ogives, the transonic smoke case and the subsonic base case pass; the two subsonic smoke cases fail only on the name of the stop reason
 (`CdStationary` of the 3D stop rule against the 2D `ResidualDrop`), their numbers pass. The medium cones and the level-1 ogive end on the plateau rule after 8000 iterations at 3-4 orders (their coefficients are within the band).
@@ -1295,7 +1308,7 @@ iterations). cd_total against the 2D table: within 0.32 % at M 0.8, 1, 1.1, 1.3,
 
 Device memory of the sector in f32 with the diagonal scheme against its size (`nk` 6, 18, 36, 72; 147 840 / 443 520 / 887 040 / 1 774 080 cells): 453 / 963 / 1 765 / 3 493 MiB, about 1.96 kB per cell and
 0.18 GB fixed: the Euler step alone needs 2.3 kB per cell with the block scheme and df32 3.0 kB, more than the 0.6-1.0 kB of DESIGN3D E, and a 1.7 M-cell half domain is 3.5 GB before any viscous or SST array.
-`tools/gpuq/gpumem -- CMD` measures any command the same way.
+`gpuq/gpumem -- CMD` measures any command the same way.
 
 ### The 3D viscous kernels on the GPU (stage S5a: `gpu/viscous3.rs`, `tests/s5a_visc.rs`)
 
@@ -1309,7 +1322,7 @@ Port of `viscous3.rs` (read its module header: the ghost in the plane of the fac
   face gradient, the flux `[tau.n, u.tau.n + kappa grad T.n]`), `viscous_residual3`, `diffusion_rates3`, `lambda_pass3` and `wall_tractions3`: the viscous force by wall class `[Fx, Fz, Mz]` as masked
   reductions of the same fluxes the mean flow sees (`-sigma Fv.n[1..4] A` per no-slip face, one download of `3 n_classes` numbers), next to the pressure forces.
 
-Tests (`cargo test --release -p bowshock-gpu-cases --test s5a_visc`, through gpuq): the same padded primitive state, solid mask, symmetry sides, `mu_t` and `mu_t,w` into the CPU `viscous3` and the GPU, every output
+Tests (`cargo test --release -p bowshock-cfd --test s5a_visc`, through gpuq): the same padded primitive state, solid mask, symmetry sides, `mu_t` and `mu_t,w` into the CPU `viscous3` and the GPU, every output
 compared (`max |gpu - cpu| / max |cpu|`) on a skewed box with three solid blocks (one a dead block), the one-cell wedge and the fin sectors N = 4 and 3, laminar and with eddy viscosity, symmetry planes in `k` (and `j`
 on the box): f32 at most 7e-6 (the wedge cell gradient; every other quantity 1e-6 or below), df32 at most 4e-13 (cell gradient, flux, spectral radius, diffusion rate, residual, wall forces).
 

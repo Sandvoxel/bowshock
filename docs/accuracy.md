@@ -105,6 +105,6 @@ How often the measured apogee falls inside the app's uncertainty band, as each s
 
 ```sh
 cargo run --release -p bowshock-sim --example scorecard          # the scorecard: docs/validation.md
-python3 tools/accuracy-tables.py                                         # the tables of this page
-tools/regenerate.sh                                              # everything
+cargo xtask accuracy-tables                                      # the tables of this page
+cargo xtask regenerate                                           # everything
 ```

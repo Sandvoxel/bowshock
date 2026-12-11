@@ -5,7 +5,7 @@
 ## Source
 
 * A. Dupuis, DRDC Valcartier TM 2002-136 (wind tunnel and free flight), and A. Dupuis and W. Hathaway, DREV-TM-9703 (DTIC ADA636861, <https://archive.org/details/DTIC_ADA636861>); the stability points are digitised from Yayla (2021, METU thesis) Figs. 3.10 and 4.4, the subsonic free-flight drag from the replot in Bhagwandin and Sahu, ARL-TR-6725 Fig. 5 (DTIC ADA592550).
-* The numbers are the ones committed in `crates/bowshock-reference/src/anf.rs` (read its module docs for the digitisation, the geometry check and the cold-wall bias); they are copied here, not re-read.
+* The numbers are the ones committed in `crates/bowshock-gasdynamics/src/anf.rs` (read its module docs for the digitisation, the geometry check and the cold-wall bias); they are copied here, not re-read.
 
 ## Quantities
 

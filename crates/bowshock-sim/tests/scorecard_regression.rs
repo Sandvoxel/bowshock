@@ -189,7 +189,7 @@ fn a_canopy_without_a_stated_size_is_unscored() {
 
 #[test]
 fn the_registry_copies_match_the_reference_constants() {
-    use bowshock_reference::{anf, arcas, arcas_stab};
+    use bowshock_gasdynamics::{anf, arcas, arcas_stab};
     let configs = registry::load_all().unwrap();
     let value = |config: &str, q: registry::Quantity, mach: f64, note: &str| {
         let c = configs.iter().find(|c| c.name == config).unwrap_or_else(|| panic!("{config}"));

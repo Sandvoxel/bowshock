@@ -1,7 +1,7 @@
 //! Remote compute as Preferences and the solves both see it: a connection test to another computer's GPU and the words for its
-//! set-up steps, devices and errors (the app side of `bowshock-remote`). The solves' own sessions are Analyze's.
+//! set-up steps, devices and errors (the app side of `bowshock_cfd::remote`). The solves' own sessions are Analyze's.
 
-use bowshock_remote::{DeviceInfo, RemoteError, RemoteHost, SetupStatus};
+use bowshock_cfd::remote::{DeviceInfo, RemoteError, RemoteHost, SetupStatus};
 
 use crate::settings::Host;
 
@@ -53,7 +53,7 @@ pub enum Probe {
 /// Tests the connection to `host`, called `name` (provisioning the worker if need be): blocking; `report` gets each step.
 pub fn test(host: &Host, name: &str, report: impl Fn(Probe)) -> Probe {
     Probe::Done(
-        bowshock_remote::test_connection(&RemoteHost { target: host.target.clone(), port: host.port }, &|s| report(Probe::Status(status_text(&s))))
+        bowshock_cfd::remote::test_connection(&RemoteHost { target: host.target.clone(), port: host.port }, &|s| report(Probe::Status(status_text(&s))))
             .map(|device| device_label(&device))
             .map_err(|e| error_text(name, &e)),
     )

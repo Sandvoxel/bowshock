@@ -2,7 +2,7 @@
 
 Everything below was true at the final commit named in the last section. Numbers come from gpuq jobs whose ids are given; nothing here is estimated unless marked `[INFERENCE]`.
 
-## 1. The facade (`bowshock-core`, `analysis.rs`, `analysis/solver3.rs`)
+## 1. The facade (`bowshock-cfd`, `analysis.rs`, `analysis/solver3.rs`)
 
 * `Analysis::new(&BodySpec)` then builders (`resolution`, `backend`, `fins`, `viscous(FlightConditions)`, `roughness`, `drag_tolerance`, `grid_mach`, `keep_fields`, `warm_start`, `max_iterations`, `on_progress`, `on_field3`) and `run(&[impl Into<Condition>]) -> Polar`.
 * `Condition { mach, alpha_deg }` (`From<f64>` gives zero incidence). Points come back in the order asked. Zero incidence with fins is the sector, with no fins the wedge; an angle of attack is the base-wake half domain.
@@ -15,23 +15,23 @@ Everything below was true at the final commit named in the last section. Numbers
 * Hidden builders: `fin_outline(FinOutline::{Trapezoid, Ellipse, Polygon})` (in `AnalysisSpec`, serde default) and `mesh_check()` (builds the coarse Euler sector; the app calls it per fin set so a mesher refusal becomes the plan's reason text).
 * `Field3` extras from the viscous run: `eddy_ratio` per cell (mu_t/mu), `WallFace.cf` (skin-friction coefficient vector over the free-stream q), CPU from `rans()`/`wall_tractions`, GPU from `turb_state` + `viscous_flux`. Euler: `eddy_ratio` empty, `cf` zero.
 * Backend: `Backend::Auto` tries the GPU and falls back to the CPU with a note; the CPU solves viscous too. A motor request under `Solver3` is `Error::Unsupported` (the jet patch is not done). The facade no longer retries a NonFinite run itself: the CFL controller in the runners does (see section 5).
-* Tests: `crates/bowshock-core/tests/solver3.rs` (facade, viscous CPU wedge/sector/half domain with every `Drag` field finite, outlines, Draft, rollbacks), `tests/wedge_gates/facade.rs` (gates through the facade; `BOWSHOCK_WEDGE_BACKEND=facade BOWSHOCK_FACADE_BACKEND=cpu|gpu`, `BOWSHOCK_FACADE_ONLY=<id>`).
+* Tests: `crates/bowshock-cfd/tests/solver3.rs` (facade, viscous CPU wedge/sector/half domain with every `Drag` field finite, outlines, Draft, rollbacks), `tests/wedge_gates/facade.rs` (gates through the facade; `BOWSHOCK_WEDGE_BACKEND=facade BOWSHOCK_FACADE_BACKEND=cpu|gpu`, `BOWSHOCK_FACADE_ONLY=<id>`).
 
 ## 2. The route and THE FLIP
 
 With `BOWSHOCK_ENGINE=3d` the whole app already runs on the 3D engine. The flip, in order:
 
-1. Preconditions: the GPU fin gates pass; the Jet patch exists (or the app keeps refusing motors under the 3D engine and says so); `Engine::Solver3` has been the one the release gate (`tools/release_gates.sh`) runs.
-2. `Engine::DEFAULT = Engine::Solver3` (`crates/bowshock-core/src/analysis.rs`). This is the only line that flips the default; `from_env` still lets `legacy` through.
+1. Preconditions: the GPU fin gates pass; the Jet patch exists (or the app keeps refusing motors under the 3D engine and says so); `Engine::Solver3` has been the one the release gate (`release_gates.sh`) runs.
+2. `Engine::DEFAULT = Engine::Solver3` (`crates/bowshock-cfd/src/analysis.rs`). This is the only line that flips the default; `from_env` still lets `legacy` through.
 3. App constants (`crates/bowshock/src/analyze/cfd/plan.rs`): `SOLVER_REV_3D = 1001` and `LIFT_REV_3D = 1001` take the place of `SOLVER_REV` / `LIFT_REV`; bump them whenever the numbers change meaning (a table stored before reads as stale).
-4. Then delete the legacy path, in this order: `Words(false)` and the `Words` bool (`cfd/wording.rs`; the guard test lists the words a screen string may not use); `solves_3d()` and `shared_grid()` (`cfd/run.rs`), `FinSpec::validate_for(engine)` (legacy 3..=8 fins, 3D 1..=16), the legacy `SOLVER_REV`/`LIFT_REV`, `fin_outline`'s `three_d()` branches in `cfd/plan.rs`, the 2D axisymmetric solver and its facade route, `flow_view/axi.rs` (the one adapter `field3_from_2d`; nothing else names the 2D `Field`), the 2D snapshots (`FieldRef::from_2d`, `on_field`), `crates/bowshock-core/src/engine` 2D files and `bowshock-cases` 2D builders. The route comment at the top of `analysis.rs` lists what is shared.
+4. Then delete the legacy path, in this order: `Words(false)` and the `Words` bool (`cfd/wording.rs`; the guard test lists the words a screen string may not use); `solves_3d()` and `shared_grid()` (`cfd/run.rs`), `FinSpec::validate_for(engine)` (legacy 3..=8 fins, 3D 1..=16), the legacy `SOLVER_REV`/`LIFT_REV`, `fin_outline`'s `three_d()` branches in `cfd/plan.rs`, the 2D axisymmetric solver and its facade route, `flow_view/axi.rs` (the one adapter `field3_from_2d`; nothing else names the 2D `Field`), the 2D snapshots (`FieldRef::from_2d`, `on_field`), `crates/bowshock-cfd/src/engine` 2D files and `bowshock_cfd::cases` 2D builders. The route comment at the top of `analysis.rs` lists what is shared.
 5. `BOWSHOCK_CFD_RESTRICT=lo,hi` (`analyze/compute.rs`) is a diagnostic hook, keep or delete.
 
 ## 3. Remote protocol 3 and the Luma pin
 
-* `bowshock-remote::proto::PROTOCOL = 3`: the spec carries the engine (an older worker would silently solve with the legacy engine, so it is refused). `AnalysisSpec`, `PolarPoint`/`PointDetail` (`cfl_limit`, `rollbacks`), `Warning` and `CfdPoint` are all serde-additive (`#[serde(default)]`).
+* `bowshock_cfd::remote::proto::PROTOCOL = 3`: the spec carries the engine (an older worker would silently solve with the legacy engine, so it is refused). `AnalysisSpec`, `PolarPoint`/`PointDetail` (`cfl_limit`, `rollbacks`), `Warning` and `CfdPoint` are all serde-additive (`#[serde(default)]`).
 * Workers must be built from the same source key and the same Luma: the workspace pins `luma = { git = "https://github.com/flipnoteman/Luma.git", rev = "5a592c4c53137ff93e4d0437818d47a24c1f3fbc" }` (root `Cargo.toml`). A worker on another Luma revision traces the loop differently (the 2-hour blow-up of the old rev was a host array clear that made Luma re-trace every iteration).
-* Round trip: `bowshock-remote/tests/loopback.rs` (compares JSON, with `residual_drop_orders` rounded to 9 digits).
+* Round trip: `bowshock_cfd::remote/tests/loopback.rs` (compares JSON, with `residual_drop_orders` rounded to 9 digits).
 
 ## 4. The model's additive fields (`bowshock-model/src/cfd.rs`)
 
@@ -43,7 +43,7 @@ With `BOWSHOCK_ENGINE=3d` the whole app already runs on the 3D engine. The flip,
 * Buttons (`analyze/view.rs`): Re-solve = Coarse (default), Refine = Medium (3D engine and legacy), Quick = Draft (`Message::Quick`, 3D engine only, tooltip `DRAFT_TOOLTIP`). Grid labels "coarse / draft / medium grid".
 * `wording.rs` owns every string that names the method (`Words(bool)`); its guard test (`only wording.rs names the solver`) scans the screen strings for words such as "axisymmetric", "Euler", "3D solve". New: `restart_note`, `restart_tag`, `DRAFT_TOOLTIP`.
 * Plan (`cfd/plan.rs`): `Plan.outline` (elliptical fin -> `FinOutline::Ellipse`, freeform fin -> `Polygon` found by span and thickness in the document; the equivalent-trapezoid notes appear only under the legacy engine); mesher refusals become the reason text of that fin set (left to the build-up); the outline is in the geometry hash only when not a trapezoid.
-* Viewer (`analyze/flow_view/*`): the contract is `Field3` (`bowshock-core/src/field3.rs`; spec in `flow_view/DESIGN3D.md`: nose-diameter solver units scaled to metres, +z is the lee side, tiles carry a full 3x3 matrix, wall faces in `wall_faces` order). The 2D side-view mode is drawn from the same `Field3` (two meridian sheets); the axisymmetric solver's `Field` reaches it through `flow_view/axi.rs::field3_from_2d` (delete with the 2D solver). Sheets: Mach, Cp, Schlieren, Eddy ratio (range = 95th percentile of fluid cells, rounded to one significant figure); walls: Wall Cp, Skin friction (range = 95th percentile of |cf|); "Whole rocket" tiling on by default, "Tile sheets" off.
+* Viewer (`analyze/flow_view/*`): the contract is `Field3` (`bowshock-cfd/src/field3.rs`; spec in `flow_view/DESIGN3D.md`: nose-diameter solver units scaled to metres, +z is the lee side, tiles carry a full 3x3 matrix, wall faces in `wall_faces` order). The 2D side-view mode is drawn from the same `Field3` (two meridian sheets); the axisymmetric solver's `Field` reaches it through `flow_view/axi.rs::field3_from_2d` (delete with the 2D solver). Sheets: Mach, Cp, Schlieren, Eddy ratio (range = 95th percentile of fluid cells, rounded to one significant figure); walls: Wall Cp, Skin friction (range = 95th percentile of |cf|); "Whole rocket" tiling on by default, "Tile sheets" off.
 * How a failed, retried or rolled-back point reaches the user today:
   * NonFinite with no recovery: `Quality::Failed` -> the point is dropped, the table interpolates it and says "Mach X did not converge and is interpolated from its neighbours"; fewer than 2 points gives "the solver did not converge at enough Mach numbers".
   * A run the CFL controller took back and then converged: stored with `CfdPoint.restart`, a table note ("Mach 0.50 converged after a restart at a lower CFL limit (10.0 to 7.0): ...") and a tag in the point list of the solve screen ("converged · restarted at CFL 7.0", warning tone). `Warning::RestartedAtLowerCfl` is on the facade point.
@@ -88,8 +88,8 @@ CN and x_cp are given for the 3D Coarse solve only (the legacy Euler angle value
 
 ## 8. Flaky tests and what was done
 
-* `bowshock-remote/tests/loopback.rs` JSON compare: the CPU residual is a parallel sum, last bits differ run to run -> `residual_drop_orders` rounded to 9 digits.
-* `bowshock-core/tests/serde_roundtrip.rs::from_spec_of_spec_gives_the_same_run`: same cause (failed 1 in 4), same fix.
+* `bowshock_cfd::remote/tests/loopback.rs` JSON compare: the CPU residual is a parallel sum, last bits differ run to run -> `residual_drop_orders` rounded to 9 digits.
+* `bowshock-cfd/tests/serde_roundtrip.rs::from_spec_of_spec_gives_the_same_run`: same cause (failed 1 in 4), same fix.
 * App tests fail only under heavy machine load (timeouts); never assert the bits of the 3D CPU residual.
 * The gpuq same-worktree mtime trap: `touch` the sources before each `gpuq submit`, else a job reuses the previous binary (check the log for "Compiling bowshock").
 

@@ -1,7 +1,7 @@
 //! The one place the flow viewer names the axisymmetric 2D solver's [`Field`]: [`field3_from_2d`] turns it into the one-cell wedge of a
 //! [`Field3`] the viewer draws. Deleting the 2D solver deletes this file, its call in `cfd::FieldRef::from_2d` and the 2D fixtures of the tests.
 
-use bowshock_core::{Field, Field3, Part, Symmetry, WallFace};
+use bowshock_cfd::{Field, Field3, Part, Symmetry, WallFace};
 
 /// Width of the wedge a 2D field is revolved into (radians): 5 degrees, 72 of them fill the circle.
 pub const WEDGE: f32 = std::f32::consts::TAU / 72.0;
@@ -64,7 +64,7 @@ pub fn field3_from_2d(f: &Field) -> Field3 {
         }
         out.walls.push(WallFace { nodes: nodes4, cell: (j * ni + i) as u32, part: Part::Body, cp: w.cp as f32, cf: [0.0; 3] });
     }
-    out.mesh_id = bowshock_core::engine::field3::mesh_id(&out);
+    out.mesh_id = bowshock_cfd::engine::field3::mesh_id(&out);
     out
 }
 

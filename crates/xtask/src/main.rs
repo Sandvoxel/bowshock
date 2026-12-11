@@ -12,12 +12,19 @@ use std::process::ExitCode;
 
 use serde::Deserialize;
 
+mod accuracy;
+mod regenerate;
+mod shots;
+
 const USAGE: &str =
     "usage: cargo xtask changelog new [--category C] [--area A] [--slug S] [--entry TEXT]   write changelog.d/<slug>.md (asks for what is missing)
        cargo xtask changelog preview [slug]                                              print the unreleased section (or one fragment) as it will appear
        cargo xtask changelog check                                                       validate every fragment (CI)
        cargo xtask changelog release <version> [--date YYYY-MM-DD]                       fold the fragments into CHANGELOG.md and delete them
-       cargo xtask changelog notes <version>                                             print that release's section of CHANGELOG.md (the GitHub release body)";
+       cargo xtask changelog notes <version>                                             print that release's section of CHANGELOG.md (the GitHub release body)
+       cargo xtask docs-shots [name…]                                                    regenerate the guide's screenshots (crates/bowshock/scripts/docs/*.drive) into guide/src/images
+       cargo xtask accuracy-tables [--check]                                             rewrite the generated tables of docs/accuracy.md from docs/validation.md (--check: fail if out of date)
+       cargo xtask regenerate                                                            one scorecard run (docs/validation.md, baseline), then the accuracy tables";
 
 /// The changelog's top-level sections, in the order they appear: `(key in the front matter, heading)`.
 const CATEGORIES: &[(&str, &str)] = &[
@@ -367,6 +374,9 @@ fn main() -> ExitCode {
             args.remove(0);
             changelog(args)
         }
+        Some("docs-shots") => shots::run(&args[1..]),
+        Some("accuracy-tables") => accuracy::run(&args[1..]),
+        Some("regenerate") if args.len() == 1 => regenerate::run(),
         _ => Err(USAGE.into()),
     };
     match result {

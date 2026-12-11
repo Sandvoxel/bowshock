@@ -7,7 +7,7 @@ Basic facts. Model: half-scale Arcas sounding rocket, long (53.5 in), fins off. 
 ## Source
 
 * J. C. Ferris, NASA TN D-4013 (1967), Mach 0.60-1.20, Langley 8-ft transonic pressure tunnel, T0 = 322 K, Re = 9.8e6 /m (<https://ntrs.nasa.gov/citations/19670020050>); C. D. Babb and D. E. Fuller, NASA TN D-4014 (1967), Mach 1.50-4.63, Langley Unitary Plan tunnel, T0 = 339 K, Re = 9.84e6 /m (<https://ntrs.nasa.gov/citations/19670020031>).
-* Values are the digitised figure readings committed in `crates/bowshock-reference/src/arcas.rs` and `arcas_stab.rs` (see their docs for the figure, page, pixel calibration and reading procedure); they are copied here, not re-read.
+* Values are the digitised figure readings committed in `crates/bowshock-gasdynamics/src/arcas.rs` and `arcas_stab.rs` (see their docs for the figure, page, pixel calibration and reading procedure); they are copied here, not re-read.
 
 ## Quantities
 

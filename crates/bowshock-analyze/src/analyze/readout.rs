@@ -215,11 +215,11 @@ fn length(m: f64, units: UnitSystem) -> (String, String) {
 
 #[cfg(feature = "cfd")]
 /// The solver grid of a table as the resolution the uncertainty table is keyed by.
-fn resolution_of(grid: bowshock_model::CfdGrid) -> bowshock_core::Resolution {
+fn resolution_of(grid: bowshock_model::CfdGrid) -> bowshock_cfd::Resolution {
     match grid {
-        bowshock_model::CfdGrid::Draft => bowshock_core::Resolution::Draft,
-        bowshock_model::CfdGrid::Coarse => bowshock_core::Resolution::Coarse,
-        bowshock_model::CfdGrid::Medium => bowshock_core::Resolution::Medium,
+        bowshock_model::CfdGrid::Draft => bowshock_cfd::Resolution::Draft,
+        bowshock_model::CfdGrid::Coarse => bowshock_cfd::Resolution::Coarse,
+        bowshock_model::CfdGrid::Medium => bowshock_cfd::Resolution::Medium,
     }
 }
 
@@ -330,14 +330,14 @@ pub fn compare_section(out: &Output, overlay: &Overlay, x_si: Option<f64>, activ
 /// The 3D engine's lower bound of the static margin at `mach` (calibers), when the stability solve is the 3D engine's.
 fn margin_bound(out: &Output, margin: f64) -> Option<f64> {
     out.cfd.as_ref()?.lift.as_ref().filter(|l| l.bands)?;
-    Some(margin - bowshock_core::uncertainty::x_cp_band_cal().low)
+    Some(margin - bowshock_cfd::uncertainty::x_cp_band_cal().low)
 }
 
 #[cfg(feature = "cfd")]
 /// The 3D engine's band of the normal-force slope at `mach` (per radian), when the stability solve is the 3D engine's.
 fn cn_alpha_bounds(out: &Output, cn_alpha: f64, mach: f64) -> Option<(f64, f64)> {
     out.cfd.as_ref()?.lift.as_ref().filter(|l| l.bands)?;
-    let band = bowshock_core::uncertainty::cn_alpha_band(mach);
+    let band = bowshock_cfd::uncertainty::cn_alpha_band(mach);
     Some((cn_alpha * (1.0 - band.low), cn_alpha * (1.0 + band.high)))
 }
 
@@ -483,11 +483,11 @@ fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem
     }
     #[cfg(feature = "cfd")]
     if let Some(info) = out.cfd.as_ref().filter(|c| c.bands) {
-        let features = bowshock_core::uncertainty::BodyFeatures { boattail: info.boattail, friction_share: d.friction / d.total.max(1e-12) };
-        let band = bowshock_core::uncertainty::cd_band(d.total, x, resolution_of(info.grid), features);
+        let features = bowshock_cfd::uncertainty::BodyFeatures { boattail: info.boattail, friction_share: d.friction / d.total.max(1e-12) };
+        let band = bowshock_cfd::uncertainty::cd_band(d.total, x, resolution_of(info.grid), features);
         drag.insert(1, Row::new("Cd band", format!("{} – {}", cd(d.total - band.low), cd(d.total + band.high)), "").muted());
         drag.push(Row::new("Not meshed", "lugs, buttons", "").muted());
-        if info.boattail && x < bowshock_core::uncertainty::terms::SUBSONIC_BELOW {
+        if info.boattail && x < bowshock_cfd::uncertainty::terms::SUBSONIC_BELOW {
             drag.push(Row::new("Boattail", "subsonic drag may read high", "").muted());
         }
     }

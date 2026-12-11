@@ -1,7 +1,7 @@
 ; Qu8k (Derek Deville, Black Rock, 30 September 2011): the thrust the rocket flew, reduced from the flight's own accelerometer record.
 ; Source of the record: the R-DAS file published by the builder, 200 Hz axial acceleration, https://www.ddeville.com/copy-of-black-dragon ("RDAS Data Excel"),
 ; and his flight report (launch weight, 153 lb of propellant, 6 in nozzle exit). Not a static test and not RASAero II's rasp.eng entry (a BurnSim prediction).
-; Reduction (tools/supersonic-gap/qu8k_reduce.py): F = m a + D on 0.125-0.25 s means; a = the record less a 0.08 g offset (the record reads +0.08 g in the
+; Reduction (supersonic-gap/qu8k_reduce.py): F = m a + D on 0.125-0.25 s means; a = the record less a 0.08 g offset (the record reads +0.08 g in the
 ; near-vacuum coast and 1.1 g on the pad); m from 142.65 kg by the impulse delivered; D = Bowshock's own power-on drag of the rocket without rail guides
 ; (13 % of the impulse); air from the Reno radiosondes of the day. Sea-level equivalent: (101325 Pa - p) A_e of the 6 in exit is taken off, the flight model adds it back.
 Q13000-flight 203 2438 0 69.400 112.581 Deville

@@ -676,7 +676,7 @@ For a second lifting surface behind the first (a canard rocket, two fin sets, a 
 
 Procedure (mine, in `/tmp/aero-research/bfcheck`): run Bowshock's `Aero` (library, unchanged) on the geometry; take its fin CNalpha at alpha = 0 and divide by its current factor `K_cur = K_W(B) + w K_B(W)` to get the wing-alone `C_L,alpha`; recompute `K_B(W)` from Chart 4(b) (no afterbody) or 4(a), with `K_W(B)` the same slender-body value, using the selection rule (slender-body `K_B(W)` where beta A (1+lambda)(1/(m beta)+1) <= 4); put the new factor back; add the unchanged body part. The body part (Bowshock) is itself 10-30 % uncertain in the fins-off comparison of `validation_arcas_anf.rs`, so differences below about 5 % are not significant.
 
-**Arcas (NASA TN D-4014, Babb & Fuller 1967, MEASURED, Mach 1.5-4.63, secant alpha 0-4 deg; plotted not tabulated).** Fin geometry from `bowshock-reference::arcas` (r = 28.6 mm, root 85.9, tip 55.0, exposed span 53.4, LE sweep offset 30.9 mm; tau = 0.349, lambda = 0.64, m = 1.73, A = 1.52). `K_B(W)` slender = 0.520. CNalpha (per rad):
+**Arcas (NASA TN D-4014, Babb & Fuller 1967, MEASURED, Mach 1.5-4.63, secant alpha 0-4 deg; plotted not tabulated).** Fin geometry from `bowshock-gasdynamics::arcas` (r = 28.6 mm, root 85.9, tip 55.0, exposed span 53.4, LE sweep offset 30.9 mm; tau = 0.349, lambda = 0.64, m = 1.73, A = 1.52). `K_B(W)` slender = 0.520. CNalpha (per rad):
 
 | Mach | data | Bowshock now (`w` fit) | chart 4(b) | chart 4(a) | slender (w = 1) | K_B(W): 4(b) / 4(a) / fit |
 |---:|---:|---:|---:|---:|---:|---|
@@ -689,7 +689,7 @@ Procedure (mine, in `/tmp/aero-research/bfcheck`): run Bowshock's `Aero` (librar
 
 Mean |error|: Bowshock now 11.7 % (all positive), chart 4(b) 4.1 % (signed mean +2.9 %), chart 4(a) 12.4 %. (Last column: the `K_B(W) = w * 0.52` that the own fit leaves, slender-body 0.520.) So the fit keeps 0.47 to 0.18 of the carry-over where the published no-afterbody chart has 0.27 to 0.065. **The published no-afterbody chart reproduces the Arcas fins-on slopes better than the own fit.**
 
-**Basic Finner (DREV-TM-9703 / DRDC / Yayla replots, MEASURED, Mach 1.06-2.75, free flight and tunnel; Bowshock's digitised points from `bowshock-reference::anf`).** Rectangular fins, root chord 1 cal, exposed span 1 cal, body 1 cal diameter, flush with the base (no afterbody), tau = 1/3, A = 2, lambda = 1, m beta = infinity. Chart 4 is valid for Mach >= 1.45 (criterion = 4 at beta A = 2, i.e. beta = 1.0). CNalpha (alpha -> 0):
+**Basic Finner (DREV-TM-9703 / DRDC / Yayla replots, MEASURED, Mach 1.06-2.75, free flight and tunnel; Bowshock's digitised points from `bowshock-gasdynamics::anf`).** Rectangular fins, root chord 1 cal, exposed span 1 cal, body 1 cal diameter, flush with the base (no afterbody), tau = 1/3, A = 2, lambda = 1, m beta = infinity. Chart 4 is valid for Mach >= 1.45 (criterion = 4 at beta A = 2, i.e. beta = 1.0). CNalpha (alpha -> 0):
 
 | Mach | data (WT or FF) | Bowshock now | chart 4(b) | chart 4(a) | slender |
 |---:|---:|---:|---:|---:|---:|
@@ -1010,7 +1010,7 @@ Conventions to keep in mind when turning any of these into test fixtures
 - Several sources give x_cp "in percent body length from the nose" (Arcas). Convert with L/d.
 
 ---------------------------------------------------------------------------------------------------------------------------------------------
-## 0. What Bowshock already uses (read from the repo: `crates/bowshock-reference/src/*.rs`, `crates/bowshock-sim/tests/validation_arcas_anf.rs`)
+## 0. What Bowshock already uses (read from the repo: `crates/bowshock-gasdynamics/src/*.rs`, `crates/bowshock-sim/tests/validation_arcas_anf.rs`)
 
 | Bowshock fixture | Source | Quantity | Note |
 |---|---|---|---|
@@ -1284,7 +1284,7 @@ Acceptance bands to use, taken from the data themselves (not from any program): 
 * **Chart 4(a).** The scan is warped (grid lines tilt by up to 19 px), so each of the 15 horizontal and 21 vertical grid lines was fitted with its own cubic and the chart coordinates of a pixel interpolated between the fitted lines; 18 curves tracked from the clean left edge across the crowded right side by constrained nearest-run assignment; the same local fit and smoothing. Overlay checked.
 * **Chart 14** (two panels with 3 and 2 nearly coincident curves) and **Chart 16** by column runs between known grid lines, read to +-0.01; Chart 1 by the closed form of Spreiter (the code's `wing_in_body`), checked against the printed curves at r/s = 0.5.
 * **Scripts and tables:** `/tmp/aero-research/dig/{trace.py, warp.py, trace_grid.py, bf_check.py}`, `c4b_final.json`, `c4a_final.json` (0.2-step X grid, 18 and 8 curves), raw traces `c4b_raw.json`, `c4a_tracked.json`.
-* **Hand checks (Part 3 sect. C).** `/tmp/aero-research/bfcheck/` is a scratch Cargo crate outside the repo depending on `bowshock-sim` and `bowshock-reference` by path (built with `CARGO_TARGET_DIR=/tmp/aero-research/target cargo run --release --offline`): it builds the Basic Finner, Arcas (short) and TM-2005-213541 vehicles (geometry copied from `validation_arcas_anf.rs` and read from the NASA reports), prints Bowshock's component CNalpha and CP, and the factor change was applied in Python (`bf_check.py`). Bowshock's code and tests were not modified.
+* **Hand checks (Part 3 sect. C).** `/tmp/aero-research/bfcheck/` is a scratch Cargo crate outside the repo depending on `bowshock-sim` and `bowshock-gasdynamics` by path (built with `CARGO_TARGET_DIR=/tmp/aero-research/target cargo run --release --offline`): it builds the Basic Finner, Arcas (short) and TM-2005-213541 vehicles (geometry copied from `validation_arcas_anf.rs` and read from the NASA reports), prints Bowshock's component CNalpha and CP, and the factor change was applied in Python (`bf_check.py`). Bowshock's code and tests were not modified.
 
 # Appendix B: sources that could not be opened (consolidated)
 

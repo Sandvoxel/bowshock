@@ -751,7 +751,7 @@ pub(super) mod tests {
             eprintln!("no graphics adapter: flow3 cost skipped");
             return;
         };
-        let mut cases: Vec<(String, Arc<bowshock_core::Field3>)> = Vec::new();
+        let mut cases: Vec<(String, Arc<bowshock_cfd::Field3>)> = Vec::new();
         if let Ok(bytes) = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../out/field3/anf-level0.field3")) {
             cases.push(("anf-level0".into(), Arc::new(super::super::scene3::decode_fixture(&bytes).unwrap())));
         }

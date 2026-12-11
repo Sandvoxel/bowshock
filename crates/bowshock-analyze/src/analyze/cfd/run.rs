@@ -8,7 +8,7 @@ use bowshock_app_core::cfd_plan::{
 };
 use bowshock_app_core::cfd_wording;
 use bowshock_app_core::settings::{Compute, Where};
-use bowshock_core as solver;
+use bowshock_cfd as solver;
 use bowshock_model::{CfdGrid, CfdLiftPoint, CfdLiftTable, CfdPoint, CfdPowerOn, CfdPowerPoint, CfdQuality, CfdRestart, CfdTable};
 use bowshock_sim::{vs_mach, Atmosphere};
 use std::ops::ControlFlow;

@@ -65,7 +65,7 @@
   "descent": {
    "datum": "barometric",
    "source": "werocketry/Hyperion-II@efda132: flight-data/2025-08-21_redundant_telemega.csv, columns time, height (barometric, metres above the pad), speed, state; the Blue Raven log (2025-08-21_primary_blueraven_lr.csv) ends at 49.7 s",
-   "method": "tools/flight-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "method": "the descent extraction script (private validation tooling): apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
    "recovery_as_flown": "failed: no canopy slowed the rocket (see unscored)",
    "apogee_s": 23.89,
    "landing_s": 56.41,

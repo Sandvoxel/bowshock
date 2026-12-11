@@ -57,7 +57,7 @@
   "descent": {
    "datum": "barometric",
    "source": "UND-ARC/RocketModels-2023@922c084: NASA/Flight Data/Full Scale/2023_3_5_FRR/Primary.csv and Secondary.csv, columns Time, Altitude (StratoLogger CSV, 20 Hz, feet above the pad, barometric); both altimeters (primary and secondary) read in full; the descent numbers are their mean",
-   "method": "tools/flight-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "method": "the descent extraction script (private validation tooling): apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
    "recovery_as_flown": "dual deploy as designed: a drogue at apogee, the main at about 500-700 ft",
    "apogee_s": 21.5,
    "landing_s": 139.38,

@@ -1,7 +1,7 @@
 # Why the boost is flown too fast: thrust rebuilt from the flight accelerometers, candidate by candidate
 
 Made at HEAD `45b9b0d` in a worktree. `[INFERENCE]` marks a conclusion that is not a direct reading of a table or a source. `--sealed` was never run.
-Reproduce sections 2-4: `tools/flight-logs/boost_thrust.py` (its output is kept as `boost_thrust.md` beside it; inputs in its header). Section 6: `scorecard --level3`.
+Reproduce sections 2-4 (private validation tooling, not in this repository): `flight-logs/boost_thrust.py` (its output is kept as `boost_thrust.md` beside it; inputs in its header). Section 6: `scorecard --level3`.
 
 ## 1. Answer
 

@@ -1,5 +1,5 @@
 # CPU wedge runner (Euler, f64, Solver3 Block lines) against the frozen 2D fixture (crates/bowshock-cfd/fixtures/ref2d.json): the GATE lines of G-W1 and G-W4.
-# Code: cfd-3d at 38ddc9f (CPU runner: tests/wedge_gates.rs, block cpu_wedge); run: cargo test -p bowshock-core --test wedge_gates -- --ignored --exact gate_w1_wedge_euler_matches_2d --nocapture (and gate_w4_cone_and_ogive_on_the_wedge).
+# Code: cfd-3d at 38ddc9f (CPU runner: tests/wedge_gates.rs, block cpu_wedge); run: cargo test -p bowshock-cfd --test wedge_gates -- --ignored --exact gate_w1_wedge_euler_matches_2d --nocapture (and gate_w4_cone_and_ogive_on_the_wedge).
 # Format: GATE <id> <case>:<key> <measured> <reference> <band> PASS|FAIL. Coefficients on the facade's reference (largest cross-section).
 INFO G-W1 table-euler-M0.50 not gated: the 2D reference stopped on the iteration cap (10000 iterations); wedge cd_total 0.111617 2D 0.133290
 GATE G-W1 table-euler-M0.90:cd_total 0.170560 0.174802 rel2%+abs0.002 FAIL

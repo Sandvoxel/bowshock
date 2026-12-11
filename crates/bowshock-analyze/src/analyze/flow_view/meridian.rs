@@ -5,7 +5,7 @@
 //! distance from the axis. The cell state is taken in the meridian frame: `u` along the axis, `v` along the radius through the cell,
 //! `w` around the axis (zero for an axisymmetric flow). The wall Cp is that of the body's wall faces next to the layer's cells.
 
-use bowshock_core::{Field3, Part};
+use bowshock_cfd::{Field3, Part};
 
 /// A meridian-plane picture of one layer of a 3D flow (see the [module documentation](self)).
 #[derive(Clone, Debug, PartialEq)]
@@ -134,7 +134,7 @@ impl Meridian {
 
     /// Mach number of cell `c` (`j * ni + i`).
     pub fn mach_number(&self, c: usize) -> f32 {
-        (self.u[c] * self.u[c] + self.v[c] * self.v[c] + self.w[c] * self.w[c]).sqrt() / (bowshock_core::field::GAMMA as f32 * self.p[c] / self.rho[c]).sqrt()
+        (self.u[c] * self.u[c] + self.v[c] * self.v[c] + self.w[c] * self.w[c]).sqrt() / (bowshock_cfd::field::GAMMA as f32 * self.p[c] / self.rho[c]).sqrt()
     }
 
     /// Pressure coefficient of cell `c`: `(p - p_inf) / (rho_inf |V_inf|^2 / 2)`.
@@ -214,7 +214,7 @@ mod tests {
     use super::super::axi::field3_from_2d;
     use super::super::prepared::tests::{sized2d, small2d};
     use super::*;
-    use bowshock_core::Field;
+    use bowshock_cfd::Field;
 
     fn assert_close(a: &[f32], b: &[f32], what: &str) {
         assert_eq!(a.len(), b.len(), "{what}");
@@ -280,6 +280,6 @@ mod tests {
             let toward = [cell[0] - face[0], cell[1] - face[1], cell[2] - face[2]];
             assert!(n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2] > 0.0, "{w:?}");
         }
-        assert_eq!(f3.mesh_id, bowshock_core::engine::field3::mesh_id(&f3));
+        assert_eq!(f3.mesh_id, bowshock_cfd::engine::field3::mesh_id(&f3));
     }
 }

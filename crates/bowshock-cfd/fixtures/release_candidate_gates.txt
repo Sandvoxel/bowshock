@@ -86,9 +86,9 @@ INFO ogive M 1.98 level 0: 350 iterations, CD stationary; nose +0.09637 aft -0.0
 GATE G-W4 ogive-M1.98-level0:cd_forebody 0.096367 0.095648 rel2% PASS
 INFO ogive M 1.98 level 1: 450 iterations, CD stationary; nose +0.09718 aft -0.00000 base +0.21607
 GATE G-W4 ogive-M1.98-level1:cd_forebody 0.097182 0.096935 rel2% PASS
-INFO G-W4 w4-transonic-smoke-M0.90 not a harness runner check; covered by bowshock-cases tests subsonic / transonic (nextest: PASS) and subsonic::tests::subsonic_smoke_with_base (--ignored: PASS)
-INFO G-W4 w4-subsonic-smoke-M0.30-sting not a harness runner check; covered by bowshock-cases tests subsonic / transonic (nextest: PASS) and subsonic::tests::subsonic_smoke_with_base (--ignored: PASS)
-INFO G-W4 w4-subsonic-smoke-M0.20-base not a harness runner check; covered by bowshock-cases tests subsonic / transonic (nextest: PASS) and subsonic::tests::subsonic_smoke_with_base (--ignored: PASS)
+INFO G-W4 w4-transonic-smoke-M0.90 not a harness runner check; covered by bowshock_cfd::cases tests subsonic / transonic (nextest: PASS) and subsonic::tests::subsonic_smoke_with_base (--ignored: PASS)
+INFO G-W4 w4-subsonic-smoke-M0.30-sting not a harness runner check; covered by bowshock_cfd::cases tests subsonic / transonic (nextest: PASS) and subsonic::tests::subsonic_smoke_with_base (--ignored: PASS)
+INFO G-W4 w4-subsonic-smoke-M0.20-base not a harness runner check; covered by bowshock_cfd::cases tests subsonic / transonic (nextest: PASS) and subsonic::tests::subsonic_smoke_with_base (--ignored: PASS)
 GATE G-J tp2005-M1.65-Me1.69:pb_over_pinf 1.053362 1.052957 abs0.02 PASS
 INFO window mean of 2000 iterations to 6000: CA 0.23668 oscillation 0.003
 GATE G-J tp2005-M1.65-Me1.97:pb_over_pinf 0.973270 0.974093 abs0.02 PASS
@@ -311,6 +311,6 @@ GATE G-F1 fin-friction-M2.0 0.008205 0.008477 ratio[0.92,1.12] PASS
 
 ## G-F2, G-F3 (Euler fins, stack grids): MISSING on the candidate. Their meshes are bit-identical to earlier PASS runs for every built-in profile (grid3 test sharp_edges_keep_their_needle_and_blunt_ones_their_floor); the GPU run (rc5-fingates) and a CPU run (still running at 3 h under load) did not finish
 
-## bowshock-gpu-cases suite: last run by gpu3d on cfd-3d-gpu 73e91b4 (job suite2-gpucases, 57 tests 0 failed, per gpu3d's report); NOT RUN on the candidate (rc5-gpucases cancelled)
+## bowshock_cfd::gpu_cases suite: last run by gpu3d on cfd-3d-gpu 73e91b4 (job suite2-gpucases, 57 tests 0 failed, per gpu3d's report); NOT RUN on the candidate (rc5-gpucases cancelled)
 
-## Not covered by the harness: G-V1 / G-V2 plates (bowshock-cfd plate3 unit tests, in the nextest run of the candidate: PASS), G-P1 finned table (bowshock-validate example finned_table, gpu3d, DESIGN3D item 41)
+## Not covered by the harness: G-V1 / G-V2 plates (bowshock-cfd plate3 unit tests, in the nextest run of the candidate: PASS), G-P1 finned table (bowshock-cfd examples example finned_table, gpu3d, DESIGN3D item 41)

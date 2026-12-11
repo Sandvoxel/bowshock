@@ -2,7 +2,7 @@
 //!
 //! All lengths are metres, stations are measured from the nose tip increasing aft.
 
-use bowshock_reference::blunt_nose::{self, BluntNose};
+use bowshock_gasdynamics::blunt_nose::{self, BluntNose};
 
 /// Nose cone profile family.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +46,7 @@ pub struct BodySegment {
     pub kind: BodyKind,
     /// Radius of the spherical tip of a nose (0 is a point): the sharp profile of [`BodyKind::Nose`]'s family with its tip
     /// replaced by a sphere tangent to it, and `length` the length of the nose as built, sphere apex to base (see
-    /// [`bowshock_reference::blunt_nose`]). A tip radius that has no tangent sphere on the profile gives the sharp nose.
+    /// [`bowshock_gasdynamics::blunt_nose`]). A tip radius that has no tangent sphere on the profile gives the sharp nose.
     pub tip_radius: f64,
     /// Surface roughness height (m); 0 is polished.
     pub roughness: f64,

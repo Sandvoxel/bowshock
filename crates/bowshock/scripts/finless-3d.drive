@@ -3,7 +3,7 @@
 # document is the example without its fin sets:
 #   BOWSHOCK_FINLESS_FIXTURE=/tmp/example-finless.bowshock cargo test -p bowshock -- --ignored the_finless_example
 # A real solve: the GPU through the queue (the headless driver waits for the solve, a minute or two),
-#   tools/gpuq/gpuq submit --host local --name finless-3d -- env BOWSHOCK_ENGINE=3d BOWSHOCK_OPEN=/tmp/example-finless.bowshock ICED_TEST_BACKEND=wgpu \
+#   gpuq/gpuq submit --host local --name finless-3d -- env BOWSHOCK_ENGINE=3d BOWSHOCK_OPEN=/tmp/example-finless.bowshock ICED_TEST_BACKEND=wgpu \
 #     cargo run --release -q -p bowshock -- drive --example crates/bowshock/scripts/finless-3d.drive out/finless-3d
 viewport 1500x1100
 click "Analyze"

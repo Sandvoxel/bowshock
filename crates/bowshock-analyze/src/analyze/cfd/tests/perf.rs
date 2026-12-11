@@ -1,5 +1,5 @@
 //! Performance baselines and A/B studies of the solves as the app runs them: all `#[ignore]`d (they solve on the GPU), instrumentation
-//! only. Their `PERF` lines go to the ledger (`perf/ledger.jsonl`, see `bowshock-validate`'s `perf_e2e`).
+//! only. Their `PERF` lines go to the perf ledger (kept outside the repository; see `bowshock-cfd examples`'s `perf_e2e`).
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -10,7 +10,7 @@ use bowshock_model::CfdGrid;
 use super::*;
 use bowshock_ui::units::UnitSystem;
 
-/// Prints the per-point timing table of the runs in `tm` (see `bowshock_core::engine::timing::PointTiming`) and the `PERF` line of
+/// Prints the per-point timing table of the runs in `tm` (see `bowshock_cfd::engine::timing::PointTiming`) and the `PERF` line of
 /// the end-to-end case `case` (`wall` seconds in total). Instrumentation only.
 fn timing_report(case: &str, tm: &[solver::engine::timing::PointTiming], wall: f64) {
     let perf = !case.starts_with("diag-");
@@ -297,7 +297,7 @@ fn the_finless_example_document() {
 /// The half domain at incidence of the 3D engine (`Engine::Solver3`: the base-wake grid, the base solved) against today's sting-grid lift case (`Engine::Legacy`)
 /// for the example rocket as the app solves its stability nodes (coarse grid, GPU): CN, `x_cp` and the axial force per Mach number and angle. The two differ
 /// because the base is now solved instead of a sting and a mild fin-grid change; reported, not gated. `cargo nextest run --release -p bowshock half_domain_against --run-ignored only --no-capture`
-/// through `tools/gpuq/gpuq`.
+/// through `gpuq/gpuq`.
 #[test]
 #[ignore = "solves the example's stability nodes twice on the GPU"]
 fn half_domain_against_the_sting_grid() {
@@ -353,7 +353,7 @@ fn shared_grid_setting() -> bool {
 
 /// The product default end to end on the GPU: no `BOWSHOCK_ENGINE`, the FINNED example rocket through the app's solve (`solve_sized`) must be the 3D engine's table
 /// (`bands`), with the drag band of the points and the margin band of the angles, and its OpenRocket export must read back through the importer.
-/// `tools/gpuq/gpuq submit --host local --name product-default -- cargo nextest run --release -p bowshock product_default_engine --run-ignored only --no-capture`.
+/// `gpuq/gpuq submit --host local --name product-default -- cargo nextest run --release -p bowshock product_default_engine --run-ignored only --no-capture`.
 #[test]
 #[ignore = "solves the finned example's table and angles on the GPU with the default engine"]
 fn product_default_engine_end_to_end() {
@@ -414,7 +414,7 @@ fn product_default_engine_end_to_end() {
 /// at zero incidence, then 8 Mach numbers at 2 and 6 degrees on the half domain, one `run` per node (`solve`). Prints one line per solved point (the runner's
 /// `PointTiming` joined with the facade's `FacadeTiming`), the sums by kind and the whole solve, and a `PERF` line.
 /// The grid setting is the app's (`shared_grid()`) unless `BOWSHOCK_SHARED_GRID=0|1` overrides it (see [`shared_grid_setting`]).
-/// `tools/gpuq/gpuq submit --host local --name engine3d-timing -- env BOWSHOCK_ENGINE=3d cargo nextest run --release -p bowshock engine3d_finned_timing --run-ignored only --no-capture`.
+/// `gpuq/gpuq submit --host local --name engine3d-timing -- env BOWSHOCK_ENGINE=3d cargo nextest run --release -p bowshock engine3d_finned_timing --run-ignored only --no-capture`.
 #[test]
 #[ignore = "BOWSHOCK_ENGINE=3d: solves the finned example's table and angles on the GPU"]
 fn engine3d_finned_timing() {
@@ -674,7 +674,7 @@ fn cpu_seed_timing() {
 /// The draft-first flow as the app runs it (DESIGN3D item 57), through the app path on the finned example rocket: the draft solve (the drag at every Mach node, no angles) and then
 /// the coarse solve of the same job (drag and the 3D angles), in one process like the app's two solves. Prints the time to the first result, the total, the two drag tables and
 /// their difference per Mach number, the coarse angles, and a `PERF` line. `BOWSHOCK_DRAFT_ONLY=1` stops after the draft solve (a time on a slow device or backend).
-/// `tools/gpuq/gpuq submit --host local --name draft-first -- env BOWSHOCK_ENGINE=3d cargo nextest run --release -p bowshock engine3d_draft_first --run-ignored only --no-capture`.
+/// `gpuq/gpuq submit --host local --name draft-first -- env BOWSHOCK_ENGINE=3d cargo nextest run --release -p bowshock engine3d_draft_first --run-ignored only --no-capture`.
 #[test]
 #[ignore = "BOWSHOCK_ENGINE=3d: solves the finned example's draft and coarse tables on the GPU"]
 fn engine3d_draft_first() {
@@ -755,7 +755,7 @@ fn engine3d_draft_first() {
 /// What a smaller device does to the biggest grids of the app's coarse solve (DESIGN3D item 57), emulated on a big one: the sector (Mach 3) and the half domain at 2 degrees (Mach 3) of the
 /// example rocket on the shared grid (the Mach-3 grid at every node, as the app solves), on the GPU alone (no CPU fallback), `BOWSHOCK_ITERS` iterations (default 400) each. Run it under
 /// `LUMA_MEMORY_BUDGET=<bytes>` (Luma's budget of array data is 80 % of the device's memory: a 6 GiB card has 5 153 960 755, an 8 GiB card 6 871 947 674), with and without
-/// `BOWSHOCK_GPU_MEM_GUARD=off`, through `tools/gpuq/gpumem` for the process peak. Prints per domain the cells, the ms per iteration and the guard's refusal if there is one.
+/// `BOWSHOCK_GPU_MEM_GUARD=off`, through `gpuq/gpumem` for the process peak. Prints per domain the cells, the ms per iteration and the guard's refusal if there is one.
 #[test]
 #[ignore = "BOWSHOCK_ENGINE=3d: the biggest grids of the example's coarse solve on the GPU"]
 fn engine3d_memory_budget() {

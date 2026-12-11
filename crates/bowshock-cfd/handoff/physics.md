@@ -81,8 +81,8 @@ gradient of the fluid cell stored every iteration by `jet_viscous_fix`); jet fac
 ## 2. Validation numbers (test, command)
 
 CPU commands: `cargo test --release -p bowshock-cfd --lib -- <name>` (`--ignored --nocapture` for ignored ones). Gates through the engine:
-`cargo test --release -p bowshock-core --test wedge_gates -- --ignored --nocapture --test-threads=1 <gate>`; fin / lift gates: `BOWSHOCK_WEDGE_BACKEND=gpu BOWSHOCK_FIN_TIER=lift|coarse
-cargo test --release -p bowshock-core --test fin_lift_gates -- --ignored --nocapture --exact <gate>` (GPU through `tools/gpuq/gpuq submit`; `tools/release_gates.sh <group>` lists the groups).
+`cargo test --release -p bowshock-cfd --test wedge_gates -- --ignored --nocapture --test-threads=1 <gate>`; fin / lift gates: `BOWSHOCK_WEDGE_BACKEND=gpu BOWSHOCK_FIN_TIER=lift|coarse
+cargo test --release -p bowshock-cfd --test fin_lift_gates -- --ignored --nocapture --exact <gate>` (GPU through `gpuq/gpuq submit`; `release_gates.sh <group>` lists the groups).
 
 | gate | test | number | source |
 |---|---|---|---|
@@ -131,6 +131,6 @@ The Lift-tier half domain with fins (692 k cells, `Re_c` 7.0e5) was non-finite a
 5. **Second CFL limit near the nose-tube junction at Mach 0.8** (the earlier half-domain / finless Mach 0.8 failures, DESIGN3D "The viscous half domain at incidence..." "What it needs"): this is listed as open in the project notes; I have not re-measured it in this phase and have no new data on it.
 
 ## 6. Reproduction notes
-- Harness `crates/bowshock-core/tests/viscous3_fins.rs` (`fin_half_incidence_series`, ignored): env `CASE=rocket MACH ALPHA MAX_ITER CFL_MAX EVERY FIRST RAMP_AT_SWITCH DDADI DDADI_RELAX SUB GROWTH PRECOND ROE EPS_FIX IMPLICIT_BC DTMODE KS_BODY KS_FIN WALL_REPORT WORST ROLLBACK FINLESS`.
+- Harness `crates/bowshock-cfd/tests/viscous3_fins.rs` (`fin_half_incidence_series`, ignored): env `CASE=rocket MACH ALPHA MAX_ITER CFL_MAX EVERY FIRST RAMP_AT_SWITCH DDADI DDADI_RELAX SUB GROWTH PRECOND ROE EPS_FIX IMPLICIT_BC DTMODE KS_BODY KS_FIN WALL_REPORT WORST ROLLBACK FINLESS`.
 - `finned_table --tier coarse|draft|draft-safe --mach M [--sub N] [--cfl-max C] [--cfl-ref R] [--first-order N] [--no-control] [--precision f32|df32] [--cpu] [--worst] [--ks-body --ks-fin]`.
 - Binaries and logs of this session were in `/tmp/hunt` and `/tmp` (not preserved).

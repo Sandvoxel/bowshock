@@ -13,7 +13,7 @@ surface in metres (0 = smooth; `60e-6` is a typical regular paint): the skin fri
 value `0.032 (roughness / L)^0.2` (Barrowman 1967), with `L` the length of the body.
 
 ```rust
-use bowshock_core::{FinProfile, FinSpec};
+use bowshock_cfd::{FinProfile, FinSpec};
 
 let fins = FinSpec {
     count: 4,
@@ -61,7 +61,7 @@ fins.validate().unwrap();
 | `thickness / mean aerodynamic chord <= 0.2` | `fins.thickness` |
 
 ```rust
-use bowshock_core::{FinProfile, FinSpec};
+use bowshock_cfd::{FinProfile, FinSpec};
 
 let bad = FinSpec {
     count: 2,
@@ -81,11 +81,11 @@ assert!(err.to_string().starts_with("fins.count"));
 ## Using fins in an analysis
 
 ```rust,no_run
-use bowshock_core::{
+use bowshock_cfd::{
     AftSpec, Analysis, Atmosphere, BodySpec, FinProfile, FinSpec, FlightConditions, NoseShape, NoseSpec,
 };
 
-fn main() -> Result<(), bowshock_core::Error> {
+fn main() -> Result<(), bowshock_cfd::Error> {
     let spec = BodySpec {
         nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
         aft: vec![AftSpec::Tube { length: 0.60 }],
@@ -220,7 +220,7 @@ reproduces `FinProfile::Square`. The section only enters through `b`, `e`, the l
 subsonic profile drag of a real airfoil beyond that is outside the empirical method.
 
 ```rust
-use bowshock_core::{FinProfile, FinSpec};
+use bowshock_cfd::{FinProfile, FinSpec};
 
 // NACA 0012 upper surface, generated from the standard thickness formula (any scale of z works)
 let xs = [0.0, 0.0025, 0.005, 0.0125, 0.025, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];

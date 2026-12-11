@@ -1,7 +1,7 @@
 # Needs a build with the cfd feature, and CFD switched on: run with `--features cfd` and BOWSHOCK_EXPERIMENTAL_CFD=1 (a headless run keeps no settings file).
 # The finned example, 3D engine, viscous, Mach 1.0 to 1.7 at zero incidence (BOWSHOCK_CFD_RESTRICT=1.0,1.7: four Mach numbers, no angles): the Coarse table, then the same
 # on the Quick (draft) grid. Through the queue (local 3090):
-#   tools/gpuq/gpuq submit --host local --prio 1 -- env BOWSHOCK_ENGINE=3d BOWSHOCK_CFD_RESTRICT=1.0,1.7 ICED_TEST_BACKEND=wgpu \
+#   gpuq/gpuq submit --host local --prio 1 -- env BOWSHOCK_ENGINE=3d BOWSHOCK_CFD_RESTRICT=1.0,1.7 ICED_TEST_BACKEND=wgpu \
 #     cargo run --release -q -p bowshock -- drive --example crates/bowshock/scripts/finned-3d-viscous-restricted.drive out/finned-3d-restricted
 viewport 1500x1100
 click "Analyze"

@@ -1,5 +1,5 @@
 //! Supersonic validation of the `Aero` build-up against the two published reference models whose digitised data are committed in
-//! `bowshock-reference`: the half-scale Arcas sounding rocket (NASA TN D-4014, Babb & Fuller 1967, Langley Unitary Plan tunnel,
+//! `bowshock-gasdynamics`: the half-scale Arcas sounding rocket (NASA TN D-4014, Babb & Fuller 1967, Langley Unitary Plan tunnel,
 //! Mach 1.5-4.63, Re = 9.84e6 per metre, transition strips: fully turbulent) and the Army-Navy Basic Finner (Dupuis & Hathaway,
 //! DREV-TM-9703, free flight at sea level, and the DRDC wind-tunnel / free-flight stability points replotted by Yayla 2021).
 //! Public API only: the file builds and runs unchanged on every revision of `Aero`.
@@ -49,7 +49,7 @@
 //!   stagnation drag, which the real fin does not have. The sensitivity to all sections is printed. Fin cant (2 degrees on the
 //!   data shots) is roll only and ignored.
 
-use bowshock_reference::{anf, arcas, arcas_stab};
+use bowshock_gasdynamics::{anf, arcas, arcas_stab};
 use bowshock_sim::vehicle::{BodyKind, BodySegment, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle};
 use bowshock_sim::{Aero, Atmosphere};
 
@@ -324,8 +324,8 @@ fn anf_rows() -> Vec<Row> {
         rows.push(Row::new("ANF CD0", mach, cd0, dr.total, format!("(base {:.4}, fins {:.4}, body pressure {:.4})", dr.base, dr.fins, dr.pressure)));
         // The real fin has a blunt (0.08 cal) trailing edge that no `FinCrossSection` combines with a sharp leading edge: the comparison above is therefore
         // limited to the double wedge, which lacks that base drag. The printed (not asserted) row adds it by hand: four fins x 0.08 cal x 1 cal of base area
-        // over the reference area pi/4 cal^2, at Love's supersonic base pressure (`bowshock_reference::blunt_trailing_edge`).
-        let te = bowshock_reference::blunt_trailing_edge::blunt_trailing_edge_drag(mach, 0.004) * 4.0 * 0.08 / (std::f64::consts::FRAC_PI_4);
+        // over the reference area pi/4 cal^2, at Love's supersonic base pressure (`bowshock_gasdynamics::blunt_trailing_edge`).
+        let te = bowshock_gasdynamics::blunt_trailing_edge::blunt_trailing_edge_drag(mach, 0.004) * 4.0 * 0.08 / (std::f64::consts::FRAC_PI_4);
         rows.push(Row::new("INFO ANF CD0 + hand-added trailing-edge base", mach, cd0, dr.total + te, format!("(trailing-edge base {te:.4})")));
     }
     for (label_cna, label_cp, data) in

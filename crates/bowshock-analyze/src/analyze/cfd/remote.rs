@@ -1,4 +1,4 @@
-//! The solves on another computer's GPU: the app side of `bowshock-remote`.
+//! The solves on another computer's GPU: the app side of `bowshock_cfd::remote`.
 //!
 //! A solve opens one [`Session`] per remote machine (an SSH connection to a `bowshock-worker` it has provisioned if need be), runs
 //! Mach numbers through it with the same events a local solve sends, and drops it when the solve ends. A connection or set-up
@@ -10,13 +10,13 @@ use super::run::Outbox;
 #[cfg(feature = "cfd")]
 use crate::analyze::solve::MachineState;
 use bowshock_app_core::settings::Host;
-use bowshock_core as solver;
+use bowshock_cfd as solver;
 use std::ops::ControlFlow;
 
 #[cfg(feature = "cfd")]
 use bowshock_app_core::cfd_remote::{device_label, error_text, status_text};
 #[cfg(feature = "cfd")]
-use bowshock_remote::{Remote, RemoteError, RemoteHost, SetupStatus};
+use bowshock_cfd::remote::{Remote, RemoteError, RemoteHost, SetupStatus};
 
 /// How a run through a [`Session`] failed.
 pub(super) enum Failed {

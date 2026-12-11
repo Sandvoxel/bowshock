@@ -13,7 +13,7 @@ use super::pick3::{self, Hit, HitKind};
 use super::scene3::{world, Extent, Prepared3, Scalar3, Sheet, SheetDraw, WallScalar};
 use super::{compact_number, line, put, Msg, DOUBLE_CLICK};
 use bowshock_app_core::Ctx;
-use bowshock_core::Field3;
+use bowshock_cfd::Field3;
 use bowshock_ui::camera::Camera;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2};
@@ -623,8 +623,8 @@ impl SceneState {
 }
 
 /// The name of a part for the readout.
-pub fn part_name(part: bowshock_core::Part) -> String {
-    use bowshock_core::Part;
+pub fn part_name(part: bowshock_cfd::Part) -> String {
+    use bowshock_cfd::Part;
     match part {
         Part::Nose => "Nose".to_string(),
         Part::Body => "Body".to_string(),
@@ -1233,7 +1233,7 @@ mod tests {
     #[ignore = "measures a live snapshot at 0.35, 0.5 and 2 million cells"]
     fn snapshot_cost_at_solver_sizes() {
         use super::super::scene3::tests::synthetic;
-        let mut cases: Vec<(String, Arc<bowshock_core::Field3>)> = Vec::new();
+        let mut cases: Vec<(String, Arc<bowshock_cfd::Field3>)> = Vec::new();
         if let Ok(bytes) = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../out/field3/anf-level0.field3")) {
             cases.push(("anf-level0".into(), Arc::new(super::super::scene3::decode_fixture(&bytes).unwrap())));
         }

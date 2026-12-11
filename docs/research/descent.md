@@ -1,6 +1,6 @@
 # Descent validation: rates, time, and why the drogue is too fast
 
-2026-12-10. Method and scorecard section: `crates/bowshock-sim/tests/scorecard/descent.rs`, `docs/validation.md` "Descent rate and descent time". Data: `measured.descent` of 22 flight fixtures (README of `crates/bowshock/assets/validation/flights/`), extracted by `tools/flight-logs/descent.py`: the 13 of the first study, and 9 of the fifth batch of flights (six Angelfire flights, Toledo, and two NC State flights whose reports give statements only). The numbers of the Summary and of "Results" are those of the scorecard run of 2026-12-10 that added the fifth batch, which is also the single run of the pre-registered test ("Pre-registered test" below). The Diagnosis and the "Proposed fix" were written on the first 13 and are kept as written, with their numbers of that time.
+2026-12-10. Method and scorecard section: `crates/bowshock-sim/tests/scorecard/descent.rs`, `docs/validation.md` "Descent rate and descent time". Data: `measured.descent` of 22 flight fixtures (README of `crates/bowshock/assets/validation/flights/`), extracted by the descent extraction script (private validation tooling): the 13 of the first study, and 9 of the fifth batch of flights (six Angelfire flights, Toledo, and two NC State flights whose reports give statements only). The numbers of the Summary and of "Results" are those of the scorecard run of 2026-12-10 that added the fifth batch, which is also the single run of the pre-registered test ("Pre-registered test" below). The Diagnosis and the "Proposed fix" were written on the first 13 and are kept as written, with their numbers of that time.
 
 ## Summary
 
@@ -201,8 +201,9 @@ Sources read for this note (accessed 2026-12-10): Knacke, *Parachute Recovery Sy
 ## Reproduce
 
 ```text
-tools/flight-logs/fetch-logs.sh <dir>
-LFL_LOGS=<dir> python3 tools/flight-logs/descent.py      # the measured numbers
+# the flight-logs scripts are private validation tooling
+flight-logs/fetch-logs.sh <dir>
+LFL_LOGS=<dir> python3 descent.py      # the measured numbers
 cargo run --release -p bowshock-sim --example scorecard                  # docs/validation.md "Descent rate and descent time"
 cargo test -p bowshock-sim --release --test scorecard_regression         # the consistency tests
 ```

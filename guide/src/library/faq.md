@@ -25,7 +25,7 @@ have the CPU.
 ## How long does a run take?
 
 A robustness matrix of inviscid `Coarse` sweeps (3 bodies, 10 Mach numbers, GPU) took about 20 s
-in total (`crates/bowshock-validate/README.md`). A viscous (RANS) point at `Medium` with fins takes 4 to
+in total (`crates/bowshock-cfd examples/README.md`). A viscous (RANS) point at `Medium` with fins takes 4 to
 19 s on an RTX 3090 and 60 to 213 s on the CPU; a 23-point sweep from Mach 0.3 to 2.5 took 178 s on
 the GPU (the table in [Performance](performance.md)). Each Mach number is a separate solve, so the cost is proportional
 to the number of points. To iterate on a design: `Coarse`, a few Mach numbers, `max_iterations`

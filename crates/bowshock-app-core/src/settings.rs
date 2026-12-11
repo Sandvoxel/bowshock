@@ -63,7 +63,7 @@ fn yes() -> bool {
     true
 }
 
-/// A computer the solves can run on besides this one: its GPU over SSH (`bowshock-remote`).
+/// A computer the solves can run on besides this one: its GPU over SSH (`bowshock_cfd::remote`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Machine {
     /// `user@host` or an `ssh` alias.
@@ -111,7 +111,7 @@ impl Machine {
     }
 }
 
-/// An SSH destination: what `bowshock_remote::RemoteHost` is, kept here so the settings compile without the `cfd` feature.
+/// An SSH destination: what `bowshock_cfd::remote::RemoteHost` is, kept here so the settings compile without the `cfd` feature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Host {
     /// `user@host` or an alias of the user's ssh config.

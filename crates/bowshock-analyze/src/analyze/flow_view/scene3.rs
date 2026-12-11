@@ -12,7 +12,7 @@
 //! handedness is kept and the viewport's camera can be used as it is.
 
 use super::map::{GREY_DARK, GREY_LIGHT, RDBU, VIRIDIS};
-use bowshock_core::{Field3, Part, Tile};
+use bowshock_cfd::{Field3, Part, Tile};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -629,15 +629,15 @@ pub(super) mod tests {
         assert_eq!(f.nodes.len(), (f.ni + 1) * (f.nj + 1) * (f.nk + 1));
         assert_eq!(f.fin_theta.len(), 2);
         assert!(f.walls.iter().any(|w| matches!(w.part, Part::Fin(0))));
-        assert_eq!(f.mesh_id, bowshock_core::engine::field3::mesh_id(&f));
+        assert_eq!(f.mesh_id, bowshock_cfd::engine::field3::mesh_id(&f));
     }
 
     #[test]
     fn the_solvers_two_degree_wedge_is_drawn_in_as_many_copies_as_fit_the_circle() {
-        use bowshock_core::engine::case3::Case3;
+        use bowshock_cfd::engine::case3::Case3;
         let case = Case3::wedge(2.0, Case3::anf_body(), 0);
         let s = case.build_solver().unwrap();
-        let f = bowshock_core::engine::field3::field3_of_solver(&case, &s, 0, 1.0);
+        let f = bowshock_cfd::engine::field3::field3_of_solver(&case, &s, 0, 1.0);
         let p = Prepared3::new(Arc::new(f));
         assert_eq!(p.tiles.len(), 180);
         assert!(p.tiles.len() <= super::super::gpu3::MAX_TILES, "the GPU side has room for every copy");
@@ -846,7 +846,7 @@ pub(super) mod tests {
             mach: 2.0,
             alpha_deg: 4.0,
             iteration: 1000,
-            freestream: [1.0, 2.0, 0.0, 0.0, 1.0 / bowshock_core::field::GAMMA],
+            freestream: [1.0, 2.0, 0.0, 0.0, 1.0 / bowshock_cfd::field::GAMMA],
             ni,
             nj,
             nk,
@@ -857,7 +857,7 @@ pub(super) mod tests {
             eddy_ratio: Vec::new(),
             walls: Vec::new(),
             fin_theta: Vec::new(),
-            symmetry: bowshock_core::Symmetry::Mirror { theta0: 0.0, theta1: std::f32::consts::PI },
+            symmetry: bowshock_cfd::Symmetry::Mirror { theta0: 0.0, theta1: std::f32::consts::PI },
         };
         for k in 0..nk {
             for j in 0..nj {
@@ -890,7 +890,7 @@ pub(super) mod tests {
                     continue;
                 }
                 let id = |ii: usize, kk: usize| f.node_index(ii, jb, kk) as u32;
-                f.walls.push(bowshock_core::WallFace {
+                f.walls.push(bowshock_cfd::WallFace {
                     nodes: [id(i, k), id(i + 1, k), id(i + 1, k + 1), id(i, k + 1)],
                     cell: f.cell_index(i, jb, k) as u32,
                     part: if ce[0] < 5.7 { Part::Nose } else { Part::Body },
@@ -905,7 +905,7 @@ pub(super) mod tests {
     /// Cost of preparing a picture and of a sheet on the `out/field3/anf-level0.field3` fixture (352 800 cells), `cargo nextest run
     /// --release -p bowshock prepared3_cost --run-ignored only --no-capture`.
     #[test]
-    #[ignore = "needs out/field3/anf-level0.field3 from tools/gpuq (field3_dump --case level0)"]
+    #[ignore = "needs out/field3/anf-level0.field3 from gpuq (field3_dump --case level0)"]
     fn prepared3_cost_on_the_level_0_finner() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../out/field3/anf-level0.field3");
         let f = Arc::new(decode_fixture(&std::fs::read(path).expect("the level 0 fixture")).unwrap());

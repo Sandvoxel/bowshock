@@ -1,6 +1,6 @@
 //! Descent validation: the recovery phase of a flight fixture flown with the fixture's own recovery devices and compared with the descent its log recorded.
 //!
-//! A fixture states a log's descent in `measured.descent` (the keys below; the extraction is `tools/flight-logs/descent.py`, the provenance is in each
+//! A fixture states a log's descent in `measured.descent` (the keys below; the extraction is the descent extraction script (private validation tooling), the provenance is in each
 //! fixture). Nothing here flies a canopy the fixture does not describe: a device with no stated size or drag coefficient (a `cd_basis` of `auto`, the design file's
 //! default 0.8, is not a stated one), two sources that disagree about it, or a recovery that visibly did not work, is listed as **unscored** with its reason and
 //! contributes to no statistic.

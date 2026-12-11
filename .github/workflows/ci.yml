@@ -8,7 +8,7 @@ concurrency:
 
 # The jobs are the release checks (lint, tests, feature builds, UI smoke drives), split so they run in parallel.
 # Left out on purpose, with the reason:
-#   - `just test-cfd` (`cargo test --release -p bowshock-cfd -p bowshock-reference -p bowshock-cases -p bowshock-core`) and `bowshock-gpu-cases`:
+#   - `just test-cfd` (`cargo test --release -p bowshock-cfd -p bowshock-gasdynamics`, whose GPU tests are the former gpu-cases):
 #     the solver gates run the Luma GPU solver and need a Vulkan/Metal device, which a hosted Linux runner doesn't have. The CPU side of the
 #     `cfd` feature (build, clippy and the feature's unit tests) runs in `lint-features` and `test-cfd` below.
 #   - drive scripts other than the four in `just ui-smoke` (`just ui-all` is the local sweep; several of its scripts need a GPU or a network).
@@ -69,7 +69,7 @@ jobs:
         with:
           key: test
       - run: cargo test -p bowshock-model -p bowshock-motors -p bowshock-sim -p bowshock-ui -p bowshock-app-core -p bowshock-chrome -p bowshock-simulate -p bowshock-analyze -p bowshock-build -p bowshock -p bowshock-parts -p bowshock-parts-ui
-      - run: cargo test --doc --workspace --exclude bowshock-gpu-cases
+      - run: cargo test --doc --workspace
 
   # The cfd feature's tests of the app crates (CPU only: the solver gates are in the excluded `just test-cfd`).
   test-cfd:

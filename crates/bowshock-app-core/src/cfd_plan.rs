@@ -1,4 +1,4 @@
-use bowshock_core as solver;
+use bowshock_cfd as solver;
 use bowshock_model::{PartKind, RadialKind, Rocket};
 use bowshock_sim::{BodyKind, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle, NOZZLE_EXIT_MACH};
 use bowshock_ui::units::{with_unit_scaled, Quantity, UnitSystem};
@@ -245,7 +245,7 @@ pub(crate) fn wetted_mean_roughness(segments: &[bowshock_sim::BodySegment]) -> f
         0.0
     }
 }
-/// The jet of the motor in the lowest stage of `vehicle` for the power-on solve: an air jet (the solver's model, `bowshock_core::MotorSpec`) at [`NOZZLE_EXIT_MACH`] and
+/// The jet of the motor in the lowest stage of `vehicle` for the power-on solve: an air jet (the solver's model, `bowshock_cfd::MotorSpec`) at [`NOZZLE_EXIT_MACH`] and
 /// [`JET_TOTAL_TEMPERATURE`] whose thrust is the motor's average thrust (impulse over burn time).
 ///
 /// The motor files give a case diameter and a thrust curve and no nozzle, so the exit is derived. The static thrust is `F = p_e A_e (1 + gamma M_e^2) - p_sl A_e`; with the exit

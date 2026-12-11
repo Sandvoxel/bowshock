@@ -18,8 +18,8 @@ Hardware of every number: local RTX 3090 (24 GB), remote RTX 3080 Laptop (192.16
 | `memory3.rs` | - | persistent-array ledger (`memory_report`) |
 | `mod.rs` | - | `GpuSolver3` facade over the two precisions |
 
-Runner: `crates/bowshock-core/src/engine/gpu3.rs` (`GpuRunner3::new(case, prec)`, `run_on`, forces, `y_plus_report`). Product uses `Precision::F32` (`analysis.rs`).
-Examples (`crates/bowshock-validate/examples/`): `bench3` (--stages, --mem, LOOP / MONITOR-CHECK lines), `finned_table`, `mem_stages`, `wedge_rans`, `half_probe`. Scripts: `tools/finned_table.sh`, `finned_rough.sh`, `finned_cfl.sh`, `finned_sub.sh`. Tests: `crates/bowshock-gpu-cases/tests/*` (CPU-vs-GPU agreement), gates in `crates/bowshock-core/tests/{wedge_gates,fin_gates,fin_lift_gates}`.
+Runner: `crates/bowshock-cfd/src/engine/gpu3.rs` (`GpuRunner3::new(case, prec)`, `run_on`, forces, `y_plus_report`). Product uses `Precision::F32` (`analysis.rs`).
+Examples (`crates/bowshock-cfd/examples/`): `bench3` (--stages, --mem, LOOP / MONITOR-CHECK lines), `finned_table`, `mem_stages`, `wedge_rans`, `half_probe`. Scripts: `finned_table.sh`, `finned_rough.sh`, `finned_cfl.sh`, `finned_sub.sh`. Tests: `crates/bowshock-cfd/tests/*` (CPU-vs-GPU agreement), gates in `crates/bowshock-cfd/tests/{wedge_gates,fin_gates,fin_lift_gates}`.
 
 ## 2. Precision rules
 - `S` precision = f32 or df32 (double-float) for state, residual, fluxes; the implicit left-hand side is **always f32** (`F`, `lhs()`).
@@ -45,23 +45,23 @@ Why 7.5 kB/cell is transient: each recorded plan keeps one buffer per materialis
 Workspace pin: `luma = { git = "https://github.com/flipnoteman/Luma.git", rev = "5a592c4c53137ff93e4d0437818d47a24c1f3fbc" }` (on origin/main; has `compile_until_all`, shape-independent kernels). On the recorded-loop path it is 5-9 % faster than crates.io 0.4.1 (sector f32 10.9 vs 11.95 ms). It builds on the remote 3080 worker (rustc 1.100, needs GitHub): job `0-20261117-150217-21533` built Luma from the rev and ran s5b 5/5. Luma main spills to host above 80 % of device memory instead of failing (slow, not fatal). Do not patch Luma from here.
 
 ## 8. gpuq
-`tools/gpuq/gpuq submit --host local|remote|any --name N [--prio 0-9] --timeout S -- CMD`; `wait ID`, `status`; logs `~/.cache/bowshock-gpuq/done/<id>/log`. GPU runs only through it.
+`gpuq/gpuq submit --host local|remote|any --name N [--prio 0-9] --timeout S -- CMD`; `wait ID`, `status`; logs `~/.cache/bowshock-gpuq/done/<id>/log`. GPU runs only through it.
 - Priority = id prefix `N-`; 0-2 before unprefixed, 3-9 after. **Prio 0 only for jobs under about 2 minutes** (the director's rule); long jobs prio 1+.
 - Fairness (`efa4704f54`): within a priority class the worktree (job `repo`) served longest ago goes first; `$GPUQ_DIR/served`. **The workers run the main checkout's copy of the script**: a change in a worktree takes effect only when merged there and the workers restarted (done 17:46 local / 16:56 remote on 2026-11-17).
 - Per-worktree build dirs: each job copies its snapshot into a stable run dir `run/wt-<key>` and builds in `target-local/wt-<key>`; the job log prints `Compiling bowshock-* (...)`: check it names the run dir of its own worktree.
 - Staleness hazard 1 (stale target artifacts): `rsync -a` snapshots kept old mtimes, so cargo's freshness check ran stale code from a shared target dir; fixed by `-rlpgoD --checksum` into the run dir (proved on a tiny crate: code A vs code B).
 - Staleness hazard 2 (stale snapshots by id): a job's snapshot is taken at submit time; code edited after `submit` is not in it, and renaming a queued id (priority tricks) must move the snap dir too. Never rename ids to jump the queue.
-- Memory per process: `tools/gpuq/gpumem --label X -- CMD` (nvidia-smi per-pid peak).
+- Memory per process: `gpuq/gpumem --label X -- CMD` (nvidia-smi per-pid peak).
 
 ## 9. Measured numbers (commit / job)
 - RANS wedge 19 032 cells, 3090: 0.60 ms/it f32, 1.08 df32 (`0-20261117-102542-25081`, after `09a8c0b`); stage table `0-20261117-102720-3688`. Sector 677 376 cells step 10.9 ms f32 (90 launches), 15.9 df32.
 - Ten-Mach RANS wedge table (G-V4, f32, 2D stop rule): 14.2 s, 20.4k iterations, all 10 PASS (`0-20261117-0-gpu3d-26785`; 2D facade 18 s).
 - G-F1 sector (ANF 4 fins, 677 k): M0.5 7100 its 89.6 s (sub 3) / 6800 its 59.1 s (sub 2), M2.0 6940 its 78.7 s / 7000 its 57.5 s; fin friction ratio 0.9194 (Coarse), 0.9191 (64 chordwise cells), 0.9278 (Fine, y+ 1): KNOWN line (DESIGN3D item 41; jobs `1-20261117-162824-5005`, `-30463`, remote gate `1-20261117-155237-32257`).
-- GPU test suite (bowshock-gpu-cases, 57 tests) green on the pinned Luma: `0-20261117-0-gpu3d-suite2`.
+- GPU test suite (bowshock_cfd::gpu_cases, 57 tests) green on the pinned Luma: `0-20261117-0-gpu3d-suite2`.
 - Wall treatment rough GPU vs CPU: fin friction identical to 4 digits, G-F1 400 its (`/tmp` logs of finned_rough.sh; M0.5 0.014611 vs 0.01461, M2 0.01037 vs 0.01037).
 - **Example-rocket numbers on the 4-fin helper (WRONG, the example has 3 fins)**: Draft/Coarse ten-Mach tables (`...-t1-draft20`, `...-t2-coarse20`), chord 20/32, controller rows, rough/smooth rows, memory 2986/810 MiB. Body, base, forebody roughly right, fin friction/pressure 4/3 too high. 3-fin reruns: `prod3-draft`, `prod3-coarse`, `c3-chord`, `c3-rough` (see the final report for what finished).
 
-### 9b. Example rocket, THREE fins, controller default, Coarse (job `1-20261117-192608-12615` = prod3-coarse, commit a641f8ee6f + 6d009f5188, 3090 f32, sector 191x140x32 = 855 680 cells, `tools/finned_table.sh coarse`, sub_iters 2, start cap 50 below Mach 1 / 20 above)
+### 9b. Example rocket, THREE fins, controller default, Coarse (job `1-20261117-192608-12615` = prod3-coarse, commit a641f8ee6f + 6d009f5188, 3090 f32, sector 191x140x32 = 855 680 cells, `finned_table.sh coarse`, sub_iters 2, start cap 50 below Mach 1 / 20 above)
 Total wall 1165 s (19.4 min) for the ten Mach numbers, all MeanStationary, peak 3118 MiB (subsonic) / 2986 MiB. Per Mach: iterations (+wasted), rollbacks -> final cap, wall s; CD = body fr + fin fr + forebody p + base + fin p:
 - 0.1: 13030 (+82), 3 -> 17.15, 145.9 s; 0.43833 = 0.20605 + 0.03413 - 0.00056 + 0.10895 + 0.08977
 - 0.5: 9960 (+58), 2 -> 24.5, 112.7 s; 0.41003 = 0.15402 + 0.02462 + 0.00255 + 0.11308 + 0.11575

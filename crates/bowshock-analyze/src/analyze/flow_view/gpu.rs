@@ -329,7 +329,7 @@ mod tests {
         let (w, h) = (1408u32, 500u32);
         // Mach 1.5 everywhere: the colour range is 0 to 1.5, so every cell is the top of the map
         let mut field = sized(220, 124);
-        field.prim.iter_mut().for_each(|q| *q = [1.0, 1.5, 0.0, 0.0, (1.0 / bowshock_core::field::GAMMA) as f32]);
+        field.prim.iter_mut().for_each(|q| *q = [1.0, 1.5, 0.0, 0.0, (1.0 / bowshock_cfd::field::GAMMA) as f32]);
         let picture = Arc::new(Prepared::new(Arc::new(field)));
         assert_eq!(picture.ranges[Scalar::Mach.index()], (0.0, 1.5));
         let draw = Draw {

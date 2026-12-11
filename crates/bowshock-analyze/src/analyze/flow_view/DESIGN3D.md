@@ -1,6 +1,6 @@
 # Flow viewer in 3D: design (branch `cfd-3d-viz`)
 
-Scope: `Field3` (new files in `bowshock-core`), the 3D viewer, the 2D mode on top of it, the demo/drive/test path. The solver facade
+Scope: `Field3` (new files in `bowshock-cfd`), the 3D viewer, the 2D mode on top of it, the demo/drive/test path. The solver facade
 (`Analysis`, `run_lift`, remote protocol) is `solver3d`'s; until it lands the app gets `Field3` from a demo painter and from fixtures.
 
 ## 0. Findings about the contract (read these first)
@@ -17,7 +17,7 @@ Scope: `Field3` (new files in `bowshock-core`), the 3D viewer, the 2D mode on to
    Snapshots repeat nodes/walls every time; `mesh_id` (hash of nodes, solid flags and wall topology) lets the viewer skip rebuilding.
 6. serde: `#[cfg_attr(feature = "serde", ...)]` like `Field`. No `Arc` inside `Field3` (serde needs `rc`, not enabled).
 
-## 1. `Field3` (`bowshock-core/src/field3.rs`, `engine/field3.rs`)
+## 1. `Field3` (`bowshock-cfd/src/field3.rs`, `engine/field3.rs`)
 ```rust
 pub struct Field3 {
     pub mach: f64, pub alpha: f64 /* rad */, pub iteration: usize,
@@ -58,7 +58,7 @@ Tiles: `Full` = identity. `Periodic`: n = round(2pi/w) rotations by m w about x.
 w = pi: identity and y -> -y). `Axisymmetric`: n = round(2pi/w) rotations by 2pi/n. A constructor `debug_assert`s the divisibility.
 Engine constructor: `engine::field3::field3_of(case: &Case3, g: &Grid3, u: &[Cons3], iteration: usize, scale: f64) -> Field3`
 (`Symmetry::Mirror {0, pi}`, walls found as in `accumulate`, parts by x against `case.body` nose length and `x_base`, fins by `FinSet`
-order, `fin_theta` from the case's fin placement). Real data to draw: `bowshock-validate/examples/field3_dump.rs` (new) runs the tiny ANF
+order, `fin_theta` from the case's fin placement). Real data to draw: `bowshock-cfd/examples/field3_dump.rs` (new) runs the tiny ANF
 case on the GPU (`GpuRunner3::run_on`, `state_f64`) and writes a deflated-CBOR fixture; `crates/bowshock/tests/data/anf_m2_a4.field3`.
 
 ## 2. Module layout (`analyze/flow_view/`)
@@ -69,7 +69,7 @@ with `x, r, solid, rho, u_axial, v_radial, p`: the shape of today's `Field`) · 
 `analyze/cfd/fields.rs`: `FieldRef(Arc<Field3>)`; `FieldStore` keyed by `(mach, alpha millideg)`. The only 2D-`Field` code is
 `flow_view/axi.rs`: `fn field3_from_2d(&Field) -> Field3` (one-cell wedge theta 0..w, v_y = v sin(w/2), v_z = v cos(w/2), walls from
 `Field::wall()`/`surface()`), called where `cfd::run` wraps a solver `Field` into `FieldRef`. Deleting the 2D solver = delete `axi.rs` and
-that call. Nothing else in the viewer names `bowshock_core::Field`.
+that call. Nothing else in the viewer names `bowshock_cfd::Field`.
 
 ## 3. Render pipeline (3D)
 * **CPU, once per picture, off the UI thread** (`Task`, serial-checked; the old picture stays until the new one is ready): `Prepared3::new(Arc<Field3>)`:

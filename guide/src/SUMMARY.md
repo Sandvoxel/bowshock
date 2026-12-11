@@ -18,7 +18,7 @@
 
 # Developers
 
-- [The bowshock-core library](library/index.md)
+- [The bowshock-cfd library](library/index.md)
   - [Getting started](library/getting-started.md)
   - [The body](library/body.md)
   - [Fins](library/fins.md)

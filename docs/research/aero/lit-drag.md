@@ -40,12 +40,12 @@ All locations are in `crates/bowshock-sim/src/aero/` unless stated. Coefficients
 | Nose / shoulder pressure | Cones: exact Taylor-Maccoll surface pressure. Tangent ogive, von Karman, parabolic: Syvertson-Dennis second-order shock expansion (NACA Rep. 1328) above `M = 0.4 x fineness`. Below that and for the ellipsoid: Stoney TR R-100 Fig. 12 fineness-3 curves (digitised) scaled to the theory value, then `a M^b + 0.8 sin^2(phi)` below the first point. Blunt tip: area-weighted sharp-nose and hemisphere-cap drag (own estimate). Forward-facing steps: `0.85 q_stag/q` | `tables.rs::pressure_table`, `nose.rs`, `drag.rs::body_calc` |
 | Transonic body rise | Only the Stoney-table rise inside the nose term (onset Mach 0.9 for every fineness); no separate area-rule or whole-body transonic term | `tables.rs` |
 | Boat-tail / reducer | Step `r1 < r0`: fineness ≥ 3 none; fineness ≤ 1 full annulus at `base_cd`; between, `(3 - f)/2` x `base_cd` x annulus area (Niskanen eq. 3.88) | `drag.rs::body_calc`, `model.rs` |
-| Base, power-off | `0.12 + 0.13 M^2` (`M ≤ 1`), `0.25/M` (`M > 1`) on the base annulus; no boundary-layer, fineness, fin-thickness or Reynolds dependence | `tables.rs::base_cd`; `bowshock-reference/src/base_drag.rs` |
+| Base, power-off | `0.12 + 0.13 M^2` (`M ≤ 1`), `0.25/M` (`M > 1`) on the base annulus; no boundary-layer, fineness, fin-thickness or Reynolds dependence | `tables.rs::base_cd`; `bowshock-gasdynamics/src/base_drag.rs` |
 | Base, power-on | Nozzle exit area removed from the terminal base; with a CFD table, the table's jet ratio | `model.rs::each_drag`, `DragTable::power_ratio` |
 | Fin friction | `Cf (1 + 2 t/MAC) 2 A N` on the fin's own `Re_c = (Re/m) MAC` and its own roughness limit; root chord buried in the body is not charged | `fin.rs::FinCalc::drag` |
 | Fin leading edge | square: `0.85 q_stag/q`; rounded/airfoil: `(1 - M^2)^-0.417 - 1` (`M < 0.9`), `1 - 1.785 (M - 0.9)` to Mach 1, `1.214 - 0.502/M^2 + 0.1095/M^4` above, all at `M cos(Lambda)` and x `cos^2(Lambda)` on `t b` | `fin.rs` |
-| Fin trailing-edge base | square full, rounded half, others none: Hoerner `0.135/C_fB^(1/3)` to Mach 0.9, Love TN 3819 fig. 5 curve from Mach 1.15, smoothstep between | `bowshock-reference/src/blunt_trailing_edge.rs` |
-| Fin wave drag | Ackeret `cd_w = S tau^2/beta` on the planform (`S` = 4 double wedge, 16/3 biconvex, 6.0 round-nosed airfoil, 0 for square/rounded), `tau` at the mean chord; none below Mach 1, `beta^2` floored at 0.3225 | `bowshock-reference/src/fin_wave.rs`, `fin.rs` |
+| Fin trailing-edge base | square full, rounded half, others none: Hoerner `0.135/C_fB^(1/3)` to Mach 0.9, Love TN 3819 fig. 5 curve from Mach 1.15, smoothstep between | `bowshock-gasdynamics/src/blunt_trailing_edge.rs` |
+| Fin wave drag | Ackeret `cd_w = S tau^2/beta` on the planform (`S` = 4 double wedge, 16/3 biconvex, 6.0 round-nosed airfoil, 0 for square/rounded), `tau` at the mean chord; none below Mach 1, `beta^2` floored at 0.3225 | `bowshock-gasdynamics/src/fin_wave.rs`, `fin.rs` |
 | Fin-body junction, fin-fin, cant | none | |
 | Launch lug | Darcy-Weisbach bore drop (Swamee-Jain) + `0.7 (stag + base)` on the frontal ring | `drag.rs::lug_drag` |
 | Rail button | Gowen & Perkins cylinder CD (table 1.2 at Mach 0 ... 2.1 at Mach 1 ... 1.33 beyond 2.8) at the Mach number of the air inside the turbulent boundary layer, x `q_ratio` x `stagnation_cd(M)` x `h d / A_ref` | `drag.rs::button_drag` |
@@ -234,7 +234,7 @@ Merged from the dataset tables of the six appendices (duplicates by NTRS/DTIC/ar
 | 71 | NACA RM L7A08 (Mastrocola 1947) | pointed body, 3/4/5 bluff fins, free flight, Doppler radar | up to about 1.4 | https://ntrs.nasa.gov/citations/19930085604 | plotted, large scatter | MEASURED | D |
 | 72 | Hoerner junction data (fig. 23) | wing/strut-wall junctions, t/c 0.1-0.6 | incompressible | https://archive.org/stream/FluidDynamicDragHoerner1965/Fluid-dynamic_drag__Hoerner__1965_djvu.txt | plotted | MEASURED (compilation) | D |
 | 73 | NARAM-37 R&D (DeMar 1995) | toy-size tunnel, lug and wire loops | low subsonic | https://www.rocketmime.com/rockets/ModelRocketDragAnalysis.pdf | table in text | MEASURED (coarse) | D |
-| 74 | Basic Finner (ANF) CD0, free flight (DREV TM 9703, Dupuis and Hathaway) | 4 rectangular fins, t/c 8 % | 1.06-2.97 | via `crates/bowshock-reference/src/anf.rs`; ADA636861 | repo table | MEASURED (not read by me) | D |
+| 74 | Basic Finner (ANF) CD0, free flight (DREV TM 9703, Dupuis and Hathaway) | 4 rectangular fins, t/c 8 % | 1.06-2.97 | via `crates/bowshock-gasdynamics/src/anf.rs`; ADA636861 | repo table | MEASURED (not read by me) | D |
 | 75 | NASA Langley UPWT base-pressure test (Wilcox; Moore, Hymer, Wilcox NSWCDD/TR-92/509, Oct 1992) | 5.0-in ogive-cylinder, 36 in long, cruciform fins at x/c = 0 ... 2.5 (flush with the base to 2.5 chords ahead), t/c 0.05, 0.10, 0.15, delta 0/10/20 deg, alpha 0-16 deg; sting strut; 89-orifice base | 2.0, 2.5, 3.0, 3.5, 4.0, 4.5 | https://archive.org/details/DTIC_ADA258753 (PDF https://archive.org/download/DTIC_ADA258753/DTIC_ADA258753.pdf; text https://archive.org/stream/DTIC_ADA258753/DTIC_ADA258753_djvu.txt); Table 2 pp. 12-13 | **tabulated** `C_DB` vs configuration, Mach, alpha; Table 1 index | MEASURED, +-6 % base drag | E |
 | 76 | Butler et al. base pressure with angle of attack (ref. 26 of TR-92/509) | body alone, three base taps, with sting | 0.6, 1.0, 1.5 | cited in NSWCDD/TR-92/509; not retrieved | plotted (Fig. 5b) | MEASURED | E |
 | 77 | Spahr and Dickey (NACA), Hill and Alpher (free flight) fin effect on body base drag (refs. 15, 27 of TR-92/509) | bodies with tail fins at the base | 1.5-2.4 (Spahr), 1.0-2.5 (Hill and Alpher) | cited, not retrieved | plotted (Fig. 8, 9 of TR-92/509) | MEASURED | E |
@@ -319,7 +319,7 @@ friction, i.e. friction is 78, 65, 59, 58, 54 % of the stand-in total. Treat the
 #### Bowshock now (shared by all four terms)
 
 Code: `crates/bowshock-sim/src/aero/tables.rs:315-363` (`skin_cf`, `roughness_correction`), `model.rs:96-105, 380-422` (assembly), `fin.rs:64-70` (fin friction),
-`bowshock-model/src/material.rs:338-371` (finishes), duplicated smooth path for the legacy fin model in `bowshock-core/src/fins.rs:61-80, 287`. Doc: `docs/aero-references.md` "Drag" table.
+`bowshock-model/src/material.rs:338-371` (finishes), duplicated smooth path for the legacy fin model in `bowshock-cfd/src/fins.rs:61-80, 287`. Doc: `docs/aero-references.md` "Drag" table.
 
 1. **Turbulent smooth Cf** (flat-plate average) `Cf = 1/(1.5 ln Re - 5.6)^2` for Re >= 1e4 (`1.48e-2` below). This is Hama's form of Schoenherr (1.5 ln = 3.454 log10; Hoerner eq. 26 has 3.46). Re = (Re/m) x **whole rocket length** for bodies and tube fins, x **mean aerodynamic chord** for each fin set.
 2. **Mach correction, turbulent**: `x (1 - 0.1 M^2)` for M < 0.9 (Niskanen eq. 3.82; Barrowman eq. 4-9 prints 0.09), `/ (1 + 0.15 M^2)^0.58` for M > 1.1 (Hoerner eq. 15, adiabatic wall; Niskanen 3.83), linear blend between 0.9 and 1.1. No wall-temperature input: it is the zero-heat-transfer curve.
@@ -607,7 +607,7 @@ Items 5-6 above: body `(1 + 1/(2 f_B))`, fins `(1 + 2 t/MAC)` with `Re_c`, rough
 3. Re_c 1e6-1.3e7 in the example. Hoerner's critical-roughness size is expressed in grain Reynolds number independent of length.
 4. Chapman & Kester `[READ]`: for cone-cylinder bodies of overall fineness 10, 15, 25 "the skin-friction coefficient depends only to a small extent on cylinder length-diameter ratio" and "the ratio of compressible to incompressible friction is essentially independent of Reynolds number" over 4e6-32e6, so applying the compressibility factor at the fin's own Re is justified.
 5. TN 3097: 270 boundary-layer surveys, direct force on cones-cylinders fineness 10, 15, 25, M 0.5-3.6, Re 4e6-32e6, adiabatic (MEASURED, Table III).
-6. Bowshock's choice (own chord, MAC) is what the physics and Hoerner say; MAC as the reference chord is an own estimate (not checked against a chord-weighted strip mean). The weak spots are (i) the fully rough floor on the fin at `Re_c ~ 1e6` (k_s^+ 15 at M 0.3 for 60 um: transitionally rough, Bowshock +46 %, Colebrook-type ΔU+ 3.85 -> +48 % [my reduction]) and (ii) laminar run on thin fins at low speed (Method 6 of term 1); (iii) the legacy `bowshock-core/src/fins.rs` fin path still has its own smooth-Cf copy with a step at M = 1 (0.90 -> 0.92 of Cf) instead of a blend (cosmetic; the main model uses `skin_cf`).
+6. Bowshock's choice (own chord, MAC) is what the physics and Hoerner say; MAC as the reference chord is an own estimate (not checked against a chord-weighted strip mean). The weak spots are (i) the fully rough floor on the fin at `Re_c ~ 1e6` (k_s^+ 15 at M 0.3 for 60 um: transitionally rough, Bowshock +46 %, Colebrook-type ΔU+ 3.85 -> +48 % [my reduction]) and (ii) laminar run on thin fins at low speed (Method 6 of term 1); (iii) the legacy `bowshock-cfd/src/fins.rs` fin path still has its own smooth-Cf copy with a step at M = 1 (0.90 -> 0.92 of Cf) instead of a blend (cosmetic; the main model uses `skin_cf`).
 
 ##### Recommendation for Bowshock
 **No change** to `(1 + 1/(2 f_B))` or `(1 + 2 t/MAC)`: both are within 1 % (body) and 2 % (fin) of the primary source (Hoerner) for fineness 10-25 and t/c 1-6 %; the combined spread of all the published factors is < 1 % of total CD. Keep fin friction on own-chord Re. If one number should be changed, it is the supersonic double count of `2 t/c`, worth about 1 % of total CD; not recommended without data.
@@ -730,7 +730,7 @@ Author: LitDrag.DragNoseTransonic. Scope: drag of finned slender rockets, Mach 0
 * Consequence for a fineness-5 tangent ogive (R1, read from `tables.rs` and confirmed by my run): theory only at M >= 2.0; M 0.9-2.0 is the f=3 "parabola" Stoney curve multiplied by theory(2.0)/data(2.0) = 0.0409/0.108 = 0.379 `[ME]`. For a fineness-10 nose theory starts at M = 4 `[INFERENCE from the code]`, so below M = 4 the table is the f=3 curve times a constant.
 * Blunt tip: `CD = CD_sharp (1 - (r_n/R)^2) + CD_cap (r_n/R)^2`, `CD_cap = Cp_max/2` (modified Newtonian) for M >= 1, hemisphere-nose table below 0.95, linear join (own estimate).
 * Boat-tail/reducer: `Pressure::Base`, section 3. Transonic rise of the body alone: nose table only; no separate body drag-rise term; base drag `0.12+0.13M^2` / `0.25/M` peaks at M = 1.
-* Fins: Ackeret `cd_w = S tau^2/beta` on planform with `beta^2` floored at 0.3225 (Mach 1.15), exactly zero below Mach 1 (`bowshock-reference/src/fin_wave.rs`, `aero/fin.rs`); leading/trailing-edge terms for blunt sections. **There is no wave drag below Mach 1.0 and a full plateau from M = 1.0**: for R1 the fin term goes 0.1167 (M 0.95) -> 0.1888 (M 1.0), a step of +0.072 in CD (+9.2 % of total) in 0.05 Mach `[ME]` (for t/c 6 % the step is +0.30 in CD).
+* Fins: Ackeret `cd_w = S tau^2/beta` on planform with `beta^2` floored at 0.3225 (Mach 1.15), exactly zero below Mach 1 (`bowshock-gasdynamics/src/fin_wave.rs`, `aero/fin.rs`); leading/trailing-edge terms for blunt sections. **There is no wave drag below Mach 1.0 and a full plateau from M = 1.0**: for R1 the fin term goes 0.1167 (M 0.95) -> 0.1888 (M 1.0), a step of +0.072 in CD (+9.2 % of total) in 0.05 Mach `[ME]` (for t/c 6 % the step is +0.30 in CD).
 
 ##### Published methods
 
@@ -837,7 +837,7 @@ Author: LitDrag.DragNoseTransonic. Scope: drag of finned slender rockets, Mach 0
 ##### Bowshock now
 
 * **Bodies:** nose table (above), stagnation/base terms; the base drag `0.12+0.13 M^2` / `0.25/M` (maximum at M = 1: 0.25); friction with Mach corrections. No explicit area-rule term, no body-fin interference drag, no transonic cylinder or shoulder term.
-* **Fins (`aero/fin.rs`, `bowshock-reference/src/fin_wave.rs`):** friction `Cf (1 + 2 t/MAC) 2 S` plus leading/trailing-edge terms plus Ackeret wave drag `S tau^2/beta`; `beta^2 >= 0.3225`; zero below M = 1. For R1 double-wedge fins `[ME]`: wave term (planform) 0 for M < 1; 0.00634 for M 1.0-1.15; 0.00322 at 1.5; 0.00208 at 2.0 for t/c 3 % (x 11.9 = +0.075 in CD on the reference area).
+* **Fins (`aero/fin.rs`, `bowshock-gasdynamics/src/fin_wave.rs`):** friction `Cf (1 + 2 t/MAC) 2 S` plus leading/trailing-edge terms plus Ackeret wave drag `S tau^2/beta`; `beta^2 >= 0.3225`; zero below M = 1. For R1 double-wedge fins `[ME]`: wave term (planform) 0 for M < 1; 0.00634 for M 1.0-1.15; 0.00322 at 1.5; 0.00208 at 2.0 for t/c 3 % (x 11.9 = +0.075 in CD on the reference area).
 
 ##### Published methods
 
@@ -1097,15 +1097,15 @@ Corrections to the brief (found while identifying sources):
 #### Power-off base drag (axisymmetric body, cylindrical or boattailed base, fins at or near the base)
 
 ##### Bowshock now
-* Formula (`crates/bowshock-sim/src/aero/tables.rs::base_cd`, identical in `crates/bowshock-reference/src/base_drag.rs::base_drag_coefficient`):
+* Formula (`crates/bowshock-sim/src/aero/tables.rs::base_cd`, identical in `crates/bowshock-gasdynamics/src/base_drag.rs::base_drag_coefficient`):
   `C_Db = 0.12 + 0.13 M^2` for `M <= 1`, `0.25/M` for `M > 1`, **on the base area**, from Fleeman *Tactical Missile Design* via Niskanen 2009 eq. 3.94 (`docs/aero-references.md`).
   Continuous at `M = 1` (0.25). No dependence on Reynolds number, forebody length/boundary-layer thickness, fins, angle of attack, boattail angle.
 * `aero/model.rs::each_drag`: `base = base_cd(m)`; each body segment's `back_face` area (annulus of an aft-facing step, incl. the terminal base) gives `base * area / A_ref` in `DragBreakdown.base`.
 * Boattail pressure drag (`aero/drag.rs` ~l.100-122, Niskanen eq. 3.88 / Hoerner wedge data): for a converging segment, `Pressure::Base{area = |A_fore - A_aft|, scale}` with fineness
   `f = length/(2 |r1 - r0|)`: `scale = 1` for `f <= 1`, `(3 - f)/2` for `1 < f < 3`, none for `f >= 3`; contributes `base_cd(M) * area * scale / A_ref` to the `pressure` category. Aft-facing steps (zero-length segments) get `scale = 1`.
   The base itself has the reduced aft area `A_aft`, i.e. the base term scales with `(d_B/d)^2`.
-* The same `base_drag_coefficient` is the base term added to the Euler/CFD forebody results (`bowshock-core/src/analysis.rs:1144`, `engine/run.rs:333`, `bowshock-cases`); changing the correlation changes all of those.
-* Fin trailing-edge base drag is a separate term (`bowshock-reference/src/blunt_trailing_edge.rs`: Hoerner eq. 39 below Mach 0.9, Love TN 3819 fig. 5 two-dimensional curve above Mach 1.15, own smoothstep between) and is counted in `fins`, not in `base`.
+* The same `base_drag_coefficient` is the base term added to the Euler/CFD forebody results (`bowshock-cfd/src/analysis.rs:1144`, `engine/run.rs:333`, `bowshock_cfd::cases`); changing the correlation changes all of those.
+* Fin trailing-edge base drag is a separate term (`bowshock-gasdynamics/src/blunt_trailing_edge.rs`: Hoerner eq. 39 below Mach 0.9, Love TN 3819 fig. 5 two-dimensional curve above Mach 1.15, own smoothstep between) and is counted in `fins`, not in `base`.
   The fin does **not** feed back on the body base pressure.
 * CFD-table path (`Aero::tabulated`): table base scaled by `buildup(now)/buildup(table)`; the base value of the table is whatever the Euler/CFD base model gave.
 
@@ -1252,7 +1252,7 @@ Verification: the ANF gate is not sensitive (2-3 %); Stoney R-100 flights (tabul
   (`model.rs` ~l.86-111, `each_drag` l.410-415): `C_Db,on = base_cd(M) (A_b - A_e)/A_ref`. This is Fleeman's `(1 - Ae/S_Ref)` rule (slide 30: `(CD0)Base,Powered = (1 - Ae/S_Ref) (0.25/M)` for M > 1, `(1 - Ae/S_Ref)(0.12 + 0.13 M^2)` for M < 1; his example: Ae/S_Ref = 0.223 gives 0.10 against 0.13 coasting at Mach 2) and Niskanen's rule (2009, eq. 3.94).
 * Not affected by the motor: the boattail pressure term (`Pressure::Base`), friction, fins. The rule does not use thrust, chamber pressure, exit Mach number, nozzle position `x_j`, flight Mach number below/above 1, altitude.
 * CFD path (`DragTable::power_ratio`): if a CFD table was solved with the jet, each part is scaled by the solved power-on/power-off ratio per Mach node (base ratio = "annulus around the exit with the jet on over the whole base without it"); otherwise the area rule above.
-* `bowshock-reference/src/tp2005.rs` stores NASA TP-2005 (Covell 1982) Table II (measured base pressure ratios behind cold-air jets, Mach 1.65-2.50) but nothing in the simulator uses it yet.
+* `bowshock-gasdynamics/src/tp2005.rs` stores NASA TP-2005 (Covell 1982) Table II (measured base pressure ratios behind cold-air jets, Mach 1.65-2.50) but nothing in the simulator uses it yet.
 
 ##### Published methods
 
@@ -1350,7 +1350,7 @@ Expected change on the test motor (**computed**): Mach 2-3 +4 to +12 % of total 
 #### How Bowshock's validation treats the base (for checking the recommendations)
 * `crates/bowshock-sim/tests/validation_arcas_anf.rs`: **ARCAS** (NASA TN D-4013 M 0.6-1.2 / D-4014 M 1.5-4.63, half-scale model on a sting, base annulus on a 1.47 in base, reflex lip, 1 in sting): the data `C_A,corr` have the base-annulus force **removed**, so Bowshock is compared as `total - base` (the base term is only printed). The tunnel's own base data (`C_A,b` of D-4013 Fig. 11, short model, alpha 0, my readings +-0.01 `[plotted only]`: about -0.04 at M 0.6-0.8, 0 near M 0.95, +0.04-0.06 at M 1.2; negative = base pressure above ambient) are sting-affected and are not used. `docs/validation.md` shows `CA_nobase` biases -0.14 (fins on), -0.021/-0.069 (fins off, long/short), i.e. the boattail/fin-anchor/pressure terms, not the base.
 * **ANF** (Dupuis, free flight, base area = `A_ref`): `CD0` includes the body base and a blunt fin trailing edge (0.407 `A_ref`) that the double-wedge fin used in the test lacks; the harness prints an INFO row with that trailing-edge base added by hand. Bias -0.098 (all 7 points low). The base-drag choice moves it by 2-3 %.
-* No validation row isolates the power-on term; the TP-2005 data are in `bowshock-reference` but not wired to a test. Flights (`docs/validation.md`): apogee bias -12..-15 % subsonic.
+* No validation row isolates the power-on term; the TP-2005 data are in `bowshock-gasdynamics` but not wired to a test. Flights (`docs/validation.md`): apogee bias -12..-15 % subsonic.
 * My `tp2005_check.py` and `anf_check.py` (in `/tmp/aero-research/base_work/`) are ready-made harnesses for both.
 
 ---------------------------------------------------------------------------------------------------------------------------------------
@@ -1499,7 +1499,7 @@ A high-Re measurement of flat-plate and rounded fin sections (t/c 1-6 %) at M 0.
 #### Fin trailing-edge base drag
 
 ##### Bowshock now
-`fin.rs` + `bowshock-reference/blunt_trailing_edge.rs`: `te_cd = share x blunt_trailing_edge_drag(M, C_fB)` on the TE area `n b t`; Hoerner eq. 39 `C_DB = 0.135/C_fB^(1/3)` below M 0.9, Love's 2-D turbulent base-pressure curve above M 1.15, cubic smoothstep between (own estimate); `C_fB = 2 cf (1+2tau) c/t`; share 1 (square), 0.5 (rounded, own estimate), 0 (sharp, airfoil).
+`fin.rs` + `bowshock-gasdynamics/blunt_trailing_edge.rs`: `te_cd = share x blunt_trailing_edge_drag(M, C_fB)` on the TE area `n b t`; Hoerner eq. 39 `C_DB = 0.135/C_fB^(1/3)` below M 0.9, Love's 2-D turbulent base-pressure curve above M 1.15, cubic smoothstep between (own estimate); `C_fB = 2 cf (1+2tau) c/t`; share 1 (square), 0.5 (rounded, own estimate), 0 (sharp, airfoil).
 
 ##### Published methods
 ###### Method 1: Hoerner eq. 39 / fig. 39 (subsonic), Love TN 3819 fig. 5 and Chapman TR 1051 (supersonic)
@@ -1737,7 +1737,7 @@ Origin of 1.3 at 17 deg; axial force vs alpha for a finned rocket at M 0.1-0.5 (
 | Apogee Peak of Flight 647 (Karbon 2025) | 54 mm minimum-diameter rocket (A_ref 2552 mm^2 in the table), lug / 1010 buttons / guides, CFD | M 0.3 | https://www.apogeerockets.com/education/downloads/Newsletter647.pdf | table in an image (viewed) | MODEL (CFD, one case) |
 | NARAM-37 R&D (DeMar 1995) | toy-size tunnel, lug and wire loops | low subsonic | https://www.rocketmime.com/rockets/ModelRocketDragAnalysis.pdf | table in text | MEASURED (coarse) |
 | Niskanen thesis ch. 6 | Estes-size rocket, 24 x 5 mm lug, 2 flights | subsonic | https://openrocket.sourceforge.net/thesis.pdf | in text | MEASURED (real flight, 1 each) |
-| Basic Finner (ANF) CD0, free flight (DREV TM 9703, Dupuis and Hathaway) | 4 rectangular fins, t/c 8 % | 1.06-2.97 | via `crates/bowshock-reference/src/anf.rs`; ADA636861 | repo table | MEASURED (not read by me) |
+| Basic Finner (ANF) CD0, free flight (DREV TM 9703, Dupuis and Hathaway) | 4 rectangular fins, t/c 8 % | 1.06-2.97 | via `crates/bowshock-gasdynamics/src/anf.rs`; ADA636861 | repo table | MEASURED (not read by me) |
 | AP98 Fig. 7 (Moore) | f(M, alpha) for body-alone, body-tail, wing-body-tail | 0.6-4.5 | ADA342842, https://archive.org/details/DTIC_ADA342842 | plotted | MODEL (fit to wind-tunnel data bases) |
 | Jorgensen R-474 | body CN, CM, CA at alpha 0-180, many bodies | 0.6-8 | https://ntrs.nasa.gov/citations/19770026166 | plotted | MODEL with data comparisons |
 
@@ -1852,7 +1852,7 @@ base drag "modified using a U.S. Army method" (AFWAL-TR-86-3091 sec. 3.1.1, 4.1.
 
 #### 1. Bowshock now (all terms of this slice)
 
-Read from `aero/{model,drag,fin,tables}.rs`, `bowshock-reference/{base_drag,blunt_trailing_edge,fin_wave}.rs`, `docs/aero-references.md`.
+Read from `aero/{model,drag,fin,tables}.rs`, `bowshock-gasdynamics/{base_drag,blunt_trailing_edge,fin_wave}.rs`, `docs/aero-references.md`.
 
 * **Body friction** (`model.rs::each_drag`, `tables.rs::skin_cf`): Cf of the whole rocket length, fully turbulent `1/(1.5 ln Re - 5.6)^2`, times a compressibility factor
   `c1 = 1 - 0.1 M^2` (M < 1.1) / `c2 = (1 + 0.15 M^2)^-0.58` (M > 0.9), blended over 0.9-1.1. Floored by the roughness-limited value `0.032 (eps/L)^0.2` times
@@ -1860,7 +1860,7 @@ Read from `aero/{model,drag,fin,tables}.rs`, `bowshock-reference/{base_drag,blun
   and for Re > 1e6 a compressibility factor `(1 + 0.045 M^2)^-0.25` is applied (see open questions: this gives a friction that *rises* with Mach).
 * **Nose/shoulder pressure drag** (`drag.rs::body_calc`, `tables.rs`, `nose.rs`): Stoney NASA TR R-100 free-flight table digitised, Taylor-Maccoll cone and second-order shock expansion for supersonic ogive/von Karman noses; subsonic `0.8 sin^2(phi)` on shoulders.
 * **Boat-tail** (`drag.rs::body_calc`): no wave-drag model; the pressure drag on the frustum is `base_cd(M) * |A_fore - A_aft| * scale`, `scale = 1` for fineness <= 1, `(3 - f)/2` up to 3, none above (Niskanen 2009 eq. 3.88).
-* **Base** (`tables.rs::base_cd`, `bowshock-reference/base_drag.rs`): `0.12 + 0.13 M^2` (M <= 1), `0.25/M` (M > 1), on the aft face area; with the motor on the nozzle-exit area is removed from the base area (no jet/plume model).
+* **Base** (`tables.rs::base_cd`, `bowshock-gasdynamics/base_drag.rs`): `0.12 + 0.13 M^2` (M <= 1), `0.25/M` (M > 1), on the aft face area; with the motor on the nozzle-exit area is removed from the base area (no jet/plume model).
 * **Fins** (`fin.rs`): friction `Cf(Re_c on MAC, own roughness) (1 + 2 t/MAC) 2 A n`; leading-edge pressure drag (stagnation or rounded-edge fit at `M cos(Lambda)`), blunt trailing-edge base drag (Hoerner eq. 39 to Mach 0.9, Love NACA TN 3819 fig. 5 from Mach 1.15, smoothstep between), and **2-D Ackeret wave drag** `S tau^2/beta` on the planform (`S` = 4 double wedge, 16/3 biconvex, 6 airfoil) with `beta^2` floored at 0.3225; no wave drag below Mach 1.
 * **Fin-body junction/interference drag:** none (documented in `docs/aero-references.md`; the only published incompressible junction drag, Hoerner ch. VIII, is negative for t/c < 8 %).
 * **Protuberances** (`drag.rs`): rail button = Gowen and Perkins cylinder drag at the Mach number inside the boundary layer (`delta = 0.37 x/Re_x^0.2`, 1/7 power profile); launch lug = Darcy-Weisbach bore + `0.7 (stag + base)` ring.
@@ -2295,7 +2295,7 @@ Conventions used throughout
 ##### Bowshock now
 
 What Bowshock does for drag and how it is checked today (read from `docs/aero-references.md`, `docs/validation.md`, `crates/bowshock-sim/tests/validation_arcas_anf.rs`,
-`crates/bowshock-reference/src/{arcas,anf}.rs`, `crates/bowshock-sim/src/aero/{drag.rs,model.rs}`, `tests/data/validation/`):
+`crates/bowshock-gasdynamics/src/{arcas,anf}.rs`, `crates/bowshock-sim/src/aero/{drag.rs,model.rs}`, `tests/data/validation/`):
 
 1. `Aero::drag(mach, re_per_m, motor_on) -> DragBreakdown` (model.rs:283) is a component build-up on the largest cross-section: flat-plate skin friction (laminar/turbulent, compressibility
    factors, roughness limit; fully turbulent by default) on bodies and, with their own chord Reynolds number, on fins; nose/shoulder/boattail pressure drag

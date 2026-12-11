@@ -28,8 +28,7 @@ bowshock-simulate = { path = "../bowshock-simulate" }
 bowshock-analyze = { path = "../bowshock-analyze" }
 bowshock-build = { path = "../bowshock-build" }
 # The CFD solver and remote compute, which the app's own `cfd` tests drive directly (the screens own them otherwise). `cfd` only.
-bowshock-core = { workspace = true, features = ["serde"], optional = true }
-bowshock-remote = { path = "../bowshock-remote", optional = true }
+bowshock-cfd = { workspace = true, features = ["serde", "remote"], optional = true }
 # The Parts mode (find real parts for the design), and the catalogue rows a save carries for the chosen products. `parts` only.
 bowshock-parts-ui = { path = "../bowshock-parts-ui", optional = true }
 bowshock-parts = { path = "../bowshock-parts", optional = true }
@@ -51,10 +50,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["NSA
 
 [features]
 default = []
-# Everything CFD: `bowshock-core` and its GPU solver (Luma), remote compute, the flow viewer, the solve screens and the
+# Everything CFD: `bowshock-cfd` and its GPU solver (Luma), remote compute, the flow viewer, the solve screens and the
 # Preferences > Compute page. The screens are shown only while Preferences > Experimental > CFD is on. Off by default: the app builds without
 # the solver and the GPU stack.
-cfd = ["bowshock-app-core/cfd", "bowshock-analyze/cfd", "bowshock-build/cfd", "bowshock-chrome/cfd", "bowshock-simulate/cfd", "dep:bowshock-core", "dep:bowshock-remote"]
+cfd = ["bowshock-app-core/cfd", "bowshock-analyze/cfd", "bowshock-build/cfd", "bowshock-chrome/cfd", "bowshock-simulate/cfd", "dep:bowshock-cfd"]
 # The Parts mode: `Mode::Parts`, its top-bar segment and screen. Off by default.
 parts = ["bowshock-app-core/parts", "bowshock-chrome/parts", "dep:bowshock-parts-ui", "dep:bowshock-parts"]
 

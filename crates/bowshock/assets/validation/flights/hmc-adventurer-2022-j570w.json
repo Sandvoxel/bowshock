@@ -63,7 +63,7 @@
   "descent": {
    "datum": "gps",
    "source": "https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html (Madcow Adventurer): on-board Featherweight GPS FlightData/Adventurer/2022-06-10_Adventurere_J570_14-31-04.xlsx; read in full",
-   "method": "tools/flight-logs/descent.py: apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
+   "method": "the descent extraction script (private validation tooling): apogee = maximum of the 0.5 s running median; landing = the first time from which the altitude stays within 15 ft of the level it settles at; steady rate = least-squares slope of altitude against time over the altitude window (feet above the landing level), the same extraction the scorecard applies to the model's trajectory; main deployment = the logged event where the instrument has one, else the onset of the drop of the descent rate (see the script)",
    "recovery_as_flown": "dual deploy: a 12 in drogue at apogee and a 45 in main at the file's 656 ft",
    "apogee_s": 22.3,
    "landing_s": 194.6,

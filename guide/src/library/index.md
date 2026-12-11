@@ -1,10 +1,10 @@
-# The bowshock-core library
+# The bowshock-cfd library
 
-`bowshock-core` is the CFD drag library underneath the Bowshock app. The app's **CFD table** method (experimental, behind the
+`bowshock-cfd` is the CFD drag library underneath the Bowshock app. The app's **CFD table** method (experimental, behind the
 `cfd` cargo feature) calls it; you can also call it from your own Rust code, which is what this part of the guide is for. If you
 want to design and fly rockets, read the [user guide](../getting-started.md) instead.
 
-`bowshock-core` computes the zero-lift drag of an axisymmetric rocket body as a function of Mach number,
+`bowshock-cfd` computes the zero-lift drag of an axisymmetric rocket body as a function of Mach number,
 from Mach 0.1 to 3. You describe the body in metres, optionally add fins, flight conditions and a
 motor, and get one drag coefficient per Mach number, split into
 
@@ -20,7 +20,7 @@ available. All of it is reached through a small Rust API: [`BodySpec`](body.md) 
 result. The library has no command-line tool and no file format of its own (documents, motors and flights are the
 app's business: see [`bowshock-model`](https://github.com/Sandvoxel/bowshock/tree/main/crates/bowshock-model)); this part of the guide is written for Rust
 programmers who call the crate from their own code. The
-[API reference](../api/bowshock_core/index.html) lists every item.
+[API reference](../api/bowshock_cfd/index.html) lists every item.
 
 ## Limits
 

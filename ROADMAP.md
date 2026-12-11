@@ -57,15 +57,15 @@ now.
 
 # Library-era plan (historical)
 
-Everything below is the plan written when `bowshock-core` was to be a command-line and Rust tool. Milestones M0 to M4 were done on
-the `usable-release` branch and produced the `bowshock-core` library the app's CFD table uses. M5 (CLI) is superseded by the app
+Everything below is the plan written when `bowshock-cfd` was to be a command-line and Rust tool. Milestones M0 to M4 were done on
+the `usable-release` branch and produced the `bowshock-cfd` library the app's CFD table uses. M5 (CLI) is superseded by the app
 and M7 (docs and release) was moved, as marked in each. It is kept for the record of what was decided and measured.
 
 ### Where it stood
 
 The solver is validated and the numerics are sound, but the only way to use it is to run one of eight
 validation binaries on a hard-coded body. There is no public "body in, coefficients out" entry point, the
-geometry types live next to experiment tables in `bowshock-cases`, and the output is inviscid pressure drag
+geometry types live next to experiment tables in `bowshock_cfd::cases`, and the output is inviscid pressure drag
 only.
 
 ### Target
@@ -123,14 +123,14 @@ Goal: a stranger can clone, build and test, and regressions are caught automatic
 Status: done on branch `usable-release`. Deviations: the `Params` check is done differently (one `params!` macro generates the Rust and WGSL structs); the CI workflow has never been observed running (nothing was pushed).
 
 - [x] Pin Luma to a revision instead of `branch = "main"` (`Cargo.toml`; the lockfile currently has `f29290fb`).
-- [x] Add CI: `cargo fmt --check`, `cargo clippy`, and `cargo test --release` for `bowshock-core`,
-      `bowshock-reference`, `bowshock-cases` (47 tests, about 30 s locally). Exclude `bowshock-gpu-cases`,
+- [x] Add CI: `cargo fmt --check`, `cargo clippy`, and `cargo test --release` for `bowshock-cfd`,
+      `bowshock-gasdynamics`, `bowshock_cfd::cases` (47 tests, about 30 s locally). Exclude `bowshock_cfd::gpu_cases`,
       which needs a Vulkan device.
 - [x] Add `rustfmt.toml` with the line width the code actually uses, then format once.
-- [x] Remove the `WARMRAMP` environment variable read from `crates/bowshock-cases/src/transonic.rs` (make it a
+- [x] Remove the `WARMRAMP` environment variable read from `crates/bowshock-cfd/src/cases/transonic.rs` (make it a
       parameter or delete it).
-- [x] Fix stale text: `cd cfd` and "28 unit tests" in `crates/bowshock-core/README.md`; `bowshock-cfd` in the
-      banner strings of every binary in `crates/bowshock-validate/src/bin/` (then `bowshock-cli`).
+- [x] Fix stale text: `cd cfd` and "28 unit tests" in `crates/bowshock-cfd/README.md`; `bowshock-cfd` in the
+      banner strings of every binary in `crates/bowshock-cfd/examples/` (then `bowshock-cli`).
 - [x] Add a test that the Rust `Params` struct and the WGSL `Params` block in `shaders::common` have the
       same size and field order. — done differently: both are generated from one `params!` macro in `bowshock-gpu/src/lib.rs`, so there was nothing to compare (the macro and the WGSL are gone with the array-op solver).
 
@@ -142,8 +142,8 @@ Goal: one crate a user depends on, with a small typed surface. This is the miles
 
 Status: done on branch `usable-release`. Deviations: the supersonic `cone` and `ogive` validation cases keep their own runners; no separate `Convergence` struct; the API is `Analysis::new(&BodySpec)` / `Analysis::from_internal(BaseBody)`.
 
-- [x] New facade crate `bowshock-core` re-exporting only the user surface.
-- [x] Move `Nose`, `Body`, `BaseBody` and the grid generators out of `bowshock-cases` into a geometry module
+- [x] New facade crate `bowshock-cfd` re-exporting only the user surface.
+- [x] Move `Nose`, `Body`, `BaseBody` and the grid generators out of `bowshock_cfd::cases` into a geometry module
       with no dependency on experiment data.
 - [x] One runner for every Mach number. Today `ConeCase`, `OgiveCase`, `TransonicCase` and `SubsonicCase`
       each carry their own grid, scheme, limiter and stop rule. Replace with a single analysis that picks
@@ -154,7 +154,7 @@ Status: done on branch `usable-release`. Deviations: the supersonic `cone` and `
       `LumaError::InvalidShape` and `panic!`. — the `Convergence` struct is not a separate struct: iterations, `drop_orders`, `cd_range` and `stop_reason` are fields of `PointResult`.
 - [x] Make `Solver` fields private where a setter maintains an invariant (`block` / `n_active`, `scheme` /
       multigrid hierarchy).
-- [ ] Rebuild the validation cases on top of the new runner so they exercise the same code users run. — not done: the supersonic `cone` and `ogive` validation cases keep their own runners (typed `StopReason` only); the transonic and subsonic families run on `bowshock_core::run` / `bowshock_core::gpu`, numbers unchanged to 1e-9.
+- [ ] Rebuild the validation cases on top of the new runner so they exercise the same code users run. — not done: the supersonic `cone` and `ogive` validation cases keep their own runners (typed `StopReason` only); the transonic and subsonic families run on `bowshock_cfd::run` / `bowshock_cfd::gpu`, numbers unchanged to 1e-9.
 
 Sketch (names open):
 
@@ -188,7 +188,7 @@ Status: done on branch `usable-release`. Deviations: the blunted tip (a tangent 
       steeper than the grid can take.
 - [x] Blunt and rounded tips. The H-grid has vertical grid lines, so an infinite tip slope is not
       representable as is. Either implement a tip treatment or reject such bodies with an error that says
-      why. Decide by measuring how badly a Haack or power-series tip behaves today. — done as a nose option: `NoseShape::Blunted { base, tip_radius }` replaces the tip of the sharp family with a tangent sphere (`bowshock-reference::blunt_nose`; the nose length stays the length as built) and the solver's wall is that profile; the model draws the same outline. No solve of a blunted body has been run yet: the grid's behaviour at the round tip is unmeasured and the tip is not checked against a sphere-cone reference solution. Haack and power-series noses (infinite tip slope) are still accepted unblunted and run (body C in the robustness matrix is a Von Karman nose).
+      why. Decide by measuring how badly a Haack or power-series tip behaves today. — done as a nose option: `NoseShape::Blunted { base, tip_radius }` replaces the tip of the sharp family with a tangent sphere (`bowshock-gasdynamics::blunt_nose`; the nose length stays the length as built) and the solver's wall is that profile; the model draws the same outline. No solve of a blunted body has been run yet: the grid's behaviour at the round tip is unmeasured and the tip is not checked against a sphere-cone reference solution. Haack and power-series noses (infinite tip slope) are still accepted unblunted and run (body C in the robustness matrix is a Von Karman nose).
 - [x] Grid sizing from the body: cells per diameter by resolution level, domain extent in body lengths, as
       `TransonicCase::with_body` and `SubsonicCase::with_body` already do.
 - [x] Grid quality check before solving (minimum cell area, maximum stretching ratio).
@@ -202,7 +202,7 @@ Goal: every point either converges or says why not, and carries an error estimat
 Status: done on branch `usable-release`. Deviations: warm starts are not the default; cold starts are, with warm starts opt-in and a cold re-run on failure, because measurements reversed the plan.
 
 - [x] Sweep test: a matrix of bodies and Mach numbers must finish with finite output. Run the small version
-      in CI and the full one before a release. — the small matrix runs in `cargo test -p bowshock-core` (CI line); the full one is `#[ignore]`.
+      in CI and the full one before a release. — the small matrix runs in `cargo test -p bowshock-cfd` (CI line); the full one is `#[ignore]`.
 - [x] Per-point quality flag derived from `Convergence` (converged / `CD` stationary / stalled / failed).
       The README already documents residual stall at 3 to 4 orders in subsonic and transonic runs; make
       that visible in the result instead of in prose.
@@ -222,7 +222,7 @@ Status: done on branch `usable-release`. Deviations: the viscous model is RANS (
 
 - [ ] **M4a, correlation.** Flat-plate skin friction with a compressibility correction over the wetted
       area, from Reynolds number. Needs flight conditions as input (altitude or density, viscosity, speed
-      of sound). Keep the existing base-drag correlation in `bowshock_reference::base_drag` and extend it
+      of sound). Keep the existing base-drag correlation in `bowshock_gasdynamics::base_drag` and extend it
       for a boattailed base. — not done: replaced by RANS (k-omega SST): `Analysis::viscous`.
 - [ ] **M4b, integral boundary layer.** March a laminar and turbulent integral method along the wall using
       the Euler edge velocity, so pressure gradients affect friction. One-way coupling first; displacement
@@ -266,7 +266,7 @@ Status: the GPU solver is now the Luma array-op solver (`bowshock-cfd`'s `gpu` m
 - [ ] Re-measure the speed-up after the CPU work and update `crates/bowshock-cfd/README.md`.
 
 Exit: the same sweep runs on either backend through the same API and agrees within the tolerances already
-used in `crates/bowshock-gpu-cases/tests`.
+used in `crates/bowshock_cfd::gpu_cases/tests`.
 
 #### M7 — Docs and release
 

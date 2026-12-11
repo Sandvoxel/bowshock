@@ -13,7 +13,7 @@ use crate::rocket::Rocket;
 /// Most tables kept (the oldest are dropped when a new one would exceed it).
 pub const MAX_CFD_TABLES: usize = 8;
 
-/// How far a solved point can be trusted (the solver's own verdict, see `bowshock_core::Quality`).
+/// How far a solved point can be trusted (the solver's own verdict, see `bowshock_cfd::Quality`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CfdQuality {
     /// The residual dropped by the requested number of orders.
@@ -80,7 +80,7 @@ pub enum CfdGrid {
     Medium,
 }
 
-/// The motor jet a power-on solve was run with: the cold-air model of `bowshock_core::MotorSpec` (the nozzle exit of the motor's stage, see the app's `plan`).
+/// The motor jet a power-on solve was run with: the cold-air model of `bowshock_cfd::MotorSpec` (the nozzle exit of the motor's stage, see the app's `plan`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CfdJet {
     /// Diameter of the nozzle exit (m).
@@ -231,12 +231,12 @@ pub struct CfdTable {
     /// The 3D stability solve (normal force and CP), when there is one.
     #[serde(default)]
     pub lift: Option<CfdLiftTable>,
-    /// Whether the table is the 3D engine's, so that the uncertainty bands of `bowshock_core::uncertainty` (measured against free flight) describe it. False for a table
+    /// Whether the table is the 3D engine's, so that the uncertainty bands of `bowshock_cfd::uncertainty` (measured against free flight) describe it. False for a table
     /// of the legacy engine and for one stored before the bands existed: those show no band.
     #[serde(default)]
     pub bands: bool,
     /// Whether the body has a boattail (`BodySpec::boattail`): the subsonic drag of the 3D engine's base-wake solve over a boattail reads high, and its drag band is wider for it
-    /// (`bowshock_core::uncertainty::BodyFeatures`).
+    /// (`bowshock_cfd::uncertainty::BodyFeatures`).
     #[serde(default)]
     pub boattail: bool,
     /// The drag with the motor jet on, when there is one.

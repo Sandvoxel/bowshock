@@ -4,20 +4,254 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Axisymmetric Euler / RANS (k-omega SST) finite-volume solver: f64 CPU reference and a Luma GPU port (f32 / double-float), explicit and line-implicit"
+description = "Rocket drag from CFD: an axisymmetric / 3D Euler and RANS (k-omega SST) finite-volume solver (f64 CPU reference, Luma GPU port), the rocket layer on top of it (meshing, fins, motor base flow, drag polars), validation cases and the remote worker"
 readme = "README.md"
 keywords = ["cfd", "rocket", "aerodynamics", "drag", "gpu"]
 categories = ["science", "simulation"]
 documentation = "https://sandvoxel.github.io/bowshock/main/api/bowshock_cfd/"
+build = "build.rs"
 
 [dependencies]
+bowshock-gasdynamics.workspace = true
 rayon.workspace = true
 luma = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+ciborium = { version = "0.2", optional = true }
+sha2 = { version = "0.10", optional = true }
+serde_json = { version = "1", optional = true }
+tar = { version = "0.4", default-features = false, optional = true }
+flate2 = { version = "1", optional = true }
+
+# `build.rs` embeds the worker source set when the `remote` feature is on; a build script cannot see the package's features, so
+# these are compiled (for the host only) either way.
+[build-dependencies]
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+image.workspace = true
+gif.workspace = true
+# `field3_dump` writes a `Field3` as deflated CBOR, the container of the app's fixtures.
+ciborium = "0.2"
+flate2 = "1"
 
 [features]
-default = ["gpu"]
-# The Luma array-op GPU solver (`bowshock_cfd::gpu`).
+default = ["gpu", "validation"]
+# The Luma array-op GPU solver (`bowshock_cfd::solver::gpu`) and the GPU backend of `Analysis`.
 gpu = ["dep:luma"]
+# `Serialize` / `Deserialize` of the specs, conditions and results.
+serde = ["dep:serde"]
+# The validation cases (`bowshock_cfd::cases`, with the GPU runners `gpu_cases` when `gpu` is on) and the validation examples and tests.
+validation = []
+# Solves on another machine over ssh (`bowshock_cfd::remote`) and the `bowshock-worker` binary's serve loop.
+remote = ["serde", "dep:ciborium", "dep:sha2", "dep:serde_json", "dep:tar", "dep:flate2"]
+
+[[bin]]
+name = "bowshock-worker"
+path = "src/bin/bowshock-worker.rs"
+required-features = ["gpu", "remote", "serde"]
+
+[[example]]
+name = "animate"
+required-features = ["validation"]
+
+[[example]]
+name = "base_flow"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "bench"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "bench3"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "bench_viscous"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "cfl_scan"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "cone"
+required-features = ["validation"]
+
+[[example]]
+name = "cone_gpu"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "converge3d"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "diag"
+required-features = ["validation"]
+
+[[example]]
+name = "eval_loop"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "exp_init"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "field3_dump"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "finned_table"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "half_probe"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "incidence_rans"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "lift3d"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "luma_issues"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "mem_items"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "mem_stages"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "ogive"
+required-features = ["validation"]
+
+[[example]]
+name = "ogive_gpu"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "perf_e2e"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "perfcheck"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "plates_gpu"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "ref2d"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "sector_vs_half"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "setup_cache"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "subsonic"
+required-features = ["validation"]
+
+[[example]]
+name = "subsonic_gpu"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "transonic"
+required-features = ["validation"]
+
+[[example]]
+name = "transonic_gpu"
+required-features = ["gpu", "validation", "serde"]
+
+[[example]]
+name = "wedge_rans"
+required-features = ["gpu", "validation", "serde"]
+
+[[test]]
+name = "boattail"
+required-features = ["validation"]
+
+[[test]]
+name = "subdrag"
+required-features = ["validation"]
+
+[[test]]
+name = "wakerefine"
+required-features = ["validation"]
+
+[[test]]
+name = "wedge_gates"
+required-features = ["validation"]
+
+[[test]]
+name = "euler3d"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "explicit"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "gpu_viscous"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "implicit"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "implicit_lowmach"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "loops"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "runs"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "s2"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "s5a_turb"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "s5a_visc"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "s5b"
+required-features = ["gpu", "validation"]
+
+[[test]]
+name = "loopback"
+required-features = ["gpu", "remote"]
+
+[[test]]
+name = "remote_e2e"
+required-features = ["gpu", "remote"]
 
 [lints]
 workspace = true

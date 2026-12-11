@@ -2,7 +2,7 @@
 # The finned example rocket solved by the 3D engine with the viscous terms (BOWSHOCK_ENGINE=3d, RANS on the GPU): the fin sector at zero incidence and the half domain at
 # 6 degrees, in the 3D scene of the whole rocket: the eddy-viscosity ratio on a meridian sheet through a fin plane, and the skin friction on the walls. A real solve (a
 # few minutes on the GPU: the headless driver waits for it), through the queue:
-#   tools/gpuq/gpuq submit --host local --name finned-3d-viscous -- env BOWSHOCK_ENGINE=3d ICED_TEST_BACKEND=wgpu \
+#   gpuq/gpuq submit --host local --name finned-3d-viscous -- env BOWSHOCK_ENGINE=3d ICED_TEST_BACKEND=wgpu \
 #     cargo run --release -q -p bowshock -- drive --example crates/bowshock/scripts/finned-3d-viscous.drive out/finned-3d-viscous
 viewport 1500x1100
 click "Analyze"

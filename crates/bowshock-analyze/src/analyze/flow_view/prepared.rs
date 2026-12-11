@@ -6,7 +6,7 @@
 
 use super::map::Scalar;
 use super::meridian::Meridian;
-use bowshock_core::Field3;
+use bowshock_cfd::Field3;
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(test)]
 use std::sync::Arc;
@@ -226,7 +226,7 @@ pub(super) mod tests {
     use super::super::axi::field3_from_2d;
     use super::super::map::Scalar;
     use super::*;
-    use bowshock_core::{field::GAMMA, Field, Wake};
+    use bowshock_cfd::{field::GAMMA, Field, Wake};
 
     /// [`small2d`] as the viewer takes it: the wedge of a `Field3`.
     pub(in crate::analyze) fn small(mach: f64) -> Field3 {

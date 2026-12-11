@@ -10,7 +10,7 @@
 //! Until 2026-12 the pressure was the ISA pressure of the geometric height whatever the temperature, and the offset applied at every altitude. That column is not
 //! hydrostatic: over a warm site the pressure aloft is higher than the ISA's (the scale height `R T / g` is larger), so the old density was too low everywhere above
 //! the ground, and the reverse on a cold day. Against 1 534 afternoon radiosondes of eight US stations (NOAA IGRA v2: Reno, Las Vegas, Santa Teresa, Denver, Bismarck,
-//! Buffalo, San Diego, Peachtree City; January, April, July and October 2010-2019, 00 UTC; `tools/supersonic-gap/atmosphere_soundings.py`), with the station's own
+//! Buffalo, San Diego, Peachtree City; January, April, July and October 2010-2019, 00 UTC; `supersonic-gap/atmosphere_soundings.py`), with the station's own
 //! height and surface temperature as the site, the mean / rms density error at 5, 11 and 20 km above the site was:
 //!
 //! | ground against ISA | soundings | ISA pressure, offset at every height (before) | hydrostatic, offset at every height | hydrostatic, offset fading to 11 km (this model) |

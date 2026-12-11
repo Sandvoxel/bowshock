@@ -1,4 +1,4 @@
-//! The scorecard's own flight of the fixtures whose logs carry an accelerometer, written out for `tools/flight-logs/boost_thrust.py`
+//! The scorecard's own flight of the fixtures whose logs carry an accelerometer, written out for `flight-logs/boost_thrust.py`
 //! (the thrust the logged acceleration implies against the curve Bowshock flies; `docs/research/boost-speed.md`).
 //!
 //! ```text

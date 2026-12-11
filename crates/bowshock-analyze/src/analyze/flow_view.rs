@@ -33,7 +33,7 @@ use iced::{alignment, mouse, Color, Element, Fill, Length, Pixels, Point, Rectan
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use bowshock_core::Field3;
+use bowshock_cfd::Field3;
 use bowshock_model::CfdTable;
 
 use super::solve::thousands;

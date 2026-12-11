@@ -9,7 +9,7 @@
 //!   Zero angle of attack; the angle field is ignored.
 //! * **Extended** is Bowshock's full build-up at the set angle of attack (published component methods checked against
 //!   wind-tunnel and flight data, `docs/validation.md`): the margin, CP, `CNα` and drag follow the angle the Conditions set.
-//! * **CFD table** is the drag at zero incidence solved by `bowshock-core` (the `analyze::cfd` module) on a table of Mach numbers and,
+//! * **CFD table** is the drag at zero incidence solved by `bowshock-cfd` (the `analyze::cfd` module) on a table of Mach numbers and,
 //!   unless left out, the margin, CP and `CNα` from its 3D solve at an angle of attack; Extended's change of drag with the angle
 //!   is added to the solved drag, and Extended gives whatever the solve did not (what the screens say about it is [`crate::cfd_wording`]).
 //!
@@ -96,7 +96,7 @@ pub enum Method {
     Barrowman,
     /// Bowshock's full build-up at the set angle.
     Extended,
-    /// A solved CFD table (drag from `bowshock-core`, with its 3D angles when it has them; Extended gives the rest). Only with the `cfd` feature.
+    /// A solved CFD table (drag from `bowshock-cfd`, with its 3D angles when it has them; Extended gives the rest). Only with the `cfd` feature.
     #[cfg(feature = "cfd")]
     CfdTable,
 }

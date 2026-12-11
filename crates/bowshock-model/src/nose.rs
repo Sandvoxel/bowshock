@@ -2,7 +2,7 @@
 //!
 //! A nose cone is a sharp profile `r(x)` of one of Crowell's families ([`NoseShape`]) or that profile with its tip replaced by a
 //! sphere of radius `tip_radius` tangent to it (Crowell, *The Descriptive Geometry of Nose Cones*, 1996, the spherically blunted
-//! cone and ogive; the construction and its solve are in [`bowshock_reference::blunt_nose`]). The part's `length` is the length of
+//! cone and ogive; the construction and its solve are in [`bowshock_gasdynamics::blunt_nose`]). The part's `length` is the length of
 //! the nose *as built*, from the sphere's apex to the base, so the length the user types is the length they measure; the sharp
 //! profile the sphere sits on is longer by the cut-off and is derived from it.
 //!
@@ -10,7 +10,7 @@
 //! Station Lanes silhouette, picking and the printed templates), the mass integration, the aerodynamic body segment and the CFD
 //! body all read the outline through it (or through the [`BluntNose`] it holds), never from the families' closed forms directly.
 
-use bowshock_reference::blunt_nose::{self, BluntNose, Key, MAX_TIP_FRACTION};
+use bowshock_gasdynamics::blunt_nose::{self, BluntNose, Key, MAX_TIP_FRACTION};
 
 use crate::geometry::{nose_radius, NoseShape, PartKind};
 
@@ -264,7 +264,7 @@ mod tests {
         assert!((b.length() - built).abs() < 1e-12);
         assert!((b.apex() - rn * (1.0 / sin_a - 1.0)).abs() < 1e-12, "the cut-off");
         // the numerical solve gives the same sphere
-        let numeric = bowshock_reference::blunt_nose::solve(&|l, x| nose_radius(NoseShape::Conical, l, R, x), built, rn).unwrap();
+        let numeric = bowshock_gasdynamics::blunt_nose::solve(&|l, x| nose_radius(NoseShape::Conical, l, R, x), built, rn).unwrap();
         assert!((numeric.x_t - b.x_t).abs() < 1e-9 && (numeric.x_c - b.x_c).abs() < 1e-9);
     }
 

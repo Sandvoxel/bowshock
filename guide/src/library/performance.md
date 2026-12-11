@@ -43,7 +43,7 @@ The sweep is sequential over Mach numbers (cold starts by default, see
 
 ## Timed realistic sweep
 
-`cargo run --release -p bowshock-core --example sweep_timing`: the body of the examples (tangent-ogive nose
+`cargo run --release -p bowshock-cfd --example sweep_timing`: the body of the examples (tangent-ogive nose
 0.30 x 0.10 m, 0.60 m tube, 0.10 m boattail to 0.08 m) with four rounded fins, viscous at ISA 0 m,
 `Resolution::Medium`, `Backend::Auto` (here: GPU, RTX 3090, double-float), every Mach number run on
 its own (cold start, including the kernel build of each run):

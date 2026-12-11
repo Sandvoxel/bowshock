@@ -527,7 +527,7 @@ u = 1 → −0.28,   u = 2 → −0.39,   u = 3 → −0.46,   u = 5 → −0.53
 
 **Datasets**
 - J. C. Ferris, NASA TN D-4013 (1967) and C. D. Babb, D. E. Fuller, NASA TN D-4014 (1967), ARCAS static stability; W. E. Stoney Jr., NASA TR R-100 (1961); C. S. James, R. J. Carros, NACA RM A53D02 (1953); Vought AST/E1R-13319 (1961): list and downloads https://www.rasaero.com/dl_aerodynamics.htm
-- C. A. Syvertson, D. H. Dennis, NACA Report 1328 (1957), NTRS 19930091011; J. L. Sims, NASA SP-3004 (1964), NTRS 19640009035; A. D. Dupuis, W. Hathaway, DREV-TM-9703 (1997) (as cited in the repo's `bowshock-reference`).
+- C. A. Syvertson, D. H. Dennis, NACA Report 1328 (1957), NTRS 19930091011; J. L. Sims, NASA SP-3004 (1964), NTRS 19640009035; A. D. Dupuis, W. Hathaway, DREV-TM-9703 (1997) (as cited in the repo's `bowshock-gasdynamics`).
 - J. M. Allen, D. Shaw, W. Sawyer, "Analysis of selected data from the Triservice missile data base", AIAA 89-0478 (1989). https://ntrs.nasa.gov/citations/19890038020
 
 **Uncertainty, calibration, validation**

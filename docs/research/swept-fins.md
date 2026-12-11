@@ -85,7 +85,7 @@ Caveat on the reduction: it uses the model's friction. If the true friction of t
 
 ## 4. The change
 
-`bowshock_reference::fin_wave::swept_wave_fraction(ramp, mach, cos_lead, cos_mid)`, used by `aero/fin.rs` for the wave term of every section:
+`bowshock_gasdynamics::fin_wave::swept_wave_fraction(ramp, mach, cos_lead, cos_mid)`, used by `aero/fin.rs` for the wave term of every section:
 
 * up to Mach 1.3 the fraction is the transonic ramp, as before;
 * from Mach 1.6 a fin whose trailing edge is unswept carries `R(x) = 1 - exp(-(x/0.95)^1.5)`, `x = sqrt(M^2-1)/tan(sweep of the leading edge)`, which replaces the ramp; a cubic smoothstep in Mach number between (1.3 to 1.6; the data begin at 1.62);
@@ -126,7 +126,7 @@ Before = the model at `bcc65da` with the new folder in the registry; the folder 
 | training flights (21), mean abs apogee error / bias | 6.30 % / +3.68 | **6.50 % / +4.11** | |
 | holdout flights (35), evaluated with the scorecard run, mean abs error / bias | 11.44 % / +9.42 | 11.44 % / +9.91 | P2 11.32 / +9.43, P3 11.31 / +9.33 (first run, Qu8k holdout) |
 | flights above Mach 1.2, training (10) / holdout (6), mean abs error / bias | 6.02 / +4.10; 9.77 / +3.22 | 6.44 / +4.99; 9.76 / +6.05 | |
-| `cargo test --release -p bowshock-reference -p bowshock-sim` (incl. `scorecard_regression`, 16 tests) | data-only: `no_headline_is_worse_than_the_baseline` fails | all pass | |
+| `cargo test --release -p bowshock-gasdynamics -p bowshock-sim` (incl. `scorecard_regression`, 16 tests) | data-only: `no_headline_is_worse_than_the_baseline` fails | all pass | |
 
 Per configuration, the registry rows that move (CD rms z, before to after): `agardb-naca-tn3300` (training, 60-degree delta on a body, Mach 1.62 to 2.41, **not in the fit**) CD0 5.55 to 3.69 and CA_nobase 7.98 to 5.51, bias +0.068 to +0.046 and +0.076 to +0.053, still high; `agardb-t38-transonic` (holdout) CA_nobase 5.92 to 4.66; `allen2001-finbody-fin8-fin11` (holdout) 2.83 to 2.71; `a53d02` (training, 72 degree fins) CD0 2.51 to 2.67; `qu8k-deville-2011-coast` (training) 1.47 to 1.54 (bias +0.002 to -0.010); `allen2005-tail-rocket` (holdout) CA_nobase 4.42 to 4.51; `aedc-tr-75-125` (training) 5.48 to 5.43. Nothing else moves by 0.05; the two RM-10 configurations are exactly unchanged.
 
@@ -163,8 +163,8 @@ The three flights that motivated the item move by 3.4, 2.5 and 4.3 points toward
 
 * `crates/bowshock-sim/tests/data/validation/love-naca-rep1238-triangular-wings/{geometry.toml,data.csv,source.md}`: the registry folder (training).
 * `crates/bowshock-sim/data/aero-calibration.json`: refitted for the folder (`--calibrate`, training only); `baseline.json`, `level3.json`, `flights-local.json` and `docs/validation.md` regenerated.
-* `crates/bowshock-reference/src/fin_wave.rs`: `swept_wave_fraction` and its test; `crates/bowshock-sim/src/aero/fin.rs`: the wave term uses it; `aero/tests.rs`: one new test, one test's expected value multiplied by the fraction.
-* Not touched: `bowshock-core/src/fins.rs` (the facade's older fin model, marked for deletion, still has the plateau from the mid-chord ramp).
+* `crates/bowshock-gasdynamics/src/fin_wave.rs`: `swept_wave_fraction` and its test; `crates/bowshock-sim/src/aero/fin.rs`: the wave term uses it; `aero/tests.rs`: one new test, one test's expected value multiplied by the fraction.
+* Not touched: `bowshock-cfd/src/fins.rs` (the facade's older fin model, marked for deletion, still has the plateau from the mid-chord ramp).
 
 ## 9. What would settle it
 
@@ -179,7 +179,7 @@ The three flights that motivated the item move by 3.4, 2.5 and 4.3 points toward
 export BOWSHOCK_RASP_ENG=<path to rasp.eng>
 cargo run --release -p bowshock-sim --example scorecard                  # docs/validation.md, target/scorecard.json
 BOWSHOCK_NEW_CALIBRATION_VERSION=1 cargo run --release -p bowshock-sim --example scorecard -- --calibrate   # training only
-cargo test --release -p bowshock-reference -p bowshock-sim
+cargo test --release -p bowshock-gasdynamics -p bowshock-sim
 ```
 
 The analysis scripts of the prototype (Report 1238 tables and Puckett's formulas, the reduction of `R(x)`, the exact wedge pressures, the generator of the registry folder) were scratch files and are not in the repository; the folder's `source.md` and `geometry.toml` carry every number they produced.

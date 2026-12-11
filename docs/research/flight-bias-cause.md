@@ -37,7 +37,7 @@ The analysis scripts and the intermediate tables were scratch work and are **not
 ## 2. Method
 
 For each fixture a scratch example (`phases`, not kept) wrote Bowshock's trajectory as the scorecard flies it (headline finish, catalogue motor,
-fixture site) and the apogee with thrust ×0.95, dry mass ×1.05 and Cd ×1.10. The logs are those of `tools/flight-logs/fetch-logs.sh` plus the
+fixture site) and the apogee with thrust ×0.95, dry mass ×1.05 and Cd ×1.10. The logs are those of `flight-logs/fetch-logs.sh` (private validation tooling) plus the
 HMC course logs (Raven, Teensy and AIM XTRA files of <https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html>) and the EPFL AltiMAX file.
 
 - **Handover state.** Where the flight has a usable accelerometer or inertial velocity, the handover is 0.5 s after the measured peak speed: speed and height
@@ -327,5 +327,5 @@ them. The holdout must not be used again for this factor.
 
 ## 7. Reproduce
 
-What the repository reproduces: the scorecard before and after the two corrections (section 5: `BOWSHOCK_RASP_ENG=<path to rasp.eng> cargo run --release -p bowshock-sim --example scorecard`, compared with `-- --compare` against the `target/scorecard.json` of commit `5384615`), the coast logs (`tools/flight-logs/`, `fetch-logs.sh`).
+What the repository reproduces: the scorecard before and after the two corrections (section 5: `BOWSHOCK_RASP_ENG=<path to rasp.eng> cargo run --release -p bowshock-sim --example scorecard`, compared with `-- --compare` against the `target/scorecard.json` of commit `5384615`), the coast logs (`flight-logs/`, `fetch-logs.sh`).
 What it does not: the boost/coast split, `I/m` and the leave-one-airframe-out factor fit of sections 2-5.3 (scratch scripts over the course logs, the HMC Raven, Teensy and AIM XTRA files of <https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html> and the EPFL AltiMAX sheet); they stand as the author's recorded results.

@@ -1,8 +1,8 @@
 use super::tables::stagnation_cd;
 use super::FinCalc;
 use crate::vehicle::FinCrossSection;
-use bowshock_reference::blunt_trailing_edge::blunt_trailing_edge_drag;
-use bowshock_reference::fin_wave::{
+use bowshock_gasdynamics::blunt_trailing_edge::blunt_trailing_edge_drag;
+use bowshock_gasdynamics::fin_wave::{
     biconvex_slope_integral, exact_wedge_wave_drag, round_nosed_slope_integral, swept_wave_fraction, transonic_ramp, wave_drag_coefficient,
 };
 use std::f64::consts::PI;
@@ -56,7 +56,7 @@ impl FinCalc {
     ///   The rounded-edge fit is the drag rise of a circular cylinder, which Barrowman charges on the frontal area of the leading-edge circle,
     ///   `2 r_L b` (thesis eq. 4-21). On a slab with rounded edges that circle is as thick as the fin; on an airfoil it is the nose circle of
     ///   the section ([`NACA_NOSE_RADIUS`]), 7 % of the thickness of a 3 % fin, and the edge area is `2 r_L b`. **An airfoil carries this term only from the drag divergence of the
-    ///   Mach number normal to its leading edge** (times `bowshock_reference::fin_wave::transonic_ramp`: nothing below `0.92 - t/c`, all of it from 1.05), because the measured drag of
+    ///   Mach number normal to its leading edge** (times `bowshock_gasdynamics::fin_wave::transonic_ramp`: nothing below `0.92 - t/c`, all of it from 1.05), because the measured drag of
     ///   round-nosed sections does not rise before it: the NACA 0006-63, this very section, is 0.0080 at Mach 0.31 and 0.0091 at Mach 0.86 where the cylinder rule on its nose circle adds
     ///   0.0050 (Lindsey, Daley & Humphreys, NACA TN 1211, fig. 6(a), R 0.7e6 to 1.5e6; the NACA 66-006 likewise; registry `supersonic-sections-subsonic-tn1211`), and a 3 % wing with a
     ///   round nose on a body is flat within 0.0003 on the wing area from Mach 0.61 to 0.93 and below the same wing with a sharp nose (Heitmeyer, RM A54A04, fig. 15). Measured: blunting an 8.4 %
@@ -67,13 +67,13 @@ impl FinCalc {
     ///   on the wing area at Mach 1.3 to 1.9 (Heitmeyer, NACA RM A54A04, fig. 15; registry `unswept-wing-nose-shape-rm-a54a04`), where a cylinder
     ///   as thick as the wing is 0.021 to 0.024 and this rule, with the wave drag below, 0.0019;
     /// * trailing-edge base drag on the trailing-edge area `t b`: Hoerner's blunt-trailing-edge relation to Mach 0.9 and Love's turbulent
-    ///   two-dimensional base-pressure curve from Mach 1.15 (see [`bowshock_reference::blunt_trailing_edge`]), full for square and for the wedge with a blunt trailing edge (`LeWedge`), half for a
+    ///   two-dimensional base-pressure curve from Mach 1.15 (see [`bowshock_gasdynamics::blunt_trailing_edge`]), full for square and for the wedge with a blunt trailing edge (`LeWedge`), half for a
     ///   rounded edge (own estimate: the rear half of a cylinder section; the published data are for flat bases), none for the sharp and
     ///   airfoil sections;
-    /// * wave drag on the planform area (`bowshock_reference::fin_wave`), rising smoothly from the Mach number of drag divergence (about 0.85-0.9 for a thin unswept fin:
+    /// * wave drag on the planform area (`bowshock_gasdynamics::fin_wave`), rising smoothly from the Mach number of drag divergence (about 0.85-0.9 for a thin unswept fin:
     ///   `0.92 - t/c`) to the plateau at Mach 1.05 instead of switching on at Mach 1 (NACA TN 3501 and the Arcas fin increment: the measured rise), both Mach numbers divided by the cosine
     ///   of the mid-chord sweep (Mason eq. 7-4; the rise of a swept fin is delayed). **Above Mach 1.3 a swept fin with an unswept trailing edge carries only a fraction of the plateau until its leading edge is well
-    ///   ahead of the Mach cone** (`bowshock_reference::fin_wave::swept_wave_fraction`: `1 - exp(-(x / 0.95)^1.5)`, `x = sqrt(M^2 - 1) / tan(sweep)`; two thirds at the sonic leading edge; fitted to NACA
+    ///   ahead of the Mach cone** (`bowshock_gasdynamics::fin_wave::swept_wave_fraction`: `1 - exp(-(x / 0.95)^1.5)`, `x = sqrt(M^2 - 1) / tan(sweep)`; two thirds at the sonic leading edge; fitted to NACA
     ///   Report 1238, registry `love-naca-rep1238-triangular-wings`), in place of the ramp from Mach 1.6. The plateau of the wedge sections (double wedge, hexagonal, and the wedge leading edge of `LeWedge`)
     ///   is `tau (Cp_leading + |Cp_trailing|)` with the pressure of the exact oblique shock on the leading wedge and the Prandtl-Meyer expansion on the trailing one
     ///   ([`FinCalc::wedge_wave`], NACA Rep. 1135), which is Ackeret's `S tau^2 / beta` for the thin wedges of a wind-tunnel fin and bounded for the steep bevels of a hobby fin (a

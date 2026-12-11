@@ -306,7 +306,7 @@ Effort: S is days, M is one to two weeks, L is longer. Ordered by accuracy gaine
 
 * **Model.** Import altimeter CSV and GPS tracks (Featherweight, Eggfinder, TeleMetrum formats), overlay altitude-time and
   ground track on the simulation, and report descent-rate and landing error. Ship a small public set of flights in
-  `bowshock-validate`, and publish predicted-versus-measured landing error.
+  `bowshock-cfd examples`, and publish predicted-versus-measured landing error.
 * **Why.** This is the direct answer to "people do not rely on the simulator for drift": nobody has published this for any hobby simulator
   (section 2).
 

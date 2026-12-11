@@ -112,7 +112,7 @@ Every scorecard run prints the holdout. Five full scorecards were run in the pro
 * `crates/bowshock-sim/src/aero/fin.rs` (the ramp on the airfoil's leading-edge term) and its tests in `aero/tests.rs`.
 * Registry folder `supersonic-sections-subsonic-tn1211` (training).
 * Regenerated: `data/aero-calibration.json`, `baseline.json`, `level3.json`, `docs/validation.md`, the tables of `docs/accuracy.md`.
-* `bowshock-core/src/fins.rs` (the older facade) is not changed.
+* `bowshock-cfd/src/fins.rs` (the older facade) is not changed.
 
 ## 9. Still open
 

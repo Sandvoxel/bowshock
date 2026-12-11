@@ -385,7 +385,7 @@ struct FinCalc {
     /// The coefficients of the quartic of the transonic band of the lift slope, with the `A_ref` they were made for, solved on first use
     /// ([`FinCalc::cna1_linear`]).
     quartic: std::sync::OnceLock<(u64, [f64; 4])>,
-    /// The plateau of the wave drag of a wedge section (`bowshock_reference::fin_wave::exact_wedge_wave_drag`) against Mach number, solved on first use ([`FinCalc::wedge_wave`]).
+    /// The plateau of the wave drag of a wedge section (`bowshock_gasdynamics::fin_wave::exact_wedge_wave_drag`) against Mach number, solved on first use ([`FinCalc::wedge_wave`]).
     wedge_wave: std::sync::OnceLock<Vec<f64>>,
     /// Root chord (m) and the station of its leading edge (m from the tip), for the centre of pressure of the lifting-surface theory.
     root_chord: f64,

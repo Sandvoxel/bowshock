@@ -21,7 +21,7 @@ use bowshock_model::{CfdLiftPoint, CfdLiftTable, CfdPoint, CfdQuality};
 
 use super::cfd::{self, Event, Job, Tally};
 use super::solve::{Iteration, MachineInfo, MachineState, Outcome, PointDone};
-use bowshock_core as solver;
+use bowshock_cfd as solver;
 use std::sync::Arc;
 
 /// Which scripted solve to play.

@@ -64,7 +64,7 @@ Bug reports and pull requests are welcome.
 - Checks: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`; CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full set, including the feature builds and UI smoke drives.
 - Every change a user would notice gets a changelog fragment: `cargo xtask changelog new` (see
   [changelog.d/README.md](changelog.d/README.md)). Released changes are in [CHANGELOG.md](CHANGELOG.md).
-- The guide's screenshots are made by scripts: `tools/docs-shots.sh` regenerates them; `tools/readme-banner.py` draws the banner.
+- The guide's screenshots are made by scripts: `cargo xtask docs-shots` regenerates them.
 - The architecture of the app is described in [crates/bowshock/src/ARCHITECTURE.md](crates/bowshock/src/ARCHITECTURE.md); the
   [roadmap](ROADMAP.md) lists what is next.
 
@@ -75,7 +75,7 @@ Bug reports and pull requests are welcome.
 | [`bowshock-sim`](crates/bowshock-sim) | aerodynamics, flight simulation, dispersion, fin flutter |
 | [`bowshock-motors`](crates/bowshock-motors) | motor files and the ThrustCurve.org catalogue and client |
 | `bowshock-app-core`, `bowshock-build`, `bowshock-simulate`, `bowshock-analyze`, `bowshock-chrome`, `bowshock-ui` | the app's screens and shared state |
-| [`bowshock-core`](crates/bowshock-core), [`bowshock-cfd`](crates/bowshock-cfd/README.md) | the experimental CFD solver ([developer guide](guide/src/library/index.md)) |
+| [`bowshock-cfd`](crates/bowshock-cfd) | the experimental CFD stack: solver, rocket drag layer, validation cases, remote worker ([developer guide](guide/src/library/index.md)) |
 
 ## Licence
 

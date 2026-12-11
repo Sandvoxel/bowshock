@@ -8,7 +8,7 @@
 //! * F. G. Moore and T. C. Hymer, "Improved Power-On, Base Drag Methodology for the Aeroprediction Code", NSWCDD/TR-00/67 (2001), DTIC ADA390967, eqs. 8-11 and Table 1:
 //!   the thrust-coefficient dependent coefficients `C1(C_T, M)`, `C2(C_T, M)` that extend Brazzel's correlation to the high thrust levels
 //!   (`C_T` up to 70) of boosters, and the force `C_AB = -Cp_B [(d_B/d_r)^2 - (d_j/d_r)^2]` on the base annulus.
-//! * Check against measurement: NASA TP-2005 (Covell 1982) Table II (`bowshock_reference::tp2005`): eleven strut-mounted cold-jet base pressures at Mach 1.65 to 2.5,
+//! * Check against measurement: NASA TP-2005 (Covell 1982) Table II (`bowshock_gasdynamics::tp2005`): eleven strut-mounted cold-jet base pressures at Mach 1.65 to 2.5,
 //!   `C_T` 5.5 to 34 (the smallest row computes to 5.48), reproduced to -8..+18 % in `p_b/p_inf` (the unit test below); the area-removal rule it replaces is 41-60 % low there.
 //!
 //! The correlations are for a supersonic exit flow and free-stream Mach 0.9 and above, and the data they rest on are cold-air jets of nozzle-to-base diameter ratio 0.8-0.93
@@ -139,7 +139,7 @@ pub(super) fn power_on_base_drag(mach: f64, exhaust: Exhaust, a_ref: f64, base_a
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bowshock_reference::tp2005::{base_pressure_ratio as measured, BODY_DIAMETER, NOZZLE_EXIT_DIAMETER, TABLE_II};
+    use bowshock_gasdynamics::tp2005::{base_pressure_ratio as measured, BODY_DIAMETER, NOZZLE_EXIT_DIAMETER, TABLE_II};
 
     /// NASA TP-2005 Table II, cold air jets (`gamma_j = 1.4`, `T_j/T*_j = 1.2/(1 + 0.2 M_e^2)`), `d_j/d_B = 0.8`, `x_j = 0`: the model's `p_b/p_inf` against the measured one.
     #[test]

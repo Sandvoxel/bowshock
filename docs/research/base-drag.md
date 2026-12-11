@@ -129,7 +129,7 @@ What the data say:
 
 ### 4.1 The weighed airframe, re-reduced from the raw logs
 
-`docs/research/flight-bias-cause.md` quotes Adventurer coast ratios of 1.01-1.02 from scripts that were not kept. Reproduced here independently: `tools/flight-logs/hmc_adventurer.py` writes the measured Cd by Mach bin (`coast_hmc-adventurer-2022-*.csv`) from the course's logs (<https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html>). The model's Cd in the same bins is the scorecard's flight of the fixture, sampled by a scratch dump that is not kept.
+`docs/research/flight-bias-cause.md` quotes Adventurer coast ratios of 1.01-1.02 from scripts that were not kept. Reproduced here independently (private validation tooling, not in this repository): `flight-logs/hmc_adventurer.py` writes the measured Cd by Mach bin (`coast_hmc-adventurer-2022-*.csv`) from the course's logs (<https://pages.hmc.edu/spjut/AdvRoc/FlightData.md.html>). The model's Cd in the same bins is the scorecard's flight of the fixture, sampled by a scratch dump that is not kept.
 
 * Axial specific force = the Teensy logger's ICM-20948 axial channel, which in the coast is −D/m with no attitude needed. Zero offset checked twice per flight: on the pad (−0.008 to −0.023 g) and in free fall at apogee (−0.016 to −0.038 g, less 0.003 g of real drag); the mean is used, the half-difference (0.004-0.008 g) is 1 % of D/m at Mach 0.5 and 3 % at 0.3.
 * Speed by integrating the point-mass equations *backward* from apogee (pressure minimum; horizontal speed there from the GPS), so the boost, where the sensor saturates, is not used. Density from the logged static pressure and the fixture's temperature. Mass: the weighed 2.04 kg plus the motor's burnt-out mass.
@@ -157,7 +157,7 @@ Measured Cd and measured / model by Mach bin (flight of 10 Jun 2022, J530; full 
 * Two-term fit of the measured Cd to `kF × (friction + fins) + kB × base` (old model terms): J530-a `kF` 1.02 ± 0.02, `kB` 0.75 ± 0.21; J825R 0.98 ± 0.01, 1.33 ± 0.11. A Fleeman base needs `kB` ≈ 3.2. The base is boat-tailed here (1.844 / 2.264 in) and only 5-9 % of the Cd, and the level trades against the 20 µm roughness, so this test bounds the base at about ±30 % of the model's, no better.
 * Mach shape: the measured Cd falls 4 % from Mach 0.3 to 0.8 and rises from 0.875. The old model follows it slightly better on these four flights (ratio slope −0.06 to +0.03 per Mach) than the new one (0.00 to +0.11): the bridge's rise happens to stand in for whatever rises above Mach 0.85 on this airframe.
 
-### 4.2 The `.ork` flights (tables of `tools/flight-logs`, against the scorecard's headline flight)
+### 4.2 The `.ork` flights (tables of `flight-logs`, against the scorecard's headline flight)
 
 | flight | mass used | measured / old by Mach | mean | measured / new | with a Fleeman base | shape |
 |---|---|---|---|---|---|---|
@@ -309,7 +309,7 @@ Against the measured apogee, on the altimeter's datum:
 ## 8. Open, and what was not checked
 
 * **The term that was open here, now entry 21: the compressibility rise of the fins' leading-edge pressure drag.** For an airfoil fin it is charged on the section's nose circle since entry 21 (two tunnel reports below Mach 1, one above); for a rounded slab it is unchanged and still open. As written before entry 21: For a rounded or airfoil edge the model takes `(1 − M²)^−0.417 − 1` on the edge area at the Mach number normal to the edge (Niskanen 2009 eq. 3.89; `aero/fin.rs::round_edge_cd`): 0 at Mach 0, 0.13 at 0.5, 0.53 at 0.8, 0.93 at 0.89. On Prometheus it is the fin term's rise of +0.038 in Cd from Mach 0.525 to 0.875 (0.078 → 0.116), half of the model's rise where the measured coast Cd is flat within 1 %; Hyperion's fins have the same section and its ratio also falls with Mach. `[INFERENCE: identified from the code and the two logs, not isolated by a run.]` What would test it: the Arcas fin increments of the registry (Mach 0.6-1.2), a coast log of a rocket with thick rounded fins, and the source of the exponent.
-* Not touched: the fin trailing-edge base (`bowshock-reference::blunt_trailing_edge`, already level to Mach 0.9), the Euler/CFD base correlation `bowshock-reference::base_drag`, the jet model (its weak-jet limit reads the unchanged table).
+* Not touched: the fin trailing-edge base (`bowshock-gasdynamics::blunt_trailing_edge`, already level to Mach 0.9), the Euler/CFD base correlation `bowshock-gasdynamics::base_drag`, the jet model (its weak-jet limit reads the unchanged table).
 * Other open items, in order of expected yield `[INFERENCE]`: a weighed launch mass for Hyperion and the UND rockets; joint-step and screw-head drag as an optional allowance (2-4 % of Cd), only with a measured coast to check it against; a base pressure measured on a body of fineness 20 or more below Mach 0.9.
 * Not verified: the figure readings of Peck (±0.008), Lee & Summers, Tunnell, Cahn, the TP-2638 tables and Hoerner's fig. 37 were made once and not re-read by a second reader; Hart's numbers are the registry's digitisation. Hoerner's individual supports were not traced. The 64 / 36 weighting of Peck's two orifices is Hart's hollow-base weighting borrowed for a flat base (a plain mean gives 0.0435 instead of 0.043). The AGARD and AEDC sting reviews, Faro's report, BRL 653 and Spahr & Dickey were not obtained.
 
@@ -318,8 +318,8 @@ Against the measured apogee, on the altimeter's datum:
 | | |
 |---|---|
 | scorecard, LOCO, level 3 (sections 6.2-6.4) | `scorecard --write-baseline`, `--calibrate`, `--level3` with `BOWSHOCK_RASP_ENG`; the "old" columns need the base law of the commit before entry 20 |
-| measured coast Cd of the Adventurer (4.1) | `tools/flight-logs/hmc_adventurer.py`, `coast_hmc-adventurer-2022-*.csv` |
-| measured coast Cd of the `.ork` flights (4.2) | `tools/flight-logs/` (`README.md`) |
+| measured coast Cd of the Adventurer (4.1) | `flight-logs/hmc_adventurer.py`, `coast_hmc-adventurer-2022-*.csv` |
+| measured coast Cd of the `.ork` flights (4.2) | `flight-logs/` (`README.md`) |
 | base pressures with nothing behind the base (3) | `docs/research/aero/base-pressure-no-sting.csv` |
 | registry mounting audit (2.1) | `docs/research/aero/registry-mounts.csv` |
 | **not kept**: the model's Cd by Mach bin of a fixture's flight (4.1, 4.2, 6.6), the variants "Fleeman base" and "K 0.029 level" (an experiment switch in `base.rs`), the E190 reduction (4.3), the two-term fits, the excrescence arithmetic (5) | scratch scripts; the numbers of those sections cannot be regenerated from the repository |

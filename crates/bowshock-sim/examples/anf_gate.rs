@@ -4,14 +4,14 @@
 //! cargo run --release -p bowshock-sim --example anf_gate
 //! ```
 //!
-//! Builds the ANF directly (geometry from [`bowshock_reference::anf`]), evaluates [`bowshock_sim::vs_mach`] at each data Mach
+//! Builds the ANF directly (geometry from [`bowshock_gasdynamics::anf`]), evaluates [`bowshock_sim::vs_mach`] at each data Mach
 //! (α = 2°, sea level) and prints/writes `out/gate/anf_gate.md`: one table for the wind tunnel, one for free flight,
 //! and the checkpoint decision. Gate: Extended within [`CP_TOL_CAL`] cal of the data x_cp and [`CNA_TOL`] of the data CNα at
 //! every data Mach.
 
 use std::fmt::Write as _;
 
-use bowshock_reference::anf::{self, AnfPoint};
+use bowshock_gasdynamics::anf::{self, AnfPoint};
 use bowshock_sim::vehicle::{BodyKind, BodySegment, FinCrossSection, FinPlanform, FinSet, NoseShape, Vehicle};
 use bowshock_sim::{vs_mach, Atmosphere};
 
@@ -160,7 +160,7 @@ fn main() {
     writeln!(md, "# ANF stability gate: Extended vs Basic Finner data\n").unwrap();
     writeln!(md, "Extended = `bowshock_sim::vs_mach` (Barrowman build-up), α = 2°, ISA sea level, CG {} cal, reference area π d²/4, CNα per rad.", anf::CG_CAL)
         .unwrap();
-    writeln!(md, "Data digitised from Yayla 2021 Fig. 3.10/4.4 (Dupuis WT and FF), ±3 % on CNα; data x_cp = x_cg − Cmα/CNα, about ±0.1 cal. See `crates/bowshock-reference/src/anf.rs`.").unwrap();
+    writeln!(md, "Data digitised from Yayla 2021 Fig. 3.10/4.4 (Dupuis WT and FF), ±3 % on CNα; data x_cp = x_cg − Cmα/CNα, about ±0.1 cal. See `crates/bowshock-gasdynamics/src/anf.rs`.").unwrap();
     writeln!(md, "Gate: |Δ x_cp| ≤ {CP_TOL_CAL} cal and |Δ CNα| ≤ {:.0} % at every data Mach.", CNA_TOL * 100.0).unwrap();
     table(&mut md, "Wind tunnel", &wt);
     table(&mut md, "Free flight", &ff);
