@@ -1,60 +1,57 @@
 #!/usr/bin/env python3
-"""Draws the README banner (guide/src/images/banner.png) from the app icon and the app's fonts.
+"""Draws the README banner: the logo and the name on a transparent ground, in a version for GitHub's dark theme and one for its light
+theme (guide/src/images/banner-dark.png, banner-light.png; the README picks with a <picture> element).
 
     python3 tools/readme-banner.py
 
-The icon is `crates/bowshock/assets/icons/bowshock.png` (made by `bowshock icons`); the colours are sampled from it, so the banner
-follows the logo. Needs Pillow.
+The logo is cut out of the app icon `crates/bowshock/assets/icons/bowshock.png` (made by `bowshock icons`): the icon's dark tile becomes
+transparent, the orange arc stays, and the nose takes the theme's text colour. Needs Pillow and NumPy.
 """
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 ICON = ROOT / "crates/bowshock/assets/icons/bowshock.png"
-FONTS = ROOT / "crates/bowshock/assets/fonts"
-OUT = ROOT / "guide/src/images/banner.png"
+FONT = ROOT / "crates/bowshock/assets/fonts/IBMPlexSans-SemiBold.ttf"
+OUT = ROOT / "guide/src/images"
 
-W, H = 1600, 400  # shown at 800 x 200
-icon = Image.open(ICON).convert("RGBA")
-ground = icon.getpixel((8, 128))[:3]  # the tile's dark ground
-accent = icon.getpixel((70, 128))[:3]  # the orange arc
-ink = (230, 234, 240)
-muted = (150, 160, 175)
-amber = (232, 178, 64)
+W, H = 1200, 200  # shown at 600 x 100
+LOGO = 150
+TEXT_PX = 96
 
-banner = Image.new("RGB", (W, H), ground)
-draw = ImageDraw.Draw(banner)
 
-# The mark: the icon, scaled to the banner's height less a margin.
-size = 280
-# inside the tile's 1 px frame, so the mark sits straight on the banner
-mark = icon.crop((6, 6, icon.width - 6, icon.height - 6)).resize((size, size), Image.LANCZOS)
-x0, y0 = 90, (H - size) // 2
-banner.paste(mark, (x0, y0), mark)
+def logo(nose_rgb):
+    """The icon's mark on a transparent ground, the nose in `nose_rgb`."""
+    icon = np.array(Image.open(ICON).convert("RGBA")).astype(float)
+    tile = icon[128, 8, :3]
+    alpha = np.clip(np.sqrt(((icon[..., :3] - tile) ** 2).sum(-1)) / 60.0, 0.0, 1.0)
+    # the colour each pixel had before it was blended onto the tile
+    a = np.maximum(alpha[..., None], 1e-3)
+    rgb = np.clip((icon[..., :3] - tile * (1.0 - alpha[..., None])) / a, 0, 255)
+    # the nose is the unsaturated part of the mark (the arc is orange): recolour it, keep its soft edge
+    saturation = (rgb.max(-1) - rgb.min(-1)) / np.maximum(rgb.max(-1), 1.0)
+    rgb[saturation < 0.35] = nose_rgb
+    out = np.dstack([rgb, alpha * 255.0]).astype(np.uint8)
+    return Image.fromarray(out, "RGBA").crop((6, 6, 250, 250)).resize((LOGO, LOGO), Image.LANCZOS)
 
-sans = lambda weight, px: ImageFont.truetype(str(FONTS / f"IBMPlexSans-{weight}.ttf"), px)
-mono = lambda weight, px: ImageFont.truetype(str(FONTS / f"IBMPlexMono-{weight}.ttf"), px)
 
-tx = x0 + size + 70
-word = sans("SemiBold", 132)
-draw.text((tx, 92), "BOWSHOCK", font=word, fill=ink)
-tag = sans("Regular", 46)
-draw.text((tx + 4, 250), "Design, fly and analyze rockets", font=tag, fill=muted)
+def banner(text_rgb, name):
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    font = ImageFont.truetype(str(FONT), TEXT_PX)
+    left, top, right, bottom = draw.textbbox((0, 0), "Bowshock", font=font)
+    gap = 28
+    x = (W - (LOGO + gap + right - left)) // 2
+    im.alpha_composite(logo(text_rgb), (x, (H - LOGO) // 2))
+    # the cap height centred on the logo
+    draw.text((x + LOGO + gap - left, (H - (bottom - top)) // 2 - top), "Bowshock", font=font, fill=text_rgb)
+    path = OUT / name
+    im.save(path, optimize=True)
+    print(path.relative_to(ROOT))
 
-# The PRE-ALPHA chip, as in the top bar: amber text in an amber outline, right of the wordmark.
-chip_font = mono("SemiBold", 30)
-label = "PRE-ALPHA"
-left, top, right, bottom = draw.textbbox((0, 0), label, font=chip_font)
-cw, ch = right - left + 36, bottom - top + 24
-cx = tx + draw.textlength("BOWSHOCK", font=word) + 40
-cy = 92 + 58
-draw.rounded_rectangle((cx, cy, cx + cw, cy + ch), radius=8, outline=amber, width=3)
-draw.text((cx + 18 - left, cy + 12 - top), label, font=chip_font, fill=amber)
 
-# A thin accent rule under the tagline.
-draw.rectangle((tx + 4, 330, tx + 4 + 120, 334), fill=accent)
-
-OUT.parent.mkdir(parents=True, exist_ok=True)
-banner.save(OUT, optimize=True)
-print(OUT.relative_to(ROOT))
+OUT.mkdir(parents=True, exist_ok=True)
+banner((236, 239, 244), "banner-dark.png")  # for GitHub's dark theme
+banner((31, 35, 40), "banner-light.png")  # for GitHub's light theme

@@ -1,6 +1,11 @@
-<p align="center"><img src="guide/src/images/banner.png" alt="Bowshock: design, fly and analyze rockets" width="800"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="guide/src/images/banner-dark.png">
+    <img src="guide/src/images/banner-light.png" alt="Bowshock" width="600">
+  </picture>
+</p>
 
-Bowshock is a desktop app for model, high-power and sounding-rocket builders: assemble the
+**Design, fly and analyze rockets.** Bowshock is a desktop app for model, high-power and sounding-rocket builders: assemble the
 rocket from a parts bin in a live 3D view, fly it in a six-degree-of-freedom simulation, and check its stability, drag, fin flutter
 and where it will land.
 
