@@ -1768,6 +1768,14 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** The scorecard was run four times at the unchanged model (one holdout headline read, equal to the committed numbers); `--calibrate` twice, training only. No holdout or sealed row decided or sized anything. `--sealed` and `--calibrate-holdout` were not run.
 
+## 31. Supersonic fin lift: Busemann's second-order term on a blunt trailing edge (11 Dec 2026; physics, nothing fitted)
+
+**Change** (`aero/fin_lift.rs`, `second_order_ratio`): the windward and leeward pressures of Busemann's second-order series differ by `2 K1 alpha + 4 K2 y' alpha`, so a section's supersonic lift slope is the linear one times `1 + 2 (K2/K1) integral(y' dx)/c`. The integral is zero for a closed section and `t_te/2` for one that ends in a blunt trailing edge: the `LeWedge` fin (sharp wedge, blunt base; the Basic Finner's) gains `(K2/K1) t/c`, 7 % at Mach 3 for t/c = 0.08. Blended in with the third-order term over Mach 1.2 to 1.7. Found in the RASAero II head-to-head (`docs/rasaero-head-to-head.md`): Bowshock's supersonic CNa of the Basic Finner family read 3-10 % low with the CP 0.2-0.4 cal forward.
+
+**Result** (mean error, CNa % / Xcp cal): sounding stage (holdout) 6.4 -> 2.7 % / 0.31 -> 0.14; Basic Finner DREV tables 6.6 -> 4.4 / 0.31 -> 0.23; NAVORD 4516 6.5 -> 3.4 / 0.28 -> 0.19; Basic Finner 6.0 -> 5.6 / 0.22 -> 0.20; the two-fin ogive-cylinders (holdout) CNa 17.1 -> 17.8 %, Xcp 0.40 -> 0.36. Head-to-head with RASAero II: CNa 12 / 1 / 4 -> 12 / 2 / 3, Xcp 6 / 1 / 8 -> 6 / 2 / 7 (Bowshock / tie / RASAero II).
+
+**Disclosure.** The change was chosen from the head-to-head table, which prints the holdout configurations' errors (the sounding stage's CP bias among them) before any run of the change; the term itself is the closed form of the series, with no free constant. `--calibrate` re-run (training only); `--sealed` and `--calibrate-holdout` not run.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

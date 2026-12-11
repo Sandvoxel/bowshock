@@ -60,6 +60,21 @@ pub(super) fn supersonic_k(mach: f64) -> (f64, f64) {
     (k1, k3)
 }
 
+/// Busemann's second-order coefficient `K2 = ((gamma + 1) M^4 - 4 beta^2) / (4 beta^4)` of [`supersonic_k`]'s series, over `K1`, at the same Mach
+/// numbers (held at 1.5 below).
+///
+/// On a section whose surfaces are inclined by `y'(x)` to the chord, the windward and leeward pressures at the angle of attack `alpha` differ by
+/// `2 K1 alpha + 4 K2 y' alpha` (the `eta^2` terms of `eta = y' +- alpha`), so the lift slope is the linear one times `1 + 2 (K2/K1) integral(y' dx)/c` for
+/// each pair of surfaces: zero for a closed section (it begins and ends with no thickness), `(K2/K1) t_te/c` for a section that ends in a blunt trailing edge of
+/// thickness `t_te` (the wedge leading edge on a blunt base, `LeWedge`: the Basic Finner's fin). Second-order theory, Busemann 1935; the same
+/// expansion Barrowman 1967 App. A uses for `K3`.
+pub(super) fn second_order_ratio(mach: f64) -> f64 {
+    let m = mach.clamp(1.5, 4.9);
+    let b2 = m * m - 1.0;
+    let (k1, k2) = (2.0 / b2.sqrt(), ((GAMMA + 1.0) * m.powi(4) - 4.0 * b2) / (4.0 * b2 * b2));
+    k2 / k1
+}
+
 /// `0` at `lo`, `1` at `hi`, Perlin's smootherstep `6 t^5 - 15 t^4 + 10 t^3` between: zero slope and curvature at both ends, so the
 /// blends it makes join their neighbours without corner of the first or the second derivative.
 fn smooth(lo: f64, hi: f64, x: f64) -> f64 {
@@ -125,7 +140,12 @@ impl FinCalc {
         let lin = self.cna1_linear(mach, a_ref, carry);
         let nonlinear = {
             let (k1, k3) = supersonic_k(mach);
-            1.0 + smooth(M_NONLINEAR.0, M_NONLINEAR.1, mach) * (k3 / k1) * alpha * alpha
+            // the blunt trailing edge of an open section (a `LeWedge`) adds Busemann's second-order lift ([`second_order_ratio`]); a closed section has none
+            let open_te = match self.cross {
+                crate::vehicle::FinCrossSection::LeWedge(_) => self.thickness / self.mac.max(1e-12),
+                _ => 0.0,
+            };
+            1.0 + smooth(M_NONLINEAR.0, M_NONLINEAR.1, mach) * ((k3 / k1) * alpha * alpha + second_order_ratio(mach) * open_te)
         };
         // the stall: beyond the stall angle `slope * alpha` stays the lift at that angle, as for the tube fins (`TubeFinCalc::cna`)
         let stall = if raw > 1e-9 { raw.min(FIN_STALL) / raw } else { 1.0 };
@@ -461,6 +481,7 @@ impl FinCalc {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vehicle::FinCrossSection;
 
     /// `K_W(B)` by direct Simpson quadrature of the loading integral, independent of the closed form.
     fn k_wing_numeric(tau: f64) -> f64 {
@@ -705,6 +726,24 @@ mod tests {
             }
             assert!((fin.cna(mach, 60f64.to_radians(), a_ref) * 60f64.to_radians() - fin.lift * stalled).abs() < 1e-12 * stalled);
         }
+    }
+
+    #[test]
+    fn a_blunt_trailing_edge_adds_busemanns_second_order_lift_and_a_closed_section_none() {
+        // K2/K1 at Mach 3 from the closed form: K1 = 2/sqrt(8), K2 = (2.4 * 81 - 32) / (4 * 64)
+        assert!((second_order_ratio(3.0) - (2.4 * 81.0 - 32.0) / 256.0 / (2.0 / 8f64.sqrt())).abs() < 1e-12);
+        let with = |cross| {
+            let mut v = crate::aero::tests::typical();
+            v.fin_sets[0].cross_section = cross;
+            let aero = crate::aero::Aero::new(&v);
+            let fin = &aero.fins[0];
+            (fin.cna1(3.0, 0.0, v.reference_area()), fin.cna1(0.8, 0.0, v.reference_area()), fin.thickness / fin.mac)
+        };
+        let (open, open_sub, t_c) = with(FinCrossSection::LeWedge(1.0));
+        let (closed, closed_sub, _) = with(FinCrossSection::DoubleWedge);
+        // supersonic: the open section lifts (K2/K1) t/c more than the closed one; subsonic the sections lift alike
+        assert!((open / closed - (1.0 + second_order_ratio(3.0) * t_c)).abs() < 1e-12, "{open} {closed}");
+        assert_eq!(open_sub, closed_sub);
     }
 
     #[test]

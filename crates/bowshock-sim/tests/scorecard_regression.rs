@@ -65,12 +65,12 @@ fn no_headline_is_worse_than_the_baseline() {
 }
 
 /// The head-to-head with RASAero II (`docs/rasaero-head-to-head.md`): RASAero II's Aero Plots values on the registry's rows, stored with the Bowshock values of the
-/// commit that ran them (`tools/compare-rasaero/registry/out/rows.json`, written by `tools/compare-rasaero/registry/score.py`). Per configuration and quantity, Bowshock's
+/// commit that ran them (`tools/compare-rasaero/registry/data/rows.json`, written by `tools/compare-rasaero/registry/score.py`). Per configuration and quantity, Bowshock's
 /// mean error now may not exceed the larger of its stored error and RASAero II's (plus the head-to-head's tie margin, 1 % or 0.02 cal): where it led it may not fall
 /// behind, where it trailed it may not get worse. Rows the registry no longer has (changed data) are skipped.
 #[test]
 fn bowshock_does_not_fall_behind_rasaero_on_the_registry() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/compare-rasaero/registry/out/rows.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/compare-rasaero/registry/data/rows.json");
     let rows: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(&path).expect("rows.json")).expect("rows.json");
     let run = Run::new().unwrap_or_else(|e| panic!("{e}"));
     let err = |q: &str, model: f64, data: f64| if q == "Xcp_cal" { (model - data).abs() } else { (model / data - 1.0).abs() };

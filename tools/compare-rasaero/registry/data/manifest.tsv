@@ -1,0 +1,99 @@
+label	config	vehicle	split	scale	length_m	reference_diameter_m	note
+a53d02-ames-f10-finned-bodies.basic	a53d02-ames-f10-finned-bodies	basic	training	0.9903	0.062884	0.00635	
+a53d02-ames-f10-finned-bodies.bevel	a53d02-ames-f10-finned-bodies	bevel	training	1.0086	0.064047	0.00635	
+a53d02-ames-f10-finned-bodies.blunt	a53d02-ames-f10-finned-bodies	blunt	training	0.99369	0.063099	0.00635	
+aedc-tr-75-125-grm-tests-3-4.b2_f34	aedc-tr-75-125-grm-tests-3-4	b2_f34	training	1	0.9525	0.09525	
+aedc-tr-75-125-grm-tests-3-4.b2_f35	aedc-tr-75-125-grm-tests-3-4	b2_f35	training	1	0.9525	0.09525	
+aedc-tr-75-125-grm-tests-3-4.b2_f33	aedc-tr-75-125-grm-tests-3-4	b2_f33	training	1	0.9525	0.09525	
+aedc-tr-75-125-grm-tests-3-4.b1_f35	aedc-tr-75-125-grm-tests-3-4	b1_f35	training	1	0.9525	0.09525	
+aedc-tr-75-125-grm-tests-3-4.b1_f33	aedc-tr-75-125-grm-tests-3-4	b1_f33	training	1	0.9525	0.09525	
+aedc-tr-75-125-grm-tests-3-4.b1_f34	aedc-tr-75-125-grm-tests-3-4	b1_f34	training	1	0.9525	0.09525	
+aedc-tr-75-125-grm-tests-3-4.b1_alone	aedc-tr-75-125-grm-tests-3-4	b1_alone	training	1	0.9525	0.09525	
+agardb-dstg-twt.d75	agardb-dstg-twt	d75	training				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+agardb-dstg-twt.main	agardb-dstg-twt		training				skipped: no nose first
+agardb-naca-tn3300.main	agardb-naca-tn3300		training				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+agardb-t38-transonic.main	agardb-t38-transonic		holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+allen2001-body-alone.main	allen2001-body-alone		holdout	1	0.9144	0.07619999999999999	
+allen2001-finbody-fin8-fin11.fin8	allen2001-finbody-fin8-fin11	fin8	holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+allen2001-finbody-fin8-fin11.fin11	allen2001-finbody-fin8-fin11	fin11	holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+allen2005-tail-rocket.sn_ls_t	allen2005-tail-rocket	sn_ls_t	holdout				skipped: 2 fin sets (RASAero II: one per part, fins on the sustainer only)
+allen2005-tail-rocket.sn_ss_t	allen2005-tail-rocket	sn_ss_t	holdout				skipped: 2 fin sets (RASAero II: one per part, fins on the sustainer only)
+allen2005-tail-rocket.sn_nos_t	allen2005-tail-rocket	sn_nos_t	holdout	1	1.0802	0.08001	
+allen2005-tail-rocket.sn_ls_not	allen2005-tail-rocket	sn_ls_not	holdout	1	1.0802	0.08001	
+allen2005-tail-rocket.sn_ss_not	allen2005-tail-rocket	sn_ss_not	holdout	1	1.0802	0.08001	
+allen2005-tail-rocket.sn_nos_not	allen2005-tail-rocket	sn_nos_not	holdout	1	1.0802	0.08001	
+allen2005-tail-rocket.ln_ss_t	allen2005-tail-rocket	ln_ss_t	holdout				skipped: 2 fin sets (RASAero II: one per part, fins on the sustainer only)
+arcas-long-fins.main	arcas-long-fins		training	1	1.3589	0.05715	
+arcas-long-nofins.main	arcas-long-nofins		training	1	1.3589	0.05715	
+arcas-short-fins.main	arcas-short-fins		training	1	1.0401	0.05715	
+arcas-short-nofins.main	arcas-short-nofins		training	1	1.0401	0.05715	
+basic-finner.main	basic-finner		training	1	0.3	0.03	
+basic-finner-drev9703-table-ix-high-mach.main	basic-finner-drev9703-table-ix-high-mach		training	0.96213	0.28864	0.03	
+basic-finner-drev9703-tables.main	basic-finner-drev9703-tables		training	1	0.3	0.03	
+bluescout-tn-d1958.a	bluescout-tn-d1958	a	training	1	1.4331	0.0677672	
+bluescout-tn-d1958.b	bluescout-tn-d1958	b	training	1	1.4331	0.0677672	
+bluescout-tn-d1958.c	bluescout-tn-d1958	c	training	1	1.4331	0.0677672	
+bluescout-tn-d1958.d	bluescout-tn-d1958	d	training	1	1.4331	0.0677672	
+bluescout-tn-d1958.e	bluescout-tn-d1958	e	training				skipped: fins on a mid-body transition
+bluescout-tn-d1958.f	bluescout-tn-d1958	f	training				skipped: fins on a mid-body transition
+bluescout-tn-d1958.g	bluescout-tn-d1958	g	training				skipped: fins on a mid-body transition
+bluescout-tn-d1958.i	bluescout-tn-d1958	i	training				skipped: fins on a mid-body transition
+cone-finned-body-rm-l54a27.model_4	cone-finned-body-rm-l54a27	model_4	holdout	0.95898	0.35538	0.0254	
+cone-finned-body-rm-l54a27.model_5	cone-finned-body-rm-l54a27	model_5	holdout	0.95898	0.34817	0.0254	
+cone-finned-body-rm-l54a27.model_1	cone-finned-body-rm-l54a27	model_1	holdout	0.95881	0.33304	0.0254	
+cone-finned-body-rm-l54a27.model_2	cone-finned-body-rm-l54a27	model_2	holdout				skipped: no nose first
+cone-finned-body-rm-l54a27.model_3	cone-finned-body-rm-l54a27	model_3	holdout				skipped: no nose first
+delta4fin-rm-l53j06.finned	delta4fin-rm-l53j06	finned	training	1	1.0727	0.127	
+delta4fin-rm-l53j06.body_alone	delta4fin-rm-l53j06	body_alone	training	1	1.0727	0.127	
+hart-rm-l52e06-finned-body.finless	hart-rm-l52e06-finned-body	finless	training	0.93103	1.3021	0.127	
+hart-rm-l52e06-finned-body.finned	hart-rm-l52e06-finned-body	finned	training	0.93426	1.3066	0.127	
+jenke1976-basic-finner.main	jenke1976-basic-finner		training	0.25947	0.11863	0.04572	
+jenke1976-modified-finner.main	jenke1976-modified-finner		training	0.43498	0.19887	0.04572	
+navord-4516-basic-finner-static.main	navord-4516-basic-finner-static		training	1	0.254	0.0254	
+ogive-cyl-f9-f12-naca-l52d15a.f9_body	ogive-cyl-f9-f12-naca-l52d15a	f9_body	holdout	1	0.2286	0.0254	
+ogive-cyl-f9-f12-naca-l52d15a.f12_body	ogive-cyl-f9-f12-naca-l52d15a	f12_body	holdout	1	0.3048	0.0254	
+ogive-cyl-f9-f12-naca-l52d15a.f9_delta	ogive-cyl-f9-f12-naca-l52d15a	f9_delta	holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+ogive-cyl-f9-f12-naca-l52d15a.f9_rect	ogive-cyl-f9-f12-naca-l52d15a	f9_rect	holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+ogive-cyl-f9-f12-naca-l52d15a.f9_x2	ogive-cyl-f9-f12-naca-l52d15a	f9_x2	holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+ogive-cyl-f9-f12-naca-l52d15a.f12_delta	ogive-cyl-f9-f12-naca-l52d15a	f12_delta	holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+ogive-cyl-f9-f12-naca-l52d15a.f12_rect	ogive-cyl-f9-f12-naca-l52d15a	f12_rect	holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+ogive-cyl-f9-f12-naca-l52d15a.f12_x2	ogive-cyl-f9-f12-naca-l52d15a	f12_x2	holdout				skipped: two fins (RASAero II returns a body-alone CNa for a 2-fin set: 5.4 against 12.9 measured on allen2001 fin8)
+proteus-6-coast.main	proteus-6-coast		training				skipped: protuberances
+qu8k-deville-2011-coast.main	qu8k-deville-2011-coast		training	0.12959	0.55001	0.212725	
+rm10-naca-e50d28.four_fins	rm10-naca-e50d28	four_fins	training	1	1.8606	0.15239999999999998	
+rm10-naca-e50d28.body_alone	rm10-naca-e50d28	body_alone	training	1	1.8606	0.15239999999999998	
+rm10-naca-l52j23a.main	rm10-naca-l52j23a		training	0.37891	0.070498	0.015239999999999998	
+rm10-naca-tn3320.main	rm10-naca-tn3320		holdout	0.6625	2.4652	0.30479999999999996	
+sounding-stage-d3182.model_a	sounding-stage-d3182	model_a	holdout	1	1.6739	0.15239999999999998	
+sounding-stage-d3182.model_b	sounding-stage-d3182	model_b	holdout	1	1.5672	0.15239999999999998	
+sounding-stage-d3182.model_c	sounding-stage-d3182	model_c	holdout	1	1.6739	0.15239999999999998	
+stoney-l53i01-fineness.fineness_8_91	stoney-l53i01-fineness	fineness_8_91	training				skipped: fins not on a tube, transition or boattail
+stoney-l53i01-fineness.fineness_10_63	stoney-l53i01-fineness	fineness_10_63	training	0.87752	0.35573	0.038099999999999995	
+stoney-l53i01-fineness.fineness_12_13	stoney-l53i01-fineness	fineness_12_13	training	0.88856	0.41076	0.038099999999999995	
+stoney-l53k17-nose-shapes.cone	stoney-l53k17-nose-shapes	cone	training	1.053	0.48144	0.038099999999999995	
+stoney-l53k17-nose-shapes.pow_3_4	stoney-l53k17-nose-shapes	pow_3_4	training	1.0431	0.4769	0.038099999999999995	
+stoney-l53k17-nose-shapes.pow_1_2	stoney-l53k17-nose-shapes	pow_1_2	training	1.053	0.48144	0.038099999999999995	
+stoney-l53k17-nose-shapes.parab_k05	stoney-l53k17-nose-shapes	parab_k05	training	1.0431	0.4769	0.038099999999999995	
+stoney-l53k17-nose-shapes.parab_k075	stoney-l53k17-nose-shapes	parab_k075	training	1.0431	0.4769	0.038099999999999995	
+stoney-l53k17-nose-shapes.parab_k1	stoney-l53k17-nose-shapes	parab_k1	training	1.0431	0.4769	0.038099999999999995	
+stoney-l53k17-nose-shapes.haack_lv	stoney-l53k17-nose-shapes	haack_lv	training	1.053	0.48144	0.038099999999999995	
+stoney-l53k17-nose-shapes.von_karman	stoney-l53k17-nose-shapes	von_karman	training	1.053	0.48144	0.038099999999999995	
+stoney-r100-cfg74-77-106-109.cfg74	stoney-r100-cfg74-77-106-109	cfg74	training				skipped: fins on a mid-body transition
+stoney-r100-cfg74-77-106-109.cfg75	stoney-r100-cfg74-77-106-109	cfg75	training				skipped: fins not on a tube, transition or boattail
+stoney-r100-cfg74-77-106-109.cfg76	stoney-r100-cfg74-77-106-109	cfg76	training				skipped: fins on a mid-body transition
+stoney-r100-cfg74-77-106-109.cfg77	stoney-r100-cfg74-77-106-109	cfg77	training				skipped: fins on a mid-body transition
+stoney-r100-cfg74-77-106-109.cfg106	stoney-r100-cfg74-77-106-109	cfg106	training				skipped: fins on a mid-body transition
+stoney-r100-cfg74-77-106-109.cfg107	stoney-r100-cfg74-77-106-109	cfg107	training				skipped: fins on a mid-body transition
+stoney-r100-cfg74-77-106-109.cfg108	stoney-r100-cfg74-77-106-109	cfg108	training				skipped: fins on a mid-body transition
+stoney-r100-cfg74-77-106-109.cfg109	stoney-r100-cfg74-77-106-109	cfg109	training				skipped: fins on a mid-body transition
+store-rm-sl56a30.basic_store	store-rm-sl56a30	basic_store	training				skipped: protuberances
+store-rm-sl56a30.larger_fins	store-rm-sl56a30	larger_fins	training				skipped: protuberances
+store-rm-sl56a30.body_alone	store-rm-sl56a30	body_alone	training	1	0.92837	0.12567920000000002	
+tmx653-flared-bodies.fl0	tmx653-flared-bodies	fl0	training	1	0.14573	0.03175	
+tmx653-flared-bodies.fl10	tmx653-flared-bodies	fl10	training	1	0.14573	0.03175	
+tmx653-flared-bodies.fl20	tmx653-flared-bodies	fl20	training	1	0.14573	0.03175	
+trailblazer2-tn-d1786.fs12_a15	trailblazer2-tn-d1786	fs12_a15	holdout				skipped: 2 fin sets (RASAero II: one per part, fins on the sustainer only)
+trailblazer2-tn-d1786.fs10_a15	trailblazer2-tn-d1786	fs10_a15	holdout				skipped: 2 fin sets (RASAero II: one per part, fins on the sustainer only)
+trailblazer2-tn-d1786.fs10_a0985	trailblazer2-tn-d1786	fs10_a0985	holdout				skipped: 2 fin sets (RASAero II: one per part, fins on the sustainer only)
+violent-agreement-i216-coast.i216	violent-agreement-i216-coast	i216	training	0.69131	0.47234	0.04064	
+violent-agreement-i216-coast.ss_j530	violent-agreement-i216-coast	ss_j530	training	1	0.83566	0.04064	
