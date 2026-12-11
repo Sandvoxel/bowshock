@@ -59,3 +59,27 @@ parts = ["bowshock-app-core/parts", "bowshock-chrome/parts", "dep:bowshock-parts
 
 [lints]
 workspace = true
+
+# Installers, built with cargo-packager (`cargo packager --release -p bowshock`; the release workflow builds the binary first, a universal one on macOS).
+# Formats per platform are chosen with `--formats` in `.github/workflows/release.yml`: dmg (macOS), nsis and wix (Windows), deb and appimage (Linux).
+# Unsigned until the release is signed (`macos.signingIdentity`, Windows signing).
+[package.metadata.packager]
+product-name = "Bowshock"
+identifier = "io.github.sandvoxel.bowshock"
+publisher = "Bowshock"
+description = "Design, fly and analyse rockets"
+homepage = "https://github.com/Sandvoxel/bowshock"
+category = "DeveloperTool"
+out-dir = "../../target/dist"
+icons = ["assets/icons/bowshock.icns", "assets/icons/bowshock.ico", "assets/icons/bowshock.png"]
+binaries = [{ path = "bowshock", main = true }]
+file-associations = [
+    { extensions = ["bowshock"], name = "Bowshock rocket", description = "Bowshock rocket", mime-type = "application/x-bowshock", role = "editor" },
+    { extensions = ["bowasm"], name = "Bowshock assembly", description = "Bowshock assembly", mime-type = "application/x-bowshock-assembly", role = "editor" },
+]
+
+[package.metadata.packager.nsis]
+installer-mode = "currentUser"
+
+[package.metadata.packager.macos]
+minimum-system-version = "11.0"

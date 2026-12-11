@@ -1,5 +1,6 @@
 name: release
-# Installers for macOS (.dmg, universal), Windows (Inno Setup installer and .zip) and Linux (.tar.gz with install.sh).
+# Installers, built with cargo-packager (configuration: `[package.metadata.packager]` in crates/bowshock/Cargo.toml):
+# macOS .dmg (universal), Windows NSIS .exe and WiX .msi, Linux .deb and AppImage.
 # A tag `v<version>` (equal to the workspace version in Cargo.toml) builds them and attaches them to a draft GitHub release;
 # a manual run (Actions > release > Run workflow) builds them as workflow artifacts only. Unsigned until the release is signed.
 on:
@@ -26,70 +27,62 @@ jobs:
             exit 1
           fi
 
-  macos:
+  package:
     needs: version
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            formats: dmg
+          - os: windows-latest
+            formats: nsis,wix
+          - os: ubuntu-22.04
+            formats: deb,appimage
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
-      - run: BOWSHOCK_UNIVERSAL=1 crates/bowshock/scripts/dmg-macos.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos
-          path: target/dist/*.dmg
-
-  windows:
-    needs: version
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p bowshock
-      - name: Installer
-        shell: pwsh
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: AppImage tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfuse2
+      - name: Build (macOS, universal)
+        if: runner.os == 'macOS'
         run: |
-          choco install innosetup --no-progress -y
-          $v = "${{ needs.version.outputs.version }}"
-          $exe = "$env:GITHUB_WORKSPACE\target\release\bowshock.exe"
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$v" "/DSourceExe=$exe" crates\bowshock\scripts\bowshock.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          New-Item -ItemType Directory -Force zipstage\Bowshock | Out-Null
-          Copy-Item $exe zipstage\Bowshock\bowshock.exe
-          Copy-Item LICENSE-MIT, LICENSE-APACHE zipstage\Bowshock\
-          Compress-Archive -Path zipstage\Bowshock -DestinationPath "target\dist\Bowshock-$v-windows-x64.zip" -Force
+          cargo build --release -p bowshock --target aarch64-apple-darwin
+          cargo build --release -p bowshock --target x86_64-apple-darwin
+          mkdir -p target/universal-apple-darwin/release
+          lipo -create -output target/universal-apple-darwin/release/bowshock \
+            target/aarch64-apple-darwin/release/bowshock target/x86_64-apple-darwin/release/bowshock
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: cargo packager --release -p bowshock --formats ${{ matrix.formats }} --target universal-apple-darwin
+      - name: Build and package
+        if: runner.os != 'macOS'
+        run: |
+          cargo build --release -p bowshock
+          cargo packager --release -p bowshock --formats ${{ matrix.formats }}
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: ${{ runner.os }}
           path: |
-            target/dist/*-setup.exe
-            target/dist/*.zip
-
-  linux:
-    needs: version
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: crates/bowshock/scripts/package-linux.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux
-          path: target/dist/*.tar.gz
+            target/dist/*.dmg
+            target/dist/*.exe
+            target/dist/*.msi
+            target/dist/*.deb
+            target/dist/*.AppImage
+          if-no-files-found: error
 
   publish:
     if: github.ref_type == 'tag'
-    needs: [version, macos, windows, linux]
+    needs: [version, package]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

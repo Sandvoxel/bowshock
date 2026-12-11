@@ -6,7 +6,8 @@
 //! ```
 //!
 //! * `build.rs` wraps the `.ico` into a Windows resource and links it into the `.exe` (Explorer, task bar, Alt-Tab).
-//! * `scripts/bundle-macos.sh` puts the `.icns` into `Bowshock.app` (Finder, Dock, Cmd-Tab).
+//! * cargo-packager (`[package.metadata.packager]` of `crates/bowshock/Cargo.toml`) puts the `.icns` into `Bowshock.app` (Finder, Dock, Cmd-Tab),
+//!   the `.ico` into the Windows installers and the `.png` into the Linux packages.
 //! * [`png`] also feeds the Dock icon of an un-bundled run (`platform::set_dock_icon`).
 
 use std::io;
