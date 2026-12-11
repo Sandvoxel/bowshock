@@ -64,7 +64,7 @@ pub fn credits() -> Element<'static, Message> {
             Some("Thrust curves and motor data courtesy of ThrustCurve.org, compiled by John Coker from certification and manufacturer data."),
             thrustcurve.into(),
         ),
-        setting("Licence", Some("Bowshock is open source under the MIT or Apache-2.0 licence."), source.into()),
+        setting("Licence", Some("Bowshock is free software under the GNU AGPL v3 or later: you may use, change and share it; shared or hosted versions must publish their source."), source.into()),
         container(column![text("Verify your results").size(TEXT_BODY).style(theme::ink), text(VERIFY_NOTE).size(12.0).style(theme::muted)].spacing(2))
             .padding([SPACE_3, SPACE_3])
             .width(Fill)
