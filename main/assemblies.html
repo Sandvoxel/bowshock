@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-542975f1.js";
+            window.path_to_searchindex_js = "searchindex-1c16d4d1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c7dc1d9c.js"></script>
+        <script src="toc-6a45c741.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,36 +182,34 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="assemblies-and-the-library"><a class="header" href="#assemblies-and-the-library">Assemblies and the library</a></h1>
-<p>An <strong>assembly</strong> is a reusable group of parts: an avionics bay, a booster stage, a set of fins on a tube. Select parts and use
-<strong>Edit &gt; Group</strong> (<strong>Ctrl/Cmd+G</strong>; <strong>Shift+Ctrl/Cmd+G</strong> ungroups). The group becomes one definition with one or more placed
-instances.</p>
+<p>An <strong>assembly</strong> is a group of parts you reuse: an avionics bay, a fin can, a booster stage. Select the parts and choose
+<strong>Edit &gt; Group</strong> (<strong>Cmd/Ctrl+G</strong>); <strong>Shift+Cmd/Ctrl+G</strong> ungroups.</p>
 <ul>
-<li>An instance behaves as one thing: selecting any member selects the whole instance, you move it by dragging, and its members
-cannot be edited in place (the status strip says <code>Part of &lt;name&gt;. Ungroup to edit.</code>). Double-click opens one member read-only.</li>
-<li>The <strong>shelf</strong> at the foot of the parts bin lists the definitions of the open document (<code>This rocket</code>, with how many instances
-are placed) and of your library (<code>Library</code>). Drag a tile onto the rocket to place another instance. Dropping a carried part
-or instance on the shelf saves it as an assembly.</li>
-<li>The tile menu (right-click) has <em>Update</em>, <em>Edit</em>, <em>Rename</em>, <em>Duplicate as new assembly</em>, <em>Add to my library</em> and <em>Delete</em>
-(disabled while instances use the definition).</li>
-<li><strong>Edit</strong> opens the assembly as a document of its own in a second Bowshock window; Save writes the <code>.bowasm</code> file.</li>
+<li>An assembly placed in a rocket behaves as one piece: clicking any part of it selects the whole, and you move it by dragging. To
+change its parts, ungroup it, or edit the assembly itself (below).</li>
+<li>The <strong>shelf</strong> at the foot of the parts bin lists the assemblies in this rocket and those in your library. Drag one onto the rocket
+to place another copy. Drop a part or a selection you are holding onto the shelf to save it as an assembly.</li>
+<li>Right-click an assembly on the shelf for <strong>Update</strong>, <strong>Edit</strong>, <strong>Rename</strong>, <strong>Duplicate as new assembly</strong>, <strong>Add to my library</strong>
+and <strong>Delete</strong>.</li>
+<li><strong>Edit</strong> opens the assembly in a second window as a document of its own. Its inspector has a <strong>Publisher</strong> section (maker, part
+number, link, price, licence, what it fits) for assemblies you share.</li>
 </ul>
 <h2 id="the-library"><a class="header" href="#the-library">The library</a></h2>
-<p>The library is a folder of <code>.bowasm</code> files, one per assembly, at <code>~/.config/bowshock/assemblies/</code> (override with
-<code>BOWSHOCK_ASSEMBLIES_DIR</code>). Grouping writes the definition there. When the library holds a newer version of an assembly your
-rocket uses, its tile is marked <code>update</code> and <em>Update</em> brings the rocket up to it as one undo step. <strong>File &gt; Import assemblies…</strong>
-copies <code>.bowasm</code> files into the library. A file that cannot be read is skipped and counted, never fatal. Files are written
-atomically, so a second window scanning the folder never sees half a file.</p>
-<p>A headless <code>bowshock drive</code> run keeps no library unless <code>BOWSHOCK_ASSEMBLIES_DIR</code> names one, so scripts never write into yours.</p>
+<p>Your library is a folder of <code>.bowasm</code> files, one per assembly (see <a href="files.html#where-bowshock-keeps-things">Files</a>). When the library
+has a newer version of an assembly your rocket uses, its tile is marked <strong>update</strong>; <strong>Update</strong> brings the rocket up to date in one
+undo step.</p>
+<p><strong>File &gt; Import assemblies…</strong> copies <code>.bowasm</code> files into your library, and opening or double-clicking a <code>.bowasm</code> adds it too. A
+manufacturer can publish an avionics bay or a fin can this way, ready to drop into a design.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="building.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="recovery.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="recovery.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="simulating.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -221,11 +219,11 @@ atomically, so a second window scanning the folder never sees half a file.</p>
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="building.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="recovery.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="recovery.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="simulating.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

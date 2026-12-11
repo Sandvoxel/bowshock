@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-542975f1.js";
+            window.path_to_searchindex_js = "searchindex-1c16d4d1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c7dc1d9c.js"></script>
+        <script src="toc-6a45c741.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,114 +182,106 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="building-a-rocket"><a class="header" href="#building-a-rocket">Building a rocket</a></h1>
-<p>The <strong>Build</strong> screen has four panes: the parts bin (left), the 3D viewport, Station Lanes (an upright column beside the
-viewport) and the inspector (right). <strong>Tab</strong> folds both side columns away for a full-screen viewport.</p>
-<h2 id="the-parts-bin"><a class="header" href="#the-parts-bin">The parts bin</a></h2>
-<p>The bin has seven categories, also reachable with the keys <strong>1</strong> to <strong>7</strong> while the pointer is over the bin:</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/build.png" alt="The Build screen: parts bin, 3D view, Station Lanes and the inspector"><span class="img-wrapper"><img src="images/build.png" alt="The Build screen: parts bin, 3D view, Station Lanes and the inspector"></span></label></p>
+<p>The Build screen has four areas:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Area</th><th>Where</th><th>What it is for</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Parts bin</strong></td><td>left</td><td>every part you can add, by category, with a search box</td></tr>
+<tr><td><strong>3D view</strong></td><td>centre</td><td>the rocket itself; select parts and drag their handles</td></tr>
+<tr><td><strong>Station Lanes</strong></td><td>the column beside the 3D view</td><td>every part lined up by its position along the rocket, grouped by system</td></tr>
+<tr><td><strong>Inspector</strong></td><td>right</td><td>the numbers of the selected part, or of the whole rocket when nothing is selected</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Tab</strong> folds both side columns away for a full-screen view. The status bar along the bottom shows the active motor configuration,
+the mass and the stability margin at all times.</p>
+<h2 id="adding-parts"><a class="header" href="#adding-parts">Adding parts</a></h2>
+<p>The parts bin has seven categories, picked with the rail on its left edge (or the keys <strong>1</strong> to <strong>7</strong> while the pointer is over
+the bin). <strong>/</strong> searches all of them.</p>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Category</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td>Airframe</td><td>nose cones, body tubes, transitions, couplers</td></tr>
+<tr><td>Airframe</td><td>nose cones, body tubes, transitions, boattails, couplers, payload and avionics bays, pods</td></tr>
 <tr><td>Fins &amp; guides</td><td>fin sets, launch lugs, rail buttons</td></tr>
-<tr><td>Internal</td><td>inner tubes, rings, bulkheads</td></tr>
-<tr><td>Recovery</td><td>parachutes, streamers, shock cord</td></tr>
-<tr><td>Mass</td><td>avionics, payload, ballast</td></tr>
-<tr><td>Motors</td><td>motors that fit the selected mount, ranked by the search; the chooser’s button opens every filter, size and curve</td></tr>
-<tr><td>Presets</td><td>saved parts (JSON files in the presets folder)</td></tr>
+<tr><td>Internal</td><td>inner tubes and motor mounts, centering rings, bulkheads</td></tr>
+<tr><td>Recovery</td><td>parachutes, streamers, shock cord, ejection charges</td></tr>
+<tr><td>Mass</td><td>altimeters, trackers, batteries, payload, ballast</td></tr>
+<tr><td>Motors</td><td>motors that fit the selected mount</td></tr>
+<tr><td>Presets</td><td>parts you saved for reuse</td></tr>
 </tbody>
 </table>
 </div>
-<p><code>/</code> focuses the search box. A “size to” option fits new parts to the tube they are going into. Drag a part onto the rocket
-(or, with <strong>Preferences &gt; Editor &gt; Click to place</strong>, click a part and click again to put it down; Esc puts it back). While a
-part is in hand the bin becomes a drop zone: over the bin it says <code>Drop to delete</code>, over the assemblies shelf at its foot
-<code>Drop to save</code> (<a href="assemblies.html">Assemblies</a>).</p>
-<p>A <strong>Bulkhead / ring</strong> is one tile: a bulkhead, a centering ring where an inner tube passes through it, and the stepped closure of a
-coupler’s end. Dropped (or clicked, with the motor mount selected) on the fore end of a motor mount, its aft face against the tube, it is a
-<strong>cup</strong>, one piece: a solid top as wide as the body tube’s bore, with sides that fill the gap in to the mount’s outer diameter, one
-mount diameter deep unless you set the <strong>Cup</strong> depth. The motor tube slides into the pocket. An eyebolt or U-bolt on a cup is on the axis
-of its fore face and its shaft and nut reach into the mount, so the motor-fit check counts the mount that much shorter. Set <strong>Cup</strong> to
-Plain to keep an ordinary disc there.</p>
-<h2 id="the-viewport"><a class="header" href="#the-viewport">The viewport</a></h2>
+<p>Drag a part onto the rocket and let go where it belongs. If you prefer, <strong>Preferences &gt; Editor &gt; Click to place</strong> lets you click
+a part, then click where it goes (<strong>Esc</strong> puts it back). While you hold a part, the bin turns into a drop zone: drop on it to delete
+the part, or on the shelf at its foot to save it as an <a href="assemblies.html">assembly</a>.</p>
+<p>New parts take the rocket’s diameter, so a tube dropped behind a nose fits it.</p>
+<h2 id="the-3d-view"><a class="header" href="#the-3d-view">The 3D view</a></h2>
 <ul>
-<li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, <strong>Alt + right-drag</strong> rolls, the wheel zooms about the cursor. On a trackpad,
-two-finger scroll orbits (<strong>Shift</strong> pans, <strong>Cmd/Ctrl</strong> zooms) and a pinch zooms.</li>
-<li><strong>F</strong> (pointer over the viewport) or a middle double-click fits the rocket. The toolbar switches <strong>3D</strong> and <strong>2D</strong> (profile)
-views and <strong>Solid / Cutaway / X-ray / Exploded</strong> (keys <strong>1</strong> to <strong>4</strong>) so internal parts can be seen and picked.
-<strong>Esc</strong> leaves a focused part or the exploded view.</li>
-<li>Click a part to select it, <strong>Shift</strong> or <strong>Cmd/Ctrl</strong>-click to add or remove one from the selection, double-click to focus on it.
-Right-click opens the part menu (rename, duplicate, delete, symmetry, detach, motor mount, focus, scale).</li>
-<li>Handles on the selected part edit its dimensions. A plain drag snaps to a grid step, <strong>Ctrl/Cmd</strong> to a coarse step, and <strong>Shift</strong>
-catches the nearest target (for example a coupler straddling a tube end). <strong>Alt</strong> shows every handle of a part.</li>
-<li>The CG (blue) and CP (red) markers can be hidden from the <strong>View</strong> menu.</li>
+<li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, the <strong>scroll wheel</strong> zooms toward the pointer, <strong>Alt + right-drag</strong> rolls. On a
+trackpad, two-finger scrolling orbits, <strong>Shift</strong> pans and a pinch zooms.</li>
+<li><strong>F</strong> frames the whole rocket. The cube in the corner turns the view to a side; its home button returns to the three-quarter
+view.</li>
+<li>The toolbar switches between <strong>3D</strong> and a flat <strong>2D</strong> profile, and between <strong>Solid</strong>, <strong>Cutaway</strong>, <strong>X-ray</strong> and <strong>Exploded</strong>
+(keys <strong>1</strong> to <strong>4</strong> over the view), so you can see and pick the parts inside the airframe.</li>
+<li>Click a part to select it. <strong>Shift</strong>-click or <strong>Cmd/Ctrl</strong>-click adds or removes parts from the selection. Double-click focuses
+on a part; <strong>Esc</strong> steps back out. Right-click opens the part menu: rename, duplicate, delete, symmetry, motor mount, scale.</li>
+<li>The selected part shows <strong>handles</strong>. Drag one to change that dimension. A plain drag snaps to the grid step in the toolbar,
+<strong>Cmd/Ctrl</strong> snaps to a coarser step, and <strong>Shift</strong> snaps to the nearest edge of another part.</li>
 </ul>
 <h2 id="station-lanes"><a class="header" href="#station-lanes">Station Lanes</a></h2>
-<p>Station Lanes lines every part up with the model by station, upright like the rocket with the nose at the top. There is one lane per
-<strong>system</strong> (Structure, Aero, Propulsion, Recovery, Avionics), a name column, a ruler, and the CG and CP running through all of them.
-Parts are bars at their real position: drag a bar to move it, drag its ends to resize, and use the right-click “Add here…” menu
-to add a part at a station. Opened recovery joints appear as dashed lines with a canopy glyph (<a href="recovery.html">Recovery</a>).</p>
-<p>The legend filters the lanes: click a system to hide or show it, Shift-click to show only it. <strong>L</strong> collapses the lanes to the
-ruler and <strong>M</strong> pins the mass shading. <strong>View &gt; Compare configurations in lanes</strong> overlays the CG of every motor configuration.
-The lanes always fit the whole rocket; they do not follow the viewport camera.</p>
+<p>Station Lanes shows every part as a bar at its real position along the rocket, nose at the top, with one lane per system:
+Structure, Aero, Propulsion, Recovery and Avionics. The CG and CP lines run across all of them.</p>
+<ul>
+<li>Drag a bar to move the part; drag its ends to resize it. Right-click a lane for <strong>Add here…</strong>.</li>
+<li>Click a system in the legend to hide it; <strong>Shift</strong>-click to show only that system.</li>
+<li><strong>L</strong> collapses the lanes to just the ruler; <strong>M</strong> pins the mass shading.</li>
+<li><strong>View &gt; Compare configurations in lanes</strong> overlays the CG of every motor configuration.</li>
+</ul>
+<p>Recovery joints that open in flight are drawn as dashed lines with a canopy symbol (see <a href="recovery.html">Recovery</a>).</p>
 <h2 id="the-inspector"><a class="header" href="#the-inspector">The inspector</a></h2>
-<p>With nothing selected the inspector is the <strong>Rocket</strong> inspector: name, designer, length, stages, configurations, ballast, the
-balance (mass, CG, CP, margin) and the stability band limits. With a part selected it shows numbered sections: 01 Geometry,
-02 Position, 03 Material &amp; finish, 04 Mass, 05 Notes. Fields take a number, a number with a unit, or an expression; they scrub by
-dragging, and each edit is one undo step (consecutive scrubs merge). Health chips beside the numbers warn about fin flutter,
-parachute descent rate, a recovery device that does not fit its tube and a motor that does not fit its mount.</p>
-<p>Also worth knowing:</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"><span class="img-wrapper"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"></span></label></p>
+<p>With nothing selected, the inspector shows the <strong>rocket</strong>: its name, designer, description and tags, its reference diameter and
+length, the stability limits it is judged against, and its health. With a part selected it shows that part in numbered sections:
+<strong>Geometry</strong>, <strong>Position</strong>, <strong>Material &amp; finish</strong>, <strong>Mass</strong> and <strong>Notes</strong>.</p>
 <ul>
-<li><strong>Symmetry.</strong> Fin sets, lugs and other radial parts are a group of N copies; the symmetry bar edits the group, <em>Unlink for this
-fin</em> and <em>Detach</em> take a copy out, <em>Rejoin group</em> brings a part back. <strong>X</strong> cycles the bin’s symmetry setting.</li>
-<li><strong>Fins.</strong> Fin sets (trapezoidal), elliptical fins and free-form fins; a free-form fin outline can be traced from a PNG or JPEG
-photo or drawing. Through-the-wall tabs and <strong>fin fillets</strong> (an epoxy bead along both sides of each fin root, curved or chamfered,
-with a radius) change a fin’s mass and CG; they do not change the aerodynamics.</li>
-<li><strong>Couplers and internal parts</strong> sit inside tubes. A coupler running through a joint holds it closed for recovery.</li>
-<li><strong>Multi-select.</strong> With several parts selected the inspector edits the fields they share.</li>
-<li><strong>Scale.</strong> <em>Scale rocket…</em> in the rocket inspector (or <em>Scale…</em> in the part menu) multiplies everything by one factor, or to a
-target length, as one undo step.</li>
-<li><strong>Edit &gt; Group</strong> turns the selection into an <a href="assemblies.html">assembly</a>.</li>
+<li>Number fields take a value, a value with a unit (<code>3 in</code>, <code>76.2 mm</code>), or a short expression (<code>3*25.4</code>). Drag the grip on the left
+of a field to scrub it.</li>
+<li>Every edit is one undo step (<strong>Cmd/Ctrl+Z</strong>); a scrub counts as one.</li>
+<li>With several parts selected, the inspector edits the fields they share.</li>
 </ul>
-<h2 id="motors-configurations-and-stages"><a class="header" href="#motors-configurations-and-stages">Motors, configurations and stages</a></h2>
-<p>A <strong>configuration</strong> is a motor choice for every motor mount. <strong>Ctrl/Cmd+L</strong> (or <em>New configuration…</em> in the top bar’s configuration
-menu) opens the <strong>motor chooser</strong>, one large window for picking motors; <em>Edit</em> on a configuration, or the Motors tab’s <em>Open motor
-chooser…</em> button, opens it on an existing configuration to change its motors, delays and name in place.</p>
-<p>The chooser has three regions.</p>
+<h3 id="fins"><a class="header" href="#fins">Fins</a></h3>
+<p>Fin sets can be trapezoidal, elliptical or freeform; a freeform outline can be traced from a photo or drawing (<strong>Outline from
+image…</strong>). Each fin set has a <strong>cross-section</strong> (square, rounded, airfoil, double wedge, hexagonal), an optional <strong>fillet</strong> along the
+root, and optional <strong>through-the-wall tabs</strong>. The cross-section changes drag; fillets and tabs change mass and CG only.</p>
+<p>Fins, lugs and rail buttons are groups of identical copies around the tube. The fin count edits the group; <strong>Unlink for this
+fin</strong> and <strong>Detach</strong> take one copy out, <strong>Rejoin group</strong> puts it back.</p>
+<h3 id="materials"><a class="header" href="#materials">Materials</a></h3>
+<p>Every part has a material and a surface finish under <strong>Material &amp; finish</strong>. Materials set the mass, and for fins the stiffness
+that the flutter check uses. The finish sets skin-friction drag.</p>
+<h2 id="health-checks"><a class="header" href="#health-checks">Health checks</a></h2>
+<p>Bowshock checks the rocket as you build and reports problems in the status bar (<strong>errors</strong> in red, <strong>warnings</strong> in amber) and in
+the rocket inspector’s <strong>Health</strong> section. Click one to jump to the part it concerns. Typical checks:</p>
 <ul>
-<li><strong>Filters</strong> (left): a search box, the impulse classes as one A to O range (click a class, click a second to extend the range), <em>Fits mount</em>
-or <em>Any size</em>, maker, type (single-use, reload, hybrid), adjustable delay and <em>Show discontinued</em> (off: motors ThrustCurve.org lists as
-out of production are hidden, and the table says how many). The search is loose: <code>h128</code>, <code>at j</code>, <code>cti 38</code>, <code>estes c6</code> all work.</li>
-<li><strong>Results</strong> (middle): the motors that fit the mount, best match of the search first. Click a column head to sort by it and again to
-reverse it. Each row shows the designation with its maker (and <em>discontinued</em>, <em>your file</em> or <em>downloaded</em> when that applies), the
-class and total impulse, average thrust, burn time and delays, and then how <strong>this rocket</strong> flies with the motor: apogee, rail-exit
-speed and the static margin off the rail. These are flown in the background (a quick, summary-fidelity flight of the rocket as it is,
-in the conditions of the selected Simulate flight), rows on screen first, so typing and scrolling never wait; a small spinner shows
-a number that is on its way. A rail exit under 15 m/s or a margin outside the document’s stability bands gets a chip. Motors that do
-not fit the mount (shown with <em>Any size</em>) are dimmed with the reason. With nothing typed, the motors you used lately come first.</li>
-<li><strong>Detail</strong> (right): the highlighted motor’s thrust curve, what the rocket does with it, its ejection delay and its specs. For a motor
-with an adjustable delay the delay section works like the inspector’s: the delay it ships with, how much is drilled off (stepper), the
-time it fires at, the optimum delay from the quick flight (burnout to apogee) with a chip for how far off the setting is, and an
-<em>Apply</em> button for the cut that gets closest; for a fixed-delay motor it lists the delays it comes with and offers the nearest to the
-optimum. <em>Plugged</em> removes the ejection charge. <strong>Pin</strong> (or <strong>P</strong>) keeps up to three motors for comparison: their curves overlay and
-their numbers, quick flights included, read side by side.</li>
+<li>a stability margin outside the rocket’s limits (shown in the inspector’s <strong>Stability limits</strong>);</li>
+<li>fins that would flutter below the rocket’s top speed;</li>
+<li>a parachute that is too small for a safe descent, or does not fit its tube;</li>
+<li>a motor that does not fit its mount, or a thrust-to-weight ratio too low to leave the rail safely;</li>
+<li>an ejection charge too weak to break its shear pins.</li>
 </ul>
-<p>The ThrustCurve.org search is part of the same table. When the text finds only a few motors here, the table offers <em>Search
-ThrustCurve.org for “…”</em>; its results appear under the local ones, and picking one downloads its curve (a worker thread; the curve is
-cached for offline use) and selects it. Offline the row says so and everything local keeps working. <em>Load .eng / .rse…</em> in the footer adds
-motor files of your own. When a document uses a motor the database lacks, the windowed app tries to fetch it on load.</p>
-<p>A staged rocket gets one tab per stage at the top of the window, each showing the motor it holds; the quick flights of a stage’s
-candidates fly with the picks of the other stages. In the footer, a new configuration takes an optional name and <strong>Use motor</strong>; an
-edited one has <strong>Apply</strong> (in place, keeping its id, name, staging, recovery timing and ballast), <strong>Save as copy</strong> and the name field.
-Keys: type to search, <strong>↑ ↓</strong> (also PgUp, PgDn, Home, End) move the highlighted motor, <strong>Enter</strong> or a double click uses it, <strong>P</strong> pins,
-<strong>Esc</strong> cancels.</p>
-<p>Stages are derived from the motor mounts. Select a separation marker to edit when the stage separates and when the next one
-lights, per configuration.</p>
-<h2 id="warnings"><a class="header" href="#warnings">Warnings</a></h2>
-<p>The status strip shows mass, CG, CP and the stability margin in calibers for the current configuration. A margin outside its band,
-thrust-to-weight under the minimum, a recovery device that deploys on ejection with no ejection charge, a fin tab that does not
-reach and similar issues are listed as warnings and tied to the part they concern.</p>
+<p>Each check can be switched off or given another threshold in <strong>Preferences &gt; Checks</strong>, for all rockets or for this one only.</p>
+<h2 id="scaling-and-grouping"><a class="header" href="#scaling-and-grouping">Scaling and grouping</a></h2>
+<ul>
+<li><strong>Scale rocket…</strong> (in the rocket inspector’s menu) or <strong>Scale…</strong> (part menu) scales everything by a factor or to a target length,
+as one undo step.</li>
+<li><strong>Edit &gt; Group</strong> (<strong>Cmd/Ctrl+G</strong>) turns the selection into a reusable <a href="assemblies.html">assembly</a>.</li>
+</ul>
 
                     </main>
 
@@ -299,7 +291,7 @@ reach and similar issues are listed as warnings and tied to the part they concer
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="assemblies.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="motors.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -313,7 +305,7 @@ reach and similar issues are listed as warnings and tied to the part they concer
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="assemblies.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="motors.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-542975f1.js";
+            window.path_to_searchindex_js = "searchindex-1c16d4d1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c7dc1d9c.js"></script>
+        <script src="toc-6a45c741.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,40 +182,27 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="keyboard-shortcuts"><a class="header" href="#keyboard-shortcuts">Keyboard shortcuts</a></h1>
-<p><strong>Cmd</strong> on macOS is <strong>Ctrl</strong> elsewhere. Shortcuts are also shown beside the entries of the File, Edit and View menus.</p>
+<p><strong>Cmd</strong> on macOS is <strong>Ctrl</strong> on Windows and Linux. The menus show each shortcut beside its command.</p>
 <h2 id="everywhere"><a class="header" href="#everywhere">Everywhere</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Key</th><th>Does</th></tr>
+<tr><th>Keys</th><th>Does</th></tr>
 </thead>
 <tbody>
-<tr><td>Cmd+N / Cmd+O / Cmd+S / Shift+Cmd+S</td><td>New, Open, Save, Save as</td></tr>
+<tr><td>Cmd+N, Cmd+O</td><td>New, Open</td></tr>
+<tr><td>Cmd+S, Shift+Cmd+S</td><td>Save, Save as</td></tr>
 <tr><td>Cmd+E</td><td>Open the example rocket</td></tr>
 <tr><td>Cmd+P</td><td>Print / export PDF</td></tr>
-<tr><td>Cmd+Z, Shift+Cmd+Z or Cmd+Y</td><td>Undo, Redo</td></tr>
-<tr><td>Cmd+G / Shift+Cmd+G</td><td>Group the selection into an assembly, Ungroup</td></tr>
-<tr><td>Cmd+L</td><td>New configuration (opens the motor chooser)</td></tr>
+<tr><td>Cmd+Z; Shift+Cmd+Z or Cmd+Y</td><td>Undo; Redo</td></tr>
+<tr><td>Cmd+G, Shift+Cmd+G</td><td>Group the selection into an assembly, Ungroup</td></tr>
+<tr><td>Cmd+L</td><td>New motor configuration (opens the motor chooser)</td></tr>
+<tr><td>Shift+Cmd+T</td><td>Ground tests</td></tr>
 <tr><td>Cmd+,</td><td>Preferences</td></tr>
 <tr><td>F2</td><td>Rename</td></tr>
 <tr><td>Delete or Backspace</td><td>Delete the selection (on Build, when no text field has focus)</td></tr>
 <tr><td>F5</td><td>Run all flights</td></tr>
-<tr><td>Esc</td><td>Cancel: close a menu or dialog, drop a part in hand, clear a multi-selection, leave a focused part or the exploded view</td></tr>
-</tbody>
-</table>
-</div>
-<h2 id="motor-chooser"><a class="header" href="#motor-chooser">Motor chooser</a></h2>
-<div class="table-wrapper">
-<table>
-<thead>
-<tr><th>Key</th><th>Does</th></tr>
-</thead>
-<tbody>
-<tr><td>Type</td><td>search motors (the keyboard goes to the search field)</td></tr>
-<tr><td>↑ ↓, PgUp PgDn, Home End</td><td>move the highlighted motor</td></tr>
-<tr><td>Enter, or a double click on a row</td><td>use the highlighted motor (add the configuration, or apply the edit)</td></tr>
-<tr><td>P</td><td>pin the highlighted motor to compare (up to three), again to unpin</td></tr>
-<tr><td>Esc</td><td>cancel</td></tr>
+<tr><td>Esc</td><td>Close a menu or window, put back a part you are holding, clear a selection, step out of a focused part or the exploded view</td></tr>
 </tbody>
 </table>
 </div>
@@ -223,41 +210,55 @@
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Key</th><th>Does</th></tr>
+<tr><th>Keys</th><th>Does</th></tr>
 </thead>
 <tbody>
-<tr><td>Tab</td><td>fold both side columns away for a full-screen viewport</td></tr>
-<tr><td>1, 2, 3, 4 (viewport)</td><td>Solid, Cutaway, X-ray, Exploded inside view. With the pointer over the parts bin, 1 to 7 pick a bin category instead</td></tr>
-<tr><td>/</td><td>search the parts bin</td></tr>
-<tr><td>X, Shift+X</td><td>cycle the symmetry count of the part in hand (forward, back)</td></tr>
-<tr><td>L</td><td>collapse or expand Station Lanes</td></tr>
-<tr><td>M</td><td>pin or unpin the mass lane</td></tr>
-<tr><td>Shift-click, Cmd-click</td><td>add to or toggle the selection in the viewport and in Station Lanes</td></tr>
+<tr><td>Tab</td><td>Fold the side columns away for a full-screen view</td></tr>
+<tr><td>1–4 (pointer over the 3D view)</td><td>Solid, Cutaway, X-ray, Exploded</td></tr>
+<tr><td>1–7 (pointer over the parts bin)</td><td>Parts bin categories</td></tr>
+<tr><td>/</td><td>Search the parts bin</td></tr>
+<tr><td>F (pointer over the 3D view)</td><td>Frame the whole rocket</td></tr>
+<tr><td>X, Shift+X</td><td>Change the symmetry count of the part you are holding</td></tr>
+<tr><td>L</td><td>Collapse or expand Station Lanes</td></tr>
+<tr><td>M</td><td>Pin the mass shading in Station Lanes</td></tr>
+<tr><td>Shift-click, Cmd-click</td><td>Add to or toggle the selection</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="simulate"><a class="header" href="#simulate">Simulate</a></h2>
+<h2 id="motor-chooser"><a class="header" href="#motor-chooser">Motor chooser</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Key</th><th>Does</th></tr>
+<tr><th>Keys</th><th>Does</th></tr>
 </thead>
 <tbody>
-<tr><td>Cmd+A</td><td>select every flight</td></tr>
-<tr><td>Shift-click, Cmd-click</td><td>select a range, toggle one flight</td></tr>
-<tr><td>Enter</td><td>zoom a plot to the dragged band (Esc steps back)</td></tr>
+<tr><td>Type</td><td>Search</td></tr>
+<tr><td>↑ ↓, Page Up, Page Down, Home, End</td><td>Move through the motors</td></tr>
+<tr><td>Enter, or double-click</td><td>Use the highlighted motor</td></tr>
+<tr><td>P</td><td>Pin the motor to compare (up to three)</td></tr>
+<tr><td>Esc</td><td>Cancel</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="analyze"><a class="header" href="#analyze">Analyze</a></h2>
-<p>Plots take the same band zoom: drag a band, <strong>Enter</strong> zooms, <strong>Esc</strong> steps back.</p>
-<p>In the CFD flow viewer, <code>F</code> or a double click frames the scene.</p>
+<h2 id="simulate-and-analyze"><a class="header" href="#simulate-and-analyze">Simulate and Analyze</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Cmd+A</td><td>Select every flight</td></tr>
+<tr><td>Shift-click, Cmd-click</td><td>Select a range of flights, toggle one</td></tr>
+<tr><td>Drag on a plot, then Enter</td><td>Zoom to the dragged band; Esc steps back</td></tr>
+</tbody>
+</table>
+</div>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="preferences.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="accuracy.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
@@ -271,7 +272,7 @@
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="preferences.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="accuracy.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 

@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-542975f1.js";
+            window.path_to_searchindex_js = "searchindex-1c16d4d1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c7dc1d9c.js"></script>
+        <script src="toc-6a45c741.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,47 +182,51 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="getting-started"><a class="header" href="#getting-started">Getting started</a></h1>
-<h2 id="install-and-run"><a class="header" href="#install-and-run">Install and run</a></h2>
-<p>Bowshock is built from source with a recent stable Rust toolchain (Cargo fetches the pinned iced revision and, with the <code>cfd</code>
-feature, the pinned Luma revision from git).</p>
-<pre><code class="language-sh">git clone https://github.com/Sandvoxel/bowshock
-cd bowshock
-cargo run --release -p bowshock                 # open the app
-cargo run --release -p bowshock -- --example    # open with the example rocket loaded
-cargo run --release -p bowshock --features cfd  # with the experimental CFD solver compiled in
-</code></pre>
-<p>Installers are built with cargo-packager (<code>cargo install cargo-packager</code>, then <code>cargo packager --release -p bowshock</code>): a <code>.dmg</code> on macOS, <code>.exe</code> and <code>.msi</code> on Windows, <code>.deb</code> on Linux, written to <code>target/dist/</code>.</p>
-<p>Command-line forms (the usage text of <code>crates/bowshock/src/main.rs</code>, printed when the arguments match none of them):</p>
+<h2 id="install"><a class="header" href="#install">Install</a></h2>
+<p>Download the installer for your computer from the <a href="https://github.com/Sandvoxel/bowshock/releases">releases page</a>.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Command</th><th>Does</th></tr>
+<tr><th>Computer</th><th>File</th><th>Notes</th></tr>
 </thead>
 <tbody>
-<tr><td><code>bowshock [--example]</code></td><td>open the app, optionally with the example rocket</td></tr>
-<tr><td><code>bowshock &lt;file&gt;</code></td><td>open the app on a <code>.bowshock</code>, an OpenRocket <code>.ork</code>, or an assembly’s <code>.bowasm</code></td></tr>
-<tr><td><code>bowshock import &lt;file.ork&gt; &lt;out.bowshock&gt;</code></td><td>convert an OpenRocket design without opening the app; warnings go to stderr</td></tr>
-<tr><td><code>bowshock drive [--example] &lt;script&gt; [out-dir]</code></td><td>run a UI script headless and save screenshots (used for tests)</td></tr>
-<tr><td><code>bowshock gallery [script [out-dir]]</code></td><td>the widget gallery</td></tr>
-<tr><td><code>bowshock icons &lt;out-dir&gt;</code></td><td>write <code>bowshock.ico</code> and <code>bowshock.icns</code></td></tr>
+<tr><td>macOS (Apple silicon or Intel)</td><td><code>Bowshock_&lt;version&gt;_universal.dmg</code></td><td>Open it and drag Bowshock to Applications.</td></tr>
+<tr><td>Windows</td><td><code>bowshock_&lt;version&gt;_x64-setup.exe</code></td><td>Installs for you only, with no administrator prompt. An <code>.msi</code> is also provided.</td></tr>
+<tr><td>Linux (Debian, Ubuntu and similar)</td><td><code>bowshock_&lt;version&gt;_amd64.deb</code></td><td><code>sudo apt install ./bowshock_&lt;version&gt;_amd64.deb</code></td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="the-first-five-minutes"><a class="header" href="#the-first-five-minutes">The first five minutes</a></h2>
+<p>The installers are not signed yet, so the first launch needs one extra step:</p>
+<ul>
+<li><strong>macOS:</strong> right-click Bowshock in Applications, choose <strong>Open</strong>, then <strong>Open</strong> again. After that it opens normally.</li>
+<li><strong>Windows:</strong> if SmartScreen says it protected your PC, click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+</ul>
+<p>Bowshock checks for a newer release when it starts and shows an <strong>UPDATE</strong> chip in the top bar when there is one. See
+<a href="preferences.html#about-and-updates">Preferences</a>.</p>
+<h3 id="building-from-source"><a class="header" href="#building-from-source">Building from source</a></h3>
+<p>You need a recent stable <a href="https://rustup.rs">Rust</a> toolchain.</p>
+<pre><code class="language-sh">git clone --recurse-submodules https://github.com/Sandvoxel/bowshock
+cd bowshock
+cargo run --release -p bowshock
+</code></pre>
+<p>The motor and parts catalogues come from the <code>data/</code> submodule; in an existing checkout without it, run <code>git submodule update --init</code>.</p>
+<h2 id="your-first-five-minutes"><a class="header" href="#your-first-five-minutes">Your first five minutes</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"><span class="img-wrapper"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"></span></label></p>
 <ol>
-<li>Press <strong>Ctrl/Cmd+E</strong> (File &gt; Open example) to load an example rocket, or start from an empty document.</li>
-<li>On <strong>Build</strong>, drag a part from the parts bin on the left onto the rocket. The bin’s rail picks a category (Airframe, Fins &amp;
-guides, Internal, Recovery, Mass, Motors, Presets); <code>/</code> searches.</li>
-<li>Click a part and change a dimension by dragging its handle in the viewport or typing in the inspector on the right. Both write
-the same number.</li>
-<li>Watch the stability margin and the CG (blue) and CP (red) markers. Set a motor in the motor chooser (<strong>Ctrl/Cmd+L</strong>), which
-searches the bundled ThrustCurve.org catalogue and shows how your rocket flies with each motor.</li>
-<li>Switch to <strong>Simulate</strong> and press <strong>F5</strong> (Run all). Switch to <strong>Analyze</strong> to sweep Mach number or angle of attack, or to run the
-dispersion study.</li>
-<li><strong>Ctrl/Cmd+S</strong> saves a <code>.bowshock</code> file.</li>
+<li><strong>Open an example.</strong> <strong>File &gt; Examples</strong> lists eight rockets, from a low-power Lark to a Mach 2 minimum-diameter rocket.
+<strong>Cmd/Ctrl+E</strong> opens the L1 certification rocket. The examples use most of what Bowshock can do, so they are a good place to look
+around.</li>
+<li><strong>Look at the rocket.</strong> The Build screen shows it in 3D. Right-drag to orbit, scroll to zoom. The CG (blue) and CP (red) markers
+and the stability margin in the status bar follow every change.</li>
+<li><strong>Change something.</strong> Click a part to select it. Drag a handle in the 3D view or type a number in the inspector on the right;
+both change the same dimension. Watch the margin move.</li>
+<li><strong>Fly it.</strong> Switch to <strong>Simulate</strong> and press <strong>F5</strong>. Each stored flight is flown and its apogee, speeds and landing appear on the
+right.</li>
+<li><strong>Save.</strong> <strong>Cmd/Ctrl+S</strong> saves a <code>.bowshock</code> file.</li>
 </ol>
-<p>Settings (units, theme, how parts are placed) are kept per user, not per document: <a href="preferences.html">Preferences</a>. The folders
-the app reads and writes are listed in <a href="import-export.html#where-your-data-lives">Import and export</a>.</p>
+<p>To start your own rocket, use <strong>File &gt; New</strong> and drag parts from the parts bin on the left: a nose cone first, then body tubes,
+then fins. <a href="building.html">Building a rocket</a> explains the rest.</p>
+<p>Settings such as units and theme belong to you, not to the rocket file: see <a href="preferences.html">Preferences</a>.</p>
 
                     </main>
 

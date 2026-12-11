@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-542975f1.js";
+            window.path_to_searchindex_js = "searchindex-1c16d4d1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c7dc1d9c.js"></script>
+        <script src="toc-6a45c741.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,80 +182,45 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="analysis"><a class="header" href="#analysis">Analysis</a></h1>
-<p>The <strong>Analyze</strong> screen has the analyses list, the method and conditions on the left, linked plots in the centre and the values at
-the cursor on the right. A change to the rocket, the analysis, the method or a condition recomputes in the background; the plots
-share one crosshair.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-aero.png" alt="Analyze: the minimum-diameter rocket’s stability and drag against Mach"><span class="img-wrapper"><img src="images/analyze-aero.png" alt="Analyze: the minimum-diameter rocket’s stability and drag against Mach"></span></label></p>
+<p>The Analyze screen studies the rocket without flying it. Choose an analysis on the left; the plots in the middle share one
+crosshair, and the values under it are listed on the right. Any change to the rocket or the conditions recomputes in the background.</p>
 <h2 id="the-analyses"><a class="header" href="#the-analyses">The analyses</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Analysis</th><th>Shows</th><th>Notes</th></tr>
+<tr><th>Analysis</th><th>Shows</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Aerodynamics</strong></td><td>static margin, CP and CG, drag against Mach</td><td>the margin uses the liftoff CG, or the burnout CG with the <em>burnout</em> option</td></tr>
-<tr><td><strong>Stability</strong></td><td>static margin, CP and CG, normal force against angle of attack</td><td>at one fixed Mach; the largest angle is a condition</td></tr>
-<tr><td><strong>Drag breakdown</strong></td><td>drag against Mach, stacked by source: skin friction, pressure, base, fins (and the rest)</td><td></td></tr>
-<tr><td><strong>Altitude</strong></td><td>Cd power-off and power-on, normal force slope CNα and the CP against Mach, one curve per altitude</td><td>the Reynolds number changes between the curves; see below</td></tr>
-<tr><td><strong>Fin flutter</strong></td><td>the flutter margin along the flight</td><td>Martin (NACA TN 4197) in the form of Bennett (2023), for each fin set’s own stock; the lowest ratio decides. The inspector’s flutter chip uses the same numbers</td></tr>
-<tr><td><strong>Dispersion</strong></td><td>landing scatter and apogee spread of a Monte Carlo of flights</td><td>see below</td></tr>
+<tr><td><strong>Aerodynamics</strong></td><td>the stability margin, CP and CG, and drag against Mach number</td></tr>
+<tr><td><strong>Stability</strong></td><td>margin, CP, CG and normal force against angle of attack, at one Mach number</td></tr>
+<tr><td><strong>Drag breakdown</strong></td><td>drag against Mach, split into skin friction, pressure, base, fins and the rest</td></tr>
+<tr><td><strong>Altitude</strong></td><td>the same Mach sweep at several altitudes, to show how thinner air changes drag and stability</td></tr>
+<tr><td><strong>Fin flutter</strong></td><td>the margin against fin flutter along the flight, for each fin set</td></tr>
+<tr><td><strong>Dispersion</strong></td><td>where 50, 100 or 200 slightly different flights land, and the spread of apogee and speed</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="method"><a class="header" href="#method">Method</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-flutter.png" alt="Fin flutter along the flight of the minimum-diameter rocket"><span class="img-wrapper"><img src="images/analyze-flutter.png" alt="Fin flutter along the flight of the minimum-diameter rocket"></span></label></p>
+<h2 id="method-and-conditions"><a class="header" href="#method-and-conditions">Method and conditions</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Method</th><th>What it is</th></tr>
+<tr><th>Method</th><th>What it uses</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Barrowman</strong></td><td>Barrowman (1967) linear normal force and CP at zero angle of attack, with a component drag build-up (Niskanen 2009); the angle of attack is ignored</td></tr>
-<tr><td><strong>Extended</strong></td><td>Barrowman plus body lift and induced drag at the set angle of attack</td></tr>
-<tr><td><strong>CFD table</strong></td><td>a solved table (experimental; needs a build with <code>--features cfd</code> and Preferences &gt; Experimental &gt; CFD): see <a href="cfd.html">CFD</a></td></tr>
+<tr><td><strong>Extended</strong></td><td>Bowshock’s full model: body lift, induced drag, and the supersonic methods described in <a href="accuracy.html">Accuracy</a></td></tr>
+<tr><td><strong>Barrowman</strong></td><td>the classic Barrowman method only, at zero angle of attack, for comparison</td></tr>
+<tr><td><strong>CFD table</strong></td><td>a table solved by the experimental CFD solver (<a href="cfd.html">CFD</a>)</td></tr>
 </tbody>
 </table>
 </div>
-<h2 id="conditions"><a class="header" href="#conditions">Conditions</a></h2>
-<p>The Mach range of the sweeps, the angle of attack, the altitude (it sets the Reynolds number), the fixed Mach and largest angle of
-the angle sweep, the burnout-CG option, and a <strong>finish</strong> that overrides every part’s surface finish (As built, Rough, Unfinished,
-Regular paint, Smooth paint, Polished, each with its roughness in micrometres).</p>
-<h2 id="altitude"><a class="header" href="#altitude">Altitude</a></h2>
-<p>The Reynolds number of the flow over the rocket falls as it climbs, and the aerodynamic coefficients move with it. <strong>Altitude</strong>
-draws the same Mach sweep at 0, 3, 6, 9 and 12 km above sea level in the standard atmosphere, and at the launch site of the selected
-flight (dashed) when its air differs from the standard day, so you can see what altitude does to each quantity without flying.
-Each plot is a family of curves, one per altitude, coloured from cyan at the ground to magenta at 12 km; the <em>At cursor</em> panel lists
-every altitude’s value at the crosshair, with the same colours, and the <code>i</code> beside <em>what changes with altitude</em> says what moves.
-The panels are:</p>
-<ul>
-<li><strong>Drag coefficient Cd</strong>, power-off: the whole base is open to the wake.</li>
-<li><strong>Cd with the motor burning</strong>, power-on, at the first stage’s average thrust (impulse over burn time) into the static pressure at that
-altitude, with the jet’s base drag from Moore and Hymer’s correlation (NSWCDD/TR-00/67, 2001; used from Mach 1.2, half the power-off base drag below Mach 0.9). It appears when the
-first stage has a motor in the active configuration.</li>
-<li><strong>Normal force slope CNα</strong> and the <strong>centre of pressure</strong>, measured from the nose tip.</li>
-</ul>
-<p>Only the Reynolds number differs between the curves, so only what depends on it moves. On a smooth finish the skin friction
-coefficient rises as the Reynolds number falls (roughly as Re^-0.17 over these Reynolds numbers, between the turbulent power law’s
--0.2 and the flatter log laws), so Cd is higher aloft. A rough or painted finish is limited by its roughness, not by the Reynolds
-number: its friction stays put and Cd is nearly flat, so set the <strong>finish</strong> to <em>Polished</em> to see the effect at its largest. The wave
-drag, CNα and CP are Mach effects, and below Mach 1 their curves sit on top of one another. The Method is Extended’s (Barrowman has
-no Reynolds number, and a CFD table is solved at one altitude), and the Mach range, angle of attack and finish are the conditions.</p>
-<p><em>Export &gt; CSV</em> (or <em>Table</em>) writes the Mach × altitude table: one row per Mach number and configuration, and a column per altitude
-for each of <strong>Cd power-off</strong>, <strong>Cd power-on</strong> (when the motor is known), <strong>CNa</strong> and <strong>Xcp</strong>, headed like <code>Cd power-off @ 3000 m</code>
-(the launch site as <code>site 120 m</code>). The altitude in the headings follows the unit chosen for altitudes in Preferences.</p>
-<h2 id="comparing"><a class="header" href="#comparing">Comparing</a></h2>
-<p><em>Compare</em> overlays another method, or a CSV exported from another tool: OpenRocket (its simulation export, or its drag and
-stability lookup tables) and RASAero II (its Aero Plots CSV export). Columns are found by header name and unit suffixes are
-honoured; a delimiter of comma, semicolon or tab is detected. The measured differences against OpenRocket are in
-<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md">docs/openrocket-comparison.md</a>, and against RASAero II in
-<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/rasaero-comparison.md">docs/rasaero-comparison.md</a>. <em>Export &gt; RASAero .CDX1</em> writes the
-rocket as a RASAero II file, so the same rocket can be run in both.</p>
-<h2 id="dispersion"><a class="header" href="#dispersion">Dispersion</a></h2>
-<p>A Monte Carlo of <strong>50, 100 or 200</strong> flights of the current configuration around a mean wind (a condition). Each run draws a wind
-speed (1 m/s standard deviation), wind direction (10 degrees), launch rail tilt (1 degree), thrust (3 %), drag coefficient (5 %)
-and dry mass (2 %). The results are the landing scatter and the apogee, maximum speed and flight-time spreads. The one-sigma
-values are fixed in the app (the library’s <code>Dispersion</code> type takes any). Each canopy’s drag area is also drawn (20 %, sized from published
-descent data: <code>docs/aero-calibration.md</code>, “Parachute drag”); the shape of the wind profile is not varied yet; see
-<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a>.</p>
-<p>The Simulate screen has a <em>Run dispersion</em> button that runs a Monte Carlo for a flight from there.</p>
+<p>The conditions set the Mach range, the angle of attack, the altitude, whether the CG is taken at lift-off or burnout, and a surface
+<strong>finish</strong> that overrides every part’s own (from polished to unfinished).</p>
+<h2 id="comparing-with-other-tools"><a class="header" href="#comparing-with-other-tools">Comparing with other tools</a></h2>
+<p><strong>Compare</strong> overlays a CSV exported from OpenRocket (its simulation export or its aerodynamic tables) or from RASAero II (Aero
+Plots). <strong>Export &gt; RASAero .CDX1</strong> writes the rocket as a RASAero II file, so you can run the same design in both. <strong>Export &gt; CSV</strong>
+writes the curves on screen.</p>
 
                     </main>
 
@@ -265,7 +230,7 @@ descent data: <code>docs/aero-calibration.md</code>, “Parachute drag”); the 
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="cfd.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="files.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -279,7 +244,7 @@ descent data: <code>docs/aero-calibration.md</code>, “Parachute drag”); the 
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="cfd.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="files.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

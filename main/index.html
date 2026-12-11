@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-542975f1.js";
+            window.path_to_searchindex_js = "searchindex-1c16d4d1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c7dc1d9c.js"></script>
+        <script src="toc-6a45c741.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,53 +182,54 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
-<p>Bowshock is a desktop app for designing a rocket, flying it and checking whether it will be stable and where it will land. It is
-aimed at model, high-power and sounding-rocket builders who want a parts-bin workflow and a physics model they can inspect.</p>
-<p>The app has three screens, switched from the top bar (or the <strong>View</strong> menu):</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/hero.png" alt="Bowshock’s Build screen with the L2 dual-deploy example in cutaway"><span class="img-wrapper"><img src="images/hero.png" alt="Bowshock’s Build screen with the L2 dual-deploy example in cutaway"></span></label></p>
+<p>Bowshock is a desktop app for designing a rocket, flying it, and checking that it will be stable and come down where you expect.
+It is for model, high-power and sounding-rocket builders: you assemble the rocket from a parts bin in a live 3D view, fly it in a
+six-degree-of-freedom simulation, and sweep its aerodynamics, stability, fin flutter and landing scatter.</p>
+<blockquote>
+<p><strong>Pre-alpha.</strong> Bowshock is early software. Its predictions have not been validated for flight safety. Check the stability margin
+and the apogee with another tool or by hand before you fly. The <strong>PRE-ALPHA</strong> chip in the top bar says the same.</p>
+</blockquote>
+<h2 id="the-three-screens"><a class="header" href="#the-three-screens">The three screens</a></h2>
+<p>The switch in the middle of the top bar moves between them.</p>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Screen</th><th>What you do there</th></tr>
 </thead>
 <tbody>
-<tr><td><strong>Build</strong></td><td>Drag parts from the parts bin onto a live 3D rocket, edit every dimension with handles or the inspector, line parts up in Station Lanes, set up recovery, motors and configurations. CG, CP and the stability margin are always on screen.</td></tr>
-<tr><td><strong>Simulate</strong></td><td>Fly the rocket: launch conditions, wind (constant, layered or a forecast), flights you can compare, results and a ground track.</td></tr>
-<tr><td><strong>Analyze</strong></td><td>Sweep the rocket: aerodynamics and stability against Mach and angle of attack, drag breakdown, fin flutter, and a Monte Carlo dispersion study.</td></tr>
+<tr><td><strong>Build</strong></td><td>Assemble the rocket: parts, fins, motors, recovery, avionics. The CG, CP and stability margin are always on screen.</td></tr>
+<tr><td><strong>Simulate</strong></td><td>Fly it: launch site, rail, wind, motors. Plots, a map of where everything lands, a 3D replay, and a table per flight phase.</td></tr>
+<tr><td><strong>Analyze</strong></td><td>Study it without flying: stability and drag against Mach and angle of attack, a drag breakdown, fin flutter, and a Monte Carlo dispersion study.</td></tr>
 </tbody>
 </table>
 </div>
-<p>A rocket is one document (<code>.bowshock</code>). It holds the parts, materials, motor configurations, recovery plan, stored flights and
-plot layouts. Undo and redo cover every edit. An OpenRocket design (<code>.ork</code>) can be imported (<a href="import-export.html">Import and export</a>).</p>
-<h2 id="what-is-under-it"><a class="header" href="#what-is-under-it">What is under it</a></h2>
-<p>The app is a shell over a set of Rust libraries: the document model, a Barrowman aerodynamics and rigid-body flight
-simulation, a motor database, and (experimental, optional) a CFD solver. They are described in <a href="library/index.html">the developer
-section</a> and the repository’s <a href="https://github.com/Sandvoxel/bowshock#readme">README</a>.</p>
+<p>A rocket is one file, a <code>.bowshock</code> document. It holds the parts, materials, motor configurations, recovery plan, stored flights and
+plot layouts. Every edit can be undone.</p>
 <h2 id="how-far-to-trust-it"><a class="header" href="#how-far-to-trust-it">How far to trust it</a></h2>
-<p>Aerodynamics are the engineering models of Barrowman (1967) and Niskanen (2009), extended with body lift and induced drag; they
-are not a wind-tunnel substitute. Against OpenRocket on the same designs the differences are small in stability and larger in drag;
-the measured comparison is in
-<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/openrocket-comparison.md">docs/openrocket-comparison.md</a>. The CFD
-solver is experimental and off by default (<a href="cfd.html">CFD</a>). Descent and drift modelling is simpler than ascent; its known gaps are
-listed in <a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a>.
-Simulate puts a <a href="simulating.html#uncertainty-bands">90 % range</a> under its headline numbers and marks flights that leave what the model has measured data for (<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md">accuracy summary</a>).</p>
-<h2 id="where-to-go"><a class="header" href="#where-to-go">Where to go</a></h2>
+<p>Bowshock’s aerodynamics are engineering methods from the published literature (Barrowman, NACA and the Aeroprediction code),
+checked against wind-tunnel and flight measurements. Against that data it is about as accurate as RASAero II on most
+configurations, and its stability errors in the cases checked are on the safe side. Apogee predictions are typically within about
+5–10 %, and farther off for supersonic flights. The <a href="accuracy.html">Accuracy</a> chapter has the numbers and what they mean for you.</p>
+<h2 id="where-to-go-next"><a class="header" href="#where-to-go-next">Where to go next</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>If you want to</th><th>Read</th></tr>
 </thead>
 <tbody>
-<tr><td>install and open the app</td><td><a href="getting-started.html">Getting started</a></td></tr>
-<tr><td>build a rocket</td><td><a href="building.html">Building a rocket</a></td></tr>
-<tr><td>reuse a bay, a stage or a fin set</td><td><a href="assemblies.html">Assemblies and the library</a></td></tr>
-<tr><td>set up parachutes and where the rocket splits</td><td><a href="recovery.html">Recovery</a></td></tr>
+<tr><td>install Bowshock and open an example</td><td><a href="getting-started.html">Getting started</a></td></tr>
+<tr><td>build or change a rocket</td><td><a href="building.html">Building a rocket</a></td></tr>
+<tr><td>choose motors and set up configurations</td><td><a href="motors.html">Motors and configurations</a></td></tr>
+<tr><td>set up parachutes, charges and shear pins</td><td><a href="recovery.html">Recovery</a></td></tr>
+<tr><td>reuse an avionics bay or a fin can</td><td><a href="assemblies.html">Assemblies and the library</a></td></tr>
 <tr><td>fly it</td><td><a href="simulating.html">Simulating flights</a></td></tr>
-<tr><td>sweep stability, drag, flutter, dispersion</td><td><a href="analyzing.html">Analysis</a></td></tr>
-<tr><td>use the CFD solver</td><td><a href="cfd.html">CFD (experimental)</a></td></tr>
-<tr><td>bring in an OpenRocket design, export a model or print templates</td><td><a href="import-export.html">Import and export</a></td></tr>
-<tr><td>change units, theme or how parts are placed</td><td><a href="preferences.html">Preferences</a></td></tr>
+<tr><td>study stability, drag, flutter and dispersion</td><td><a href="analyzing.html">Analysis</a></td></tr>
+<tr><td>open, save, import and export</td><td><a href="files.html">Files, import and export</a></td></tr>
+<tr><td>change units, theme, or check for updates</td><td><a href="preferences.html">Preferences</a></td></tr>
+<tr><td>know how far to trust a number</td><td><a href="accuracy.html">Accuracy</a></td></tr>
 <tr><td>find a key</td><td><a href="shortcuts.html">Keyboard shortcuts</a></td></tr>
-<tr><td>something is wrong</td><td><a href="faq.html">FAQ and troubleshooting</a></td></tr>
+<tr><td>fix a problem</td><td><a href="faq.html">FAQ</a></td></tr>
 </tbody>
 </table>
 </div>

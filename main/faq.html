@@ -3,7 +3,7 @@
     <head>
         <!-- Book generated using mdBook -->
         <meta charset="UTF-8">
-        <title>FAQ and troubleshooting - The bowshock Guide</title>
+        <title>FAQ - The bowshock Guide</title>
 
 
         <!-- Custom HTML head -->
@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-542975f1.js";
+            window.path_to_searchindex_js = "searchindex-1c16d4d1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c7dc1d9c.js"></script>
+        <script src="toc-6a45c741.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,26 +181,34 @@
 
                 <div id="mdbook-content" class="content">
                     <main>
-                        <h1 id="faq-and-troubleshooting"><a class="header" href="#faq-and-troubleshooting">FAQ and troubleshooting</a></h1>
-<h2 id="where-are-my-settings-motors-and-assemblies"><a class="header" href="#where-are-my-settings-motors-and-assemblies">Where are my settings, motors and assemblies?</a></h2>
-<p>Under <code>~/.config/bowshock/</code>; <strong>Preferences &gt; Storage</strong> opens each folder. See
-<a href="import-export.html#where-your-data-lives">Import and export</a>.</p>
-<h2 id="a-motor-in-my-imported-design-is-not-found"><a class="header" href="#a-motor-in-my-imported-design-is-not-found">A motor in my imported design is not found</a></h2>
-<p><code>bowshock import</code> and the import warnings list each motor and whether the bundled database or your motors folder has it. The app
-looks up missing motors on ThrustCurve.org when a document loads (exactly one match is accepted), so offline you can drop the motor’s
-<code>.eng</code> file in <code>~/.config/bowshock/motors/</code>.</p>
-<h2 id="the-cfd-controls-are-missing"><a class="header" href="#the-cfd-controls-are-missing">The CFD controls are missing</a></h2>
-<p>You need both a build with <code>--features cfd</code> and <strong>Preferences &gt; Experimental &gt; CFD</strong> ticked: <a href="cfd.html">CFD</a>.</p>
+                        <h1 id="faq"><a class="header" href="#faq">FAQ</a></h1>
+<h2 id="what-does-pre-alpha-mean"><a class="header" href="#what-does-pre-alpha-mean">What does PRE-ALPHA mean?</a></h2>
+<p>Bowshock is early software. Its predictions are checked against measured data (<a href="accuracy.html">Accuracy</a>) but not validated for flight
+safety. Check the stability margin and the apogee with another tool or by hand before you fly.</p>
+<h2 id="how-do-i-update"><a class="header" href="#how-do-i-update">How do I update?</a></h2>
+<p>When a newer version is out, an <strong>UPDATE</strong> chip appears in the top bar. Click it, then <strong>Download</strong> to open the release page, and
+install the new version over the old one. Your settings, library and rockets are kept. <strong>Preferences &gt; About &gt; Check now</strong> checks
+at any time.</p>
+<h2 id="how-do-i-report-a-bug"><a class="header" href="#how-do-i-report-a-bug">How do I report a bug?</a></h2>
+<p><strong>Preferences &gt; About &gt; Report a bug</strong> opens a GitHub issue with your version and system filled in. Say what happened and what you
+expected, and attach the <code>.bowshock</code> file if you can.</p>
+<h2 id="macos-says-bowshock-cannot-be-opened"><a class="header" href="#macos-says-bowshock-cannot-be-opened">macOS says Bowshock “cannot be opened”</a></h2>
+<p>The installers are not signed yet. Right-click Bowshock in Applications, choose <strong>Open</strong>, then <strong>Open</strong> again. You only need to do
+this once.</p>
+<h2 id="windows-says-it-protected-your-pc"><a class="header" href="#windows-says-it-protected-your-pc">Windows says it “protected your PC”</a></h2>
+<p>Click <strong>More info</strong>, then <strong>Run anyway</strong>. This is because the installer is not signed yet.</p>
+<h2 id="bowshock-closed-and-i-had-not-saved"><a class="header" href="#bowshock-closed-and-i-had-not-saved">Bowshock closed and I had not saved</a></h2>
+<p>Start it again: your unsaved rocket comes back as it was, with its undo history.</p>
 <h2 id="a-flight-result-looks-faint"><a class="header" href="#a-flight-result-looks-faint">A flight result looks faint</a></h2>
-<p>It is stale: the rocket or the flight’s conditions changed since it was flown. Run it again (<strong>F5</strong>).</p>
-<h2 id="landing-drift-or-descent-looks-too-simple"><a class="header" href="#landing-drift-or-descent-looks-too-simple">Landing drift or descent looks too simple</a></h2>
-<p>Descent and drift modelling is simpler than ascent. The known gaps and a plan are in
-<a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/research/descent-and-drift.md">docs/research/descent-and-drift.md</a>.</p>
-<h2 id="the-app-or-a-cfd-run-hangs-at-exit-on-linux-with-an-nvidia-driver"><a class="header" href="#the-app-or-a-cfd-run-hangs-at-exit-on-linux-with-an-nvidia-driver">The app or a CFD run hangs at exit on Linux with an NVIDIA driver</a></h2>
-<p>A driver bug seen with a process that used the GPU; the results are already written. See the
-<a href="library/faq.html#the-program-hangs-or-crashes-when-it-exits">library FAQ</a>.</p>
-<h2 id="questions-about-the-bowshock-core-library"><a class="header" href="#questions-about-the-bowshock-core-library">Questions about the <code>bowshock-core</code> library</a></h2>
-<p><a href="library/faq.html">Library FAQ</a>.</p>
+<p>The rocket or the flight’s conditions changed since it was flown. Press <strong>F5</strong> to fly it again.</p>
+<h2 id="a-motor-in-my-design-is-not-found"><a class="header" href="#a-motor-in-my-design-is-not-found">A motor in my design is not found</a></h2>
+<p>Bowshock looks up missing motors on ThrustCurve.org when a rocket opens. Offline, or for a motor ThrustCurve.org does not list, put
+its <code>.eng</code> or <code>.rse</code> file in the <code>motors</code> folder (see <a href="files.html#where-bowshock-keeps-things">Files</a>) or use <strong>Load .eng / .rse…</strong> in
+the motor chooser.</p>
+<h2 id="where-are-my-settings-and-assemblies"><a class="header" href="#where-are-my-settings-and-assemblies">Where are my settings and assemblies?</a></h2>
+<p>In <code>~/.config/bowshock/</code>. <strong>Preferences &gt; Storage</strong> opens each folder. See <a href="files.html#where-bowshock-keeps-things">Files</a>.</p>
+<h2 id="the-cfd-controls-are-missing"><a class="header" href="#the-cfd-controls-are-missing">The CFD controls are missing</a></h2>
+<p>CFD is experimental and not in the installers. See <a href="cfd.html">CFD</a>.</p>
 
                     </main>
 
@@ -210,7 +218,7 @@ looks up missing motors on ThrustCurve.org when a document loads (exactly one ma
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="library/index.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="cfd.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -224,7 +232,7 @@ looks up missing motors on ThrustCurve.org when a document loads (exactly one ma
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="library/index.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="cfd.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

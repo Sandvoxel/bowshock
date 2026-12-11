@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-542975f1.js";
+            window.path_to_searchindex_js = "searchindex-1c16d4d1.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c7dc1d9c.js"></script>
+        <script src="toc-6a45c741.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -182,61 +182,39 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="cfd-experimental"><a class="header" href="#cfd-experimental">CFD (experimental)</a></h1>
-<p>Bowshock can replace its engineering drag model with a table solved by CFD. <strong>This is experimental</strong>: it is off in a normal build,
-its numbers have known limits (<a href="library/validation.html">Validation</a>), and it is expected to change while the underlying solver
-matures.</p>
+<p>Bowshock can replace its engineering drag and stability model with tables solved by computational fluid dynamics (CFD). <strong>This is
+experimental:</strong> it is not in the installers, its results have known limits (<a href="library/validation.html">Validation</a>), and it will change
+as the solver matures. Treat CFD numbers as a cross-check on the engineering model, not a replacement for it.</p>
 <h2 id="switching-it-on"><a class="header" href="#switching-it-on">Switching it on</a></h2>
-<p>CFD has two switches, and both must be on:</p>
-<ol>
-<li>
-<p><strong>Build with the <code>cfd</code> cargo feature</strong>, which compiles in the GPU solver (Luma, through wgpu), remote compute and the flow viewer:</p>
+<p>CFD needs a build with the <code>cfd</code> feature:</p>
 <pre><code class="language-sh">cargo run --release -p bowshock --features cfd
 </code></pre>
-<p>A plain build has no GPU stack and no CFD screens.</p>
-</li>
-<li>
-<p><strong>Tick Preferences &gt; Experimental &gt; CFD.</strong> Until then the CFD controls stay hidden, even in a build that has the feature. (For a
-headless run, set <code>BOWSHOCK_EXPERIMENTAL_CFD=1</code>.)</p>
-</li>
-</ol>
-<p>Documents that hold CFD tables load and save unchanged either way, and the readout’s uncertainty bands keep working from a stored table
-in a build without CFD.</p>
-<h2 id="what-it-computes"><a class="header" href="#what-it-computes">What it computes</a></h2>
-<p>Choosing the <strong>CFD table</strong> method on Analyze (and <strong>CFD table</strong> as the drag source on Simulate) solves, off the UI thread and one
-Mach number at a time:</p>
+<p>Then tick <strong>Preferences &gt; Experimental &gt; CFD</strong>. Until then the CFD controls stay hidden.</p>
+<p>Rockets that hold CFD tables open and save the same in any build.</p>
+<h2 id="what-it-does"><a class="header" href="#what-it-does">What it does</a></h2>
+<p>With CFD on, Analyze has a <strong>CFD table</strong> method and Simulate a <strong>CFD table</strong> drag source. A solve computes, one Mach number at a time
+in the background:</p>
 <ul>
-<li>the zero-incidence drag at each Mach node (axisymmetric RANS, k-omega SST, fully turbulent), and</li>
-<li>unless the Conditions turn <em>angles</em> off, the normal force and centre of pressure at an angle of attack at sparser stability nodes
-(the 3D Euler solver).</li>
+<li>the drag at zero angle of attack (axisymmetric RANS, fully turbulent), and</li>
+<li>the normal force and centre of pressure at angle of attack (3D Euler).</li>
 </ul>
-<p>The result is stored in the document as a table (a cache: not an edit, not in undo). Fins are an empirical add-on to the body solve,
-not part of the flow. What the mapping from your rocket could not solve as drawn (elliptical noses, freeform fins, fin sets beyond the
-first, lugs and rail buttons, which come from the build-up method) is listed under the table’s provenance line. Geometry the solver
-cannot take at all (pods, steps in diameter, no nose cone) is refused with the reason.</p>
-<p>The buttons: <strong>Quick</strong> (a draft grid) and <strong>Refine</strong> (a finer grid than the default), <strong>Re-solve</strong> (primary while the stored table is stale, that is, the
-rocket changed after it was solved), <strong>Cancel</strong> and <strong>Discard</strong>. While a solve runs the plots are replaced by the solve screen:
-progress, the curve filling in, and the point in flight with its monitor trace.</p>
-<p><strong>Flow field</strong> opens the flow viewer for a solved table: a meridian plane or a 3D scene, with Mach, pressure coefficient and
-schlieren views. Export buttons write <strong>CSV</strong> and <strong>OpenRocket CFD</strong> lookup tables (<a href="import-export.html">Import and export</a>).</p>
+<p>Fins are added empirically, not solved. The table is stored in the rocket file. <strong>Quick</strong> solves on a coarse grid, <strong>Refine</strong> on a
+finer one; <strong>Re-solve</strong> brings a table up to date after you change the rocket. <strong>Flow field</strong> shows the solved flow (Mach number,
+pressure, schlieren).</p>
 <h2 id="where-it-runs"><a class="header" href="#where-it-runs">Where it runs</a></h2>
-<p><strong>Preferences &gt; Compute</strong> (listed while CFD is on) lists the machines that solve: this computer and any remote GPU machine you add
-over SSH, each with a switch and a connection test. Solves use one machine or share the work: every machine that is on takes the next
-Mach number when it is free. The remote machine runs the <code>bowshock-worker</code> process, which the app provisions on first use.
-Without a usable GPU the solver falls back to the CPU, which is much slower.</p>
-<h2 id="status"><a class="header" href="#status">Status</a></h2>
-<p>The solver itself is the library <a href="library/index.html"><code>bowshock-core</code></a> (and <code>bowshock-cfd</code> under it). It runs on Luma, which this
-project pins to a git revision; maturing the CFD path is tracked in the <a href="https://github.com/Sandvoxel/bowshock/blob/main/ROADMAP.md">roadmap</a>
-and is waiting on Luma. Treat every CFD number as a cross-check on the engineering model, not a replacement for it.</p>
+<p><strong>Preferences &gt; Compute</strong> lists the machines that can solve: this computer, and remote GPU machines you add over SSH. Every machine
+that is switched on takes the next Mach number when it is free. Without a usable GPU the solver falls back to the CPU, which is much
+slower.</p>
 
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="analyzing.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="faq.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="import-export.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="library/index.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -246,11 +224,11 @@ and is waiting on Luma. Treat every CFD number as a cross-check on the engineeri
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="analyzing.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="faq.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="import-export.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="library/index.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
