@@ -810,22 +810,28 @@ mod tests {
         let booster = r.insert(2, PartKind::BodyTube { length: 0.530, diameter: 0.0762 }).unwrap();
         r.set_name(sustainer, Some("Sustainer tube".to_string()));
         r.set_name(booster, Some("Booster tube".to_string()));
-        r.attach_radial(
-            sustainer,
-            0.642 - 0.120,
-            0.0,
-            3,
-            RadialKind::FinSet { root_chord: 0.120, tip_chord: 0.050, span: 0.0762, sweep: 0.060, thickness: 0.00318 },
-        )
-        .unwrap();
-        r.attach_radial(
-            booster,
-            0.530 - 0.120,
-            0.0,
-            4,
-            RadialKind::FinSet { root_chord: 0.120, tip_chord: 0.050, span: 0.0762, sweep: 0.060, thickness: 0.00318 },
-        )
-        .unwrap();
+        // Fiberglass fins, 4.8 mm: the sustainer passes Mach 1 and plywood of 3.2 mm would flutter. The booster's larger set keeps the
+        // full stack's margin above 1 caliber.
+        let upper_fins = r
+            .attach_radial(
+                sustainer,
+                0.642 - 0.120,
+                0.0,
+                3,
+                RadialKind::FinSet { root_chord: 0.120, tip_chord: 0.050, span: 0.0762, sweep: 0.060, thickness: 0.0048 },
+            )
+            .unwrap();
+        let lower_fins = r
+            .attach_radial(
+                booster,
+                0.530 - 0.150,
+                0.0,
+                4,
+                RadialKind::FinSet { root_chord: 0.150, tip_chord: 0.060, span: 0.100, sweep: 0.080, thickness: 0.0048 },
+            )
+            .unwrap();
+        r.set_material(upper_fins, MaterialId::FIBERGLASS);
+        r.set_material(lower_fins, MaterialId::FIBERGLASS);
         let mount_kind = InternalKind::InnerTube { outer_diameter: 0.042, thickness: 0.002, length: 0.340, motor_mount: true, overhang: 0.0 };
         let upper = r.attach_internal(sustainer, 0.302, mount_kind.clone()).unwrap();
         let lower = r.attach_internal(booster, 0.190, mount_kind).unwrap();
@@ -852,6 +858,8 @@ mod tests {
         .unwrap();
         r.attach_internal(sustainer, 0.020, InternalKind::MassComponent { mass: 0.045, length: 0.040, diameter: Some(0.030), role: MassRole::Altimeter })
             .unwrap();
+        // Nose ballast: brings the full stack's margin above 1 caliber with the booster's fins.
+        r.attach_internal(sustainer, 0.005, InternalKind::MassComponent { mass: 0.180, length: 0.030, diameter: None, role: MassRole::Ballast }).unwrap();
         let db = MotorDb::bundled();
         let id = r.active_config_id();
         for (mount, name) in [(upper, "H128W"), (lower, "I284W")] {

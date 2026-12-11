@@ -1,6 +1,8 @@
 //! The application: one [`App`] holding the shared context ([`Ctx`]) and one state per area, one top-level [`Message`] that wraps
 //! each area's own, and the routing between them. See `ARCHITECTURE.md` next to `main.rs` for the contract every module follows.
 
+#[cfg(test)]
+mod examples_build;
 mod files;
 pub mod import;
 mod message;
