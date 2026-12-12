@@ -7,7 +7,7 @@ use std::time::Instant;
 use bowshock_model::{Dim, FieldRef, FlightId, PartId};
 use iced::Task;
 
-use super::optimize::{self, Constraints, Event, Goal, Metrics, Problem, Variable};
+use super::optimize::{self, Constraints, Event, Goal, Metrics, ParetoAxis, Problem, Stage, Variable};
 use super::Message;
 use bowshock_app_core::flight::{prepare_rocket, Spec};
 use bowshock_app_core::refs::{dim_name, dim_quantity};
@@ -26,6 +26,26 @@ use results::score_plot;
 /// Seconds between the worker's beats.
 const BEAT: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// Which chart the centre panel displays above the ranked table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChartMode {
+    /// Apogee vs liftoff mass scatter + Pareto frontier.
+    ParetoMass,
+    /// Apogee vs landing drift scatter + Pareto frontier.
+    ParetoDrift,
+    /// Score convergence over evaluations (`PlotView`).
+    Score,
+}
+
+impl ChartMode {
+    pub(super) fn pareto_axis(self) -> ParetoAxis {
+        match self {
+            ChartMode::ParetoDrift => ParetoAxis::Drift,
+            ChartMode::ParetoMass | ChartMode::Score => ParetoAxis::Mass,
+        }
+    }
+}
+
 /// The messages of the Optimize screen.
 #[derive(Debug, Clone)]
 pub enum Msg {
@@ -35,6 +55,8 @@ pub enum Msg {
     AddVariable,
     /// Remove a variable row.
     RemoveVariable(usize),
+    /// Check or uncheck variable `i`.
+    ToggleVariable(usize, bool),
     /// Variable `i` moves another part.
     Part(usize, PartId),
     /// Variable `i` moves another dimension of its part.
@@ -53,11 +75,17 @@ pub enum Msg {
     Value(Limit, f64),
     /// The evaluation budget.
     Evaluations(usize),
+    /// Select a candidate (by evaluation index) for preview in the right panel.
+    Select(usize),
+    /// Return selection to the `#1 Best` candidate.
+    SelectBest,
+    /// Switch the centre chart mode.
+    Chart(ChartMode),
     /// Start the search.
     Run,
     /// Stop the search after the design in flight.
     Cancel,
-    /// Put the best design in the document.
+    /// Put the selected (or best) design in the document.
     Apply,
     /// From the score plot.
     Plot(PlotMessage),
@@ -139,7 +167,7 @@ pub enum Limit {
 }
 
 impl Limit {
-    const ALL: [Limit; 6] = [Limit::MinMargin, Limit::MaxMargin, Limit::MinRailExit, Limit::MaxMach, Limit::MinFlutter, Limit::MaxApogee];
+    const ALL: [Limit; 6] = [Limit::MinMargin, Limit::MinFlutter, Limit::MinRailExit, Limit::MaxMargin, Limit::MaxMach, Limit::MaxApogee];
 
     fn name(self) -> &'static str {
         match self {
@@ -193,21 +221,23 @@ impl Limit {
 /// One variable row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VarRow {
-    part: PartId,
-    dim: Dim,
-    min: f64,
-    max: f64,
+    pub part: PartId,
+    pub dim: Dim,
+    pub min: f64,
+    pub max: f64,
+    pub enabled: bool,
 }
 
 /// One flown design as the table keeps it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Evaluation {
-    index: usize,
-    values: Vec<f64>,
-    goal: f64,
-    score: f64,
-    feasible: bool,
-    metrics: Option<Metrics>,
+    pub index: usize,
+    pub stage: Stage,
+    pub values: Vec<f64>,
+    pub goal: f64,
+    pub score: f64,
+    pub feasible: bool,
+    pub metrics: Option<Metrics>,
 }
 
 /// How a run ended.
@@ -230,6 +260,8 @@ pub struct Run {
     /// The variables' values when the run began.
     base: Vec<f64>,
     pub rows: Vec<Evaluation>,
+    /// Candidate currently selected for preview (`None` follows `#1 Best`).
+    pub selected: Option<usize>,
     started: Instant,
     elapsed: f64,
     pub end: Option<End>,
@@ -237,13 +269,53 @@ pub struct Run {
 }
 
 impl Run {
-    fn running(&self) -> bool {
+    pub(super) fn running(&self) -> bool {
         self.end.is_none()
     }
 
-    /// The row with the lowest score.
-    fn best(&self) -> Option<&Evaluation> {
-        self.rows.iter().filter(|r| r.score.is_finite()).min_by(|a, b| a.score.total_cmp(&b.score))
+    /// The starting (current) design evaluation.
+    pub fn baseline(&self) -> Option<&Evaluation> {
+        self.rows.iter().find(|r| r.stage == Stage::Baseline).or_else(|| self.rows.first())
+    }
+
+    /// The best flown design: feasible always beats infeasible, then lowest finite score.
+    pub fn best(&self) -> Option<&Evaluation> {
+        self.rows.iter().filter(|r| r.score.is_finite()).min_by(|a, b| b.feasible.cmp(&a.feasible).then_with(|| a.score.total_cmp(&b.score)))
+    }
+
+    /// The candidate previewed in the right panel (selected row, or `#1 Best` by default).
+    pub fn selected_row(&self) -> Option<&Evaluation> {
+        self.selected.and_then(|idx| self.rows.iter().find(|r| r.index == idx)).or_else(|| self.best())
+    }
+
+    /// Whether the right panel is currently showing `#1 Best`.
+    pub fn is_best_selected(&self) -> bool {
+        self.selected.is_none() || self.selected == self.best().map(|b| b.index)
+    }
+
+    /// All evaluated rows ranked best-first (feasible first, then lowest score).
+    pub fn ranked(&self) -> Vec<&Evaluation> {
+        let mut list: Vec<&Evaluation> = self.rows.iter().collect();
+        list.sort_by(|a, b| b.feasible.cmp(&a.feasible).then_with(|| a.score.total_cmp(&b.score)).then_with(|| a.index.cmp(&b.index)));
+        list
+    }
+
+    /// Evaluation indices of feasible Pareto-optimal candidates (minimize `axis`, maximize apogee), sorted by ascending `axis`.
+    pub fn pareto_indices(&self, axis: ParetoAxis) -> Vec<usize> {
+        let feasible: Vec<(usize, (f64, f64))> =
+            self.rows.iter().filter(|r| r.feasible).filter_map(|r| r.metrics.map(|m| (r.index, (axis.value(&m), m.apogee)))).collect();
+        let pts: Vec<(f64, f64)> = feasible.iter().map(|&(_, p)| p).collect();
+        optimize::pareto_frontier(&pts, true, true).into_iter().map(|k| feasible[k].0).collect()
+    }
+
+    /// Count of feasible evaluated designs.
+    pub fn feasible_count(&self) -> usize {
+        self.rows.iter().filter(|r| r.feasible).count()
+    }
+
+    /// Stage of the most recent evaluation.
+    pub fn stage(&self) -> Option<Stage> {
+        self.rows.last().map(|r| r.stage)
     }
 }
 
@@ -256,6 +328,7 @@ pub struct State {
     target_margin: f64,
     limits: [(bool, f64); 6],
     pub evaluations: usize,
+    pub chart: ChartMode,
     pub run: Option<Run>,
     pub serial: u64,
     seeded: bool,
@@ -284,6 +357,7 @@ impl State {
             target_margin: 1.5,
             limits: Limit::ALL.map(|l| (false, l.default_value())),
             evaluations: optimize::DEFAULT_EVALUATIONS,
+            chart: ChartMode::ParetoMass,
             run: None,
             serial: 0,
             seeded: false,
@@ -360,7 +434,7 @@ impl State {
     }
 
     fn variables_list(&self) -> Vec<Variable> {
-        self.variables.iter().map(|v| Variable { field: FieldRef::new(v.part, v.dim), min: v.min, max: v.max }).collect()
+        self.variables.iter().filter(|v| v.enabled).map(|v| Variable { field: FieldRef::new(v.part, v.dim), min: v.min, max: v.max }).collect()
     }
 
     /// Why Run is not possible, if it is not.
@@ -368,14 +442,18 @@ impl State {
         if self.running() {
             return Some("A search is running".to_string());
         }
-        if self.variables.is_empty() {
-            return Some("Add a variable to move".to_string());
+        let active: Vec<&VarRow> = self.variables.iter().filter(|v| v.enabled).collect();
+        if active.is_empty() {
+            return Some("Enable at least one variable".to_string());
         }
-        if self.variables.iter().any(|v| v.min >= v.max) {
+        if active.len() > optimize::MAX_VARIABLES {
+            return Some(format!("At most {} active variables", optimize::MAX_VARIABLES));
+        }
+        if active.iter().any(|v| v.min >= v.max) {
             return Some("Each variable needs a minimum below its maximum".to_string());
         }
-        for (i, v) in self.variables.iter().enumerate() {
-            if self.variables[..i].iter().any(|w| (w.part, w.dim) == (v.part, v.dim)) {
+        for (i, v) in active.iter().enumerate() {
+            if active[..i].iter().any(|w| (w.part, w.dim) == (v.part, v.dim)) {
                 return Some("Two variables move the same dimension".to_string());
             }
         }
@@ -413,6 +491,7 @@ impl State {
         let names = self
             .variables
             .iter()
+            .filter(|v| v.enabled)
             .map(|v| {
                 let part = problem.rocket.kind_of(v.part).map(|p| p.name().to_string()).unwrap_or_default();
                 (format!("{part} · {}", dim_name(&problem.rocket, v.part, v.dim)), dim_quantity(v.dim))
@@ -428,12 +507,12 @@ impl State {
             budget: problem.max_evaluations.clamp(*optimize::EVALUATIONS.start(), *optimize::EVALUATIONS.end()),
             base,
             rows: Vec::new(),
+            selected: None,
             started: Instant::now(),
             elapsed: 0.0,
             end: None,
             cancelling: false,
         });
-        self.group = None;
         self.plot = PlotState::new((0.0, 1.0));
     }
 
@@ -466,6 +545,11 @@ impl State {
             Msg::RemoveVariable(i) => {
                 if i < self.variables.len() {
                     self.variables.remove(i);
+                }
+            }
+            Msg::ToggleVariable(i, on) => {
+                if let Some(v) = self.variables.get_mut(i) {
+                    v.enabled = on;
                 }
             }
             Msg::Part(i, part) => {
@@ -508,6 +592,19 @@ impl State {
             Msg::Enable(l, on) => self.limits[l as usize].0 = on,
             Msg::Value(l, x) => self.limits[l as usize].1 = x,
             Msg::Evaluations(n) => self.evaluations = n.clamp(*optimize::EVALUATIONS.start(), *optimize::EVALUATIONS.end()),
+            Msg::Select(index) => {
+                if let Some(run) = &mut self.run {
+                    if run.rows.iter().any(|r| r.index == index) {
+                        run.selected = Some(index);
+                    }
+                }
+            }
+            Msg::SelectBest => {
+                if let Some(run) = &mut self.run {
+                    run.selected = None;
+                }
+            }
+            Msg::Chart(mode) => self.chart = mode,
             Msg::Plot(PlotMessage::Hover(None)) => self.plot.set_hover(None),
             Msg::Plot(m) => self.plot.update(m),
             Msg::Cancel => {
@@ -529,18 +626,31 @@ impl State {
         Task::none()
     }
 
-    /// Apply best was pressed: every variable takes the best design's value, as one undo step.
+    /// Apply was pressed: every variable takes the selected (or best) candidate's value, as one undo step.
     fn apply(&mut self, ctx: &mut Ctx) {
         let Some(run) = &self.run else { return };
-        let Some(End::Done { best, .. }) = &run.end else { return };
-        let (variables, best) = (run.variables.clone(), best.clone());
+        let chosen = run.selected_row().map(|r| (r.values.clone(), run.is_best_selected(), r.index)).or_else(|| match &run.end {
+            Some(End::Done { best, .. }) => Some((best.clone(), true, 0)),
+            _ => None,
+        });
+        let Some((values, is_best, idx)) = chosen else { return };
+        let variables = run.variables.clone();
         ctx.doc.edit("Apply optimization", |r| {
-            for (v, &x) in variables.iter().zip(&best) {
+            for (v, &x) in variables.iter().zip(&values) {
                 r.set_dim(v.field.part, v.field.dim, x);
             }
             r.apply_formulas();
         });
-        ctx.notify("Applied the best design");
+        if is_best {
+            ctx.notify("Applied the best design");
+        } else {
+            ctx.notify(format!("Applied design #{}", idx + 1));
+        }
+    }
+
+    /// Whether Apply can currently write a design to the document.
+    pub fn can_apply(&self) -> bool {
+        !self.running() && self.run.as_ref().is_some_and(|r| r.selected_row().is_some() || matches!(r.end, Some(End::Done { .. })))
     }
 
     /// A message from the worker of run `serial`.
@@ -548,8 +658,8 @@ impl State {
         let Some(run) = self.run.as_mut().filter(|r| r.stream.serial() == serial) else { return };
         match event {
             Event::Tick => {}
-            Event::Evaluated { index, values, goal, score, feasible, metrics } => {
-                run.rows.push(Evaluation { index, values, goal, score, feasible, metrics });
+            Event::Evaluated { index, stage, values, goal, score, feasible, metrics } => {
+                run.rows.push(Evaluation { index, stage, values, goal, score, feasible, metrics });
                 run.rows.sort_by_key(|r| r.index);
                 self.group = Some(score_plot(run));
                 if let Some(g) = &self.group {
@@ -587,4 +697,72 @@ fn spawn(problem: Problem, serial: u64) -> (Task<Action<Message>>, worker::Strea
         },
         |serial, event| Action::Own(Message::OptEvent(serial, event)),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn eval(index: usize, stage: Stage, apogee: f64, mass: f64, feasible: bool) -> Evaluation {
+        let metrics = Metrics {
+            margin: if feasible { 1.8 } else { 0.6 },
+            mass,
+            apogee,
+            max_velocity: 200.0,
+            max_mach: 0.6,
+            rail_exit: 18.0,
+            landing_distance: 100.0 + index as f64 * 10.0,
+            flutter_margin: Some(2.5),
+        };
+        Evaluation {
+            index,
+            stage,
+            values: vec![0.05 + index as f64 * 0.01],
+            goal: apogee,
+            score: if feasible { -apogee } else { 1e5 - apogee },
+            feasible,
+            metrics: Some(metrics),
+        }
+    }
+
+    fn dummy_run(rows: Vec<Evaluation>) -> Run {
+        let (_task, stream) = worker::spawn_iter(1, Vec::new(), |_, e: Event| e);
+        Run {
+            stream,
+            variables: Vec::new(),
+            names: vec![("Fin · Span".into(), Quantity::Length)],
+            goal_kind: GoalKind::MaxApogee,
+            goal: Goal::MaxApogee,
+            constraints: Constraints::default(),
+            budget: 50,
+            base: vec![0.05],
+            rows,
+            selected: None,
+            started: Instant::now(),
+            elapsed: 1.0,
+            end: Some(End::Done { best: vec![0.07], reason: "converged" }),
+            cancelling: false,
+        }
+    }
+
+    #[test]
+    fn candidate_selection_defaults_to_best_feasible_and_switches_on_select() {
+        let mut run = dummy_run(vec![
+            eval(0, Stage::Baseline, 900.0, 2.0, true),
+            eval(1, Stage::Sweep, 1400.0, 1.5, false), // infeasible higher apogee
+            eval(2, Stage::Polish, 1200.0, 1.8, true), // best feasible
+            eval(3, Stage::Sweep, 1050.0, 1.6, true),  // lighter feasible on Pareto
+        ]);
+        assert_eq!(run.best().unwrap().index, 2);
+        assert_eq!(run.selected_row().unwrap().index, 2);
+        assert!(run.is_best_selected());
+        assert_eq!(run.ranked().iter().map(|r| r.index).collect::<Vec<_>>(), vec![2, 3, 0, 1]);
+        assert_eq!(run.pareto_indices(ParetoAxis::Mass), vec![3, 2]);
+
+        run.selected = Some(3);
+        assert_eq!(run.selected_row().unwrap().index, 3);
+        assert!(!run.is_best_selected());
+        run.selected = None;
+        assert_eq!(run.selected_row().unwrap().index, 2);
+    }
 }

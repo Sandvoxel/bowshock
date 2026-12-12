@@ -1,15 +1,16 @@
-//! The design optimiser: moves up to four dimensions of the rocket toward a goal (apogee, margin, landing distance, mass…) within constraints (margin band, rail-exit speed, Mach, flutter margin, apogee ceiling).
-//! Pure and off the UI thread: [`run`] flies candidates with the Simulate screen's simulation and searches by Nelder–Mead (1965; α=1, γ=2, ρ=σ=½) in the variables' unit box, constraints as an exterior quadratic penalty (Box 1965).
+//! Two-stage design optimiser: Stage 1 Latin Hypercube global sweep + Stage 2 Nelder–Mead local polish (α=1, γ=2, ρ=σ=½)
+//! in the variables' unit box, flying `Fidelity::Summary` flights off the UI thread.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use bowshock_model::{FieldRef, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Phase};
+use bowshock_sim::{flutter_velocity, simulate_summary, Atmosphere};
 
 use bowshock_app_core::flight::{prepare_rocket, Spec};
-use bowshock_app_core::flutter::{stocks, FlutterAnalysis};
+use bowshock_app_core::flutter::stocks;
 
 /// The most variables a problem takes.
 pub const MAX_VARIABLES: usize = 4;
@@ -19,16 +20,56 @@ pub const EVALUATIONS: std::ops::RangeInclusive<usize> = 20..=1000;
 pub const DEFAULT_EVALUATIONS: usize = 150;
 /// Mach at which the static margin is taken (the builder's).
 const MARGIN_MACH: f64 = 0.3;
-/// Penalty weight of the squared, normalised constraint violations.
+/// Penalty weight of normalised constraint violations.
 const PENALTY: f64 = 1e3;
-/// The first simplex step in the unit box.
-const STEP: f64 = 0.15;
+/// Minimum separation in the unit box between Stage 2 Nelder–Mead seeds.
+const SEED_SEPARATION: f64 = 0.15;
 /// Reflection, expansion, contraction and shrink coefficients.
 const ALPHA: f64 = 1.0;
 const GAMMA: f64 = 2.0;
 const RHO: f64 = 0.5;
 const SIGMA: f64 = 0.5;
 
+/// Which stage of the search produced an evaluation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// Starting (current) rocket design.
+    Baseline,
+    /// Stage 1: Latin Hypercube global sweep.
+    Sweep,
+    /// Stage 2: Nelder–Mead local polish.
+    Polish,
+}
+
+impl Stage {
+    /// Short tag shown in tables and status bars.
+    pub fn tag(self) -> &'static str {
+        match self {
+            Stage::Baseline => "Base",
+            Stage::Sweep => "LHS",
+            Stage::Polish => "NM",
+        }
+    }
+}
+
+/// X-axis trade-off metric paired against apogee on the Pareto frontier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParetoAxis {
+    /// Landing drift distance (m), minimized.
+    Drift,
+    /// Liftoff mass (kg), minimized.
+    Mass,
+}
+
+impl ParetoAxis {
+    /// The metric value on this axis (SI).
+    pub fn value(self, m: &Metrics) -> f64 {
+        match self {
+            ParetoAxis::Drift => m.landing_distance,
+            ParetoAxis::Mass => m.mass,
+        }
+    }
+}
 /// One dimension the search moves, with its range (SI).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Variable {
@@ -147,6 +188,8 @@ pub enum Event {
     Evaluated {
         /// Count of this evaluation, from 0.
         index: usize,
+        /// Which solver stage produced this evaluation.
+        stage: Stage,
         /// The variables' values as the rocket took them (m or rad).
         values: Vec<f64>,
         /// The goal's metric (apogee, margin…) in SI; `NaN` when the design could not be flown.
@@ -183,7 +226,7 @@ struct Flown {
     metrics: Metrics,
 }
 
-/// Flies the design with `values` (SI, one per variable) and measures it. `Err` says why it cannot be flown.
+/// Flies the design with `values` (SI, one per variable) using `Fidelity::Summary` and measures it.
 fn fly(problem: &Problem, values: &[f64]) -> Result<Flown, String> {
     let mut rocket = problem.rocket.clone();
     let mut set = Vec::with_capacity(values.len());
@@ -195,10 +238,13 @@ fn fly(problem: &Problem, values: &[f64]) -> Result<Flown, String> {
     let actual: Vec<f64> = set.iter().map(|f| rocket.dim(f.part, f.dim).unwrap_or(f64::NAN)).collect();
     let balance = from_model::balance(&rocket, &problem.motors, Phase::Full, MARGIN_MACH, 0.0, true).map_err(|e| e.to_string())?;
     let (input, _delay) = prepare_rocket(rocket.clone(), &problem.motors, &problem.spec)?;
-    let flight = bowshock_sim::simulate(&input);
-    let s = &flight.summary;
-    let flutter_margin = if problem.constraints.min_flutter_margin.is_some() {
-        FlutterAnalysis::of_flight(stocks(&rocket, &input.vehicle), &input.launch, &flight).map(|f| f.min_margin())
+    let s = simulate_summary(&input);
+    let fin_stocks = stocks(&rocket, &input.vehicle);
+    let flutter_margin = if !fin_stocks.is_empty() && s.max_velocity > 1.0 {
+        let air = Atmosphere::new(input.launch.site_altitude, input.launch.ground_temperature).at_agl(0.0);
+        let min_vf = fin_stocks.iter().map(|st| flutter_velocity(&st.fin, &air)).fold(f64::INFINITY, f64::min);
+        let ratio = min_vf / s.max_velocity;
+        ratio.is_finite().then_some(ratio)
     } else {
         None
     };
@@ -257,8 +303,15 @@ pub fn score(goal: Goal, constraints: &Constraints, m: &Metrics) -> (f64, bool) 
     if let Some(l) = constraints.max_apogee {
         violations.push(above(m.apogee, l));
     }
-    let penalty: f64 = PENALTY * violations.iter().map(|v| v * v).sum::<f64>();
-    (goal.objective(goal.metric(m)) + penalty, violations.iter().all(|&v| v == 0.0))
+    let base = goal.objective(goal.metric(m));
+    let feasible = violations.iter().all(|&v| v == 0.0);
+    if feasible {
+        return (base, true);
+    }
+    let viol_sq: f64 = violations.iter().map(|v| v * v).sum();
+    let viol_lin: f64 = violations.iter().sum();
+    let scale = base.abs().max(1.0);
+    (base + PENALTY * scale * (viol_sq + 0.1 * viol_lin), false)
 }
 
 /// Why `problem` cannot be searched, if it cannot.
@@ -277,14 +330,87 @@ pub fn check(problem: &Problem) -> Result<(), String> {
     Ok(())
 }
 
-/// The search state shared by the evaluating threads.
+/// Deterministic SplitMix64 PRNG for reproducible Latin Hypercube sampling.
+struct Rng(u64);
+
+impl Rng {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    fn next_f64(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
+    }
+}
+
+/// Generates `count` stratified Latin Hypercube samples in `[0, 1]^dims`.
+pub fn latin_hypercube(dims: usize, count: usize) -> Vec<Vec<f64>> {
+    if dims == 0 || count == 0 {
+        return Vec::new();
+    }
+    let mut rng = Rng(0xB05C_0C41_5EED_0001);
+    let mut samples = vec![vec![0.0; dims]; count];
+    let mut perm: Vec<usize> = (0..count).collect();
+    for d in 0..dims {
+        for i in (1..count).rev() {
+            let j = (rng.next_u64() as usize) % (i + 1);
+            perm.swap(i, j);
+        }
+        for (i, &stratum) in perm.iter().enumerate() {
+            samples[i][d] = (stratum as f64 + rng.next_f64()) / count as f64;
+        }
+    }
+    samples
+}
+
+/// Indices into `points` (`(x, y)`) that form the Pareto-optimal (non-dominated) frontier, sorted by ascending `x`.
+pub fn pareto_frontier(points: &[(f64, f64)], minimize_x: bool, maximize_y: bool) -> Vec<usize> {
+    let mut indexed: Vec<(usize, f64, f64)> =
+        points.iter().enumerate().filter(|(_, (x, y))| x.is_finite() && y.is_finite()).map(|(i, &(x, y))| (i, x, y)).collect();
+    indexed.sort_by(|a, b| {
+        let cx = if minimize_x { a.1.total_cmp(&b.1) } else { b.1.total_cmp(&a.1) };
+        cx.then_with(|| if maximize_y { b.2.total_cmp(&a.2) } else { a.2.total_cmp(&b.2) })
+    });
+    let mut frontier = Vec::new();
+    let mut best_y = if maximize_y { f64::NEG_INFINITY } else { f64::INFINITY };
+    for (idx, x, y) in indexed {
+        let better = if maximize_y { y > best_y } else { y < best_y };
+        if better {
+            best_y = y;
+            frontier.push((idx, x));
+        }
+    }
+    frontier.sort_by(|a, b| a.1.total_cmp(&b.1));
+    frontier.into_iter().map(|(i, _)| i).collect()
+}
+
+/// One evaluated point remembered by the solver.
+#[derive(Clone)]
+struct Candidate {
+    u: Vec<f64>,
+    values: Vec<f64>,
+    score: f64,
+    feasible: bool,
+}
+
+/// Ordering where feasible designs always beat infeasible ones, then lower score wins.
+fn cmp_candidate(a: &Candidate, b: &Candidate) -> std::cmp::Ordering {
+    b.feasible.cmp(&a.feasible).then_with(|| a.score.total_cmp(&b.score))
+}
+
+/// The search state shared across stages.
 struct Search<'a> {
     problem: &'a Problem,
     cancel: &'a AtomicBool,
     emit: &'a (dyn Fn(Event) + Sync),
     count: AtomicUsize,
     limit: usize,
-    last_error: std::sync::Mutex<Option<String>>,
+    last_error: Mutex<Option<String>>,
+    best: Mutex<Option<Candidate>>,
 }
 
 impl Search<'_> {
@@ -292,30 +418,43 @@ impl Search<'_> {
         self.problem.variables.iter().zip(u).map(|(v, &u)| v.min + u.clamp(0.0, 1.0) * (v.max - v.min)).collect()
     }
 
+    fn evals(&self) -> usize {
+        self.count.load(Ordering::SeqCst)
+    }
+
     /// Flies the design at `u` in the unit box and reports it. `Err` when the search must stop instead.
-    fn eval(&self, u: &[f64]) -> Result<f64, Stop> {
+    fn eval(&self, u: &[f64], stage: Stage, cap: usize) -> Result<Candidate, Stop> {
         if self.cancel.load(Ordering::Relaxed) {
             return Err(Stop::Cancelled);
         }
+        let effective_limit = self.limit.min(cap);
         let index = self.count.fetch_add(1, Ordering::SeqCst);
-        if index >= self.limit {
+        if index >= effective_limit {
             self.count.fetch_sub(1, Ordering::SeqCst);
             return Err(Stop::Limit);
         }
         let values = self.value_of(u);
-        let (event, score) = match fly(self.problem, &values) {
+        let (event, cand) = match fly(self.problem, &values) {
             Ok(flown) => {
-                let (score, feasible) = score(self.problem.goal, &self.problem.constraints, &flown.metrics);
+                let (sc, feasible) = score(self.problem.goal, &self.problem.constraints, &flown.metrics);
                 let goal = self.problem.goal.metric(&flown.metrics);
-                (Event::Evaluated { index, values: flown.values, goal, score, feasible, metrics: Some(flown.metrics) }, score)
+                let cand = Candidate { u: u.to_vec(), values: flown.values.clone(), score: sc, feasible };
+                (Event::Evaluated { index, stage, values: flown.values, goal, score: sc, feasible, metrics: Some(flown.metrics) }, cand)
             }
             Err(e) => {
                 *self.last_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
-                (Event::Evaluated { index, values, goal: f64::NAN, score: f64::INFINITY, feasible: false, metrics: None }, f64::INFINITY)
+                let cand = Candidate { u: u.to_vec(), values: values.clone(), score: f64::INFINITY, feasible: false };
+                (Event::Evaluated { index, stage, values, goal: f64::NAN, score: f64::INFINITY, feasible: false, metrics: None }, cand)
             }
         };
+        if cand.score.is_finite() {
+            let mut best = self.best.lock().unwrap_or_else(|p| p.into_inner());
+            if best.as_ref().is_none_or(|b| cmp_candidate(&cand, b).is_lt()) {
+                *best = Some(cand.clone());
+            }
+        }
         (self.emit)(event);
-        Ok(score)
+        Ok(cand)
     }
 }
 
@@ -324,66 +463,129 @@ fn along(a: &[f64], b: &[f64], t: f64) -> Vec<f64> {
     a.iter().zip(b).map(|(a, b)| (a + t * (b - a)).clamp(0.0, 1.0)).collect()
 }
 
-/// Runs the search, reporting every flown design through `emit`; returns the closing [`Event`] (`Done` or `Failed`).
-/// `cancel` is looked at before each design is flown.
+fn dist(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt()
+}
+
+/// Runs the two-stage search (Stage 1: LHS sweep, Stage 2: Nelder–Mead polish), reporting every flown design through `emit`.
+/// `cancel` is checked before each design is flown.
 pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)) -> Event {
     if let Err(e) = check(problem) {
         return Event::Failed(e);
     }
     let n = problem.variables.len();
-    let search = Search {
-        problem,
-        cancel,
-        emit,
-        count: AtomicUsize::new(0),
-        limit: problem.max_evaluations.clamp(*EVALUATIONS.start(), *EVALUATIONS.end()),
-        last_error: std::sync::Mutex::new(None),
-    };
-    // The start: the current values, in the unit box; then a step along each axis (the other way when it would leave the box).
+    let limit = problem.max_evaluations.clamp(*EVALUATIONS.start(), *EVALUATIONS.end());
+    let search = Search { problem, cancel, emit, count: AtomicUsize::new(0), limit, last_error: Mutex::new(None), best: Mutex::new(None) };
     let x0: Vec<f64> = problem
         .variables
         .iter()
         .map(|v| (problem.rocket.dim(v.field.part, v.field.dim).unwrap_or(v.min) - v.min) / (v.max - v.min))
         .map(|u| u.clamp(0.0, 1.0))
         .collect();
-    let mut points: Vec<Vec<f64>> = vec![x0.clone()];
-    for i in 0..n {
-        let mut p = x0.clone();
-        p[i] = if p[i] + STEP > 1.0 { p[i] - STEP } else { p[i] + STEP };
-        points.push(p.iter().map(|u| u.clamp(0.0, 1.0)).collect());
+
+    // Stage 0: evaluate current design as baseline (index 0).
+    let mut pool: Vec<Candidate> = Vec::new();
+    match search.eval(&x0, Stage::Baseline, limit) {
+        Ok(c) if c.score.is_finite() => pool.push(c),
+        Ok(_) => {}
+        Err(Stop::Cancelled) => return finish(&search, "cancelled"),
+        Err(Stop::Limit) => return finish(&search, "evaluation limit"),
     }
-    let scores: Vec<Result<f64, Stop>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = points.iter().map(|p| scope.spawn(|| search.eval(p))).collect();
-        handles.into_iter().map(|h| h.join().unwrap_or(Err(Stop::Cancelled))).collect()
-    });
-    let mut simplex: Vec<(Vec<f64>, f64)> = Vec::with_capacity(n + 1);
-    for (p, s) in points.into_iter().zip(scores) {
-        match s {
-            Ok(s) => simplex.push((p, s)),
-            Err(Stop::Cancelled) => return finish(&search, &simplex, "cancelled"),
-            Err(Stop::Limit) => {}
+
+    // Stage 1: Latin Hypercube global sweep (~40 % of budget, preserving room for Stage 2 polish).
+    let remaining = limit.saturating_sub(1);
+    let min_nm = (n + 2).max(6);
+    let lhs_count = if remaining <= min_nm { 0 } else { ((limit * 2) / 5).clamp(4, remaining - min_nm) };
+    for sample in latin_hypercube(n, lhs_count) {
+        match search.eval(&sample, Stage::Sweep, limit) {
+            Ok(c) if c.score.is_finite() => pool.push(c),
+            Ok(_) => {}
+            Err(Stop::Cancelled) => return finish(&search, "cancelled"),
+            Err(Stop::Limit) => return finish(&search, "evaluation limit"),
         }
     }
-    if simplex.iter().all(|(_, s)| !s.is_finite()) {
+
+    if pool.is_empty() {
         let why = search.last_error.lock().unwrap_or_else(|p| p.into_inner()).clone().unwrap_or_else(|| "no design could be flown".to_string());
         return Event::Failed(why);
     }
-    let reason = descend(&search, &mut simplex);
-    finish(&search, &simplex, reason)
+
+    // Stage 2: Nelder–Mead local polish from the top diverse feasible (or least-infeasible) Stage 1 candidates.
+    pool.sort_by(cmp_candidate);
+    let rem = limit.saturating_sub(search.evals());
+    let max_seeds = (rem / (n + 8)).clamp(1, 3);
+    let mut seeds: Vec<Candidate> = vec![pool[0].clone()];
+    let any_feasible = pool[0].feasible;
+    for c in pool.iter().skip(1) {
+        if seeds.len() >= max_seeds {
+            break;
+        }
+        if any_feasible && !c.feasible {
+            break;
+        }
+        if seeds.iter().all(|s| dist(&s.u, &c.u) >= SEED_SEPARATION) {
+            seeds.push(c.clone());
+        }
+    }
+
+    let total_seeds = seeds.len();
+    let mut all_converged = true;
+    for (k, seed) in seeds.into_iter().enumerate() {
+        let left = limit.saturating_sub(search.evals());
+        if left == 0 {
+            all_converged = false;
+            break;
+        }
+        let seed_cap = if k + 1 == total_seeds {
+            limit
+        } else {
+            let share = if k == 0 && total_seeds == 2 { (left * 3) / 5 } else { left / (total_seeds - k) };
+            (search.evals() + share.max(n + 4)).min(limit)
+        };
+        let step = if k == 0 { 0.10 } else { 0.08 };
+        let mut simplex: Vec<(Vec<f64>, f64)> = Vec::with_capacity(n + 1);
+        simplex.push((seed.u.clone(), seed.score));
+        for i in 0..n {
+            let mut p = seed.u.clone();
+            p[i] = if p[i] + step > 1.0 { p[i] - step } else { p[i] + step };
+            p[i] = p[i].clamp(0.0, 1.0);
+            match search.eval(&p, Stage::Polish, seed_cap) {
+                Ok(c) => simplex.push((p, c.score)),
+                Err(Stop::Cancelled) => return finish(&search, "cancelled"),
+                Err(Stop::Limit) => {
+                    all_converged = false;
+                    break;
+                }
+            }
+        }
+        if simplex.len() < n + 1 {
+            continue;
+        }
+        match descend(&search, &mut simplex, seed_cap) {
+            "cancelled" => return finish(&search, "cancelled"),
+            "converged" => {}
+            _ => all_converged = false,
+        }
+        if search.evals() >= limit {
+            all_converged = false;
+            break;
+        }
+    }
+    finish(&search, if all_converged { "converged" } else { "evaluation limit" })
 }
 
-fn finish(search: &Search<'_>, simplex: &[(Vec<f64>, f64)], reason: &'static str) -> Event {
-    let best = simplex.iter().min_by(|a, b| a.1.total_cmp(&b.1)).map(|(u, _)| search.value_of(u)).unwrap_or_default();
+fn finish(search: &Search<'_>, reason: &'static str) -> Event {
+    let best = search.best.lock().unwrap_or_else(|p| p.into_inner()).as_ref().map(|c| c.values.clone()).unwrap_or_default();
     Event::Done { best, reason }
 }
 
-/// The Nelder–Mead iterations on `simplex` (n + 1 scored points of the unit box); returns why it stopped.
-fn descend(search: &Search<'_>, simplex: &mut [(Vec<f64>, f64)]) -> &'static str {
+/// Nelder–Mead iterations on `simplex` (`n + 1` scored points of the unit box) up to `cap` total evaluations.
+fn descend(search: &Search<'_>, simplex: &mut [(Vec<f64>, f64)], cap: usize) -> &'static str {
     let n = simplex[0].0.len();
     macro_rules! eval {
         ($u:expr) => {
-            match search.eval(&$u) {
-                Ok(s) => s,
+            match search.eval(&$u, Stage::Polish, cap) {
+                Ok(c) => c.score,
                 Err(Stop::Cancelled) => return "cancelled",
                 Err(Stop::Limit) => return "evaluation limit",
             }
@@ -392,7 +594,7 @@ fn descend(search: &Search<'_>, simplex: &mut [(Vec<f64>, f64)]) -> &'static str
     loop {
         simplex.sort_by(|a, b| a.1.total_cmp(&b.1));
         let (best, worst) = (simplex[0].1, simplex[simplex.len() - 1].1);
-        let diameter = simplex.iter().map(|(p, _)| p.iter().zip(&simplex[0].0).map(|(a, b)| (a - b).powi(2)).sum::<f64>().sqrt()).fold(0.0, f64::max);
+        let diameter = simplex.iter().map(|(p, _)| dist(p, &simplex[0].0)).fold(0.0, f64::max);
         if diameter < 1e-3 || (worst - best).abs() < 1e-6 * best.abs().max(1.0) {
             return "converged";
         }
@@ -411,7 +613,6 @@ fn descend(search: &Search<'_>, simplex: &mut [(Vec<f64>, f64)]) -> &'static str
         } else if fr < simplex[last - 1].1 {
             simplex[last] = (reflected, fr);
         } else {
-            // Outside contraction when the reflection beat the worst point, inside otherwise; either must beat its reference.
             let (target, bound) = if fr < simplex[last].1 { (&reflected, fr) } else { (&worst_point, simplex[last].1) };
             let contracted = along(&centroid, target, RHO);
             let fc = eval!(contracted);
@@ -511,5 +712,53 @@ mod tests {
         assert!(matches!(run(&p, &AtomicBool::new(false), &|_| {}), Event::Failed(_)));
         p.variables.clear();
         assert!(check(&p).is_err());
+    }
+
+    #[test]
+    fn lhs_plus_nelder_mead_improves_apogee_over_baseline_while_feasible() {
+        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
+        let spec = Spec::of(&rocket.flights()[0]);
+        let p = Problem {
+            rocket,
+            motors: Arc::new(MotorDb::bundled()),
+            spec,
+            variables: vec![
+                Variable { field: FieldRef::new(fins, Dim::Span), min: 0.04, max: 0.12 },
+                Variable { field: FieldRef::new(fins, Dim::RootChord), min: 0.08, max: 0.22 },
+            ],
+            goal: Goal::MaxApogee,
+            constraints: Constraints { min_margin: Some(1.2), min_rail_exit: Some(12.0), ..Constraints::default() },
+            max_evaluations: 60,
+        };
+        let rows = Mutex::new(Vec::new());
+        let end = run(&p, &AtomicBool::new(false), &|e| {
+            if let Event::Evaluated { index, stage, feasible, metrics, .. } = e {
+                rows.lock().unwrap().push((index, stage, feasible, metrics));
+            }
+        });
+        assert!(matches!(end, Event::Done { .. }), "{end:?}");
+        let rows = rows.into_inner().unwrap();
+        assert!(rows.iter().any(|(_, s, _, _)| *s == Stage::Baseline));
+        assert!(rows.iter().any(|(_, s, _, _)| *s == Stage::Sweep));
+        assert!(rows.iter().any(|(_, s, _, _)| *s == Stage::Polish));
+        let baseline_apogee = rows[0].3.unwrap().apogee;
+        let best_feasible = rows.iter().filter(|(_, _, f, _)| *f).filter_map(|(_, _, _, m)| m.map(|m| m.apogee)).fold(f64::NEG_INFINITY, f64::max);
+        assert!(best_feasible > baseline_apogee, "expected {best_feasible} > {baseline_apogee}");
+    }
+
+    #[test]
+    fn pareto_frontier_identifies_non_dominated_candidates() {
+        // Minimize x (mass/drift), maximize y (apogee).
+        let pts = [
+            (10.0, 500.0),     // 0: frontier
+            (12.0, 480.0),     // 1: dominated by 0
+            (12.0, 600.0),     // 2: frontier
+            (15.0, 590.0),     // 3: dominated by 2
+            (18.0, 720.0),     // 4: frontier
+            (10.0, 450.0),     // 5: dominated by 0 (same x, lower y)
+            (f64::NAN, 999.0), // 6: ignored
+        ];
+        assert_eq!(pareto_frontier(&pts, true, true), vec![0, 2, 4]);
     }
 }

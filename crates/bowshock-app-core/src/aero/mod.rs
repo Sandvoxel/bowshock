@@ -30,7 +30,7 @@ pub const BALANCE_MACH: f64 = crate::physics::BALANCE_MACH;
 /// Most configurations drawn at once: the four categorical series colours (never cycled).
 const MAX_CONFIGS: usize = 4;
 
-/// One of the five analyses of the left list.
+/// One of the analyses of the left list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Analysis {
     /// Static margin, CP/CG and drag against Mach.
@@ -51,7 +51,8 @@ pub enum Analysis {
 
 impl Analysis {
     /// Every analysis, in list order.
-    pub const ALL: [Analysis; 6] = [Analysis::Aerodynamics, Analysis::Stability, Analysis::Drag, Analysis::Altitude, Analysis::Flutter, Analysis::Dispersion];
+    pub const ALL: [Analysis; 7] =
+        [Analysis::Aerodynamics, Analysis::Stability, Analysis::Drag, Analysis::Altitude, Analysis::Flutter, Analysis::Dispersion, Analysis::Optimize];
 
     /// The list row's name.
     pub fn name(self) -> &'static str {
@@ -74,7 +75,7 @@ impl Analysis {
             Analysis::Stability => "vs AoA",
             Analysis::Flutter => "margin",
             Analysis::Dispersion => "Monte Carlo",
-            Analysis::Optimize => "design",
+            Analysis::Optimize => "LHS+NM",
         }
     }
 }

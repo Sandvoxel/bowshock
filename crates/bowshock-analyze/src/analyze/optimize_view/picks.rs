@@ -128,5 +128,5 @@ pub(super) fn default_row(rocket: &Rocket, part: PartId, dim: Dim) -> Option<Var
         0.25 * current.abs()
     };
     let limit = |x: f64| rocket.clamp_dim(part, dim, x).map_or(x, |c| c.0);
-    Some(VarRow { part, dim, min: limit(current - spread), max: limit(current + spread) })
+    Some(VarRow { part, dim, min: limit(current - spread), max: limit(current + spread), enabled: true })
 }

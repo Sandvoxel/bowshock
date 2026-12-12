@@ -4,22 +4,23 @@ use iced::widget::{column, container, row, text, Space};
 use iced::{alignment, Element, Fill, Length, Widget};
 
 use super::picks::{eligible_dims, part_choices, DimChoice, FlightChoice, PartChoice};
-use super::results::table;
-use super::{End, GoalKind, Limit, Msg, Run, State};
-use crate::analyze::optimize::{Goal, Metrics};
+use super::results::{pareto_plot, table};
+use super::{ChartMode, End, GoalKind, Limit, Msg, Run, State};
+use crate::analyze::optimize::{Goal, Stage};
 use crate::analyze::readout::{Row as ReadoutRow, Section, Tag};
 use crate::analyze::Message;
 use bowshock_app_core::refs::{dim_name, dim_quantity};
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme;
-use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
-use bowshock_ui::units::Quantity;
-use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::chip::Severity;
-use bowshock_ui::widgets::field::{checkbox, select};
+use bowshock_ui::widgets::field::{checkbox, rule, select};
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::plot::PlotView;
+use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the label column of the left panel's rows.
@@ -33,9 +34,25 @@ impl State {
         let head = |s: &'a str| -> Element<'a, Message> { container(ui::label(s)).padding([SPACE_2, 0.0]).boxed() };
         let opt = |m: Msg| Message::Optimize(m);
 
-        let flights: Vec<FlightChoice> = rocket.flights().iter().map(|f| FlightChoice { id: f.id, name: f.name.clone() }).collect();
-        let chosen = flights.iter().find(|f| Some(f.id) == self.flight).cloned();
-        let flight = select(flights, chosen, move |c: FlightChoice| Message::Optimize(Msg::Flight(c.id)));
+        let running = self.running();
+        let mut run = push("Run", Weight::Primary);
+        run = match &self.blocked {
+            None => run.on_press(opt(Msg::Run)),
+            Some(why) => run.disabled(why.as_str()),
+        };
+        let mut cancel = push(if self.run.as_ref().is_some_and(|r| r.cancelling) { "Cancelling…" } else { "Cancel" }, Weight::Secondary);
+        cancel = if running && !self.run.as_ref().is_some_and(|r| r.cancelling) {
+            cancel.on_press(opt(Msg::Cancel))
+        } else {
+            cancel.disabled("No search is running")
+        };
+
+        let goals = select(GoalKind::ALL.to_vec(), Some(self.goal), move |g| Message::Optimize(Msg::Goal(g)));
+        let mut goal_rows: Vec<Element<'a, Message>> = vec![goals];
+        if let Some((label, q)) = self.goal.target() {
+            let value = if self.goal == GoalKind::TargetApogee { self.target_apogee } else { self.target_margin };
+            goal_rows.push(unit_input(label, value, q, units).label_width(LABEL_W).on_commit(move |x| Message::Optimize(Msg::Target(x))).into());
+        }
 
         let parts = part_choices(rocket);
         let mut variables: Vec<Element<'a, Message>> = Vec::new();
@@ -44,24 +61,35 @@ impl State {
             let dims: Vec<DimChoice> = eligible_dims(rocket, v.part).into_iter().map(|d| DimChoice { dim: d, label: dim_name(rocket, v.part, d) }).collect();
             let dim = dims.iter().find(|c| c.dim == v.dim).cloned();
             let q = dim_quantity(v.dim);
-            variables.push(
-                column![
+            let title = format!("{} · {}", part.as_ref().map_or("Part", |p| p.label.as_str()), dim_name(rocket, v.part, v.dim));
+            let header = row![
+                checkbox("", v.enabled, move |on| Message::Optimize(Msg::ToggleVariable(i, on))),
+                text(title).size(TEXT_BODY).style(if v.enabled { theme::ink } else { theme::muted }),
+                Space::new().width(Fill),
+                Element::from(icon_button(Mark::Close, "Remove variable").on_press(opt(Msg::RemoveVariable(i)))),
+            ]
+            .spacing(SPACE_1)
+            .align_y(iced::Center);
+            let mut card: Vec<Element<'a, Message>> = vec![header.boxed()];
+            if v.enabled {
+                card.push(
                     row![
                         select(parts.clone(), part, move |c: PartChoice| Message::Optimize(Msg::Part(i, c.id))),
-                        Element::from(bowshock_ui::widgets::button::icon_button(Mark::Close, "Remove variable").on_press(opt(Msg::RemoveVariable(i))))
+                        select(dims, dim, move |c: DimChoice| Message::Optimize(Msg::Dimension(i, c.dim))),
                     ]
                     .spacing(SPACE_1)
-                    .align_y(iced::Center),
-                    select(dims, dim, move |c: DimChoice| Message::Optimize(Msg::Dimension(i, c.dim))),
+                    .boxed(),
+                );
+                card.push(
                     row![
                         unit_input("Min", v.min, q, units).label_width(LABEL_W / 2.0).on_commit(move |x| Message::Optimize(Msg::Min(i, x))),
                         unit_input("Max", v.max, q, units).label_width(LABEL_W / 2.0).on_commit(move |x| Message::Optimize(Msg::Max(i, x))),
                     ]
-                    .spacing(SPACE_2),
-                ]
-                .spacing(SPACE_1)
-                .boxed(),
-            );
+                    .spacing(SPACE_2)
+                    .boxed(),
+                );
+            }
+            variables.push(column(card).spacing(SPACE_1).boxed());
         }
         let mut add = push("Add variable", Weight::Secondary).small().icon(Mark::Plus);
         add = if self.variables.len() < crate::analyze::optimize::MAX_VARIABLES {
@@ -70,13 +98,6 @@ impl State {
             add.disabled("At most four variables")
         };
         variables.push(add.into());
-
-        let goals = select(GoalKind::ALL.to_vec(), Some(self.goal), move |g| Message::Optimize(Msg::Goal(g)));
-        let mut goal_rows: Vec<Element<'a, Message>> = vec![goals];
-        if let Some((label, q)) = self.goal.target() {
-            let value = if self.goal == GoalKind::TargetApogee { self.target_apogee } else { self.target_margin };
-            goal_rows.push(unit_input(label, value, q, units).label_width(LABEL_W).on_commit(move |x| Message::Optimize(Msg::Target(x))).into());
-        }
 
         let mut limits: Vec<Element<'a, Message>> = Vec::new();
         for l in Limit::ALL {
@@ -91,41 +112,25 @@ impl State {
             });
         }
 
+        let flights: Vec<FlightChoice> = rocket.flights().iter().map(|f| FlightChoice { id: f.id, name: f.name.clone() }).collect();
+        let chosen = flights.iter().find(|f| Some(f.id) == self.flight).cloned();
+        let flight = select(flights, chosen, move |c: FlightChoice| Message::Optimize(Msg::Flight(c.id)));
         let evaluations = unit_input("Evaluations", self.evaluations as f64, Quantity::Count, units)
             .label_width(LABEL_W + 14.0)
             .on_commit(|x| Message::Optimize(Msg::Evaluations(x.round().max(0.0) as usize)));
 
-        let running = self.running();
-        let mut run = push("Run", Weight::Primary);
-        run = match &self.blocked {
-            None => run.on_press(opt(Msg::Run)),
-            Some(why) => run.disabled(why.as_str()),
-        };
-        let mut cancel = push(if self.run.as_ref().is_some_and(|r| r.cancelling) { "Cancelling…" } else { "Cancel" }, Weight::Secondary);
-        cancel = if running && !self.run.as_ref().is_some_and(|r| r.cancelling) {
-            cancel.on_press(opt(Msg::Cancel))
-        } else {
-            cancel.disabled("No search is running")
-        };
-        let mut apply = push("Apply best", Weight::Secondary);
-        apply = if matches!(self.run.as_ref().and_then(|r| r.end.as_ref()), Some(End::Done { .. })) {
-            apply.on_press(opt(Msg::Apply))
-        } else {
-            apply.disabled("Run a search first")
-        };
-        let (run, cancel, apply): (Element<'a, Message>, Element<'a, Message>, Element<'a, Message>) = (run.into(), cancel.into(), apply.into());
-
+        let (run, cancel): (Element<'a, Message>, Element<'a, Message>) = (run.into(), cancel.into());
         container(
             column![
-                row![run, cancel, apply].spacing(SPACE_2),
-                head("FLIGHT"),
-                flight,
-                head("VARIABLES"),
-                column(variables).spacing(SPACE_2),
+                row![run, cancel].spacing(SPACE_2),
                 head("GOAL"),
                 column(goal_rows).spacing(SPACE_1),
+                head("VARIABLES"),
+                column(variables).spacing(SPACE_2),
                 head("CONSTRAINTS"),
                 column(limits).spacing(SPACE_1),
+                head("FLIGHT"),
+                flight,
                 Space::new().height(SPACE_1),
                 evaluations,
             ]
@@ -135,76 +140,125 @@ impl State {
         .boxed()
     }
 
-    /// The centre column: the score plot and the table of designs.
+    /// The centre column: Pareto scatter plot (or score convergence) above the ranked clickable table.
     pub fn centre<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let Some(run) = &self.run else {
-            let message = self.blocker().map_or_else(|| "Choose the variables and a goal, then Run.".to_string(), |why| format!("Cannot run yet: {why}."));
+            let message =
+                self.blocker().map_or_else(|| "Choose variables, constraints and a goal, then Run.".to_string(), |why| format!("Cannot run yet: {why}."));
             return container(text(message).size(TEXT_BODY).style(theme::muted)).center(Fill).boxed();
         };
         let elapsed = if run.running() { run.started.elapsed().as_secs_f64() } else { run.elapsed };
         let status = match &run.end {
-            None => format!("OPTIMIZING · {} of {} evaluations · {elapsed:.0} s", run.rows.len(), run.budget),
-            Some(End::Done { reason, .. }) => format!("DONE · {reason} · {} evaluations · {elapsed:.0} s", run.rows.len()),
+            None => {
+                let stage = match run.stage() {
+                    Some(Stage::Polish) => "POLISH (NM)",
+                    Some(Stage::Sweep) => "SWEEP (LHS)",
+                    _ => "BASELINE",
+                };
+                format!("{stage} · {} / {} · {} feasible · {elapsed:.0} s", run.rows.len(), run.budget, run.feasible_count())
+            }
+            Some(End::Done { reason, .. }) => format!("DONE · {reason} · {} / {} feasible · {elapsed:.1} s", run.feasible_count(), run.rows.len()),
             Some(End::Failed(e)) => format!("STOPPED · {e}"),
         };
         let mut header: Vec<Element<'a, Message>> = vec![ui::label(status)];
         if run.running() {
             header.push(bowshock_ui::widgets::spinner::spinner(14.0));
         }
+        header.push(Space::new().width(Fill).boxed());
+        header.push(segmented_dense(
+            &[(ChartMode::ParetoMass, "Mass"), (ChartMode::ParetoDrift, "Drift"), (ChartMode::Score, "Score")],
+            self.chart,
+            |m| Message::Optimize(Msg::Chart(m)),
+            Dense { height: 22.0, pad: 8.0, size: TEXT_LABEL },
+            false,
+        ));
         let top = container(row(header).spacing(SPACE_2).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]);
-        let plot: Element<'a, Message> = match &self.group {
-            Some(group) => container(PlotView::new(group, &self.plot).element().map(|m| Message::Optimize(Msg::Plot(m))))
-                .width(Fill)
-                .height(Length::FillPortion(2))
-                .boxed(),
-            None => container(Space::new()).height(Length::FillPortion(2)).boxed(),
+
+        let axis = self.chart.pareto_axis();
+        let plot: Element<'a, Message> = match self.chart {
+            ChartMode::Score => match &self.group {
+                Some(group) => container(PlotView::new(group, &self.plot).element().map(|m| Message::Optimize(Msg::Plot(m))))
+                    .width(Fill)
+                    .height(Length::FillPortion(5))
+                    .boxed(),
+                None => container(Space::new()).height(Length::FillPortion(5)).boxed(),
+            },
+            ChartMode::ParetoMass | ChartMode::ParetoDrift => container(pareto_plot(run, axis, ctx.units)).width(Fill).height(Length::FillPortion(5)).boxed(),
         };
-        column![top, plot, container(table(run, ctx.units)).height(Length::FillPortion(3)).padding([0.0, SPACE_3])].height(Fill).boxed()
+        column![top, plot, rule(), container(table(run, axis, ctx.units)).height(Length::FillPortion(5))].height(Fill).boxed()
     }
 
-    /// The right panel's sections: the best design against the current one, the goal, the constraints and why it stopped.
+    /// The right panel's sections: selected candidate vs current design diff, metrics deltas and constraints.
     pub fn readout(&self, ctx: &Ctx) -> Vec<Section> {
         let Some(run) = &self.run else {
             return vec![Section::new("optimize", "Result", "", vec![plain("No search yet", "", "")])];
         };
         let units = ctx.units;
-        let best = run.best();
-        let mut result = vec![plain("Evaluations", format!("{} of {}", run.rows.len(), run.budget), "")];
-        result.push(match &run.end {
-            None => plain("Status", "running", ""),
+        let axis = self.chart.pareto_axis();
+        let pareto = run.pareto_indices(axis);
+        let chosen = run.selected_row();
+        let is_best = run.is_best_selected();
+        let baseline = run.baseline().and_then(|b| b.metrics);
+
+        let mut summary = vec![plain("Evaluations", format!("{} of {}", run.rows.len(), run.budget), "")];
+        summary.push(plain("Feasible", format!("{} · {} Pareto", run.feasible_count(), pareto.len()), ""));
+        summary.push(match &run.end {
+            None => plain("Stage", run.stage().map_or("starting", Stage::tag), ""),
             Some(End::Done { reason, .. }) => plain("Stopped", *reason, ""),
             Some(End::Failed(e)) => plain("Stopped", e.clone(), ""),
         });
-        if let Some(b) = best {
-            let (text, severity) = if b.feasible { ("feasible", Severity::Ok) } else { ("violates a constraint", Severity::Warn) };
-            let mut r = plain("Best design", format!("#{}", b.index + 1), "");
-            r.tag = Some(Tag::Chip(severity, text.to_string()));
-            result.push(r);
+        if let Some(c) = chosen {
+            let label = if is_best { "Best design" } else { "Selected" };
+            let (badge, sev) = if !c.feasible {
+                ("infeasible", Severity::Warn)
+            } else if pareto.contains(&c.index) {
+                ("Pareto · ok", Severity::Ok)
+            } else {
+                ("feasible", Severity::Ok)
+            };
+            let mut r = plain(label, format!("#{} ({})", c.index + 1, c.stage.tag()), "");
+            r.tag = Some(Tag::Chip(sev, badge.to_string()));
+            summary.push(r);
         }
-        let mut sections = vec![Section::new("optimize", "Result", "", result)];
-        if let Some(b) = best {
-            let mut rows = Vec::new();
+        let mut sections = vec![Section::new("optimize", "Summary", "", summary)];
+
+        if let Some(c) = chosen {
+            let diff_title = if is_best { "Variables · current → best" } else { "Variables · current → selected" };
+            let mut vars = Vec::new();
             for (i, (name, q)) in run.names.iter().enumerate() {
-                let (value, unit) = ui::readout(b.values[i], *q, units);
-                let mut r = plain(name.clone(), value, unit);
-                r.share = Some(format!("was {}", ui::readout(run.base[i], *q, units).0));
-                rows.push(r);
+                let (sel_val, unit) = ui::readout(c.values[i], *q, units);
+                let (base_val, _) = ui::readout(run.base[i], *q, units);
+                let mut r = plain(name.clone(), sel_val, unit);
+                r.share = Some(format!("{base_val} →"));
+                vars.push(r);
             }
-            sections.push(Section::new("optimize", "Variables · best vs current", "", rows));
-            if let Some(m) = &b.metrics {
-                let (q, label) = run.goal_kind.quantity();
-                let (value, unit) = ui::readout(run.goal_kind_value(m), q, units);
-                let mut goal = vec![plain(label, value, unit)];
+            sections.push(Section::new("optimize", diff_title, "", vars));
+
+            if let Some(m) = c.metrics {
+                let mut perf = Vec::new();
+                perf.push(metric_row("Apogee", m.apogee, baseline.map(|b| b.apogee), Quantity::Altitude, units, true));
+                perf.push(metric_row("Static margin", m.margin, baseline.map(|b| b.margin), Quantity::Calibers, units, true));
+                if let Some(fm) = m.flutter_margin {
+                    perf.push(flutter_row(fm, baseline.and_then(|b| b.flutter_margin)));
+                }
+                perf.push(metric_row("Rail-exit speed", m.rail_exit, baseline.map(|b| b.rail_exit), Quantity::Velocity, units, true));
+                perf.push(metric_row("Landing drift", m.landing_distance, baseline.map(|b| b.landing_distance), Quantity::Altitude, units, false));
+                perf.push(metric_row("Liftoff mass", m.mass, baseline.map(|b| b.mass), Quantity::Mass, units, false));
+                if matches!(run.goal, Goal::MaxVelocity | Goal::MinVelocity) {
+                    let higher = matches!(run.goal, Goal::MaxVelocity);
+                    perf.push(metric_row("Max speed", m.max_velocity, baseline.map(|b| b.max_velocity), Quantity::Velocity, units, higher));
+                }
                 if let Some((_, tq)) = run.goal_kind.target() {
                     let target = match run.goal {
                         Goal::TargetApogee(t) | Goal::TargetMargin(t) => t,
                         _ => 0.0,
                     };
                     let (value, unit) = ui::readout(target, tq, units);
-                    goal.push(plain("Target", value, unit));
+                    perf.push(plain("Target", value, unit));
                 }
-                sections.push(Section::new("optimize", "Goal at best", "", goal));
-                let mut rows = Vec::new();
+                sections.push(Section::new("optimize", "Performance · vs current", "", perf));
+
+                let mut cons = Vec::new();
                 for l in Limit::ALL {
                     let limit = match l {
                         Limit::MinMargin => run.constraints.min_margin,
@@ -214,33 +268,68 @@ impl State {
                         Limit::MinFlutter => run.constraints.min_flutter_margin,
                         Limit::MaxApogee => run.constraints.max_apogee,
                     };
-                    let (Some(limit), Some(measured)) = (limit, l.measured(m)) else { continue };
+                    let (Some(limit), Some(measured)) = (limit, l.measured(&m)) else { continue };
                     let (value, unit) = ui::readout(measured, l.quantity(), units);
                     let mut r = plain(l.name(), value, unit);
                     r.tag = Some(Tag::Chip(if l.holds(measured, limit) { Severity::Ok } else { Severity::Err }, ui::with_unit(limit, l.quantity(), units)));
-                    rows.push(r);
+                    cons.push(r);
                 }
-                if rows.is_empty() {
-                    rows.push(plain("None set", "", ""));
+                if cons.is_empty() {
+                    cons.push(plain("None set", "", ""));
                 }
-                sections.push(Section::new("optimize", "Constraints at best", "", rows));
+                sections.push(Section::new("optimize", "Constraints", "", cons));
             }
         }
         sections
     }
+
+    /// Pinned Apply bar at the bottom of the right panel.
+    pub fn apply_footer<'a>(&'a self) -> Element<'a, Message> {
+        let label = match self.run.as_ref().and_then(Run::selected_row) {
+            Some(c) if self.run.as_ref().is_some_and(Run::is_best_selected) => format!("Apply #1 best (#{})", c.index + 1),
+            Some(c) => format!("Apply design #{}", c.index + 1),
+            None => "Apply best".to_string(),
+        };
+        let mut apply = push(label, Weight::Primary).width(Fill);
+        apply = if self.can_apply() {
+            apply.on_press(Message::Optimize(Msg::Apply))
+        } else {
+            apply.disabled(if self.running() { "Wait for the search to finish" } else { "Run a search first" })
+        };
+        let mut items: Vec<Element<'a, Message>> = vec![apply.into()];
+        if self.run.as_ref().is_some_and(|r| !r.is_best_selected()) {
+            items.push(push("Select #1", Weight::Ghost).small().on_press(Message::Optimize(Msg::SelectBest)).into());
+        }
+        container(row(items).spacing(SPACE_2).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
+    }
 }
 
-impl Run {
-    /// The goal's value in a measured design.
-    fn goal_kind_value(&self, m: &Metrics) -> f64 {
-        match self.goal {
-            Goal::MaxApogee | Goal::MinApogee | Goal::TargetApogee(_) => m.apogee,
-            Goal::MaxVelocity | Goal::MinVelocity => m.max_velocity,
-            Goal::TargetMargin(_) => m.margin,
-            Goal::MinLandingDistance => m.landing_distance,
-            Goal::MinMass => m.mass,
+fn metric_row(label: &str, val: f64, base: Option<f64>, q: Quantity, units: UnitSystem, higher_is_better: bool) -> ReadoutRow {
+    let (value, unit) = ui::readout(val, q, units);
+    let mut r = plain(label, value, unit);
+    if let Some(b) = base.filter(|b| b.is_finite() && val.is_finite()) {
+        let u = q.unit_for(units);
+        let delta = u.from_si(val) - u.from_si(b);
+        if delta.abs() >= 10f64.powi(-(u.decimals as i32)) * 0.5 {
+            let sign = if delta > 0.0 { "+" } else { "" };
+            let text = format!("{sign}{delta:.prec$}", prec = u.decimals);
+            let improved = if higher_is_better { delta > 0.0 } else { delta < 0.0 };
+            r.tag = Some(Tag::Chip(if improved { Severity::Ok } else { Severity::Warn }, text));
         }
     }
+    r
+}
+
+fn flutter_row(val: f64, base: Option<f64>) -> ReadoutRow {
+    let mut r = plain("Flutter margin", format!("{val:.2}"), "×");
+    if let Some(b) = base.filter(|b| b.is_finite() && val.is_finite()) {
+        let delta = val - b;
+        if delta.abs() >= 0.005 {
+            let sign = if delta > 0.0 { "+" } else { "" };
+            r.tag = Some(Tag::Chip(if delta > 0.0 { Severity::Ok } else { Severity::Warn }, format!("{sign}{delta:.2}×")));
+        }
+    }
+    r
 }
 
 fn plain(label: impl Into<String>, value: impl Into<String>, unit: impl Into<String>) -> ReadoutRow {

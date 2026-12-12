@@ -17,15 +17,16 @@ use bowshock_ui::widgets::plot::SeriesColor;
 /// A value longer than this many characters is set under its label, wrapped, instead of beside it.
 const LONG_VALUE: usize = 16;
 
-/// The right panel of the Optimize analysis: the best design against the current one, the goal and the constraints.
+/// The right panel of the Optimize analysis: selected/best design vs current diff and one-click Apply.
 fn optimize_right<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let head = container(text("Best design").size(15).font(SANS_SEMIBOLD)).padding([SPACE_3, SPACE_3]).width(Fill);
-    let mut sections: Vec<Element<'a, Message>> = vec![head.boxed(), rule()];
+    let mut sections: Vec<Element<'a, Message>> = Vec::new();
     for (i, sec) in state.optimize.readout(ctx).into_iter().enumerate() {
         let rows: Vec<Element<'a, Message>> = sec.rows.into_iter().map(row_view).collect();
         sections.push(section(i + 1, &sec.title, i > 0, rows));
     }
-    scrollable(column(sections)).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill).boxed()
+    let body = scrollable(column(sections)).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill);
+    column![head, rule(), body, rule(), state.optimize.apply_footer()].width(Fill).height(Fill).boxed()
 }
 
 /// The values at the cursor, an accordion led by the analysis on show: one section open, the others one line each.
