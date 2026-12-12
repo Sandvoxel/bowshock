@@ -28,8 +28,7 @@ use bowshock_ui::widgets::field::labeled;
 use bowshock_ui::widgets::glyph::Tone;
 
 use self::geometry::geometry;
-use self::material::{drag_rows, material_rows, material_summary};
-
+use self::material::{bulk_material_row, drag_rows, material_rows, material_summary, stiffness_rows};
 pub use self::material::{finish_options, material_label};
 
 /// Everything the section builders read.
@@ -122,6 +121,23 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         let body = rows("material", &|| drag_rows(p, pod.cd_override));
         sections.push(Section::new("material", "Aerodynamics", summary, move || body));
     }
+    if let Some(fin) = p.rocket.radial(p.id).filter(|r| r.kind.is_fin()) {
+        let check = checks.iter().find(|c| c.row == "Flutter");
+        let (summary, tone) = match check {
+            Some(c) => (
+                c.text.clone(),
+                match c.severity {
+                    Severity::Err => Tone::Err,
+                    Severity::Warn => Tone::Warn,
+                    Severity::Ok => Tone::Faint,
+                    Severity::Info => Tone::Faint,
+                },
+            ),
+            None => ("No flight yet".to_string(), Tone::Faint),
+        };
+        let body = rows("flutter", &|| flutter_rows(p, fin, check));
+        sections.push(Section::new("flutter", "Flutter", summary, move || body).tone(tone));
+    }
     let worst = checks.iter().map(|c| c.severity).find(|s| *s == Severity::Err).or_else(|| checks.iter().map(|c| c.severity).find(|s| *s == Severity::Warn));
     let mass_text = ui::with_unit(p.rocket.component_mass(p.id).map_or(0.0, |m| m.mass), Quantity::Mass, units);
     let (mass_summary, mass_tone) = match (worst, checks.iter().find(|c| c.severity != Severity::Ok)) {
@@ -136,6 +152,28 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     let notes_body = rows("notes", &|| vec![notes(p)]);
     sections.push(Section::new("notes", "Notes", note_summary, move || notes_body));
     vec![p.state.accordion.view(key, Some("geometry"), sections, Message::Section)]
+}
+
+/// All flutter levers in one section: live margin chip, thickness, span, material, shear G and tip-to-tip lamination.
+fn flutter_rows<'a>(p: &Params<'a>, radial: &RadialPart, check: Option<&health::Check>) -> Vec<Element<'a, Message>> {
+    let mut out: Vec<Element<'a, Message>> = Vec::new();
+    if let Some(c) = check {
+        out.push(labeled("Margin", chip(c.severity, c.text.as_str()).into()));
+    }
+    let eff = radial.effective(p.copy);
+    match &eff.kind {
+        RadialKind::FinSet { span, thickness, .. } | RadialKind::EllipticalFin { span, thickness, .. } => {
+            out.push(p.form.num("Thickness", *thickness, Quantity::Length, Field::Dim(Dim::Thickness)));
+            out.push(p.form.num("Height", *span, Quantity::Length, Field::Dim(Dim::Span)));
+        }
+        RadialKind::FreeformFin { thickness, .. } => {
+            out.push(p.form.num("Thickness", *thickness, Quantity::Length, Field::Dim(Dim::Thickness)));
+        }
+        _ => {}
+    }
+    out.push(bulk_material_row(radial.material));
+    out.extend(stiffness_rows(p, radial));
+    out
 }
 
 /// The one line a closed Geometry section shows: the part's main dimensions.

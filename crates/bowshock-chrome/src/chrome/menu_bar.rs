@@ -5,7 +5,7 @@ use iced::widget::{button, column, container, mouse_area, row, text, Space, Stac
 use iced::{Background, Center, Element, Fill, Padding, Theme, Widget};
 
 use super::Message;
-use bowshock_app_core::menu::{ExportKind, TopMenu};
+use bowshock_app_core::menu::{ExportKind, PrefsSection, TopMenu};
 use bowshock_app_core::{Ctx, Mode, Request, Selection};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
@@ -85,6 +85,7 @@ pub fn rows(menu: TopMenu, ctx: &Ctx) -> Vec<Row> {
         TopMenu::File => file_rows(ctx),
         TopMenu::Edit => edit_rows(ctx),
         TopMenu::View => view_rows(ctx),
+        TopMenu::Help => help_rows(),
     }
 }
 
@@ -156,6 +157,14 @@ fn view_rows(ctx: &Ctx) -> Vec<Row> {
         choice(true, ctx.compare_configs, "Compare configurations in lanes", "", Message::ToggleCompare),
         Row::Separator,
         item("Ground tests…", format!("{SHIFT}{MOD}T"), Message::Request(Request::GroundTestsShow)),
+    ]
+}
+
+fn help_rows() -> Vec<Row> {
+    vec![
+        item("About Bowshock…", "", Message::Request(Request::PrefsOpen(PrefsSection::About))),
+        Row::Separator,
+        item("Report a bug…", "", Message::Request(Request::ReportBug)),
     ]
 }
 
@@ -371,5 +380,15 @@ mod tests {
         assert!(checked(&r).is_empty());
         ctx.compare_configs = true;
         assert_eq!(checked(&rows(TopMenu::View, &ctx)), ["Compare configurations in lanes"]);
+    }
+
+    /// The Help menu holds About Bowshock and Report a bug.
+    #[test]
+    fn the_help_menu_routes_to_about_and_report_bug() {
+        let ctx = Ctx::new();
+        let r = rows(TopMenu::Help, &ctx);
+        assert_eq!(labels_of(&r), ["About Bowshock…", "|", "Report a bug…"]);
+        assert!(matches!(message(&r, "About Bowshock…"), Some(Message::Request(Request::PrefsOpen(PrefsSection::About)))));
+        assert!(matches!(message(&r, "Report a bug…"), Some(Message::Request(Request::ReportBug))));
     }
 }

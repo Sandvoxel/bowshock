@@ -15,6 +15,7 @@ pub mod cfd_remote;
 pub mod cfd_wording;
 pub mod checks;
 pub mod ctx;
+pub mod diagnostics;
 pub mod dialogs;
 pub mod document;
 pub mod env;

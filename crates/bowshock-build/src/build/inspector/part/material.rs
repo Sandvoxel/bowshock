@@ -76,10 +76,15 @@ pub(super) fn drag_rows<'a>(p: &Params<'a>, cd: Option<f64>) -> Vec<Element<'a, 
 pub fn material_label(m: &Material) -> String {
     m.name.to_string()
 }
+/// Bulk material picker row for a part (reused by the Fin Flutter section).
+pub(super) fn bulk_material_row<'a>(material: bowshock_model::MaterialId) -> Element<'a, Message> {
+    let options: Vec<(bowshock_model::MaterialId, String)> = materials_of_kind(MaterialKind::Bulk).map(|m| (m.id, material_label(m))).collect();
+    labeled("Material", choose(options, &material, Message::Material))
+}
 
 /// What the fin flutter estimate takes of the fin stock: the material's shear modulus (with its source), a value of the fin's own
 /// in its place, and the tip-to-tip allowance.
-fn stiffness_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>> {
+pub(super) fn stiffness_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>> {
     let (material_g, material_source) = radial.material_shear();
     let gpa = |pa: f64| format!("{:.2} GPa", pa / 1.0e9);
     let mut rows: Vec<Element<'a, Message>> = Vec::new();

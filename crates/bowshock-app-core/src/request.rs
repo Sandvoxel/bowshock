@@ -105,6 +105,8 @@ pub enum Request {
     Group,
     /// Open this menu of the menu bar (`None` closes the open one).
     Menu(Option<crate::menu::TopMenu>),
+    /// Open the in-app Bug Report modal.
+    ReportBug,
 }
 
 /// A screen's task output: its own message, or a request the router turns into an app message.

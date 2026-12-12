@@ -60,6 +60,8 @@ pub struct Env {
     /// `BOWSHOCK_HISTORY_DIR`, else `~/.config/bowshock/history/` in the windowed app: where the undo history of saved documents is
     /// kept on this computer (`None`: none is kept or restored).
     pub history_dir: Option<PathBuf>,
+    /// `BOWSHOCK_LOG_DIR`, else `~/.config/bowshock/logs/` in the windowed app: rotating logs and crash reports (`None`: disabled).
+    pub log_dir: Option<PathBuf>,
     /// Editing an assembly starts a second Bowshock on its file (the windowed app); headless runs and tests open it in this window.
     pub spawn_windows: bool,
     /// Download satellite imagery for the Simulate map and 3D replay: in the windowed app, and in a headless run or a test only
@@ -145,6 +147,11 @@ pub fn default_sourcing_settings() -> Option<PathBuf> {
     config_file("sourcing.json")
 }
 
+/// Where rotating logs and crash reports live: `$BOWSHOCK_LOG_DIR`, else `~/.config/bowshock/logs/`.
+pub fn default_log_dir() -> Option<PathBuf> {
+    var("BOWSHOCK_LOG_DIR").map(PathBuf::from).or_else(|| config_file("logs"))
+}
+
 /// Whether satellite imagery is downloaded: `BOWSHOCK_IMAGERY` (`0`, `false` or `off` is no, anything else yes) decides when it is set,
 /// else only the windowed app (`animate`) downloads.
 fn fetch_imagery(flag: Option<&str>, animate: bool) -> bool {
@@ -209,6 +216,7 @@ impl Env {
             // Like the library: a headless `bowshock drive` writes and restores nothing unless a variable names the folder.
             recovery_dir: var("BOWSHOCK_RECOVERY_DIR").map(PathBuf::from).or_else(|| if animate { config_file("recovery") } else { None }),
             history_dir: var("BOWSHOCK_HISTORY_DIR").map(PathBuf::from).or_else(|| if animate { config_file("history") } else { None }),
+            log_dir: var("BOWSHOCK_LOG_DIR").map(PathBuf::from).or_else(|| if animate { config_file("logs") } else { None }),
             import_file: var("BOWSHOCK_IMPORT_FILE").map(PathBuf::from),
             spawn_windows: animate,
             fetch_imagery: imagery,
@@ -252,6 +260,7 @@ impl Env {
             sites_file: None,
             recovery_dir: None,
             history_dir: None,
+            log_dir: None,
             import_file: None,
             spawn_windows: false,
             fetch_imagery: false,
@@ -280,6 +289,7 @@ mod tests {
         assert!(env.assemblies_dir.is_none() && env.sites_file.is_none() && env.import_file.is_none() && !env.spawn_windows);
         assert!(!env.fetch_imagery && env.imagery_cache.is_none());
         assert!(env.recovery_dir.is_none() && env.history_dir.is_none());
+        assert!(env.log_dir.is_none());
     }
 
     #[test]

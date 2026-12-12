@@ -217,6 +217,15 @@ fn wheel(notches: f32, (x, y): (f32, f32)) -> Option<Message> {
 
 fn app(example: bool, interactive: bool) -> iced::Application<impl iced::Program<State = App, Message = Message, Theme = Theme>> {
     if interactive {
+        if let Some(log_dir) = app::env::default_log_dir() {
+            bowshock_app_core::diagnostics::init(log_dir);
+        }
+        bowshock_app_core::diagnostics::install_panic_hook();
+        bowshock_app_core::diagnostics::log(
+            bowshock_app_core::diagnostics::Level::Info,
+            "app",
+            format!("Starting {}", bowshock_app_core::diagnostics::system_summary()),
+        );
         platform::accept_opened_files();
     }
     iced::application(

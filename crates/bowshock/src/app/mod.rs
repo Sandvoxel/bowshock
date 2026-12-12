@@ -1,6 +1,7 @@
 //! The application: one [`App`] holding the shared context ([`Ctx`]) and one state per area, one top-level [`Message`] that wraps
 //! each area's own, and the routing between them. See `ARCHITECTURE.md` next to `main.rs` for the contract every module follows.
 
+pub mod bug_report;
 #[cfg(test)]
 mod examples_build;
 mod files;
@@ -14,7 +15,7 @@ pub mod scale;
 mod tests;
 pub mod wizard;
 
-pub use bowshock_app_core::{ctx, dialogs, document, env, flash, library, menu, overlay, physics, recent, request, settings, worker};
+pub use bowshock_app_core::{ctx, diagnostics, dialogs, document, env, flash, library, menu, overlay, physics, recent, request, settings, worker};
 pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
 pub(crate) use ctx::Pending;
 pub use message::{KeyPress, Message};
@@ -65,6 +66,8 @@ pub struct App {
     welcome: prefs::welcome::State,
     /// The New Rocket Wizard modal.
     wizard: wizard::NewRocketWizard,
+    /// The in-app Bug Report modal and startup crash notice.
+    bug_report: bug_report::BugReportModal,
     /// The Ground tests window.
     ground_tests: inspector::ground_tests::State,
     /// The document's revision and dirty flag the crash recovery file was last brought up to date for (see [`App::after_update`]).
@@ -105,6 +108,7 @@ impl App {
             prefs: prefs::State::new(),
             welcome: prefs::welcome::State::new(false),
             wizard: wizard::NewRocketWizard::new(),
+            bug_report: bug_report::BugReportModal::new(),
             ground_tests: inspector::ground_tests::State::new(),
             recovery_seen: None,
         }
@@ -150,6 +154,13 @@ impl App {
             bowshock_app_core::history::prune(&dir, bowshock_app_core::history::KEEP);
         }
         app.recover(example);
+        diagnostics::set_context("Build");
+        if let Some(dir) = app.ctx.env.log_dir.as_deref() {
+            if let Some(crash) = diagnostics::latest_unseen_crash(dir) {
+                diagnostics::log(diagnostics::Level::Warn, "app", format!("Detected unseen crash {}", crash.file_name));
+                app.bug_report.set_pending_crash(crash);
+            }
+        }
         app.after_update();
         // A headless `drive` run delivers no key subscription events, so `BOWSHOCK_DRIVE_TAB=1` presses Tab once at start-up.
         if app.ctx.env.drive_tab {
@@ -174,6 +185,7 @@ impl App {
         }
         for path in orphans {
             if let Err(e) = library::open_in_new_window(&path) {
+                diagnostics::log(diagnostics::Level::Error, "recovery", format!("Could not recover {}: {e}", path.display()));
                 self.ctx.notify(format!("Could not recover {}: {e}", path.display()));
             }
         }
@@ -230,6 +242,11 @@ impl App {
     #[cfg(test)]
     pub fn wizard(&self) -> &wizard::NewRocketWizard {
         &self.wizard
+    }
+    /// The Bug Report modal's state (tests).
+    #[cfg(test)]
+    pub fn bug_report(&self) -> &bug_report::BugReportModal {
+        &self.bug_report
     }
 
     /// The Analyze screen's state (tests).
@@ -425,6 +442,8 @@ impl App {
         layers.extend(self.prefs.view(ctx).map(|e| e.map(Message::Prefs).boxed()));
         layers.extend(self.welcome.view(ctx).map(|e| e.map(Message::Welcome).boxed()));
         layers.extend(self.wizard.view(ctx));
+        layers.extend(self.bug_report.banner_view());
+        layers.extend(self.bug_report.view());
         layers.extend(self.ground_tests.view(ctx).map(|e| e.map(Message::GroundTests).boxed()));
         layers.extend(build::inspector::refs_menu::menu_view(ctx).map(|e| e.map(Message::Inspector).boxed()));
         layers.extend(part_menu::view(ctx));

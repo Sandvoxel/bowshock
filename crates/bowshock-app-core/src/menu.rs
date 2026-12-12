@@ -9,11 +9,12 @@ pub enum TopMenu {
     File,
     Edit,
     View,
+    Help,
 }
 
 impl TopMenu {
     /// The menus in bar order.
-    pub const ALL: [TopMenu; 3] = [TopMenu::File, TopMenu::Edit, TopMenu::View];
+    pub const ALL: [TopMenu; 4] = [TopMenu::File, TopMenu::Edit, TopMenu::View, TopMenu::Help];
 
     /// The label in the bar.
     pub fn label(self) -> &'static str {
@@ -21,6 +22,7 @@ impl TopMenu {
             TopMenu::File => "File",
             TopMenu::Edit => "Edit",
             TopMenu::View => "View",
+            TopMenu::Help => "Help",
         }
     }
 }

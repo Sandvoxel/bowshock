@@ -4,7 +4,9 @@ use bowshock_model::PartId;
 use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
-use crate::app::{files, import, motor_fetch, overlay, part_menu, scale, wizard, Action, App, KeyPress, Message, Mode, Pending, Request, Selection};
+use crate::app::{
+    bug_report, diagnostics, files, import, motor_fetch, overlay, part_menu, scale, wizard, Action, App, KeyPress, Message, Mode, Pending, Request, Selection,
+};
 use bowshock_build::build::inspector::{self, ground_tests};
 use bowshock_build::build::parts_bin;
 use bowshock_build::build::BuildCtx;
@@ -182,6 +184,20 @@ impl App {
                 _ => return true,
             }
         }
+        if self.bug_report.is_open() {
+            match message {
+                Message::Cancel => *message = Message::BugReport(bug_report::Message::Close),
+                Message::Frame(_)
+                | Message::Cursor(_)
+                | Message::Resized(_)
+                | Message::Released
+                | Message::Key(_)
+                | Message::BugReport(_)
+                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
+                | Message::Chrome(chrome::Message::Nothing) => {}
+                _ => return true,
+            }
+        }
         false
     }
 
@@ -256,6 +272,9 @@ impl App {
             Message::Mode(mode) if mode != Mode::Build && ctx.assembly_doc.is_some() => ctx.notify(crate::app::document::NO_FLIGHTS),
             Message::Mode(mode) => {
                 ctx.mode = mode;
+                let mode_name = format!("{mode:?}");
+                diagnostics::set_context(&mode_name);
+                diagnostics::log(diagnostics::Level::Info, "app", format!("Mode switched to {mode_name}"));
                 // A notice belongs to the screen that raised it.
                 ctx.notice = None;
                 // The viewport, the lanes and the bin only exist in Build: a part in hand goes back when it is left.
@@ -360,6 +379,8 @@ impl App {
                 }
             }
             Message::Wizard(m) => return self.wizard.update(m, &mut BuildCtx::new(ctx, carry)),
+            Message::ReportBug => return self.bug_report.update(bug_report::Message::Open, ctx),
+            Message::BugReport(m) => return self.bug_report.update(m, ctx),
             Message::Open => {
                 if files::guard(ctx, Pending::Open) {
                     return files::pick_open();
@@ -397,7 +418,10 @@ impl App {
             Message::ExportedOrk(result) => match result {
                 Ok(Some((path, warnings))) => ctx.notify(bowshock_app_core::ork_export::notice(&path, &warnings)),
                 Ok(None) => {}
-                Err(e) => ctx.notify(format!("Export failed: {e}")),
+                Err(e) => {
+                    diagnostics::log(diagnostics::Level::Error, "files", format!("Export failed: {e}"));
+                    ctx.notify(format!("Export failed: {e}"));
+                }
             },
             Message::OpenRecent(path) | Message::OpenDropped(path) => {
                 if files::guard(ctx, Pending::Recent(path.clone())) {
@@ -417,6 +441,7 @@ impl App {
             Message::UnsavedCancel => ctx.unsaved = None,
             Message::CloseRequested => {
                 if files::guard(ctx, Pending::Exit) {
+                    diagnostics::log(diagnostics::Level::Info, "app", "Exiting");
                     ctx.recovery.shutdown();
                     return iced::exit();
                 }
@@ -519,7 +544,7 @@ impl App {
             return self.route(Message::Chrome(chrome::Message::Picker(key)));
         }
         // Typing in Preferences is not a shortcut of the screen behind it.
-        if self.prefs.is_open() || self.ground_tests.is_open() || self.welcome.is_open() || self.wizard.is_open() {
+        if self.prefs.is_open() || self.ground_tests.is_open() || self.welcome.is_open() || self.wizard.is_open() || self.bug_report.is_open() {
             return Task::none();
         }
         if press.captured {
@@ -622,6 +647,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::Rename => Message::Rename,
         Request::Group => Message::Group,
         Request::Menu(menu) => Message::Menu(menu),
+        Request::ReportBug => Message::ReportBug,
     }
 }
 

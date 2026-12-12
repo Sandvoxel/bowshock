@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use bowshock_app_core::diagnostics::{self, Level};
 use bowshock_app_core::document::DocError;
 use bowshock_app_core::flight::carried_for_save;
 use bowshock_app_core::{history, recovery, thumbnail};
@@ -139,8 +140,12 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
                     n => format!("Imported from OpenRocket · {n} notes"),
                 });
                 ctx.import_notes = notes;
+                diagnostics::log(Level::Info, "files", format!("Imported OpenRocket {}", path.display()));
             }
-            Err(e) => ctx.notify(format!("Could not import {}: {e}", path.display())),
+            Err(e) => {
+                diagnostics::log(Level::Error, "files", format!("Could not import {}: {e}", path.display()));
+                ctx.notify(format!("Could not import {}: {e}", path.display()));
+            }
         }
         return;
     }
@@ -152,6 +157,7 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
     });
     match loaded {
         Ok(()) => {
+            diagnostics::log(Level::Info, "files", format!("Opened {}", path.display()));
             ctx.loaded();
             ctx.drag.reload();
             ctx.fetch_wanted = true;
@@ -168,7 +174,10 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
                 ));
             }
         }
-        Err(e) => ctx.notify(format!("Could not open {}: {e}", path.display())),
+        Err(e) => {
+            diagnostics::log(Level::Error, "files", format!("Could not open {}: {e}", path.display()));
+            ctx.notify(format!("Could not open {}: {e}", path.display()));
+        }
     }
 }
 
@@ -186,8 +195,12 @@ pub(super) fn restore(ctx: &mut BuildCtx<'_>, path: &Path) {
             ctx.assembly_doc = assembly;
             ctx.fetch_wanted = true;
             ctx.notify(format!("Recovered unsaved changes to {title}"));
+            diagnostics::log(Level::Info, "recovery", format!("Restored {}", path.display()));
         }
-        Err(e) => ctx.notify(format!("Could not recover {}: {e}", path.display())),
+        Err(e) => {
+            diagnostics::log(Level::Error, "recovery", format!("Could not recover {}: {e}", path.display()));
+            ctx.notify(format!("Could not recover {}: {e}", path.display()));
+        }
     }
 }
 
@@ -414,8 +427,14 @@ pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
         return pick_save(ctx);
     }
     match write_document(ctx, None) {
-        Ok(()) => ctx.notify(format!("Saved {}.{EXTENSION}", ctx.doc.title())),
-        Err(e) => ctx.notify(format!("Could not save: {e}")),
+        Ok(()) => {
+            diagnostics::log(Level::Info, "files", format!("Saved {}.{EXTENSION}", ctx.doc.title()));
+            ctx.notify(format!("Saved {}.{EXTENSION}", ctx.doc.title()));
+        }
+        Err(e) => {
+            diagnostics::log(Level::Error, "files", format!("Could not save: {e}"));
+            ctx.notify(format!("Could not save: {e}"));
+        }
     }
     Task::none()
 }
@@ -424,10 +443,14 @@ pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
 pub(super) fn save_to(ctx: &mut Ctx, path: &Path) {
     match write_document(ctx, Some(path)) {
         Ok(()) => {
+            diagnostics::log(Level::Info, "files", format!("Saved {}", path.display()));
             ctx.notify(format!("Saved {}.{EXTENSION}", ctx.doc.title()));
             ctx.recent.push(path);
         }
-        Err(e) => ctx.notify(format!("Could not save: {e}")),
+        Err(e) => {
+            diagnostics::log(Level::Error, "files", format!("Could not save {}: {e}", path.display()));
+            ctx.notify(format!("Could not save: {e}"));
+        }
     }
 }
 

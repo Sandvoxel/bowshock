@@ -3,6 +3,7 @@ mod analyze_optimize_view;
 mod analyze_solve_demo;
 mod assemblies;
 mod assembly_library;
+mod bug_report;
 mod build_inspector_charges;
 mod build_inspector_formulas;
 mod build_inspector_fx;
