@@ -66,6 +66,7 @@ fn rocket() -> Vehicle {
             bodies: 1,
             mid_chord_cos: None,
             root_extent: None,
+            le_radius: 0.0,
         }],
         protuberances: vec![Protuberance::RailButton { station: 0.8, height: 0.008, diameter: 0.009 }],
         stages: vec![StageMass {

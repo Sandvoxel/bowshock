@@ -15,7 +15,7 @@ use bowshock_ui::widgets::glyph::Tone;
 use bowshock_ui::widgets::tip;
 
 use super::bands::{band_line, descent_band_line, lost_stability, BandFormat};
-use super::bodies::{bodies_table, ejection_rows};
+use super::bodies::{bodies_table, ejection_rows, opening_shock_rows, peak_branch_opening_shock_row, summary_opening_shock_rows_data};
 use super::rows::{badge, headline, line};
 
 /// 01 APOGEE: the headline, when it happens and the delay the motor's optimum asks for.
@@ -123,6 +123,12 @@ pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> S
     Section::new("recovery", "Recovery", summary, move || {
         let t = &run.times;
         let mut rows = descent_rows(Some(run), &s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale, &checks);
+        let shocks = summary_opening_shock_rows_data(s, sys);
+        if !shocks.is_empty() {
+            rows.extend(opening_shock_rows(shocks, stale));
+        } else if let Some(shock) = peak_branch_opening_shock_row(&run.result.branches, sys) {
+            rows.extend(opening_shock_rows(vec![shock], stale));
+        }
         rows.push(line("Flight time", None, format!("{:.1}", s.flight_time), "s", stale, Some(t.landing)));
         let lands = checks
             .on(Id::OutsideField)

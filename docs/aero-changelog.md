@@ -1862,6 +1862,16 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Result:** Aero scorecard and flight apogees unchanged (all 2,090 workspace tests incl. `scorecard_regression` and 6 new descent/wind unit tests pass).
 
+## 43. Optional fin leading-edge bluntness, primary-track opening shocks, and Simulate recovery/wind wiring (11 Dec 2026)
+
+**Change:**
+1. `vehicle.rs`, `aero/{mod.rs,drag.rs,fin.rs}`: added optional `FinSet::le_radius` (m, default `0.0`) with Barrowman eq. 4-19 / Hoerner cylinder LE drag for sharp/wedge/airfoil sections (`le_radius > 0`, skipping `Square`/`Rounded` to avoid double-counting).
+2. `flight/{result.rs,run.rs}`: wired Knacke `OpeningShock` onto primary-track `Summary` (`opening_shocks`, `peak_opening_shock`) post-separation so single-stage and tethered dual-deploy rockets report shocks without duplicating separated-body canopies.
+3. `bowshock-simulate`: wired `Summary` + `BranchSummary` opening shocks (`N`/`lbf`, `g`) into Recovery results (`results/{bodies,sections,mod}.rs`), and wired `SurfaceLayer` + `parse_sounding_table` into `forecast.rs` / `left/wind.rs`.
+4. Audited default Schlichting `Re_tr = 5e5` transition (`SkinMach::cf`): regressed training `CD` (`rms_z 4.00 -> 4.54`, `10.80 -> 12.50 %`) and holdout `CD` (`5.57 -> 5.71`); left fully turbulent by default (`perfect_finish` still opt-in).
+
+**Result:** Aero scorecard and flight apogees unchanged; all workspace tests pass.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

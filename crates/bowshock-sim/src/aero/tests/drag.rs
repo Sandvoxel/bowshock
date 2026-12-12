@@ -359,3 +359,37 @@ fn the_leading_edge_sees_the_normal_mach_number_and_an_airfoil_only_its_nose_cir
     assert_eq!(transonic_ramp(tau, (start - 0.01) / calc.cos_lead, calc.cos_lead), 0.0);
     assert!((transonic_ramp(tau, 1.05 / calc.cos_lead, calc.cos_lead) - 1.0).abs() < 1e-12);
 }
+
+#[test]
+fn fin_le_radius_adds_barrowman_4_19_drag_without_double_counting_slabs() {
+    let a_ref = typical().reference_area();
+    for cross in
+        [FinCrossSection::DoubleWedge, FinCrossSection::Hexagonal(0.25), FinCrossSection::Biconvex, FinCrossSection::LeWedge(1.0), FinCrossSection::Airfoil]
+    {
+        let mut v = typical();
+        v.fin_sets[0].cross_section = cross;
+        let sharp = crate::aero::drag::fin_calc(&v.fin_sets[0], String::new());
+        v.fin_sets[0].le_radius = 0.0005;
+        let blunt = crate::aero::drag::fin_calc(&v.fin_sets[0], String::new());
+        for m in [0.4, 0.9, 1.5, 2.5] {
+            let p_sharp = sharp.drag_parts(m, 0.0, a_ref);
+            let p_blunt = blunt.drag_parts(m, 0.0, a_ref);
+            let expected = round_edge_cd(m * sharp.cos_lead) * (2.0 * 0.0005 * sharp.span * sharp.n / a_ref) * sharp.cos_lead * sharp.cos_lead;
+            assert!(((p_blunt[1] - p_sharp[1]) - expected).abs() <= 1e-12, "{cross:?} M={m}");
+            assert_eq!(p_blunt[0], p_sharp[0]);
+            assert_eq!(p_blunt[2], p_sharp[2]);
+            assert_eq!(p_blunt[3], p_sharp[3]);
+        }
+    }
+    // Square and Rounded already carry full-thickness LE drag; le_radius does not double-count them.
+    for cross in [FinCrossSection::Square, FinCrossSection::Rounded] {
+        let mut v = typical();
+        v.fin_sets[0].cross_section = cross;
+        let zero = crate::aero::drag::fin_calc(&v.fin_sets[0], String::new());
+        v.fin_sets[0].le_radius = 0.0005;
+        let with_r = crate::aero::drag::fin_calc(&v.fin_sets[0], String::new());
+        for m in [0.4, 1.5] {
+            assert_eq!(with_r.drag_parts(m, 0.0, a_ref), zero.drag_parts(m, 0.0, a_ref), "{cross:?} M={m}");
+        }
+    }
+}

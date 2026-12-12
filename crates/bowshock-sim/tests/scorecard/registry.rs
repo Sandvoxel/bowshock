@@ -268,6 +268,7 @@ fn vehicle(t: &toml::Table, u: f64, reference: Option<f64>) -> Result<Vehicle, S
             bodies: 1,
             mid_chord_cos: None,
             root_extent: None,
+            le_radius: 0.0,
         });
     }
 

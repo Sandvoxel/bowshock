@@ -310,6 +310,7 @@ mod tests {
                 angles: Vec::new(),
                 parent: 0,
                 bodies: 1,
+                le_radius: 0.0,
             }],
             tube_fins: Vec::new(),
             protuberances: Vec::new(),

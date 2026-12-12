@@ -469,6 +469,7 @@ pub(super) fn fin_calc(f: &FinSet, name: String) -> FinCalc {
         per_body: f64::from(f.count) / f64::from(f.bodies.max(1)),
         mac,
         thickness: f.thickness,
+        le_radius: f.le_radius,
         roughness: f.roughness,
         cross: f.cross_section,
         plateau: 0.0,

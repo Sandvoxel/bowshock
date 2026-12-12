@@ -10,7 +10,10 @@ mod strip;
 #[cfg(test)]
 mod tests;
 
-pub use bodies::{bodies_table, branch_sections, ejection_rows};
+pub use bodies::{
+    bodies_table, branch_opening_shock_rows_data, branch_sections, ejection_rows, format_branch_peak_shock, format_summary_peak_shock, opening_shock_label,
+    opening_shock_rows, peak_branch_opening_shock_row, summary_opening_shock_rows_data, OpeningShockRow,
+};
 pub(super) use strip::key_strip;
 
 use bands::notices;

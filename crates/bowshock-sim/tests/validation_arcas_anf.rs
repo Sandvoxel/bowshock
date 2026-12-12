@@ -37,6 +37,7 @@ fn fin_set(count: u32, station: f64, r: f64, root: f64, tip: f64, span: f64, swe
         bodies: 1,
         mid_chord_cos: None,
         root_extent: None,
+        le_radius: 0.0,
     }
 }
 

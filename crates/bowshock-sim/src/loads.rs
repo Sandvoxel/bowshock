@@ -457,6 +457,7 @@ mod tests {
                 bodies: 1,
                 mid_chord_cos: None,
                 root_extent: None,
+                le_radius: 0.0,
             }],
             protuberances: vec![],
             stages: vec![],

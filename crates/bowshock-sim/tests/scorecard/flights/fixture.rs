@@ -122,6 +122,7 @@ pub(super) fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>, setting: Sett
         angles: Vec::new(),
         parent: 0,
         bodies: 1,
+        le_radius: 0.0,
     };
 
     let m = &f["motor"];

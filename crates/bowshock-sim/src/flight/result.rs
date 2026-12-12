@@ -187,6 +187,10 @@ pub struct Summary {
     pub canopies: Vec<String>,
     /// Its mass at ground contact (kg).
     pub landing_mass: f64,
+    /// Knacke (1992) opening-shock loads recorded for each canopy deployed on this track.
+    pub opening_shocks: Vec<OpeningShock>,
+    /// Largest opening-shock load experienced on this track, if any canopy deployed.
+    pub peak_opening_shock: Option<OpeningShock>,
 }
 
 /// What a [`Branch`] is.

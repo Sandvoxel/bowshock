@@ -2,6 +2,7 @@
 //! plus winds on pressure levels, at each level's geopotential height above the site.
 
 use bowshock_model::{Location, SourceKind, ValueSource, WindLevel};
+use bowshock_sim::{parse_sounding_table, SurfaceLayer, WindPoint};
 use serde_json::Value;
 
 /// The forecast endpoint.
@@ -10,6 +11,8 @@ const API: &str = "https://api.open-meteo.com/v1/forecast";
 const LEVELS_HPA: [u32; 14] = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400, 300, 250, 200];
 /// A level at most this far above the site (m) is left out: the 10 m wind is the ground's.
 const MIN_LEVEL_AGL: f64 = 15.0;
+/// Standard heights (m AGL) for a synthetic surface-layer wind profile from 10 m reference wind.
+pub const SURFACE_LAYER_HEIGHTS: [f64; 7] = [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0];
 
 /// A forecast wind profile and temperature for one hour.
 #[derive(Debug, Clone, PartialEq)]
@@ -109,6 +112,40 @@ pub fn parse(json: &str, site_altitude: f64) -> Result<Forecast, String> {
     })
 }
 
+/// Builds an ascending [`WindPoint`] surface-layer profile at `altitudes` (m AGL) from a 10 m reference wind `(speed_10m, from_rad)`.
+pub fn surface_layer_profile(layer: SurfaceLayer, speed_10m: f64, from_rad: f64, altitudes: &[f64]) -> Vec<WindPoint> {
+    let from = if from_rad.is_finite() { from_rad.rem_euclid(std::f64::consts::TAU) } else { 0.0 };
+    layer.profile(speed_10m, from, altitudes)
+}
+
+/// Same as [`surface_layer_profile`], returning document [`WindLevel`]s for the Simulate wind editor.
+pub fn surface_layer_levels(layer: SurfaceLayer, speed_10m: f64, from_rad: f64, altitudes: &[f64]) -> Vec<WindLevel> {
+    wind_levels(&surface_layer_profile(layer, speed_10m, from_rad, altitudes))
+}
+
+/// Parses an upper-air sounding / winds-aloft table (`altitude_m`, `speed_ms`, `direction_deg`) into ascending [`WindPoint`] levels.
+pub fn import_sounding_points(text: &str) -> Result<Vec<WindPoint>, String> {
+    let points = parse_sounding_table(text)?;
+    if points.is_empty() {
+        return Err("Sounding table has no wind levels".to_string());
+    }
+    Ok(points)
+}
+
+/// Imports a sounding table as a [`Forecast`] (`ground` from the lowest level, upper levels above [`MIN_LEVEL_AGL`], imported provenance).
+pub fn import_sounding(text: &str) -> Result<Forecast, String> {
+    let points = import_sounding_points(text)?;
+    let first = &points[0];
+    let ground = WindLevel { altitude: 0.0, speed: first.speed, from: first.from };
+    let levels = points.iter().filter(|p| p.altitude > MIN_LEVEL_AGL).map(|p| WindLevel { altitude: p.altitude, speed: p.speed, from: p.from }).collect();
+    Ok(Forecast { ground, temperature_k: None, levels, source: ValueSource::imported("Sounding") })
+}
+
+/// Converts simulator [`WindPoint`]s to document [`WindLevel`]s.
+pub fn wind_levels(points: &[WindPoint]) -> Vec<WindLevel> {
+    points.iter().map(|p| WindLevel { altitude: p.altitude, speed: p.speed, from: p.from }).collect()
+}
+
 /// The hour of an answer as RFC 3339 with the site's UTC offset (`2026-11-16T01:00:00-08:00`); empty when the answer lacks either.
 fn valid_time(answer: &Value) -> String {
     let hour = answer.get("hourly").and_then(|h| h.get("time")).and_then(|t| t.get(0)).and_then(Value::as_str);
@@ -178,5 +215,46 @@ mod tests {
         let t = chrono::NaiveDate::from_ymd_opt(2024, 2, 29).unwrap().and_hms_opt(23, 30, 0).unwrap();
         assert_eq!(hour_after(t), "2024-03-01T00:00");
         assert!(is_hour(&next_local_hour()));
+    }
+
+    #[test]
+    fn surface_layer_profile_builds_ascending_points_and_levels_from_10m_wind() {
+        let log = SurfaceLayer::LogLaw { roughness_m: bowshock_sim::ROUGHNESS_OPEN };
+        let pts = surface_layer_profile(log, 5.0, -std::f64::consts::FRAC_PI_2, &[500.0, 10.0, 100.0, 0.0]);
+        assert_eq!(pts.len(), 3, "non-positive altitudes are dropped and the rest sorted");
+        assert_eq!((pts[0].altitude, pts[1].altitude, pts[2].altitude), (10.0, 100.0, 500.0));
+        assert!((pts[0].speed - 5.0).abs() < 1e-12, "exact reference wind at 10 m");
+        assert!(pts[0].speed < pts[1].speed && pts[1].speed < pts[2].speed);
+        assert!((pts[0].from - 1.5 * std::f64::consts::PI).abs() < 1e-12, "direction wrapped to [0, 2pi)");
+
+        let power = SurfaceLayer::PowerLaw { exponent: bowshock_sim::POWER_LAW_EXPONENT };
+        let levels = surface_layer_levels(power, 6.0, 1.0, &SURFACE_LAYER_HEIGHTS);
+        assert_eq!(levels.len(), SURFACE_LAYER_HEIGHTS.len());
+        assert!(levels.windows(2).all(|w| w[0].altitude < w[1].altitude && w[0].speed < w[1].speed));
+    }
+
+    #[test]
+    fn import_sounding_parses_table_into_points_and_forecast() {
+        let table = "\
+# Upper-air sounding
+altitude_m, speed_ms, dir_deg
+500, 12.5, 270
+10,  4.0,  240
+100, 7.5,  255 # boundary layer
+500, 13.0, 275
+";
+        let pts = import_sounding_points(table).expect("valid sounding");
+        assert_eq!(pts.len(), 3, "sorted and duplicate 500 m keeps last entry");
+        assert_eq!((pts[0].altitude, pts[1].altitude, pts[2].altitude), (10.0, 100.0, 500.0));
+        assert!((pts[2].speed - 13.0).abs() < 1e-12);
+
+        let f = import_sounding(table).expect("sounding as forecast");
+        assert_eq!((f.ground.altitude, f.ground.speed), (0.0, 4.0));
+        assert_eq!(f.levels.len(), 2, "10 m level becomes ground; 100 m and 500 m remain aloft");
+        assert_eq!((f.levels[0].altitude, f.levels[1].altitude), (100.0, 500.0));
+        assert_eq!((f.source.kind, f.source.service.as_str()), (SourceKind::Imported, "Sounding"));
+
+        assert!(import_sounding_points("# only comments\n").is_err());
+        assert!(import_sounding("100, bad_speed, 270").is_err());
     }
 }

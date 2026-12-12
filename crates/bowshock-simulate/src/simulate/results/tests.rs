@@ -5,9 +5,14 @@ use bowshock_ui::tokens::SPACE_3;
 use bowshock_ui::units::{self, Quantity};
 use bowshock_ui::widgets::chip::Severity;
 
+use bowshock_sim::flight::OpeningShock;
 use bowshock_sim::{Branch, BranchKind, BranchSummary, FlightResult, RollResonance, Summary};
 
 use super::bands::{band_line, band_value, descent_band_line, lost_stability, BandFormat};
+use super::bodies::{
+    branch_opening_shock_rows_data, format_branch_peak_shock, format_summary_peak_shock, opening_shock_label, peak_branch_opening_shock_row,
+    summary_opening_shock_rows_data,
+};
 use super::run_with;
 use super::sections::{descent_rows, Spin, SpinResonance};
 use super::strip::{fit_cells, key_cells};
@@ -167,4 +172,50 @@ fn a_narrow_strip_drops_mach_then_flight_and_keeps_the_apogee() {
     let two_less = label(&fit_cells(&cells, all - mach - 1.0, SPACE_3));
     assert!(!two_less.contains(&"Flight") && two_less.contains(&"Booster hit"));
     assert_eq!(label(&fit_cells(&cells, 0.0, SPACE_3)), vec!["Apogee"]);
+}
+
+#[test]
+fn summary_and_branch_opening_shocks_format_in_metric_and_imperial() {
+    let drogue = OpeningShock { device: "Drogue".into(), t: 12.4, peak_force: 180.0, peak_decel_g: 6.1, ..OpeningShock::default() };
+    let main = OpeningShock { device: "Main".into(), t: 48.2, peak_force: 444.822, peak_decel_g: 15.1, ..OpeningShock::default() };
+
+    let summary = Summary { opening_shocks: vec![drogue.clone(), main.clone()], peak_opening_shock: Some(main.clone()), ..Summary::default() };
+    let metric = summary_opening_shock_rows_data(&summary, units::UnitSystem::MM_G_S);
+    assert_eq!(metric.len(), 2);
+    assert_eq!(
+        (metric[0].label.as_str(), metric[0].force.as_str(), metric[0].unit, metric[0].decel.as_deref(), metric[0].time),
+        ("Drogue shock", "180", "N", Some("6.1 g"), Some(12.4))
+    );
+    assert_eq!(
+        (metric[1].label.as_str(), metric[1].force.as_str(), metric[1].unit, metric[1].decel.as_deref(), metric[1].time),
+        ("Main shock", "445", "N", Some("15.1 g"), Some(48.2))
+    );
+
+    let imperial = summary_opening_shock_rows_data(&summary, units::UnitSystem::FT_LB_S);
+    assert_eq!((imperial[1].force.as_str(), imperial[1].unit, imperial[1].decel.as_deref()), ("100", "lbf", Some("15.1 g")));
+    assert_eq!(format_summary_peak_shock(&summary, units::UnitSystem::MM_G_S).as_deref(), Some("445 N (15.1 g)"));
+    assert_eq!(format_summary_peak_shock(&summary, units::UnitSystem::FT_LB_S).as_deref(), Some("100 lbf (15.1 g)"));
+
+    // Summary with only peak_opening_shock populated still produces a row.
+    let peak_only = Summary { peak_opening_shock: Some(main.clone()), ..Summary::default() };
+    assert_eq!(summary_opening_shock_rows_data(&peak_only, units::UnitSystem::MM_G_S).len(), 1);
+    assert_eq!(format_summary_peak_shock(&Summary::default(), units::UnitSystem::MM_G_S), None);
+
+    // Branch summaries: per-canopy list, peak-only fallback, and cross-branch peak selection.
+    let b1 = Branch {
+        name: "Booster".into(),
+        summary: BranchSummary { opening_shocks: vec![drogue], peak_opening_shock: 180.0, ..BranchSummary::default() },
+        ..Branch::default()
+    };
+    let b2 = Branch { name: "Nose".into(), summary: BranchSummary { peak_opening_shock: 310.0, ..BranchSummary::default() }, ..Branch::default() };
+    assert_eq!(branch_opening_shock_rows_data(&b1.summary, units::UnitSystem::MM_G_S).len(), 1);
+    let fallback = branch_opening_shock_rows_data(&b2.summary, units::UnitSystem::MM_G_S);
+    assert_eq!((fallback[0].label.as_str(), fallback[0].force.as_str(), fallback[0].decel.as_deref(), fallback[0].time), ("Opening shock", "310", None, None));
+    assert_eq!(format_branch_peak_shock(&b2.summary, units::UnitSystem::MM_G_S).as_deref(), Some("310 N"));
+    let peak = peak_branch_opening_shock_row(&[b1, b2], units::UnitSystem::MM_G_S).expect("peak branch shock");
+    assert_eq!((peak.label.as_str(), peak.force.as_str(), peak.unit), ("Peak opening shock", "310", "N"));
+
+    // Empty or long device names format cleanly.
+    assert_eq!(opening_shock_label("  "), "Opening shock");
+    assert!(opening_shock_label("Very Long Imported Parachute Name").ends_with("… shock"));
 }

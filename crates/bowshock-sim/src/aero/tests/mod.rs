@@ -66,6 +66,7 @@ fn alpha_like() -> Vehicle {
             bodies: 1,
             mid_chord_cos: None,
             root_extent: None,
+            le_radius: 0.0,
         }],
         protuberances: vec![Protuberance::LaunchLug { station: 0.15, length: 0.02, outer_diameter: 0.005, inner_diameter: 0.004 }],
         stages: vec![],
@@ -139,6 +140,7 @@ pub(super) fn typical() -> Vehicle {
         bodies: 1,
         mid_chord_cos: None,
         root_extent: None,
+        le_radius: 0.0,
     }];
     v.protuberances = vec![];
     v

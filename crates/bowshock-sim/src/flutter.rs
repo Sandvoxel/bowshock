@@ -473,6 +473,7 @@ mod tests {
             angles: Vec::new(),
             parent: 0,
             bodies: 1,
+            le_radius: 0.0,
         };
         close(FlutterGeometry::of(&fin).thickness, 0.004, 1e-12);
         fin.cross_section = FinCrossSection::Airfoil;

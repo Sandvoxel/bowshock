@@ -192,6 +192,8 @@ pub struct FinSet {
     /// Number of identical bodies the set is spread over (the copies of a pod; 1 on the core): `count / bodies` fins stand on
     /// each of them.
     pub bodies: u32,
+    /// Optional leading-edge bluntness radius (m; `0.0` = sharp / section default).
+    pub le_radius: f64,
 }
 
 impl FinSet {

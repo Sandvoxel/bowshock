@@ -385,6 +385,7 @@ struct FinCalc {
     /// Mean aerodynamic chord `∫c² dy / ∫c dy`.
     mac: f64,
     thickness: f64,
+    le_radius: f64,
     roughness: f64,
     cross: FinCrossSection,
     /// The fin-fin factor: the lift multiplier of one fin that sees the flow face-on (the roll moments).

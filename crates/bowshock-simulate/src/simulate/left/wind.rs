@@ -5,8 +5,10 @@ use iced::{Background, Element, Fill, Theme, Widget};
 use std::fmt;
 
 use crate::simulate::flight::Shared;
+use crate::simulate::forecast::{surface_layer_levels, SURFACE_LAYER_HEIGHTS};
 use crate::simulate::{Edit, Message, State};
 use bowshock_app_core::flight::Spec;
+use bowshock_sim::{SurfaceLayer, POWER_LAW_EXPONENT};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
@@ -20,15 +22,6 @@ use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the wind profile popover.
 const WIND_CARD_W: f32 = 272.0;
-
-/// Heights of the 1/7 power-law profile (m).
-const POWER_LAW_HEIGHTS: [f64; 7] = [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0];
-
-/// The wind of the 1/7 power law (Hellman's exponent for open, neutral-stability terrain) at `h` metres, for `ground` m/s
-/// measured at the 10 m reference height.
-fn power_law(ground: f64, h: f64) -> f64 {
-    ground * (h / 10.0).powf(1.0 / 7.0)
-}
 
 /// The Wind profile row: `Constant`, or how many levels and the speeds they span, with the button that opens the editor (a card
 /// beside the column, [`wind_card`]). With several flights the table is the selected flight's, and an edit sets every one of them.
@@ -140,8 +133,7 @@ fn wind_editor<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: usi
     let (top_altitude, top_speed, top_from) = levels.last().map_or((0.0, spec.wind_speed, spec.wind_from), |l| (l.altitude, l.speed, l.from));
     let mut added = levels.clone();
     added.push(bowshock_model::WindLevel { altitude: top_altitude + 500.0, speed: top_speed, from: top_from });
-    let law: Vec<bowshock_model::WindLevel> =
-        POWER_LAW_HEIGHTS.iter().map(|&h| bowshock_model::WindLevel { altitude: h, speed: power_law(spec.wind_speed, h), from: spec.wind_from }).collect();
+    let law = surface_layer_levels(SurfaceLayer::PowerLaw { exponent: POWER_LAW_EXPONENT }, spec.wind_speed, spec.wind_from, &SURFACE_LAYER_HEIGHTS);
     let add: Element<'a, Message> = push("Add level", Weight::Ghost).on_press(Message::Edit(Edit::WindLevels(added))).into();
     let power: Element<'a, Message> = push("Power law", Weight::Ghost)
         .tooltip("Levels from 50 m to 5 km by the 1/7 power law of the ground wind")

@@ -82,7 +82,12 @@ impl FinCalc {
             }
         };
         let wave = wave_cd * self.n * self.area / a_ref;
-        [friction, le_cd * le_share * self.cos_lead * self.cos_lead * a_edge, te_cd * a_edge, wave]
+        let le_blunt = if self.le_radius > 0.0 && !matches!(self.cross, FinCrossSection::Square | FinCrossSection::Rounded) {
+            round_edge_cd(m_normal) * (2.0 * self.le_radius * self.span * self.n / a_ref) * self.cos_lead * self.cos_lead
+        } else {
+            0.0
+        };
+        [friction, le_cd * le_share * self.cos_lead * self.cos_lead * a_edge + le_blunt, te_cd * a_edge, wave]
     }
 
     /// The half-angles `(leading, trailing)` (rad) of the wedges of a section made of them (hexagonal, double wedge, `LeWedge` with a blunt trailing edge

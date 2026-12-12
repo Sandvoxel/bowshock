@@ -155,6 +155,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
     let mut chutes: Vec<Chute> = Vec::new();
     // The recovery device each deployed canopy of `chutes` belongs to, and the state at each separation (see `branch`).
     let mut chute_device: Vec<usize> = Vec::new();
+    let mut opening_shocks: Vec<super::OpeningShock> = Vec::new();
     let mut handoffs: Vec<Handoff> = Vec::new();
     let mut last_event_t = f64::NEG_INFINITY;
     let mut landed = false;
@@ -450,6 +451,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
                 }
             }
         }
+
         let mut opened = false;
         // The devices that deploy this step, with whether a canopy was already open on the body when each did.
         let mut fresh: Vec<(usize, bool)> = Vec::new();
@@ -523,6 +525,14 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
         }
         for (i, any_canopy) in phase_changes {
             let d = &input.recovery[i];
+            if d.cd_area > 0.0 {
+                let wind = ctx.wind_at(pos[2].max(0.0));
+                let rel_speed = ((vel[0] - wind[0]).powi(2) + (vel[1] - wind[1]).powi(2) + vel[2].powi(2)).sqrt();
+                let t_inflate = chutes.iter().zip(&chute_device).rev().find(|(_, &dev)| dev == i).map_or(0.0, |(c, _)| c.t_inflate);
+                let rho = atm.at_agl(pos[2]).density;
+                let m = ctx.mass_props(t, nsep).mass;
+                opening_shocks.push(super::OpeningShock::knacke(d.name.clone(), t, pos[2], rel_speed, rho, d.cd_area, t_inflate, m));
+            }
             if d.cd_area > 0.0 || !any_canopy {
                 if let Some(l) = label.take() {
                     rates.push((l, vel[2].abs()));
@@ -621,6 +631,8 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
             _ => "Rocket".to_string(),
         },
         canopies: chute_device.iter().filter(|&&i| input.recovery[i].cd_area > 0.0).map(|&i| input.recovery[i].name.clone()).collect(),
+        peak_opening_shock: opening_shocks.iter().max_by(|a, b| a.peak_force.total_cmp(&b.peak_force)).cloned(),
+        opening_shocks,
     };
 
     // Decimate.

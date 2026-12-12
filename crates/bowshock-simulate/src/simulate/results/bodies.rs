@@ -1,6 +1,7 @@
 //! The recovery rows of every body of a run: ejection charges, the landing-by-body table and the dropped stages' sections.
 
-use bowshock_sim::EventKind;
+use bowshock_sim::flight::OpeningShock;
+use bowshock_sim::{Branch, BranchSummary, EventKind, Summary};
 use iced::widget::{row, text};
 use iced::{Element, Fill, Widget};
 
@@ -80,6 +81,132 @@ struct BodyRow<'a> {
     mass: f64,
     landing: (f64, f64),
     time: f64,
+    peak_shock: Option<String>,
+}
+
+/// Formatted opening-shock row for one canopy deployment (Knacke 1992 s. 5.4).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpeningShockRow {
+    /// Row label (`<device> shock`, or `Opening shock`).
+    pub label: String,
+    /// Peak force number in the active unit system (`312` or `70`).
+    pub force: String,
+    /// Force unit symbol (`N` or `lbf`).
+    pub unit: &'static str,
+    /// Peak opening deceleration chip (`14.2 g`), `None` when not known.
+    pub decel: Option<String>,
+    /// Deployment time (s) for plot seeking.
+    pub time: Option<f64>,
+}
+
+/// `<device> shock` as a row label, truncated to match [`super::sections::descent_label`].
+pub fn opening_shock_label(device: &str) -> String {
+    const MAX: usize = 16;
+    let trimmed = device.trim();
+    if trimmed.is_empty() {
+        "Opening shock".to_string()
+    } else if trimmed.chars().count() > MAX {
+        format!("{}… shock", trimmed.chars().take(MAX - 1).collect::<String>().trim_end())
+    } else {
+        format!("{trimmed} shock")
+    }
+}
+
+fn shock_row(s: &OpeningShock, label: String, sys: units::UnitSystem) -> OpeningShockRow {
+    let (force, unit) = units::num_scaled(s.peak_force, Quantity::Force, sys, 0);
+    let decel = (s.peak_decel_g > 0.0).then(|| format!("{:.1} g", s.peak_decel_g));
+    OpeningShockRow { label, force, unit, decel, time: Some(s.t) }
+}
+
+fn opening_shock_rows_for(shocks: &[OpeningShock], fallback_peak: f64, sys: units::UnitSystem) -> Vec<OpeningShockRow> {
+    let rows: Vec<OpeningShockRow> = shocks.iter().filter(|s| s.peak_force > 0.0).map(|s| shock_row(s, opening_shock_label(&s.device), sys)).collect();
+    if !rows.is_empty() {
+        return rows;
+    }
+    if fallback_peak > 0.0 {
+        let (force, unit) = units::num_scaled(fallback_peak, Quantity::Force, sys, 0);
+        return vec![OpeningShockRow { label: "Opening shock".to_string(), force, unit, decel: None, time: None }];
+    }
+    Vec::new()
+}
+
+/// Opening-shock rows for each canopy deployed on the primary track (falls back to `peak_opening_shock` when `opening_shocks` is empty).
+pub fn summary_opening_shock_rows_data(summary: &Summary, sys: units::UnitSystem) -> Vec<OpeningShockRow> {
+    if !summary.opening_shocks.is_empty() {
+        opening_shock_rows_for(&summary.opening_shocks, 0.0, sys)
+    } else if let Some(peak) = &summary.peak_opening_shock {
+        opening_shock_rows_for(std::slice::from_ref(peak), 0.0, sys)
+    } else {
+        Vec::new()
+    }
+}
+
+/// Opening-shock rows for each canopy deployed on a branch (falls back to `peak_opening_shock` when per-canopy records are absent).
+pub fn branch_opening_shock_rows_data(summary: &BranchSummary, sys: units::UnitSystem) -> Vec<OpeningShockRow> {
+    opening_shock_rows_for(&summary.opening_shocks, summary.peak_opening_shock, sys)
+}
+
+/// The largest opening-shock load across `branches`, formatted for the Recovery section when the primary track has none.
+pub fn peak_branch_opening_shock_row(branches: &[Branch], sys: units::UnitSystem) -> Option<OpeningShockRow> {
+    let mut best_force = 0.0_f64;
+    let mut best_shock: Option<&OpeningShock> = None;
+    for b in branches {
+        for s in &b.summary.opening_shocks {
+            if s.peak_force > best_force {
+                best_force = s.peak_force;
+                best_shock = Some(s);
+            }
+        }
+        if b.summary.peak_opening_shock > best_force {
+            best_force = b.summary.peak_opening_shock;
+            best_shock = None;
+        }
+    }
+    if best_force <= 0.0 {
+        return None;
+    }
+    match best_shock {
+        Some(s) => Some(shock_row(s, "Peak opening shock".to_string(), sys)),
+        None => {
+            let (force, unit) = units::num_scaled(best_force, Quantity::Force, sys, 0);
+            Some(OpeningShockRow { label: "Peak opening shock".to_string(), force, unit, decel: None, time: None })
+        }
+    }
+}
+
+fn format_peak_shock_raw(shocks: &[OpeningShock], fallback_peak: f64, sys: units::UnitSystem) -> Option<String> {
+    let best = shocks.iter().max_by(|a, b| a.peak_force.total_cmp(&b.peak_force));
+    let (force, decel_g) = match best {
+        Some(s) if s.peak_force >= fallback_peak && s.peak_force > 0.0 => (s.peak_force, (s.peak_decel_g > 0.0).then_some(s.peak_decel_g)),
+        _ if fallback_peak > 0.0 => (fallback_peak, None),
+        _ => return None,
+    };
+    let force_str = units::with_unit_scaled(force, Quantity::Force, sys, 0);
+    Some(match decel_g {
+        Some(g) => format!("{force_str} ({g:.1} g)"),
+        None => force_str,
+    })
+}
+
+/// Compact peak opening-shock note for the primary track (`312 N (14.2 g)` or `70 lbf (14.2 g)`), `None` without a shock.
+pub fn format_summary_peak_shock(summary: &Summary, sys: units::UnitSystem) -> Option<String> {
+    if !summary.opening_shocks.is_empty() {
+        format_peak_shock_raw(&summary.opening_shocks, 0.0, sys)
+    } else if let Some(peak) = &summary.peak_opening_shock {
+        format_peak_shock_raw(std::slice::from_ref(peak), 0.0, sys)
+    } else {
+        None
+    }
+}
+
+/// Compact peak opening-shock note for one branch (`312 N (14.2 g)` or `70 lbf (14.2 g)`), `None` without a shock.
+pub fn format_branch_peak_shock(summary: &BranchSummary, sys: units::UnitSystem) -> Option<String> {
+    format_peak_shock_raw(&summary.opening_shocks, summary.peak_opening_shock, sys)
+}
+
+/// Renders opening-shock rows as clickable result lines seeking each deployment instant.
+pub fn opening_shock_rows<'a>(rows: Vec<OpeningShockRow>, stale: bool) -> Vec<Element<'a, Message>> {
+    rows.into_iter().map(|r| line(r.label, r.decel.map(|d| badge(Severity::Info, d)), r.force, r.unit, stale, r.time)).collect()
 }
 
 /// The recovery table: a row per body (the flight's own, then each dropped stage and released body) with its landing speed against
@@ -96,6 +223,7 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
         mass: s.landing_mass,
         landing: s.landing,
         time: s.flight_time,
+        peak_shock: format_summary_peak_shock(s, sys),
     }];
     for b in &run.result.branches {
         let mut phases: Vec<(&str, f64)> = b.summary.descent_rates.iter().map(|(n, r)| (n.as_str(), *r)).collect();
@@ -110,6 +238,7 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
             mass: b.summary.landing_mass,
             landing: b.summary.landing,
             time: b.summary.flight_time,
+            peak_shock: format_branch_peak_shock(&b.summary, sys),
         });
     }
     let mut out: Vec<Element<'a, Message>> = vec![text("Landing by body").size(TEXT_LABEL).style(theme::faint).boxed()];
@@ -132,6 +261,9 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
         let mut detail = format!("{canopy} · {} {unit} · {} · {:.0} s", rates.join(" → "), format::landing(b.landing.0, b.landing.1, sys), b.time);
         if checks.on(Id::LandingEnergy) && energy > checks.value(Id::LandingEnergy) {
             detail.push_str(&format!(" · {energy:.0} J"));
+        }
+        if let Some(shock) = &b.peak_shock {
+            detail.push_str(&format!(" · shock {shock}"));
         }
         out.push(pointer(text(detail).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::Word).boxed(), Some(b.time)));
     }
@@ -179,6 +311,7 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Secti
                     stale,
                     &ctx.effective_checks(),
                 ));
+                rows.extend(opening_shock_rows(branch_opening_shock_rows_data(s, sys), stale));
                 rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
                 let lands = badge(if in_field { Severity::Ok } else { Severity::Warn }, if in_field { "in field" } else { "outside field" });
                 rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));

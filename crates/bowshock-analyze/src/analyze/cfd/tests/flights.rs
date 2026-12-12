@@ -229,6 +229,7 @@ fn vehicle(f: &Fixture, db: &MotorDb) -> Result<Vehicle, String> {
         angles: Vec::new(),
         parent: 0,
         bodies: 1,
+        le_radius: 0.0,
     };
     let own;
     let motor = match &f.motor.file {
