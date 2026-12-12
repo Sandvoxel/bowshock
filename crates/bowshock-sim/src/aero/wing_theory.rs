@@ -64,14 +64,16 @@ const MAX_PER_CHORD: usize = 60;
 /// Mach-box solution of the lifting problem for `plan` at `beta`, one box size. Returns `(L, M)`: the lift and the moment
 /// about the root leading edge of `Delta Cp` over the pair, per unit angle of attack, in units of `cr^2`, `cr^3`.
 fn mach_box(plan: &Planform, beta: f64, per_chord: usize) -> (f64, f64, f64) {
-    let (lift, moment, h, _) = mach_box_general(plan, beta, per_chord, 1.0, false);
+    let (lift, moment, h, _) = mach_box_general(plan, 0.0, beta, per_chord, 1.0, false);
     (lift, moment, h)
 }
 
-/// [`mach_box`] with the upwash mirrored with sign `sigma` (1 symmetric, -1 antisymmetric) and, when `arm`, an upwash `-y` instead of uniform `-1`. The last
-/// result is `(L0, L1)`: the lift of one panel and its first moment about the root line in units of `cr^2`, `cr^3` (per unit upwash).
-fn mach_box_general(plan: &Planform, beta: f64, per_chord: usize, sigma: f64, arm: bool) -> (f64, f64, f64, (f64, f64)) {
-    let s = plan.span / plan.cr;
+/// [`mach_box`] with body-radius extension `r_cr` (in units of `cr`), mirror sign `sigma` (1 symmetric, -1 antisymmetric) and, when `arm`,
+/// linear rolling upwash `-y` over the full wing `[0, r_cr + s]`, else uniform `-1` on the exposed panel `[r_cr, r_cr + s]`.
+/// The last result is `(l0, l1)` of one exposed panel (`y >= r_cr`), in units of `cr^2`, `cr^3` (or `cr^3`, `cr^4` under linear upwash).
+fn mach_box_general(plan: &Planform, r_cr: f64, beta: f64, per_chord: usize, sigma: f64, arm: bool) -> (f64, f64, f64, (f64, f64)) {
+    let s_exp = plan.span / plan.cr;
+    let s = r_cr + s_exp;
     let sp = beta * s;
     // box size at most `1/per_chord`, such that the tips fall exactly on a row of the lattice (rows are `h/2` apart in the
     // scaled span): the lift then does not jump when a row crosses the tip as the Mach number changes
@@ -80,17 +82,20 @@ fn mach_box_general(plan: &Planform, beta: f64, per_chord: usize, sigma: f64, ar
     // Planform extent: leading edges can sweep forward of the root.
     let (mut xmin, mut xmax): (f64, f64) = (0.0, 1.0);
     for k in 0..=16 {
-        let (le, te) = plan.edges(s * plan.cr * f64::from(k) / 16.0);
+        let (le, te) = plan.edges(plan.span * f64::from(k) / 16.0);
         xmin = xmin.min(le);
         xmax = xmax.max(te);
     }
     let shift = -xmin;
     let xmax = xmax + shift;
     let edges = |y: f64| {
-        let (le, te) = plan.edges(y * plan.cr);
-        (le + shift, te + shift)
+        if y < r_cr {
+            (shift, 1.0 + shift)
+        } else {
+            let (le, te) = plan.edges((y - r_cr) * plan.cr);
+            (le + shift, te + shift)
+        }
     };
-    // Lattice `u = i h`, `v = j h` of box corners, `x = (u + v)/2`, scaled `y' = beta y = (v - u)/2`; a box has its downstream
     // corner at `(i, j)` and its centre at `x = (i + j - 1) h/2`, `y' = (j - i) h/2`. Half plane `j >= i`.
     let ymax = sp + xmax;
     let dmax = (2.0 * ymax / h).floor() as i64;
@@ -168,10 +173,10 @@ fn mach_box_general(plan: &Planform, beta: f64, per_chord: usize, sigma: f64, ar
             // the fraction of the box (a square of the `u, v` lattice) the planform covers: the box carries that fraction of the
             // upwash, so that an edge crossing boxes at any angle is represented in area and not as a staircase
             let cover = if centre_in { 1.0 } else { coverage(i, j) };
-            // upwash of a wing box: uniform, growing with `y` (rolling fin), and nothing on the root line when the loading is antisymmetric
+            // upwash of a wing box: linear `-y` for roll damping across the full wing (AP09 s. 2.5), uniform `-1` on the exposed panel for cant/pitch
             let incidence = if arm {
                 y
-            } else if sigma < 0.0 && d == 0 {
+            } else if (r_cr > 0.0 && y < r_cr) || (sigma < 0.0 && d == 0) {
                 0.0
             } else {
                 1.0
@@ -223,8 +228,14 @@ fn mach_box_general(plan: &Planform, beta: f64, per_chord: usize, sigma: f64, ar
         let len = if d == 0 { dy } else { 2.0 * ((y + 0.5 * dy).min(s) - (y - 0.5 * dy)).max(0.0) };
         lift += 4.0 * phi_te * len;
         moment += 4.0 * (te * phi_te - area) * len;
-        l0 += 2.0 * phi_te * len;
-        l1 += 2.0 * phi_te * y * len;
+        if r_cr <= 0.0 {
+            l0 += 2.0 * phi_te * len;
+            l1 += 2.0 * phi_te * y * len;
+        } else {
+            let exp_len = 2.0 * ((y + 0.5 * dy).min(s) - (y - 0.5 * dy).max(r_cr)).max(0.0);
+            l0 += 2.0 * phi_te * exp_len;
+            l1 += 2.0 * phi_te * y * exp_len;
+        }
     }
     (lift, moment - shift * lift, h, (l0, l1))
 }
@@ -234,8 +245,8 @@ fn mach_box_general(plan: &Planform, beta: f64, per_chord: usize, sigma: f64, ar
 const BOX_BUDGET: f64 = 20_000.0;
 
 /// Box counts per root chord `(coarse, fine)` of the two solutions that are extrapolated.
-fn lattice(plan: &Planform, beta: f64) -> (usize, usize) {
-    let s = plan.span / plan.cr;
+fn lattice(plan: &Planform, r_cr: f64, beta: f64) -> (usize, usize) {
+    let s = r_cr + plan.span / plan.cr;
     let sp = beta * s;
     let (mut xmin, mut xmax): (f64, f64) = (0.0, 1.0);
     for k in 0..=16 {
@@ -295,7 +306,7 @@ fn load_solutions(plan: &Planform, mach: f64, fine: bool) -> (f64, f64, f64) {
         return (0.0, 0.0, 1.0);
     }
     let beta = (mach * mach - 1.0).sqrt();
-    let (coarse_n, fine_n) = lattice(plan, beta);
+    let (coarse_n, fine_n) = lattice(plan, 0.0, beta);
     mach_box(plan, beta, if fine { fine_n } else { coarse_n })
 }
 
@@ -321,50 +332,47 @@ pub(super) fn solve(plan: &Planform, mach: f64) -> WingLoad {
     extrapolate_load(plan, mach, load_solutions(plan, mach, false), load_solutions(plan, mach, true))
 }
 
-/// Roll integrals `[L0, L1, L2]` of one panel alone at Mach `mach` (above 1), per unit upwash, in units of `cr^2`, `cr^3`, `cr^4`: lift, first and second
-/// moments about the root line; the mean of the symmetric and antisymmetric loadings ([`mach_box_general`]).
+/// Roll forcing and damping `(L0, F, D)` of one exposed panel mounted on a body of radius `r_cr` (in units of `cr`) at Mach `mach` (above 1),
+/// per unit cant / roll rate `p/V`, in units of `cr^2`, `cr^3`, `cr^4`: antisymmetric (`sigma = -1`) full-span wing extended to the centerline (AP09 s. 2.5 eq. 8).
 #[cfg(test)]
 fn solve_roll(plan: &Planform, mach: f64) -> [f64; 3] {
-    let run = |fine: bool| roll_runs(std::array::from_fn(|k| roll_variant(plan, mach, fine, k)));
-    combine_roll(plan, mach, run(false), run(true))
+    let run = |fine: bool| roll_runs(std::array::from_fn(|k| roll_variant(plan, 0.0, mach, fine, k)));
+    combine_roll(plan, 0.0, mach, run(false), run(true))
 }
 
-/// The four Mach-box solutions of the roll integrals on one lattice, by `k`: the symmetric and the antisymmetric loading under a uniform upwash, then under
-/// an upwash growing like `y`. Returns `([L0, L1], h)`.
-fn roll_variant(plan: &Planform, mach: f64, fine: bool, k: usize) -> ([f64; 2], f64) {
-    let plan = &roll_plan(plan, mach).0;
+/// The two Mach-box solutions for roll forcing (`k = 0`) and roll damping (`k = 1`) on one lattice (`sigma = -1`, full span `r_cr + s`).
+fn roll_variant(plan: &Planform, r_cr: f64, mach: f64, fine: bool, k: usize) -> ([f64; 2], f64) {
+    let (plan, r_cr, _) = roll_plan(plan, r_cr, mach);
     let beta = (mach * mach - 1.0).sqrt();
-    let (coarse_n, fine_n) = lattice(plan, beta);
-    let (sigma, arm) = [(1.0, false), (-1.0, false), (1.0, true), (-1.0, true)][k];
-    let (_, _, h, (l0, l1)) = mach_box_general(plan, beta, if fine { fine_n } else { coarse_n }, sigma, arm);
+    let (coarse_n, fine_n) = lattice(&plan, r_cr, beta);
+    let arm = k == 1;
+    let (_, _, h, (l0, l1)) = mach_box_general(&plan, r_cr, beta, if fine { fine_n } else { coarse_n }, -1.0, arm);
     ([l0, l1], h)
 }
 
-/// The four variants of one lattice combined: `([L0, L1, L2], h)`.
-fn roll_runs(v: [([f64; 2], f64); 4]) -> ([f64; 3], f64) {
-    let r = [v[0].0, v[1].0, v[2].0, v[3].0];
-    let h = v[3].1;
-    let half = |a: [f64; 2], b: [f64; 2]| [0.5 * (a[0] + b[0]), 0.5 * (a[1] + b[1])];
-    let (uniform, linear) = (half(r[0], r[1]), half(r[2], r[3]));
-    ([uniform[0], 0.5 * (uniform[1] + linear[0]), linear[1]], h)
+/// The two variants of one lattice combined: `([L0, forcing/L1, damping/L2], h)`.
+fn roll_runs(v: [([f64; 2], f64); 2]) -> ([f64; 3], f64) {
+    let (uniform, linear) = (v[0].0, v[1].0);
+    let h = v[1].1;
+    ([uniform[0], uniform[1], linear[1]], h)
 }
 
-/// The planform the roll integrals are solved on at `mach` and the stretch factor `k >= 1` (a panel under [`SLENDER_ROLL_SP`] is span-stretched to it),
+/// The planform and body radius the roll integrals are solved on at `mach` and the stretch factor `k >= 1` (a panel under [`SLENDER_ROLL_SP`] is span-stretched to it),
 /// scaled back by the slender-wing law ([`combine_roll`]).
-fn roll_plan(plan: &Planform, mach: f64) -> (Planform, f64) {
-    let sp = (mach * mach - 1.0).sqrt() * plan.span / plan.cr;
+fn roll_plan(plan: &Planform, r_cr: f64, mach: f64) -> (Planform, f64, f64) {
+    let sp = (mach * mach - 1.0).sqrt() * (r_cr + plan.span / plan.cr);
     if sp < SLENDER_ROLL_SP {
         let k = SLENDER_ROLL_SP / sp.max(1e-12);
-        (Planform { span: plan.span * k, ..*plan }, k)
+        (Planform { span: plan.span * k, ..*plan }, r_cr * k, k)
     } else {
-        (*plan, 1.0)
+        (*plan, r_cr, 1.0)
     }
 }
 
-/// The coarse and the fine lattice's integrals, extrapolated to a vanishing box size, scaled back from a stretched planform (`L0 k^-2`, `L1 k^-3`, `L2 k^-4`).
-fn combine_roll(plan: &Planform, mach: f64, coarse: ([f64; 3], f64), fine: ([f64; 3], f64)) -> [f64; 3] {
+/// The coarse and the fine lattice's integrals, extrapolated to a vanishing box size, scaled back from a stretched planform (`L0 k^-2`, `F k^-3`, `D k^-4`).
+fn combine_roll(plan: &Planform, r_cr: f64, mach: f64, coarse: ([f64; 3], f64), fine: ([f64; 3], f64)) -> [f64; 3] {
     let ((a, h1), (b, h2)) = (coarse, fine);
-    let k = roll_plan(plan, mach).1;
+    let k = roll_plan(plan, r_cr, mach).2;
     [0, 1, 2].map(|i| extrapolate(h1, a[i], h2, b[i]) / k.powi(2 + i as i32))
 }
 
@@ -445,7 +453,7 @@ fn par_map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
 
 /// Lift slope and centre of pressure of a planform against Mach number: the Mach-box solution at the nodes of
 /// [`NODE_MACH`], interpolated monotonically in between, and the tip-loss scaling of linear theory beyond the last node.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(super) struct WingTable {
     /// `beta CL_alpha` at the nodes (the Ackeret limit of the infinite wing is 4).
     g: Curve,
@@ -453,7 +461,8 @@ pub(super) struct WingTable {
     xcp: Curve,
     /// The planform, for the roll integrals ([`WingTable::roll_integrals`]), solved on first use.
     plan: Planform,
-    roll: OnceLock<[Curve; 3]>,
+    /// Cached roll-integral curves keyed by quantised `r_cr = r_body / c_r` bits.
+    roll: Mutex<HashMap<u64, Arc<[Curve; 3]>>>,
 }
 
 /// Mach numbers of the nodes.
@@ -466,25 +475,31 @@ impl WingTable {
         let runs = par_map(2 * n, |i| load_solutions(plan, NODE_MACH[n - 1 - i / 2], i % 2 == 1));
         let sol: Vec<WingLoad> = (0..n).map(|k| extrapolate_load(plan, NODE_MACH[k], runs[2 * (n - 1 - k)], runs[2 * (n - 1 - k) + 1])).collect();
         let g = NODE_MACH.iter().zip(&sol).map(|(&m, l)| (m * m - 1.0).sqrt() * l.cl_alpha).collect();
-        Self { g: Curve::new(g), xcp: Curve::new(sol.iter().map(|l| l.x_cp).collect()), plan: *plan, roll: OnceLock::new() }
+        Self { g: Curve::new(g), xcp: Curve::new(sol.iter().map(|l| l.x_cp).collect()), plan: *plan, roll: Mutex::new(HashMap::new()) }
     }
 
     /// The roll integrals `[L0, L1, L2]` of one panel standing alone (the Mach-box solve of each node; units of `cr^2`, `cr^3`, `cr^4`, `cr` the root chord)
     /// at `mach` from the Mach-box solutions at the nodes, interpolated monotonically; held at Mach 5 in the nodes and scaled with `1/beta` above it.
-    pub(super) fn roll_integrals(&self, mach: f64) -> [f64; 3] {
-        let nodes = self.roll.get_or_init(|| {
-            // one job per node, lattice and variant, the finest nodes (the dearest) first
-            let n = NODE_MACH.len();
-            let runs = par_map(8 * n, |i| roll_variant(&self.plan, NODE_MACH[n - 1 - i / 8], (i / 4) % 2 == 1, i % 4));
-            let solved: Vec<[f64; 3]> = (0..n)
-                .map(|k| {
-                    let at = 8 * (n - 1 - k);
-                    let run = |fine: usize| roll_runs(std::array::from_fn(|v| runs[at + 4 * fine + v]));
-                    combine_roll(&self.plan, NODE_MACH[k], run(0), run(1))
+    pub(super) fn roll_integrals(&self, mach: f64, r_cr: f64) -> [f64; 3] {
+        let key = ((r_cr * 1e4).round() / 1e4).to_bits();
+        let nodes = {
+            let mut guard = self.roll.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard
+                .entry(key)
+                .or_insert_with(|| {
+                    let n = NODE_MACH.len();
+                    let runs = par_map(4 * n, |i| roll_variant(&self.plan, r_cr, NODE_MACH[n - 1 - i / 4], (i / 2) % 2 == 1, i % 2));
+                    let solved: Vec<[f64; 3]> = (0..n)
+                        .map(|k| {
+                            let at = 4 * (n - 1 - k);
+                            let run = |fine: usize| roll_runs(std::array::from_fn(|v| runs[at + 2 * fine + v]));
+                            combine_roll(&self.plan, r_cr, NODE_MACH[k], run(0), run(1))
+                        })
+                        .collect();
+                    Arc::new([0, 1, 2].map(|k| Curve::new(solved.iter().map(|n| n[k]).collect())))
                 })
-                .collect();
-            [0, 1, 2].map(|k| Curve::new(solved.iter().map(|n| n[k]).collect()))
-        });
+                .clone()
+        };
         let last = NODE_MACH[NODE_MACH.len() - 1];
         let m = mach.clamp(NODE_MACH[0], last);
         let col = |k: usize| nodes[k].at(m).0;
@@ -698,20 +713,19 @@ mod tests {
 
     #[test]
     fn the_roll_integrals_of_a_panel_alone_are_reciprocal_and_tend_to_the_strip_values_of_a_tall_panel() {
-        // a tall rectangle (A beta = 16) at beta = 1: the panel alone carries the two-dimensional load 4/beta per unit incidence apart from the
-        // tip and root cones, so L0 -> 4 s/beta, L1 -> 4 (s^2/2)/beta, L2 -> 4 (s^3/3)/beta
+        // a tall rectangle (A beta = 16) at beta = 1: antisymmetric across the root (`sigma = -1`), so the tip and root Mach cones
+        // each remove lift from the two-dimensional value `4/beta` (`L0 -> 4 s - ~2`, `L1 -> 2 s^2`, `L2 -> 4 s^3 / 3`)
         let (s, beta) = (8.0, 1.0);
         let plan = Planform { cr: 1.0, ct: 1.0, sweep: 0.0, span: s, elliptical: false };
         let [l0, l1, l2] = solve_roll(&plan, mach_of(beta));
-        assert!((l0 / (4.0 * s) - 1.0).abs() < 0.06, "L0 {l0}");
+        assert!((l0 / (4.0 * s) - 1.0).abs() < 0.08, "L0 {l0}");
         assert!((l1 / (2.0 * s * s) - 1.0).abs() < 0.08, "L1 {l1}");
         assert!((l2 / (4.0 * s * s * s / 3.0) - 1.0).abs() < 0.10, "L2 {l2}");
-        // the cones of the tips and of the free root edge only take lift away
+        // the cones of the tip and antisymmetric root only take lift away
         assert!(l0 < 4.0 * s && l2 < 4.0 * s * s * s / 3.0);
-        // reciprocity of the incidence/loading pairing: the first moment of the uniform-incidence loading is the lift of the linear incidence
         // (the two runs inside `solve_roll` agree on it to the accuracy of the Mach boxes)
-        let (_, _, _, (a_l0, a_l1)) = mach_box_general(&plan, beta, 24, 1.0, false);
-        let (_, _, _, (b_l0, b_l1)) = mach_box_general(&plan, beta, 24, 1.0, true);
+        let (_, _, _, (a_l0, a_l1)) = mach_box_general(&plan, 0.0, beta, 24, 1.0, false);
+        let (_, _, _, (b_l0, b_l1)) = mach_box_general(&plan, 0.0, beta, 24, 1.0, true);
         let _ = (a_l0, b_l1);
         assert!((a_l1 / b_l0 - 1.0).abs() < 0.03, "{a_l1} vs {b_l0}");
     }

@@ -1822,6 +1822,19 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** Prototyped against training-only splits before running the full scorecard and `--calibrate` (training only); `--sealed` and `--calibrate-holdout` not run.
 
+## 39. Full-span antisymmetric Mach-box roll damping, TR R-100 Fig. 12(a) Config 57/59 fix, steep-cone rise and AP81/AP93 0.95-1.05 boattail rise (11 Dec 2026; primary-source physics & digitization bug fix)
+
+**Change:**
+1. `aero/nose/{cone.rs,shock_expansion.rs,carry_over.rs}`: fixed CI table-build speed regression (`building_the_nose_tables_is_fast`: TangentOgive cold `Aero::new` 86 -> 4.8 ms) by skipping yawing-cone ODE during drag-only `nose_cd` passes and interpolating yawing-cone slopes across the 10 `ConeCurve` knots via already-solved `(beta, p_ratio)`.
+2. `aero/{wing_theory.rs,fin_lift.rs}`: replaced isolated-panel `0.5 (sym + antisym) * K_W(B)` supersonic roll moments (which applied pitch crossflow upwash `K_W(B)` to pure roll) with antisymmetric (`sigma = -1`) Mach-box over the centerline-extended wing `b + 2R` (AP09 section 2.5 eq. 8) integrated over the exposed fin `[r, r + s]`, plus the Busemann second-order blunt-TE factor for `LeWedge` sections.
+3. `aero/tables.rs`, `tests/data/stoney_r100_fig12.csv`, `tests/data/validation/nose-stoney-r100/data.csv`: fixed swapped transonic readings of NASA TR R-100 Fig. 12(a) middle panel Config 59 (`Parabola`, solid line, flat to M 0.95) and Config 57 (`1/2 parabola`, long-dash line, early rise from M 0.90), verified directly on TR R-100 pp. 15, 16, 70 and 72; removed the compensating `+0.05 (f - 3)/2` own shift.
+4. `aero/tables.rs`: for steep cones whose shock attaches above Mach 1.15, mapped `STONEY_CONE`'s M 0.80-1.07 rise onto `[max(0.8 sin^2 theta, 0.020 cd_t / 0.164), cd_t]` so detached-shock drag neither falls below `0.8 sin^2 theta` nor overshoots `cd_t` at M 1.07.
+5. `aero/drag.rs::boat_tail_cd`: replaced own Mach 0.8-1.2 boattail transonic blend with the published Mach 0.95-1.05 rise (AP81/AP93 ADA111765 p. 1-40; NASA TR R-100 Fig. 10).
+
+**Result** (rms z, mean |e| in brackets): training `CD` 4.40 -> 4.00 [14.15 -> 10.80 %], `Clp` 4.56 -> 2.59 [22.86 -> 12.13 %], `CNa` 4.18, `Xcp_cal` 9.45, `Cmq` 3.49; holdout `CD` 5.90 -> 5.57 [11.44 -> 10.83 %], `CNa` 2.67, `Xcp_cal` 5.59; physics-only `CD0` LOCO rms 0.210 -> 0.186 (jackknife 1.00); training flights 5.94 -> 5.99 %, holdout flights 11.41 -> 11.41 %. Rejected during the same pass: AP09 eqs. 2A-2B subsonic boattail CP/cap (degraded streamlined `store-rm-sl56a30`), Rep. 1328 curved-nose supersonic loading (degraded `arcas` CNa/CP and holdout CNa), and Sacks-Bryson body-wake pitch damping (degraded `Cmq` at M 1.06-1.28 and M > 3.3).
+
+**Disclosure.** `--calibrate` (training only) and `--write-baseline` re-run; `--sealed` and `--calibrate-holdout` not run.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

@@ -178,8 +178,8 @@ pub(super) fn cone_cp(m: f64, half_angle: f64) -> Option<f64> {
 /// for the tangent cones of a curved nose; below the smallest exact cone, the slender relation of [`cone_cp`].
 pub(super) struct ConeCurve {
     pub(super) m: f64,
-    /// `(theta, Cp / theta^2, surface Mach)` by increasing angle.
-    pub(super) knots: Vec<(f64, f64, f64)>,
+    /// `(theta, Cp / theta^2, surface Mach, shock_angle, p_ratio)` by increasing angle.
+    pub(super) knots: Vec<(f64, f64, f64, f64, f64)>,
     /// Slope of `Cp / theta^2` and of the surface Mach number against theta at each knot.
     pub(super) slopes: Vec<(f64, f64)>,
 }
@@ -221,13 +221,14 @@ impl ConeCurve {
             }
         }
         let w_hi = w_hi?;
-        let mut knots: Vec<(f64, f64, f64)> = Vec::with_capacity(10);
+        let mut knots: Vec<(f64, f64, f64, f64, f64)> = Vec::with_capacity(10);
         for k in 0..10 {
-            let (th, vr, p21, m2) = integrate(m, beta_of(w_hi - 0.55 * f64::from(k)))?;
+            let beta = beta_of(w_hi - 0.55 * f64::from(k));
+            let (th, vr, p21, m2) = integrate(m, beta)?;
             let t_t0 = 1.0 - vr * vr;
             let p_ratio = p21 * (1.0 + 0.5 * GM1 * m2 * m2).powf(G_RATIO) * t_t0.powf(G_RATIO);
             let cp = 2.0 * (p_ratio - 1.0) / (GAMMA * m * m);
-            knots.push((th, cp / (th * th), (vr * vr / (0.5 * GM1 * t_t0)).sqrt()));
+            knots.push((th, cp / (th * th), (vr * vr / (0.5 * GM1 * t_t0)).sqrt(), beta, p_ratio));
         }
         knots.reverse();
         if knots.windows(2).any(|k| k[1].0 <= k[0].0 + 1e-6) {
@@ -272,6 +273,11 @@ impl ConeCurve {
             (h00 * a.1 + h10 * h * sa.0 + h01 * c.1 + h11 * h * sc.0, h00 * a.2 + h10 * h * sa.1 + h01 * c.2 + h11 * h * sc.1)
         };
         (1.0 + 0.5 * GAMMA * self.m * self.m * g * theta * theta, ms)
+    }
+
+    /// Table of `(theta, yawing_cone_cna)` at each knot of this curve for O(1) lookup along tangent elements.
+    pub(super) fn cna_table(&self) -> Vec<(f64, f64)> {
+        self.knots.iter().filter_map(|&(th, _, _, beta, p_ratio)| yawing_cone_cna_from(self.m, th, beta, p_ratio).map(|c| (th, c))).collect()
     }
 }
 
@@ -323,7 +329,11 @@ pub(super) fn yawing_cone_cna(m: f64, half_angle: f64) -> Option<f64> {
 
 fn yawing_cone_cna_at(m: f64, half_angle: f64) -> Option<f64> {
     let flow = cone_flow(m, half_angle)?;
-    let beta = flow.shock_angle;
+    yawing_cone_cna_from(m, half_angle, flow.shock_angle, flow.p_ratio)
+}
+
+/// Exact Stone-Sims yawing-cone `dCN/dalpha` given the already-solved shock angle `beta` and surface pressure ratio `p_ratio`.
+pub(super) fn yawing_cone_cna_from(m: f64, half_angle: f64, beta: f64, p_ratio: f64) -> Option<f64> {
     let a = 0.5 * GM1 * m * m;
     let v_inf = (a / (1.0 + a)).sqrt();
     let mn1 = m * beta.sin();
@@ -381,7 +391,7 @@ fn yawing_cone_cna_at(m: f64, half_angle: f64) -> Option<f64> {
             std::array::from_fn(|j| st.3[j] + h / 6.0 * (k1.3[j] + 2.0 * k2.3[j] + 2.0 * k3.3[j] + k4.3[j])),
         )
     };
-    let n: usize = 160;
+    let n: usize = 48;
     let th_end = half_angle + 1e-5 * (beta - half_angle);
     let h = (th_end - beta) / n as f64;
     let mut th = beta;
@@ -398,6 +408,6 @@ fn yawing_cone_cna_at(m: f64, half_angle: f64) -> Option<f64> {
     let sig_c = sig0 + eps * (sig1 - sig0);
     let tau_c = (1.0 - u * u).max(1e-12);
     let pc_pert = -(2.0 * GAMMA / GM1) * (u * x_c / tau_c) - sig_c;
-    let cna = -(flow.p_ratio * pc_pert / half_angle.tan()) / (GAMMA * m * m);
+    let cna = -(p_ratio * pc_pert / half_angle.tan()) / (GAMMA * m * m);
     (cna.is_finite() && cna > 0.0).then_some(cna)
 }

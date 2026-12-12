@@ -29,26 +29,26 @@ Mean % error and bias by quantity and Mach band. 44 configurations from publishe
 | quantity | band (Mach) | holdout n | holdout mean % | holdout bias | training n | training mean % | training bias |
 |---|---|---|---|---|---|---|---|
 | CNα (/rad) | < 0.8 | 36 | 7.9 | +0.271 | 46 | 16.2 | −0.668 |
-| | 0.8-1.2 | 57 | 8.4 | −0.050 | 89 | 13.6 | −0.342 |
-| | 1.2-2.5 | 69 | 5.9 | −0.167 | 93 | 6.7 | +0.162 |
-| | 2.5-5 | 93 | 11.6 | −0.224 | 53 | 7.8 | −0.340 |
-| | **all** | **255** | **8.8** | −0.100 | 281 | 10.6 | −0.228 |
+| | 0.8-1.2 | 57 | 8.4 | −0.051 | 89 | 13.6 | −0.342 |
+| | 1.2-2.5 | 69 | 5.9 | −0.169 | 93 | 6.7 | +0.162 |
+| | 2.5-5 | 93 | 11.6 | −0.225 | 53 | 7.8 | −0.342 |
+| | **all** | **255** | **8.8** | −0.101 | 281 | 10.6 | −0.229 |
 | Xcp (cal from nose) | < 0.8 | 47 | 13.1 | −0.375 | 51 | 7.8 | −0.607 |
 | | 0.8-1.2 | 57 | 20.1 | −0.858 | 94 | 9.0 | −0.635 |
 | | 1.2-2.5 | 69 | 8.0 | −0.398 | 101 | 7.4 | −0.015 |
 | | 2.5-5 | 97 | 11.0 | −0.386 | 49 | 3.0 | +0.014 |
 | | **all** | **270** | **12.5** (0.59 cal mean) | −0.487 | 295 | 7.2 | −0.310 |
 | CD0 (total drag, with base) | < 0.8 | 2 | 9.1 | +0.028 | 19 | 12.5 | +0.023 |
-| | 0.8-1.2 | 87 | 18.8 | +0.063 | 278 | 11.8 | +0.014 |
-| | 1.2-2.5 | 74 | 12.2 | −0.015 | 141 | 8.8 | +0.008 |
+| | 0.8-1.2 | 87 | 16.2 | +0.052 | 278 | 7.3 | +0.000 |
+| | 1.2-2.5 | 74 | 12.1 | −0.015 | 141 | 8.7 | +0.008 |
 | | 2.5-5 | 15 | 11.3 | −0.022 | 31 | 10.2 | −0.032 |
-| | **all** | **178** | **15.3** | +0.023 | 478 | 10.8 | +0.009 |
-| CA (axial force without base) | < 0.8 | 35 | 11.0 | +0.014 | 95 | 20.0 | +0.005 |
-| | 0.8-1.2 | 59 | 7.4 | +0.011 | 168 | 24.5 | −0.002 |
+| | **all** | **178** | **14.0** | +0.017 | 478 | 8.1 | +0.001 |
+| CA (axial force without base) | < 0.8 | 35 | 11.0 | +0.014 | 95 | 19.7 | +0.008 |
+| | 0.8-1.2 | 59 | 7.4 | +0.007 | 168 | 15.0 | −0.027 |
 | | 1.2-2.5 | 58 | 7.0 | −0.009 | 96 | 8.6 | +0.012 |
 | | 2.5-5 | 47 | 7.7 | −0.005 | 23 | 7.8 | −0.019 |
-| | **all** | **199** | **8.0** | +0.002 | 382 | 18.4 | +0.002 |
-| nose pressure drag | all bands | 6 | 4.4 | −0.001 | 210 | 1.1 | −0.000 |
+| | **all** | **199** | **8.0** | +0.001 | 382 | 14.1 | −0.008 |
+| nose pressure drag | all bands | 6 | 4.4 | −0.001 | 212 | 1.1 | −0.000 |
 <!-- /table -->
 
 ## Against real flights
@@ -64,10 +64,10 @@ Apogee error by peak Mach, then by how well the flight's mass is known.
 | | high (> 2.5) | 2 | 17.7 | +17.7 | 20.3 |
 | | **all** | **35** | **11.4** | **+9.9** | 33.2 |
 | training | subsonic | 3 | 5.9 | −5.8 | 14.8 |
-| | transonic | 8 | 6.4 | +6.4 | 19.3 |
-| | supersonic | 8 | 5.2 | +5.2 | 13.6 |
+| | transonic | 8 | 6.4 | +6.4 | 19.1 |
+| | supersonic | 8 | 5.3 | +5.3 | 13.5 |
 | | high | 2 | 7.3 | +0.1 | 7.5 |
-| | **all** | **21** | **5.9** | **+3.6** | 19.3 |
+| | **all** | **21** | **6.0** | **+3.6** | 19.1 |
 <!-- /table -->
 
 <!-- table:apogee-mass -->
@@ -76,9 +76,9 @@ Apogee error by peak Mach, then by how well the flight's mass is known.
 | holdout | launch weight recorded for the flight | 27 | 10.6 | +8.7 | 33.2 |
 | holdout | dry weighed (Goblin 10) | 1 | 14.2 | +14.2 | 14.2 |
 | holdout | design file (`.ork` flights) | 7 | 14.0 | +14.0 | 25.2 |
-| training | launch weight recorded | 7 | 5.3 | −1.7 | 14.8 |
-| training | **dry weighed** (the 13 Harvey Mudd course flights: 7 E190 at +7.6 %, 6 Adventurer at +5.2 %) | 13 | 6.5 | +6.5 | 19.3 |
-| training | design file (Wildhorn) | 1 | 2.5 | +2.5 | 2.5 |
+| training | launch weight recorded | 7 | 5.4 | −1.7 | 14.8 |
+| training | **dry weighed** (the 13 Harvey Mudd course flights: 7 E190 at +7.5 %, 6 Adventurer at +5.3 %) | 13 | 6.5 | +6.5 | 19.1 |
+| training | design file (Wildhorn) | 1 | 3.7 | +3.7 | 3.7 |
 <!-- /table -->
 
 How often the measured apogee falls inside the app's uncertainty band, as each source of uncertainty is added:

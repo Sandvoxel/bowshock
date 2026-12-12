@@ -128,7 +128,7 @@ fn tangent_ogive_surface_pressure_matches_the_ames_tests_of_the_report() {
     for line in FIG6.lines().filter(|l| !l.starts_with('#') && !l.starts_with("fineness")) {
         let v: Vec<f64> = line.split(',').map(|x| x.parse().unwrap()).collect();
         let (f, m, u, cp) = (v[0], v[1], v[2], v[3]);
-        let d = distribution(Profile::TangentOgive, f, m).unwrap_or_else(|| panic!("f {f} M {m}"));
+        let d = distribution(Profile::TangentOgive, f, m, false).unwrap_or_else(|| panic!("f {f} M {m}"));
         // the vertex cone's pressure at x = 0
         let got = if u == 0.0 { d.tip.1.max(d.strips[0].1) } else { interp(&d.strips, u) };
         // Measured scatter and 0.002 reading uncertainty; at the base of the slender ogive (M/f = 0.6, 0.85) the method
@@ -176,9 +176,9 @@ fn the_element_carry_over_reduces_to_the_closed_form_on_a_cone() {
     for f in [3.0, 5.0] {
         for m in [1.5, 2.0, 3.0, 4.0] {
             let (a, g2) = carry_over(m, f).unwrap();
-            let (ac, gc) = distribution(Profile::Cone, f, m).and_then(|d| d.carry).unwrap();
+            let (ac, gc) = distribution(Profile::Cone, f, m, true).and_then(|d| d.carry).unwrap();
             assert!((ac / a - 1.0).abs() < 5e-3 && (gc / g2 - 1.0).abs() < 5e-3, "f {f} M {m}: ({ac}, {gc}) vs ({a}, {g2})");
-            let (ao, _) = distribution(Profile::TangentOgive, f, m).and_then(|d| d.carry).unwrap();
+            let (ao, _) = distribution(Profile::TangentOgive, f, m, true).and_then(|d| d.carry).unwrap();
             assert!(ao < 0.8 * a && ao > 0.2 * a, "f {f} M {m}: ogive {ao} vs cone {a}");
         }
     }

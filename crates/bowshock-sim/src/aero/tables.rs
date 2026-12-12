@@ -27,31 +27,38 @@ const STONEY_CONE: Pts = &[
     (2.00, 0.100),
 ];
 /// Parabola `r/R = 2 eta - eta^2` (tangent to the cylinder, the nearest of the eight shapes to a tangent ogive), Fig. 12(a)
-/// middle panel, configuration 57.
+/// middle panel, configuration 59 (solid curve).
 const STONEY_PARABOLA: Pts = &[
     (0.80, 0.000),
-    (0.90, 0.015),
-    (0.95, 0.060),
-    (1.00, 0.105),
-    (1.05, 0.122),
-    (1.07, 0.124),
+    (0.90, 0.000),
+    (0.95, 0.002),
+    (0.975, 0.010),
+    (1.00, 0.036),
+    (1.025, 0.068),
+    (1.05, 0.088),
+    (1.10, 0.106),
+    (1.15, 0.115),
     (1.20, 0.117),
-    (1.30, 0.113),
+    (1.30, 0.114),
     (1.40, 0.111),
     (1.60, 0.107),
     (1.80, 0.107),
     (2.00, 0.108),
 ];
-/// `1/2` parabola `r/R = (2 eta - eta^2/2)/(3/2)`, Fig. 12(a) middle panel, configuration 59.
+/// `1/2` parabola `r/R = (2 eta - eta^2/2)/(3/2)`, Fig. 12(a) middle panel, configuration 57 (long-dash curve).
 const STONEY_HALF_PARABOLA: Pts = &[
     (0.80, 0.000),
-    (0.90, 0.003),
-    (0.95, 0.020),
-    (1.00, 0.040),
-    (1.05, 0.080),
-    (1.10, 0.100),
-    (1.15, 0.103),
-    (1.20, 0.102),
+    (0.85, 0.006),
+    (0.90, 0.016),
+    (0.95, 0.039),
+    (0.975, 0.064),
+    (1.00, 0.095),
+    (1.025, 0.114),
+    (1.05, 0.123),
+    (1.07, 0.125),
+    (1.10, 0.124),
+    (1.15, 0.115),
+    (1.20, 0.108),
     (1.30, 0.096),
     (1.40, 0.090),
     (1.50, 0.086),
@@ -229,10 +236,25 @@ fn build_pressure_table(shape: Option<NoseShape>, fineness: f64, sinphi: f64, ca
     valid.reverse();
     let mut table = match valid.first() {
         Some(&(m_t, cd_t)) => {
-            let data = static_table(rise);
-            let scale = cd_t / data.at(m_t).max(1e-9);
-            let shift = if profile == Some(Profile::Cone) { 0.0 } else { 0.05 * ((fineness - 3.0) / 2.0).clamp(0.0, 1.0) };
-            let mut pts: Vec<(f64, f64)> = rise.iter().filter(|p| p.0 + shift < m_t - 1e-9).map(|&(m, v)| (m + shift, v * scale)).collect();
+            let mut pts: Vec<(f64, f64)> = if profile == Some(Profile::Cone) && m_t > 1.15 {
+                // A steeper cone stays detached past the 9.46 deg cone's M 1.07 peak: map STONEY_CONE's `[0.80, 1.07]` rise onto `[cd_80, cd_t]`
+                // so it never drops below `0.8 sin^2(theta)` subsonically and never overshoots `cd_t` at M 1.07.
+                const PEAK_M: f64 = 1.07;
+                const V0: f64 = 0.020;
+                const PEAK_CD: f64 = 0.164;
+                let cd_80 = (0.8 * sinphi * sinphi).max(V0 * cd_t / PEAK_CD).min(cd_t);
+                rise.iter()
+                    .filter(|p| p.0 <= PEAK_M + 1e-9)
+                    .map(|&(m, v)| {
+                        let f = ((v - V0) / (PEAK_CD - V0)).clamp(0.0, 1.0);
+                        (m, cd_80 + f * (cd_t - cd_80))
+                    })
+                    .collect()
+            } else {
+                let data = static_table(rise);
+                let scale = cd_t / data.at(m_t).max(1e-9);
+                rise.iter().filter(|p| p.0 < m_t - 1e-9).map(|&(m, v)| (m, v * scale)).collect()
+            };
             pts.extend(valid);
             Table(pts)
         }

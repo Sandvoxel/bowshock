@@ -18,13 +18,14 @@ CD_nose,1.24,0,0.135,0.004,,vehicle=cone; kind=wind_tunnel; Fig. 12a
 CD_nose,1.44,0,0.118,0.004,,vehicle=cone; kind=wind_tunnel; Fig. 12a
 CD_nose,1.97,0,0.104,0.004,,vehicle=cone; kind=wind_tunnel; Fig. 12a
 CD_nose,0.8,0,0,0.004,,vehicle=parabola_k1; kind=flight; Fig. 12a
-CD_nose,0.9,0,0.015,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
-CD_nose,0.95,0,0.06,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
-CD_nose,1,0,0.105,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
-CD_nose,1.05,0,0.122,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
-CD_nose,1.07,0,0.124,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
+CD_nose,0.9,0,0,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
+CD_nose,0.95,0,0.002,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
+CD_nose,1,0,0.036,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
+CD_nose,1.05,0,0.088,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
+CD_nose,1.1,0,0.106,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
+CD_nose,1.15,0,0.115,0.02,,vehicle=parabola_k1; kind=flight; Fig. 12a
 CD_nose,1.2,0,0.117,0.004,,vehicle=parabola_k1; kind=flight; Fig. 12a
-CD_nose,1.3,0,0.113,0.004,,vehicle=parabola_k1; kind=flight; Fig. 12a
+CD_nose,1.3,0,0.114,0.004,,vehicle=parabola_k1; kind=flight; Fig. 12a
 CD_nose,1.4,0,0.111,0.004,,vehicle=parabola_k1; kind=flight; Fig. 12a
 CD_nose,1.6,0,0.107,0.004,,vehicle=parabola_k1; kind=flight; Fig. 12a
 CD_nose,1.8,0,0.107,0.004,,vehicle=parabola_k1; kind=flight; Fig. 12a
@@ -34,13 +35,14 @@ CD_nose,1.4,0,0.111,0.004,,vehicle=parabola_k1; kind=theory; Fig. 12a; use=refer
 CD_nose,1.8,0,0.107,0.004,,vehicle=parabola_k1; kind=theory; Fig. 12a; use=reference
 CD_nose,2,0,0.108,0.004,,vehicle=parabola_k1; kind=theory; Fig. 12a; use=reference
 CD_nose,0.8,0,0,0.004,,vehicle=parabola_k05; kind=flight; Fig. 12a
-CD_nose,0.9,0,0.003,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
-CD_nose,0.95,0,0.02,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
-CD_nose,1,0,0.04,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
-CD_nose,1.05,0,0.08,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
-CD_nose,1.1,0,0.1,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
-CD_nose,1.15,0,0.103,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
-CD_nose,1.2,0,0.102,0.004,,vehicle=parabola_k05; kind=flight; Fig. 12a
+CD_nose,0.9,0,0.016,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
+CD_nose,0.95,0,0.039,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
+CD_nose,1,0,0.095,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
+CD_nose,1.05,0,0.123,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
+CD_nose,1.07,0,0.125,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
+CD_nose,1.1,0,0.124,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
+CD_nose,1.15,0,0.115,0.02,,vehicle=parabola_k05; kind=flight; Fig. 12a
+CD_nose,1.2,0,0.108,0.004,,vehicle=parabola_k05; kind=flight; Fig. 12a
 CD_nose,1.3,0,0.096,0.004,,vehicle=parabola_k05; kind=flight; Fig. 12a
 CD_nose,1.4,0,0.09,0.004,,vehicle=parabola_k05; kind=flight; Fig. 12a
 CD_nose,1.5,0,0.086,0.004,,vehicle=parabola_k05; kind=flight; Fig. 12a

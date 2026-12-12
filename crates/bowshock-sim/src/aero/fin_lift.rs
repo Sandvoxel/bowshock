@@ -299,9 +299,14 @@ impl FinCalc {
         }
         let cr = self.root_chord;
         let r_cr = self.tau * self.span / (1.0 - self.tau).max(0.05) / cr;
+        let open_te = match self.cross {
+            crate::vehicle::FinCrossSection::LeWedge(_) => self.thickness / self.mac.max(1e-12),
+            _ => 0.0,
+        };
         let sup = |m: f64| {
-            let [l0, l1, l2] = self.wing.table().roll_integrals(m);
-            (k_wb * cr.powi(3) * (r_cr * l0 + l1), k_wb * cr.powi(4) * (r_cr * r_cr * l0 + 2.0 * r_cr * l1 + l2))
+            let [_, forcing, damping] = self.wing.table().roll_integrals(m, r_cr);
+            let blunt = 1.0 + smooth(M_NONLINEAR.0, M_NONLINEAR.1, m) * second_order_ratio(m) * open_te;
+            (blunt * cr.powi(3) * forcing, blunt * cr.powi(4) * damping)
         };
         if mach >= M_SUP {
             return sup(mach);

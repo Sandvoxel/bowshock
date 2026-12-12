@@ -46,11 +46,11 @@ The registry and the flights are the check of the whole; none of the rows below 
 | D1 | Skin friction: laminar, turbulent, transition, roughness limit, compressibility | all | Schlichting; Hoerner ch. 2; Niskanen eqs. 3.77-3.84 | P |
 | D2 | Body friction factor `1 + 1/(2 f_B)`; fin thickness factor `1 + 2 t/c`; fin friction on the MAC | all | Niskanen eq. 3.85 (Hoerner) | P; MAC as the fin length O |
 | D3 | Nose pressure drag | < 0.8 | Niskanen eqs. 3.86-3.87 | P |
-| D4 | Nose pressure drag (drag rise) | 0.8 to the theory | Stoney, NASA TR R-100 Fig. 12, digitised; scaled to other fineness by the theory value; onset shifted `0.05 (f - 3)/2` (Nelson & Stoney) | P (data); fineness scaling and the linear shift **O** |
+| D4 | Nose pressure drag (drag rise) | 0.8 to the theory | Stoney, NASA TR R-100 Fig. 12 (Config 59 parabola, Config 57 1/2 parabola), digitised; scaled to theory value (steep cones `m_t > 1.15` mapped onto `[max(0.8 sin^2 theta, ...), cd_t]`) | P (data); fineness scaling **O** |
 | D5 | Cone pressure drag | supersonic | Taylor-Maccoll, exact | P |
 | D6 | Ogive, von Karman, parabolic pressure drag | supersonic | second-order shock-expansion, Rep. 1328 | P |
 | D7 | Blunt tip: area-weighted sharp + cap drag; cap Newtonian above Mach 1 | all | modified Newtonian (Anderson); the weighting | cap P; weighting **O** |
-| D8 | Boattail pressure drag | ≥ 1.2 / < 0.8 | axisymmetric method of characteristics over the afterbody (Stoney TR R-100 eq. 1 where it does not apply) / Niskanen eq. 3.88 | P (exact inviscid, changelog 35); 0.8-1.2 blend **O** |
+| D8 | Boattail pressure drag | ≥ 1.05 / < 0.95 | axisymmetric method of characteristics over the afterbody (Stoney TR R-100 eq. 1 where it does not apply) / Niskanen eq. 3.88; 0.95-1.05 transonic rise (AP81/AP93 ADA111765; Stoney Fig. 10) | P (exact inviscid, changelogs 35, 39) |
 | D9 | Base drag (power off) | ≤ 0.9 | `0.040/sqrt(C_fB)` (Hoerner's law) | constant 0.040 **F** (mean of two finned bodies measured in free flight, Hart RM L52E06); law P |
 | D10 | Base drag (power off) | ≥ 1.0 | Aeroprediction mean body-alone base pressure table | P; 0.9-1.0 rise form **O** |
 | D11 | Base drag (power on) | ≥ 1.2 | modified Brazzel correlation (Moore, power-on base drag report) | P; exit conditions (M_j 2.5, gamma 1.2) and the subsonic half **O** |
@@ -72,7 +72,7 @@ The registry and the flights are the check of the whole; none of the rows below 
 | R1 | Pitch damping, strip theory `sum CN_alpha_i (x_i - x_cg)^2` | all | Barrowman 1967; Mandell et al. 1973 | P |
 | R2 | Body crossflow damping `eta Cd_n` at subcritical crossflow | all | Jorgensen TR R-474 | **P+** (cylinder in uniform crossflow applied to a rotating body: O) |
 | R3 | Jet damping | all | Zipfel 2014 | P |
-| R4 | Roll forcing and damping of canted fins | ≤ 0.9 / ≥ 1.2 | strip theory with Diederich slope / Mach-box of one panel (AP09 s. 2.3, 2.9) | P |
+| R4 | Roll forcing and damping of canted fins | ≤ 0.9 / ≥ 1.2 | strip theory with Diederich slope / antisymmetric full-span Mach-box (`b + 2R`, AP09 s. 2.3, 2.5 eq. 8, 2.9) + Busemann blunt-TE lift | P |
 
 ## Counts (by the row's main status; 45 rows)
 

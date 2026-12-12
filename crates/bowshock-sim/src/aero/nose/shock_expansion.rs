@@ -134,7 +134,8 @@ pub(super) fn mach_from_pressure(p_t: f64, p: f64) -> f64 {
 
 /// The pressure distribution of [`nose_cd`]; `None` when no attached supersonic vertex cone exists.
 /// Tangent elements (NACA Rep. 1328, Fig. 1): `p = p_c - (p_c - p_2) exp(-eta)`, eqs. 7-10.
-pub(super) fn distribution(profile: Profile, fineness: f64, m: f64) -> Option<Distribution> {
+/// When `with_carry` is false only the zero-alpha pressure strips are computed (skipping yawing-cone lift solves).
+pub(super) fn distribution(profile: Profile, fineness: f64, m: f64, with_carry: bool) -> Option<Distribution> {
     let shape = Shape::new(profile, fineness);
     // vertex cone: the tangent at the vertex, capped where the surface flow of the cone stops being supersonic by a margin (the
     // expansion fan needs a Mach number above one) or the cone is near detachment
@@ -173,8 +174,25 @@ pub(super) fn distribution(profile: Profile, fineness: f64, m: f64) -> Option<Di
     };
     let mut out = Distribution { tip: (t0, cp_of(p_v)), strips: Vec::with_capacity(STRIPS), carry: None };
     // the loading of the inclined body (eq. 19): `tan d (dCN/dalpha)|tcx` of the tangent cone, relaxing from the value behind each corner with the
-    // pressure's `exp(-eta)`, and carried round a corner by `lambda_2/lambda_1` (eq. 17, `lambda = 2 gamma p/sin 2 mu`, B16)
-    let cone_loading = |d: f64| d.tan() * cone_cna(m, d);
+    let cna_pts = if with_carry { cones.cna_table() } else { Vec::new() };
+    let cone_loading = |d: f64| {
+        if !with_carry {
+            return 0.0;
+        }
+        let cna = if let Some(&(t0, c0)) = cna_pts.first() {
+            if d <= t0 {
+                let r = d / t0;
+                2.0 - (2.0 - c0) * r * r
+            } else {
+                let i = cna_pts.partition_point(|p| p.0 <= d).clamp(1, cna_pts.len() - 1);
+                let ((a, ca), (b, cb)) = (cna_pts[i - 1], cna_pts[i]);
+                ca + (cb - ca) * ((d - a) / (b - a)).clamp(0.0, 1.0)
+            }
+        } else {
+            cone_cna(m, d)
+        };
+        d.tan() * cna
+    };
     let lambda = |p: f64, mach: f64| GAMMA * p * mach * mach / (mach * mach - 1.0).sqrt();
     let b = |p: f64, mach: f64| GAMMA * p * mach * mach / (2.0 * (mach * mach - 1.0));
     // end-of-element state: pressure, gradient dp/ds, loading
@@ -190,7 +208,7 @@ pub(super) fn distribution(profile: Profile, fineness: f64, m: f64) -> Option<Di
         let p_2 = p_t / total_over_static(m_2);
         let (b_1, b_2, o_1, o_2) = (b(p_end, m_1), b(p_2, m_2), omega(m_1), omega(m_2));
         let g_2 = b_2 / rc * (o_1 / o_2 * d_prev.sin() - d.sin()) + b_2 / b_1 * (o_1 / o_2) * g_end;
-        let lam_2 = lambda(p_2, m_2) / lambda(p_end, m_1) * lam_end;
+        let lam_2 = if with_carry { lambda(p_2, m_2) / lambda(p_end, m_1) * lam_end } else { 0.0 };
         let p_c = if d < FLAT { 1.0 } else { cones.at(d).0 };
         // the last element runs to the base
         let x_end = if k + 1 < tangents.len() { corner(k + 1).0 } else { fineness };
@@ -205,17 +223,20 @@ pub(super) fn distribution(profile: Profile, fineness: f64, m: f64) -> Option<Di
         };
         let (_, r_b, _) = shape.at(q(k as f64));
         out.strips.push((xt / fineness, cp_of(p_t_k), (r_b / r_base) * (r_b / r_base)));
-        (p_end, g_end, lam_end, d_prev) = (p_e, g_e, (1.0 - decay) * cone_loading(d) + decay * lam_2, d);
+        let next_lam = if with_carry { (1.0 - decay) * cone_loading(d) + decay * lam_2 } else { 0.0 };
+        (p_end, g_end, lam_end, d_prev) = (p_e, g_e, next_lam, d);
     }
-    // Cylinder behind: one more corner onto `d = 0`, loading decays as `exp(-eta)`; per calibre `(2 pi/A_B) Lambda r = 4 Lambda`, so `a g2 exp(-g2 s)` with `a = 4 Lambda/g2`.
-    let m_1 = mach_from_pressure(p_t, p_end);
-    out.carry = mach_from_prandtl_meyer(prandtl_meyer(m_1) + d_prev, m_1).and_then(|m_2| {
-        let p_2 = p_t / total_over_static(m_2);
-        let g_2 = b(p_2, m_2) / r_base * (omega(m_1) / omega(m_2) * d_prev.sin()) + b(p_2, m_2) / b(p_end, m_1) * (omega(m_1) / omega(m_2)) * g_end;
-        let rate = g_2 / (1.0 - p_2);
-        let lam = lambda(p_2, m_2) / lambda(p_end, m_1) * lam_end;
-        (p_2 < 0.999 && rate > 0.0 && rate.is_finite() && lam.is_finite()).then_some((4.0 * lam / rate, rate))
-    });
+    if with_carry {
+        // Cylinder behind: one more corner onto `d = 0`, loading decays as `exp(-eta)`; per calibre `(2 pi/A_B) Lambda r = 4 Lambda`, so `a g2 exp(-g2 s)` with `a = 4 Lambda/g2`.
+        let m_1 = mach_from_pressure(p_t, p_end);
+        out.carry = mach_from_prandtl_meyer(prandtl_meyer(m_1) + d_prev, m_1).and_then(|m_2| {
+            let p_2 = p_t / total_over_static(m_2);
+            let g_2 = b(p_2, m_2) / r_base * (omega(m_1) / omega(m_2) * d_prev.sin()) + b(p_2, m_2) / b(p_end, m_1) * (omega(m_1) / omega(m_2)) * g_end;
+            let rate = g_2 / (1.0 - p_2);
+            let lam = lambda(p_2, m_2) / lambda(p_end, m_1) * lam_end;
+            (p_2 < 0.999 && rate > 0.0 && rate.is_finite() && lam.is_finite()).then_some((4.0 * lam / rate, rate))
+        });
+    }
     Some(out)
 }
 
@@ -230,7 +251,7 @@ pub(in crate::aero) fn nose_cd(profile: Profile, fineness: f64, m: f64) -> Optio
             None => cone_cp(m, half_angle),
         };
     }
-    let d = distribution(profile, fineness, m)?;
+    let d = distribution(profile, fineness, m, false)?;
     let mut prev = d.tip.0;
     let mut cd = d.tip.0 * d.tip.1;
     for &(_, cp, t) in &d.strips {

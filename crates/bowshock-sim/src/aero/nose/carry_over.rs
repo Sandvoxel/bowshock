@@ -84,7 +84,7 @@ pub(in crate::aero) fn carry_over_table(profile: Profile, fineness: f64) -> Vec<
     let t = if profile == Profile::Cone {
         cone()
     } else {
-        let chain: Vec<_> = CARRY_MACH.iter().filter_map(|&m| distribution(profile, fineness, m).and_then(|d| d.carry).map(|(a, g)| (m, a, g))).collect();
+        let chain: Vec<_> = CARRY_MACH.iter().filter_map(|&m| distribution(profile, fineness, m, true).and_then(|d| d.carry).map(|(a, g)| (m, a, g))).collect();
         if chain.is_empty() {
             cone()
         } else {

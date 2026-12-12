@@ -163,8 +163,9 @@ pub(super) fn button_drag(mach: f64, re_per_m: f64, station: f64, height: f64, d
 /// R-100 p. 14). Steeper frusta keep Niskanen's rule, which treats the flow as separated.
 const BOAT_TAIL_MAX_ANGLE: f64 = 15.0;
 
-/// Pressure drag of a converging frustum on the reference area: from Mach 1.2 the characteristics drag of the afterbody (`supersonic`) or Stoney's equation
-/// (NASA TR R-100 eq. 1; `share`), below Mach 0.8 Niskanen's rule (eq. 3.88, `fallback`), a smootherstep between (own estimate).
+/// Pressure drag of a converging frustum on the reference area: from Mach 1.05 the characteristics drag of the afterbody (`supersonic`, held at Mach 1.2
+/// below it) or Stoney's equation (NASA TR R-100 eq. 1; `share`), below Mach 0.95 Niskanen's rule (eq. 3.88, `fallback`), a smootherstep between
+/// (AP81/AP93 ADA111765 p. 1-40; NASA TR R-100 Fig. 10).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn boat_tail_cd(
     mach: f64,
@@ -176,7 +177,7 @@ pub(super) fn boat_tail_cd(
     supersonic: Option<&super::tables::Table>,
     a_ref: f64,
 ) -> f64 {
-    let w = super::nose::smootherstep(0.8, 1.2, mach);
+    let w = super::nose::smootherstep(0.95, 1.05, mach);
     if w <= 0.0 {
         return share * niskanen;
     }
