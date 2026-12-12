@@ -5,15 +5,21 @@ use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use bowshock_model::Rocket;
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 
+use crate::ctx::{Ctx, Selection};
 use crate::diagnostics;
 
 /// Runtime and compile-time environment variable holding the GlitchTip/Sentry DSN.
 pub const DSN_ENV: &str = "BOWSHOCK_GLITCHTIP_DSN";
+/// Maximum byte size of `event.extra.rocket_json` (64 KiB).
+pub const MAX_ROCKET_SNAPSHOT_BYTES: usize = 64 * 1024;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+const ROCKET_TRUNC_NOTE: &str = "\n...(truncated to 64 KiB)";
 
 /// Parsed GlitchTip / Sentry Data Source Name (`https://<key>@<host>[:port][/<prefix>]/<project_id>`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -113,14 +119,90 @@ pub enum ReportKind {
     Feedback,
 }
 
+/// Structured application state included in `event.contexts.bowshock`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct AppContext {
+    pub mode: String,
+    pub units: String,
+    pub theme: String,
+    pub parts: usize,
+    pub stages: usize,
+    pub active_config: String,
+    pub selected_part: Option<String>,
+    pub rocket_mass_kg: Option<f64>,
+    pub margin_cal: Option<f64>,
+    pub dirty: bool,
+}
+
+impl AppContext {
+    /// Captures the current application state from `ctx`.
+    pub fn from_ctx(ctx: &Ctx) -> Self {
+        let rocket = ctx.doc.rocket();
+        let parts = rocket.parts().len() + rocket.radials().len() + rocket.internals().len();
+        let stages = rocket.stages().len();
+        let active_config = rocket.active_configuration().display_name();
+        let selected_part = match ctx.selection {
+            Selection::None => None,
+            Selection::Part(id) => rocket
+                .part(id)
+                .map(|p| p.display_name())
+                .or_else(|| rocket.radial(id).map(|r| r.display_name()))
+                .or_else(|| rocket.internal(id).map(|i| i.display_name())),
+            Selection::Separation(stage) => Some(format!("Stage {stage} separation")),
+        };
+        let balance = ctx.physics.balance();
+        Self {
+            mode: format!("{:?}", ctx.mode),
+            units: ctx.units.label(),
+            theme: if ctx.dark { "dark" } else { "light" }.to_string(),
+            parts,
+            stages,
+            active_config,
+            selected_part,
+            rocket_mass_kg: balance.map(|b| b.mass).filter(|v| v.is_finite()),
+            margin_cal: balance.map(|b| b.margin_cal).filter(|v| v.is_finite()),
+            dirty: ctx.doc.is_dirty(),
+        }
+    }
+
+    fn redacted(&self) -> Self {
+        Self {
+            mode: diagnostics::redact_paths(&self.mode),
+            units: diagnostics::redact_paths(&self.units),
+            theme: diagnostics::redact_paths(&self.theme),
+            parts: self.parts,
+            stages: self.stages,
+            active_config: diagnostics::redact_paths(&self.active_config),
+            selected_part: self.selected_part.as_deref().map(diagnostics::redact_paths),
+            rocket_mass_kg: self.rocket_mass_kg.filter(|v| v.is_finite()),
+            margin_cal: self.margin_cal.filter(|v| v.is_finite()),
+            dirty: self.dirty,
+        }
+    }
+}
+
+/// Serializes `rocket` to redacted JSON capped to [`MAX_ROCKET_SNAPSHOT_BYTES`].
+pub fn snapshot_rocket(rocket: &Rocket) -> Option<String> {
+    let raw = serde_json::to_string(rocket).ok()?;
+    Some(cap_rocket_snapshot(&raw))
+}
+
+/// Redacts home paths and caps a rocket JSON snapshot to [`MAX_ROCKET_SNAPSHOT_BYTES`].
+pub fn cap_rocket_snapshot(raw: &str) -> String {
+    let redacted = diagnostics::redact_paths(raw);
+    truncate_utf8(&redacted, MAX_ROCKET_SNAPSHOT_BYTES, ROCKET_TRUNC_NOTE)
+}
+
 /// Explicit user-initiated submission payload.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Submission {
     pub kind: ReportKind,
     pub summary: String,
     pub contact: String,
     pub report: Option<String>,
     pub is_crash: bool,
+    pub app_context: Option<AppContext>,
+    pub rocket_snapshot: Option<String>,
 }
 
 /// Builds a newline-delimited Sentry Envelope JSON payload for `sub`.
@@ -164,8 +246,18 @@ pub fn build_envelope(dsn: &Dsn, sub: &Submission, event_id: &str) -> String {
         let user = if looks_like_email(&contact) { json!({ "email": contact }) } else { json!({ "username": contact }) };
         event.insert("user".into(), user);
     }
+    if let Some(app_ctx) = &sub.app_context {
+        event.insert("contexts".into(), json!({ "bowshock": app_ctx.redacted() }));
+    }
+    let mut extra = Map::new();
     if let Some(report) = &sub.report {
-        event.insert("extra".into(), json!({ "diagnostic_report": diagnostics::redact_paths(report) }));
+        extra.insert("diagnostic_report".into(), Value::String(diagnostics::redact_paths(report)));
+    }
+    if let Some(rocket) = &sub.rocket_snapshot {
+        extra.insert("rocket_json".into(), Value::String(cap_rocket_snapshot(rocket)));
+    }
+    if !extra.is_empty() {
+        event.insert("extra".into(), Value::Object(extra));
     }
 
     let header = json!({ "event_id": event_id, "dsn": dsn.to_string() });
@@ -178,7 +270,7 @@ pub fn build_envelope(dsn: &Dsn, sub: &Submission, event_id: &str) -> String {
 
     if sub.kind == ReportKind::Feedback || !contact.is_empty() || !summary.is_empty() {
         let user_report_header = json!({ "type": "user_report" });
-        let email = if looks_like_email(&contact) { contact.as_str() } else { "" };
+        let email = if looks_like_email(&contact) { contact.as_str() } else { "noreply@bowshock.app" };
         let name = if !contact.is_empty() { contact.as_str() } else { "Bowshock user" };
         let comments = if !summary.is_empty() { summary.as_str() } else { message.as_str() };
         let user_report = json!({
@@ -245,6 +337,23 @@ fn validate_host(host: &str) -> Result<(), String> {
 fn looks_like_email(s: &str) -> bool {
     let Some((local, domain)) = s.split_once('@') else { return false };
     !local.is_empty() && !domain.is_empty() && domain.contains('.') && !domain.contains('@')
+}
+
+fn truncate_utf8(s: &str, max_bytes: usize, note: &str) -> String {
+    if s.len() <= max_bytes {
+        return s.to_string();
+    }
+    let budget = max_bytes.saturating_sub(note.len());
+    let mut end = budget.min(s.len());
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut out = String::with_capacity(end + note.len());
+    out.push_str(&s[..end]);
+    if note.len() <= max_bytes {
+        out.push_str(note);
+    }
+    out
 }
 
 fn push_json_line(out: &mut String, val: &Value) {
@@ -345,6 +454,8 @@ mod tests {
             contact: "pilot@example.com".to_string(),
             report: Some(raw_report),
             is_crash: true,
+            app_context: None,
+            rocket_snapshot: None,
         };
         let env = build_envelope(&dsn, &sub, "0123456789abcdef0123456789abcdef");
         let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
@@ -382,6 +493,8 @@ mod tests {
             contact: "@rocketeer".to_string(),
             report: None,
             is_crash: false,
+            app_context: None,
+            rocket_snapshot: None,
         };
         let env = build_envelope(&dsn, &sub, "fedcba9876543210fedcba9876543210");
         let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
@@ -394,14 +507,22 @@ mod tests {
         assert!(lines[2].get("extra").is_none());
         assert_eq!(lines[3]["type"], "user_report");
         assert_eq!(lines[4]["name"], "@rocketeer");
-        assert_eq!(lines[4]["email"], "");
+        assert_eq!(lines[4]["email"], "noreply@bowshock.app");
         assert_eq!(lines[4]["comments"], "Love the cutaway view");
     }
 
     #[test]
     fn envelope_without_contact_or_summary_for_bug_omits_user_report() {
         let dsn = Dsn::parse("https://abc123@glitch.example.com/9").unwrap();
-        let sub = Submission { kind: ReportKind::Bug, summary: String::new(), contact: String::new(), report: None, is_crash: false };
+        let sub = Submission {
+            kind: ReportKind::Bug,
+            summary: String::new(),
+            contact: String::new(),
+            report: None,
+            is_crash: false,
+            app_context: None,
+            rocket_snapshot: None,
+        };
         let env = build_envelope(&dsn, &sub, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
         assert_eq!(lines.len(), 3);
@@ -472,6 +593,8 @@ mod tests {
             contact: "dev@example.com".to_string(),
             report: None,
             is_crash: false,
+            app_context: None,
+            rocket_snapshot: None,
         };
 
         let id = send(&dsn, &sub).expect("200 OK should succeed");
@@ -485,5 +608,80 @@ mod tests {
         assert!(lower.contains("content-type: application/x-sentry-envelope\r\n"));
         assert!(lower.contains("x-sentry-auth: sentry sentry_version=7"));
         assert!(reqs[0].contains(&id));
+    }
+
+    #[test]
+    fn envelope_includes_app_context_and_merges_rocket_json_extra() {
+        let dsn = Dsn::parse("https://abc123@glitch.example.com/9").unwrap();
+        let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
+        let cfg_name = if home.is_empty() { "H128W".to_string() } else { format!("{home}/motor") };
+        let sub = Submission {
+            kind: ReportKind::Bug,
+            summary: "Stability mismatch".to_string(),
+            contact: String::new(),
+            report: Some("log line".to_string()),
+            is_crash: false,
+            app_context: Some(AppContext {
+                mode: "Simulate".to_string(),
+                units: "mm · g · s".to_string(),
+                theme: "dark".to_string(),
+                parts: 7,
+                stages: 2,
+                active_config: cfg_name,
+                selected_part: Some("Fin set".to_string()),
+                rocket_mass_kg: Some(1.25),
+                margin_cal: Some(1.8),
+                dirty: true,
+            }),
+            rocket_snapshot: Some(r#"{"name":"Test"}"#.to_string()),
+        };
+        let env = build_envelope(&dsn, &sub, "0123456789abcdef0123456789abcdef");
+        let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
+        let event = &lines[2];
+        let ctx = &event["contexts"]["bowshock"];
+        assert_eq!(ctx["mode"], "Simulate");
+        assert_eq!(ctx["units"], "mm · g · s");
+        assert_eq!(ctx["theme"], "dark");
+        assert_eq!(ctx["parts"], 7);
+        assert_eq!(ctx["stages"], 2);
+        assert_eq!(ctx["selected_part"], "Fin set");
+        assert_eq!(ctx["rocket_mass_kg"], 1.25);
+        assert_eq!(ctx["margin_cal"], 1.8);
+        assert_eq!(ctx["dirty"], true);
+        if !home.is_empty() {
+            assert!(!ctx["active_config"].as_str().unwrap().contains(&home));
+            assert_eq!(ctx["active_config"], "~/motor");
+        }
+        assert_eq!(event["extra"]["diagnostic_report"], "log line");
+        assert_eq!(event["extra"]["rocket_json"], r#"{"name":"Test"}"#);
+    }
+
+    #[test]
+    fn rocket_json_is_redacted_and_capped_to_64_kib() {
+        let dsn = Dsn::parse("https://abc123@glitch.example.com/9").unwrap();
+        let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).unwrap_or_default();
+        let mut huge = if home.is_empty() { "{\"name\":\"π".to_string() } else { format!("{{\"path\":\"{home}/secret.bowshock\",\"pad\":\"") };
+        while huge.len() < MAX_ROCKET_SNAPSHOT_BYTES + 4096 {
+            huge.push_str("🚀αβγ");
+        }
+        let sub = Submission {
+            kind: ReportKind::Bug,
+            summary: "Huge rocket".to_string(),
+            contact: String::new(),
+            report: None,
+            is_crash: false,
+            app_context: None,
+            rocket_snapshot: Some(huge),
+        };
+        let env = build_envelope(&dsn, &sub, "11111111111111111111111111111111");
+        let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
+        let rocket_json = lines[2]["extra"]["rocket_json"].as_str().unwrap();
+        assert!(rocket_json.len() <= MAX_ROCKET_SNAPSHOT_BYTES, "len={}", rocket_json.len());
+        assert!(rocket_json.ends_with(ROCKET_TRUNC_NOTE));
+        assert!(lines[2]["extra"].get("diagnostic_report").is_none());
+        if !home.is_empty() {
+            assert!(!rocket_json.contains(&home));
+            assert!(rocket_json.contains("~/secret.bowshock"));
+        }
     }
 }

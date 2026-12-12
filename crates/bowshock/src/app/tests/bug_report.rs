@@ -166,3 +166,53 @@ fn send_state_transitions_and_dsn_gating() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn modal_captures_app_context_and_respects_include_rocket() {
+    let dir = temp_log_dir("context-rocket");
+    let mut app = App::launch_in(env::Env { log_dir: Some(dir.clone()), ..env::Env::for_tests() }, false);
+    let _ = app.update(Message::Mode(crate::app::Mode::Simulate));
+    let _ = app.update(Message::Request(Request::ReportBug));
+
+    let ctx_snap = app.bug_report().app_context().expect("app context captured on open");
+    assert_eq!(ctx_snap.mode, "Simulate");
+    assert_eq!(ctx_snap.theme, if app.ctx().dark { "dark" } else { "light" });
+    assert_eq!(ctx_snap.units, app.ctx().units.label());
+    assert!(ctx_snap.stages >= 1);
+    assert_eq!(ctx_snap.dirty, app.ctx().doc.is_dirty());
+
+    // Rocket snapshot is opt-in and off by default.
+    assert!(!app.bug_report().include_rocket());
+    assert!(app.bug_report().rocket_snapshot().is_none());
+    let sub = app.bug_report().submission();
+    assert_eq!(sub.app_context.as_ref(), Some(ctx_snap));
+    assert!(sub.rocket_snapshot.is_none());
+    assert!(!app.bug_report().report_text().contains("## Rocket snapshot"));
+
+    // Enabling Include current rocket serializes the rocket into submission and saved report.
+    let _ = app.update(Message::BugReport(BugMsg::IncludeRocketChanged(true)));
+    assert!(app.bug_report().include_rocket());
+    let snap = app.bug_report().submission().rocket_snapshot.expect("rocket snapshot attached");
+    assert!(snap.starts_with('{') && snap.contains("\"parts\""));
+    assert!(app.bug_report().report_text().contains("## Rocket snapshot"));
+    assert!(app.bug_report().view().is_some());
+
+    let _ = app.update(Message::BugReport(BugMsg::SaveReport));
+    let saved = fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("bowshock-report-")))
+        .expect("saved report file");
+    let saved_text = fs::read_to_string(&saved).unwrap();
+    assert!(saved_text.contains("## Rocket snapshot"));
+    assert!(saved_text.contains("\"parts\""));
+
+    // Turning it off clears the snapshot again.
+    let _ = app.update(Message::BugReport(BugMsg::IncludeRocketChanged(false)));
+    assert!(!app.bug_report().include_rocket());
+    assert!(app.bug_report().submission().rocket_snapshot.is_none());
+    assert!(!app.bug_report().report_text().contains("## Rocket snapshot"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

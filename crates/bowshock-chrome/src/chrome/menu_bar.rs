@@ -164,7 +164,7 @@ fn help_rows() -> Vec<Row> {
     vec![
         item("About Bowshock…", "", Message::Request(Request::PrefsOpen(PrefsSection::About))),
         Row::Separator,
-        item("Report a bug…", "", Message::Request(Request::ReportBug)),
+        item("Found an issue…", "", Message::Request(Request::ReportBug)),
     ]
 }
 
@@ -382,13 +382,13 @@ mod tests {
         assert_eq!(checked(&rows(TopMenu::View, &ctx)), ["Compare configurations in lanes"]);
     }
 
-    /// The Help menu holds About Bowshock and Report a bug.
+    /// The Help menu holds About Bowshock and Found an issue.
     #[test]
     fn the_help_menu_routes_to_about_and_report_bug() {
         let ctx = Ctx::new();
         let r = rows(TopMenu::Help, &ctx);
-        assert_eq!(labels_of(&r), ["About Bowshock…", "|", "Report a bug…"]);
+        assert_eq!(labels_of(&r), ["About Bowshock…", "|", "Found an issue…"]);
         assert!(matches!(message(&r, "About Bowshock…"), Some(Message::Request(Request::PrefsOpen(PrefsSection::About)))));
-        assert!(matches!(message(&r, "Report a bug…"), Some(Message::Request(Request::ReportBug))));
+        assert!(matches!(message(&r, "Found an issue…"), Some(Message::Request(Request::ReportBug))));
     }
 }
