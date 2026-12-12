@@ -1854,6 +1854,14 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** Decided on training `bluescout-tn-d1958` with zero free parameters; `--write-baseline` and `cargo xtask accuracy-tables` re-run; `--sealed` and `--calibrate-holdout` not run. Also audited during the same pass and kept unchanged: Basic Finner `LeWedge` high-Mach drag (shortfall is cold-wall range friction + unmodeled 0.004 cal LE bluntness) and transonic fin lift/CP (PG horseshoe VLM subsonic CP regressed `Cmq`).
 
+## 42. 6-DOF separated descent, Knacke opening-shock loads, surface-layer wind profile, and height-correlated MC wind (11 Dec 2026; flight & recovery physics)
+
+**Change:**
+1. `flight/{descent.rs,descent_6dof.rs,branch.rs,result.rs}`: added Knacke (1992) / Pflanz (1942) finite-mass opening-shock loads (`OpeningShock`, `KNACKE_CX_SOLID`, `pflanz_x1`) recorded per canopy deployment on `BranchSummary`, and upgraded separated-body descent in `RigidBody` mode to 6-DOF rigid-body rotational dynamics (canopy pendulum restoring torque + riser damping under canopy; Munk slender-body torque + crossflow damping in free fall) while preserving validated translational drag areas.
+2. `flight/input.rs`, `analysis.rs`, `lib.rs`: added 10 m reference-height `SurfaceLayer` log/power-law wind profiles and `parse_sounding_table` (ROADMAP P3), plus `WindProfileGp` (Matern 3/2, `L_z = 750 m`) height-correlated `[east, north]` wind perturbations on a dedicated seeded `Rng` stream in `monte_carlo` (ROADMAP P4).
+
+**Result:** Aero scorecard and flight apogees unchanged (all 2,090 workspace tests incl. `scorecard_regression` and 6 new descent/wind unit tests pass).
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

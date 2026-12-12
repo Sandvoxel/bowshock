@@ -23,13 +23,14 @@ pub mod vehicle;
 pub use aero::{Aero, AeroDraw, AeroUncertainty, ComponentAero, DragBreakdown, Exhaust, NormalForce, RollAero, Stability};
 pub use analysis::{
     canopy_scale, mach_point, monte_carlo, vs_alpha, vs_mach, vs_machs, AlphaPoint, Dispersion, MachPoint, MonteCarlo, MonteCarloRun, MonteCarloStats,
-    CANOPY_CDA_SIGMA, DELIVERED_IMPULSE_BIAS,
+    WindProfileGp, CANOPY_CDA_SIGMA, DELIVERED_IMPULSE_BIAS, WIND_CORRELATION_LENGTH,
 };
 pub use atmosphere::{AirState, Atmosphere};
 pub use drag_table::{DragTable, DragTablePoint, PowerRatio};
 pub use flight::{
-    airframe_tumble_cda, normal_gravity, simulate, simulate_summary, Branch, BranchKind, BranchSummary, Deploy, Descent, DescentJoint, DescentSection, Event,
-    EventKind, FlightModel, FlightResult, Launch, RecoveryDevice, Sample, SimInput, Summary, Trajectory, Turbulence, WindPoint, EARTH_RATE, HANGING_CD,
+    airframe_tumble_cda, normal_gravity, parse_sounding_table, simulate, simulate_summary, surface_layer_speed, Branch, BranchKind, BranchSummary, Deploy,
+    Descent, DescentJoint, DescentSection, Event, EventKind, FlightModel, FlightResult, Launch, RecoveryDevice, Sample, SimInput, Summary, SurfaceLayer,
+    Trajectory, Turbulence, WindPoint, EARTH_RATE, HANGING_CD, POWER_LAW_EXPONENT, ROUGHNESS_GRASS, ROUGHNESS_OPEN, ROUGHNESS_SUBURBAN, WIND_REF_HEIGHT,
 };
 pub use flutter::{flutter_velocity, FlutterFin, FlutterGeometry, FlutterInputs, FlutterPoint, FlutterTrace, FlutterWarning};
 pub use loads::{rocket_loads, section_loads, sp8007_critical_stresses, LoadEnvelope, MassSpan, ShellCheck, StationEnvelope, StationLoad};

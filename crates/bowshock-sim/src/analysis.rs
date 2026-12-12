@@ -118,6 +118,117 @@ pub fn canopy_scale(sigma: f64, z: f64) -> f64 {
     (1.0 + sigma * z).max(0.3)
 }
 
+/// Default vertical correlation length (m) for height-correlated Monte Carlo wind perturbations (Box, Bishop & Hunt 2011).
+pub const WIND_CORRELATION_LENGTH: f64 = 750.0;
+
+/// Smooth height-correlated Gaussian process for vertical wind perturbations using a Matérn 3/2 kernel.
+#[derive(Clone, Debug)]
+pub struct WindProfileGp {
+    altitudes: Vec<f64>,
+    correlation_length: f64,
+    /// Row-major lower-triangular Cholesky factor `L` of the correlation matrix (`L L^T = C`).
+    chol: Vec<f64>,
+}
+
+impl WindProfileGp {
+    /// Matérn 3/2 vertical correlation kernel `k(dz) = (1 + sqrt(3)|dz|/L) exp(-sqrt(3)|dz|/L)`.
+    pub fn kernel(dz: f64, correlation_length: f64) -> f64 {
+        if correlation_length <= 0.0 || !correlation_length.is_finite() {
+            return if dz == 0.0 { 1.0 } else { 0.0 };
+        }
+        let r = 3.0_f64.sqrt() * dz.abs() / correlation_length;
+        (1.0 + r) * (-r).exp()
+    }
+
+    /// Builds the Cholesky factor for `altitudes` (m) with vertical correlation length `correlation_length` (m).
+    pub fn new(altitudes: &[f64], correlation_length: f64) -> Self {
+        let n = altitudes.len();
+        let mut chol = vec![0.0; n * n];
+        for i in 0..n {
+            for j in 0..=i {
+                let mut sum = 0.0;
+                for k in 0..j {
+                    sum += chol[i * n + k] * chol[j * n + k];
+                }
+                let c = Self::kernel(altitudes[i] - altitudes[j], correlation_length);
+                if i == j {
+                    chol[i * n + j] = (c - sum).max(0.0).sqrt();
+                } else {
+                    let diag = chol[j * n + j];
+                    chol[i * n + j] = if diag > 1e-12 { (c - sum) / diag } else { 0.0 };
+                }
+            }
+        }
+        Self { altitudes: altitudes.to_vec(), correlation_length, chol }
+    }
+
+    /// Number of altitude levels.
+    pub fn len(&self) -> usize {
+        self.altitudes.len()
+    }
+
+    /// Whether the profile has no altitude levels.
+    pub fn is_empty(&self) -> bool {
+        self.altitudes.is_empty()
+    }
+
+    /// Altitude levels (m).
+    pub fn altitudes(&self) -> &[f64] {
+        &self.altitudes
+    }
+
+    /// Vertical correlation length (m).
+    pub fn correlation_length(&self) -> f64 {
+        self.correlation_length
+    }
+
+    /// Fills `out` with a zero-mean correlated Gaussian draw of marginal standard deviation `sigma`, using `z_buf` as scratch.
+    fn draw_into(&self, rng: &mut Rng, sigma: f64, z_buf: &mut [f64], out: &mut [f64]) {
+        let n = self.altitudes.len();
+        if sigma == 0.0 || n == 0 {
+            out.fill(0.0);
+            return;
+        }
+        for z in z_buf.iter_mut() {
+            *z = rng.normal();
+        }
+        for i in 0..n {
+            let row = &self.chol[i * n..i * n + i + 1];
+            let mut acc = 0.0;
+            for (l, z) in row.iter().zip(z_buf.iter()) {
+                acc += l * z;
+            }
+            out[i] = sigma * acc;
+        }
+    }
+
+    /// Draws a zero-mean height-correlated Gaussian profile with marginal standard deviation `sigma`.
+    pub fn draw(&self, rng: &mut Rng, sigma: f64) -> Vec<f64> {
+        let n = self.altitudes.len();
+        let mut z = vec![0.0; n];
+        let mut out = vec![0.0; n];
+        self.draw_into(rng, sigma, &mut z, &mut out);
+        out
+    }
+
+    /// Draws independent height-correlated `[east, north]` wind perturbations.
+    pub fn draw_vectors(&self, rng: &mut Rng, sigma_east: f64, sigma_north: f64) -> Vec<[f64; 2]> {
+        let east = self.draw(rng, sigma_east);
+        let north = self.draw(rng, sigma_north);
+        east.into_iter().zip(north).map(|(e, n)| [e, n]).collect()
+    }
+}
+/// Default vertical grid (m AGL) used for height-correlated wind perturbations when `Launch::wind_levels` is empty.
+const DEFAULT_WIND_GP_ALTITUDES: &[f64] = &[0.0, 250.0, 500.0, 1000.0, 1500.0, 2000.0, 3000.0];
+
+/// Adds a `[east, north]` wind perturbation (m/s) to `(speed, from)` and converts back to `(speed, from)`.
+fn add_wind_vector(speed: f64, from: f64, delta: [f64; 2]) -> (f64, f64) {
+    let east = -speed * from.sin() + delta[0];
+    let north = -speed * from.cos() + delta[1];
+    let new_speed = east.hypot(north);
+    let new_from = if new_speed > 1e-12 { (-east).atan2(-north).rem_euclid(std::f64::consts::TAU) } else { from };
+    (new_speed, new_from)
+}
 /// One-sigma dispersions applied by [`monte_carlo`].
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Dispersion {
@@ -214,16 +325,51 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
     // The aerodynamic draws come from a stream of their own, so every other draw is the same with the model form on or off.
     let field = (sigma.aero_model_form > 0.0).then(|| AeroUncertainty::new(Calibration::shipped(), &input.vehicle, sigma.aero_model_form));
     let mut aero_rng = Rng::new(base.seed ^ 0xAE20_F0F0_0000_0002);
+    // Wind GP draws come from their own stream so toggling wind dispersion or level count does not shift motor/mass/canopy draws.
+    let mut wind_rng = Rng::new(base.seed ^ 0x5749_4E44_0000_0003);
+    let perturb_winds = sigma.wind_speed > 0.0 || sigma.wind_dir > 0.0;
+    let wind_gp = perturb_winds.then(|| {
+        if base.wind_levels.is_empty() {
+            WindProfileGp::new(DEFAULT_WIND_GP_ALTITUDES, WIND_CORRELATION_LENGTH)
+        } else {
+            let mut altitudes = Vec::with_capacity(1 + base.wind_levels.len());
+            altitudes.push(0.0);
+            altitudes.extend(base.wind_levels.iter().map(|l| l.altitude));
+            WindProfileGp::new(&altitudes, WIND_CORRELATION_LENGTH)
+        }
+    });
     let cases: Vec<(Launch, Tweaks<'static>, Vec<RecoveryDevice>, Option<AeroDraw>)> = (0..runs)
         .map(|i| {
             let tx = nominal_tilt[0] + sigma.launch_angle * rng.normal();
             let ty = nominal_tilt[1] + sigma.launch_angle * rng.normal();
-            let wind_speed = (base.wind_speed + sigma.wind_speed * rng.normal()).max(0.0);
-            let wind_from = base.wind_from + sigma.wind_dir * rng.normal();
-            // A wind profile moves with the ground wind: every level scaled by the same factor and turned by the same angle.
-            let (scale, turn) = (if base.wind_speed < 1e-9 { None } else { Some(wind_speed / base.wind_speed) }, wind_from - base.wind_from);
-            let wind_levels =
-                base.wind_levels.iter().map(|l| WindPoint { speed: scale.map_or(wind_speed, |k| l.speed * k), from: l.from + turn, ..*l }).collect();
+            let (wind_speed, wind_from, wind_levels) = if let Some(gp) = &wind_gp {
+                let unit = gp.draw_vectors(&mut wind_rng, 1.0, 1.0);
+                let s0 = sigma.wind_speed.hypot(base.wind_speed * sigma.wind_dir);
+                let (ws, wf) = add_wind_vector(base.wind_speed, base.wind_from, [s0 * unit[0][0], s0 * unit[0][1]]);
+                let levels = if base.wind_levels.is_empty() {
+                    DEFAULT_WIND_GP_ALTITUDES[1..]
+                        .iter()
+                        .enumerate()
+                        .map(|(k, &altitude)| {
+                            let (speed, from) = add_wind_vector(base.wind_speed, base.wind_from, [s0 * unit[k + 1][0], s0 * unit[k + 1][1]]);
+                            WindPoint { altitude, speed, from }
+                        })
+                        .collect()
+                } else {
+                    base.wind_levels
+                        .iter()
+                        .enumerate()
+                        .map(|(k, l)| {
+                            let sk = sigma.wind_speed.hypot(l.speed * sigma.wind_dir);
+                            let (speed, from) = add_wind_vector(l.speed, l.from, [sk * unit[k + 1][0], sk * unit[k + 1][1]]);
+                            WindPoint { speed, from, ..*l }
+                        })
+                        .collect()
+                };
+                (ws, wf, levels)
+            } else {
+                (base.wind_speed, base.wind_from, base.wind_levels.clone())
+            };
             let launch = Launch {
                 wind_speed,
                 wind_from,
@@ -437,5 +583,48 @@ mod tests {
         let s = statistics(&runs);
         assert!((s.ellipse_major - 4.5f64.sqrt()).abs() < 1e-9);
         assert!((s.ellipse_minor - 0.5f64.sqrt()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn wind_gp_has_zero_mean_target_variance_and_decaying_vertical_correlation() {
+        let alts = [0.0, 250.0, 750.0, 1500.0, 3000.0];
+        let sigma = 2.0;
+        let gp = WindProfileGp::new(&alts, WIND_CORRELATION_LENGTH);
+        let mut rng = Rng::new(0xC0FF_EE42);
+        let n = 20_000usize;
+        let m = alts.len();
+        let mut sum = vec![0.0; m];
+        let mut sum_sq = vec![0.0; m];
+        let mut sum_0j = vec![0.0; m];
+
+        for _ in 0..n {
+            let draw = gp.draw(&mut rng, sigma);
+            for j in 0..m {
+                sum[j] += draw[j];
+                sum_sq[j] += draw[j] * draw[j];
+                sum_0j[j] += draw[0] * draw[j];
+            }
+        }
+        let nf = n as f64;
+        let means: Vec<f64> = sum.iter().map(|s| s / nf).collect();
+        let vars: Vec<f64> = (0..m).map(|j| sum_sq[j] / nf - means[j] * means[j]).collect();
+        let target_var = sigma * sigma;
+        for j in 0..m {
+            assert!(means[j].abs() < 0.06, "level {j} mean too far from 0: {}", means[j]);
+            assert!((vars[j] - target_var).abs() < 0.25, "level {j} var {} vs {target_var}", vars[j]);
+        }
+        let corrs: Vec<f64> = (0..m).map(|j| (sum_0j[j] / nf - means[0] * means[j]) / (vars[0] * vars[j]).sqrt()).collect();
+        for j in 1..m {
+            let expected = WindProfileGp::kernel(alts[j] - alts[0], WIND_CORRELATION_LENGTH);
+            assert!((corrs[j] - expected).abs() < 0.04, "level {j} corr {} vs expected {expected}", corrs[j]);
+            assert!(corrs[j] > 0.0, "expected positive correlation at level {j}: {}", corrs[j]);
+            assert!(corrs[j] < corrs[j - 1], "expected correlation to decay with dz: {corrs:?}");
+        }
+
+        // Duplicate altitudes stay finite and perfectly correlated.
+        let dup = WindProfileGp::new(&[100.0, 100.0, 600.0], WIND_CORRELATION_LENGTH);
+        let d = dup.draw(&mut rng, 1.5);
+        assert!(d.iter().all(|v| v.is_finite()));
+        assert!((d[0] - d[1]).abs() < 1e-12);
     }
 }

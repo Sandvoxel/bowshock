@@ -127,6 +127,136 @@ impl Launch {
     }
 }
 
+/// Standard WMO anemometer reference height (m AGL).
+pub const WIND_REF_HEIGHT: f64 = 10.0;
+
+/// Default neutral open-terrain power-law exponent (1/7; Stull 1988).
+pub const POWER_LAW_EXPONENT: f64 = 1.0 / 7.0;
+
+/// Aerodynamic roughness length z0 (m) for open flat terrain / desert (Stull 1988, Table 9.1).
+pub const ROUGHNESS_OPEN: f64 = 0.03;
+
+/// Aerodynamic roughness length z0 (m) for crops / tall grass (Stull 1988, Table 9.1).
+pub const ROUGHNESS_GRASS: f64 = 0.10;
+
+/// Aerodynamic roughness length z0 (m) for wooded / suburban terrain (Stull 1988, Table 9.1).
+pub const ROUGHNESS_SUBURBAN: f64 = 0.30;
+
+/// Neutral atmospheric surface-layer wind profile referenced to [`WIND_REF_HEIGHT`] (10 m AGL).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SurfaceLayer {
+    /// Logarithmic profile `u(z) = u10 * ln(z / z0) / ln(10 / z0)` (Stull 1988; Kaimal & Finnigan 1994).
+    /// Falls back to the 1/7 power law if `roughness_m` is not in `(0, 10)`.
+    LogLaw { roughness_m: f64 },
+    /// Power-law profile `u(z) = u10 * (z / 10)^exponent` (default 1/7 for neutral open terrain).
+    PowerLaw { exponent: f64 },
+}
+
+impl Default for SurfaceLayer {
+    fn default() -> Self {
+        Self::LogLaw { roughness_m: ROUGHNESS_OPEN }
+    }
+}
+
+impl SurfaceLayer {
+    /// Wind speed (m/s) at `altitude_m` AGL given the 10 m reference wind `u10` (m/s).
+    /// Clamped cleanly to 0 at or below the ground / roughness height.
+    pub fn speed_at(self, u10: f64, altitude_m: f64) -> f64 {
+        if !u10.is_finite() || u10 <= 0.0 || !altitude_m.is_finite() || altitude_m <= 0.0 {
+            return 0.0;
+        }
+        match self {
+            Self::LogLaw { roughness_m } if roughness_m.is_finite() && roughness_m > 0.0 && roughness_m < WIND_REF_HEIGHT => {
+                if altitude_m <= roughness_m {
+                    0.0
+                } else {
+                    u10 * (altitude_m / roughness_m).ln() / (WIND_REF_HEIGHT / roughness_m).ln()
+                }
+            }
+            Self::LogLaw { .. } => u10 * (altitude_m / WIND_REF_HEIGHT).powf(POWER_LAW_EXPONENT),
+            Self::PowerLaw { exponent } => {
+                let alpha = if exponent.is_finite() && exponent > 0.0 { exponent } else { POWER_LAW_EXPONENT };
+                u10 * (altitude_m / WIND_REF_HEIGHT).powf(alpha)
+            }
+        }
+    }
+
+    /// Builds an ascending wind profile at `altitudes` (m AGL) from a 10 m wind `(u10, from_rad)`.
+    pub fn profile(self, u10: f64, from_rad: f64, altitudes: &[f64]) -> Vec<WindPoint> {
+        let mut pts: Vec<WindPoint> = altitudes
+            .iter()
+            .copied()
+            .filter(|z| z.is_finite() && *z > 0.0)
+            .map(|z| WindPoint { altitude: z, speed: self.speed_at(u10, z), from: from_rad })
+            .collect();
+        pts.sort_by(|a, b| a.altitude.total_cmp(&b.altitude));
+        pts
+    }
+}
+
+/// Convenience wrapper: 10 m reference-height wind speed at `altitude_m` AGL.
+/// Uses the log law when `roughness_m` is `Some(z0)` (with 1/7 power-law fallback if out of `(0, 10)`), or the 1/7 power law when `None`.
+pub fn surface_layer_speed(u10: f64, altitude_m: f64, roughness_m: Option<f64>) -> f64 {
+    match roughness_m {
+        Some(z0) => SurfaceLayer::LogLaw { roughness_m: z0 }.speed_at(u10, altitude_m),
+        None => SurfaceLayer::PowerLaw { exponent: POWER_LAW_EXPONENT }.speed_at(u10, altitude_m),
+    }
+}
+
+/// Parses an upper-air sounding / winds-aloft table (`altitude_m`, `speed_ms`, `direction_deg`) into ascending [`WindPoint`] levels.
+/// Accepts comma-, tab-, or whitespace-separated columns; skips blank lines, comment lines (`#`, `//`, `;`), inline comments, and non-numeric headers.
+/// Duplicate altitudes keep the last entry.
+pub fn parse_sounding_table(text: &str) -> Result<Vec<WindPoint>, String> {
+    let mut out = Vec::new();
+    for (idx, raw) in text.lines().enumerate() {
+        let line_no = idx + 1;
+        // Strip inline comments (`#`, `//`, `;`).
+        let stripped = raw.split('#').next().unwrap_or("");
+        let stripped = stripped.split("//").next().unwrap_or("");
+        let stripped = stripped.split(';').next().unwrap_or("").trim();
+        if stripped.is_empty() {
+            continue;
+        }
+        let cols: Vec<&str> = stripped.split(|c: char| c == ',' || c.is_whitespace()).filter(|s| !s.is_empty()).collect();
+        if cols.is_empty() {
+            continue;
+        }
+        // Non-numeric leading token indicates a header / units / separator row.
+        let Ok(altitude) = cols[0].parse::<f64>() else {
+            continue;
+        };
+        if cols.len() < 3 {
+            return Err(format!("line {line_no}: expected 3 columns (altitude_m, speed_ms, direction_deg), got {}", cols.len()));
+        }
+        let speed = cols[1].parse::<f64>().map_err(|_| format!("line {line_no}: invalid wind speed '{}'", cols[1]))?;
+        let dir_deg = cols[2].parse::<f64>().map_err(|_| format!("line {line_no}: invalid wind direction '{}'", cols[2]))?;
+        if !altitude.is_finite() || altitude < 0.0 {
+            return Err(format!("line {line_no}: altitude must be finite and >= 0, got {altitude}"));
+        }
+        if !speed.is_finite() || speed < 0.0 {
+            return Err(format!("line {line_no}: wind speed must be finite and >= 0, got {speed}"));
+        }
+        if !dir_deg.is_finite() {
+            return Err(format!("line {line_no}: wind direction must be finite, got {dir_deg}"));
+        }
+        let from = dir_deg.to_radians().rem_euclid(std::f64::consts::TAU);
+        out.push(WindPoint { altitude, speed, from });
+    }
+    out.sort_by(|a, b| a.altitude.total_cmp(&b.altitude));
+    // Deduplicate identical altitudes, keeping the last entry (matching `sanitized_levels`).
+    let mut deduped: Vec<WindPoint> = Vec::with_capacity(out.len());
+    for pt in out {
+        if let Some(last) = deduped.last_mut() {
+            if (last.altitude - pt.altitude).abs() == 0.0 {
+                *last = pt;
+                continue;
+            }
+        }
+        deduped.push(pt);
+    }
+    Ok(deduped)
+}
+
 /// When a recovery device deploys.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Deploy {
@@ -277,5 +407,74 @@ impl SimInput {
     /// The ground's height (m) above the pad at `east`, `north` metres from it: 0 on flat ground.
     pub fn ground(&self, east: f64, north: f64) -> f64 {
         self.terrain.as_ref().map_or(0.0, |t| t.height(east, north))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_law_reproduces_u10_and_increases_monotonically() {
+        let u10 = 6.5;
+        let layer = SurfaceLayer::LogLaw { roughness_m: ROUGHNESS_OPEN };
+        assert!((layer.speed_at(u10, WIND_REF_HEIGHT) - u10).abs() < 1e-12);
+        assert_eq!(layer.speed_at(u10, 0.0), 0.0);
+        assert_eq!(layer.speed_at(u10, -5.0), 0.0);
+        assert_eq!(layer.speed_at(u10, ROUGHNESS_OPEN), 0.0);
+
+        let zs = [0.05, 1.0, 2.0, 5.0, 10.0, 30.0, 100.0, 300.0, 1000.0];
+        let us: Vec<f64> = zs.iter().map(|&z| layer.speed_at(u10, z)).collect();
+        for w in us.windows(2) {
+            assert!(w[1] > w[0], "expected strictly increasing speed: {us:?}");
+        }
+
+        // Power-law fallback when z0 is out of (0, 10) and explicit PowerLaw both match u10 at 10 m.
+        let fallback = SurfaceLayer::LogLaw { roughness_m: 15.0 };
+        let power = SurfaceLayer::PowerLaw { exponent: POWER_LAW_EXPONENT };
+        assert!((fallback.speed_at(u10, 10.0) - u10).abs() < 1e-12);
+        assert!((fallback.speed_at(u10, 100.0) - power.speed_at(u10, 100.0)).abs() < 1e-12);
+        assert!((surface_layer_speed(u10, 10.0, None) - u10).abs() < 1e-12);
+        assert!((surface_layer_speed(u10, 10.0, Some(ROUGHNESS_GRASS)) - u10).abs() < 1e-12);
+
+        // Profile helper sorts ascending and drops non-positive altitudes.
+        let prof = layer.profile(u10, 1.0, &[300.0, 0.0, 10.0, 100.0]);
+        assert_eq!(prof.len(), 3);
+        assert_eq!(prof.iter().map(|p| p.altitude).collect::<Vec<_>>(), vec![10.0, 100.0, 300.0]);
+        assert!((prof[0].speed - u10).abs() < 1e-12);
+    }
+
+    #[test]
+    fn sounding_parser_handles_comments_headers_empty_lines_and_sorts() {
+        let table = r#"
+            # Upper-air sounding
+            // Station: KBOI
+            ; 12Z run
+
+            ALT_M, SPEED_MS, DIR_DEG
+            ---    ---       ---
+            1500, 18.5, 270 # 850 hPa
+            100   4.2   180
+            500,  9.0,  225 // 950 hPa
+            500   9.5   230 ; duplicate altitude, last wins
+            0\t2.0\t360
+        "#
+        .replace("\\t", "\t");
+        let pts = parse_sounding_table(&table).expect("valid sounding table");
+        assert_eq!(pts.len(), 4);
+        assert_eq!(pts.iter().map(|p| p.altitude).collect::<Vec<_>>(), vec![0.0, 100.0, 500.0, 1500.0]);
+        assert!((pts[0].speed - 2.0).abs() < 1e-12);
+        assert!((pts[0].from - 0.0).abs() < 1e-12);
+        assert!((pts[1].speed - 4.2).abs() < 1e-12);
+        assert!((pts[1].from - std::f64::consts::PI).abs() < 1e-12);
+        assert!((pts[2].speed - 9.5).abs() < 1e-12);
+        assert!((pts[2].from - 230.0_f64.to_radians()).abs() < 1e-12);
+        assert!((pts[3].speed - 18.5).abs() < 1e-12);
+        assert!((pts[3].from - 270.0_f64.to_radians()).abs() < 1e-12);
+
+        // Malformed numeric rows return an error.
+        assert!(parse_sounding_table("100 5.0").is_err());
+        assert!(parse_sounding_table("100 -2.0 180").is_err());
+        assert!(parse_sounding_table("100 bad 180").is_err());
     }
 }

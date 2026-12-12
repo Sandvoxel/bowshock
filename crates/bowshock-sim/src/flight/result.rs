@@ -222,6 +222,77 @@ pub struct Branch {
     pub summary: BranchSummary,
 }
 
+/// Infinite-mass opening-force factor `C_x` for solid-cloth canopies (Knacke 1992, NWC TP 6575 Table 5-4).
+pub const KNACKE_CX_SOLID: f64 = super::OPENING_OVERSHOOT;
+
+/// Pflanz (1942) / Knacke (1992, Fig. 5-50) finite-mass opening-force reduction factor `X_1(A)`
+/// for quadratic solid-cloth inflation, with ballistic parameter `A = 2 m / (rho CdS v t_f)`.
+pub fn pflanz_x1(ballistic_param: f64) -> f64 {
+    if ballistic_param.is_nan() || ballistic_param <= 0.0 {
+        return 0.0;
+    }
+    if !ballistic_param.is_finite() {
+        return 1.0;
+    }
+    if ballistic_param < 2.0 / 3.0 {
+        (4.0 / 9.0) * (1.5 * ballistic_param).powf(2.0 / 3.0)
+    } else {
+        let denom = 1.0 + 1.0 / (3.0 * ballistic_param);
+        1.0 / (denom * denom)
+    }
+}
+
+/// Parachute opening-shock load at a canopy deployment, Knacke (1992) s. 5.4:
+/// `F_open = C_x * X_1 * q * (Cd S)`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct OpeningShock {
+    /// Name of the recovery device that deployed.
+    pub device: String,
+    /// Deployment time (s).
+    pub t: f64,
+    /// Altitude above ground at deployment (m).
+    pub altitude: f64,
+    /// Air-relative speed at deployment (m/s).
+    pub air_speed: f64,
+    /// Dynamic pressure `q = 1/2 rho v^2` at deployment (Pa).
+    pub dynamic_pressure: f64,
+    /// Steady canopy drag area `Cd S` (m^2).
+    pub cd_area: f64,
+    /// Canopy fill time `t_f` (s).
+    pub fill_time: f64,
+    /// Infinite-mass opening-force factor `C_x` (Knacke Table 5-4).
+    pub cx: f64,
+    /// Pflanz finite-mass reduction factor `X_1` in `(0, 1]`.
+    pub x1: f64,
+    /// Peak opening-shock force `F_open = C_x X_1 q (Cd S)` (N).
+    pub peak_force: f64,
+    /// Peak opening deceleration `F_open / (m g_0)` (g).
+    pub peak_decel_g: f64,
+}
+
+impl OpeningShock {
+    /// Knacke (1992, s. 5.4) peak opening-shock load using [`KNACKE_CX_SOLID`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn knacke(device: String, t: f64, altitude: f64, air_speed: f64, air_density: f64, cd_area: f64, fill_time: f64, mass: f64) -> Self {
+        Self::knacke_with_cx(device, t, altitude, air_speed, air_density, cd_area, fill_time, mass, KNACKE_CX_SOLID)
+    }
+
+    /// Knacke (1992, s. 5.4) peak opening-shock load with explicit infinite-mass factor `cx`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn knacke_with_cx(device: String, t: f64, altitude: f64, air_speed: f64, air_density: f64, cd_area: f64, fill_time: f64, mass: f64, cx: f64) -> Self {
+        let v = air_speed.max(0.0);
+        let rho = air_density.max(0.0);
+        let cda = cd_area.max(0.0);
+        let tf = fill_time.max(0.0);
+        let q = 0.5 * rho * v * v;
+        let denom = rho * cda * v * tf;
+        let x1 = if denom <= 1e-30 { 1.0 } else { pflanz_x1(2.0 * mass.max(0.0) / denom) };
+        let cx = cx.max(0.0);
+        let peak_force = cx * x1 * q * cda;
+        let peak_decel_g = if mass > 0.0 { peak_force / (mass * crate::G0) } else { 0.0 };
+        Self { device, t, altitude, air_speed: v, dynamic_pressure: q, cd_area: cda, fill_time: tf, cx, x1, peak_force, peak_decel_g }
+    }
+}
 /// Headline numbers of a [`Branch`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BranchSummary {
@@ -242,6 +313,10 @@ pub struct BranchSummary {
     pub landing: (f64, f64),
     /// Landing point `[east, north]` (m).
     pub landing_position: [f64; 2],
+    /// Opening-shock load for each canopy deployed on this branch (Knacke 1992 s. 5.4).
+    pub opening_shocks: Vec<OpeningShock>,
+    /// Largest peak opening-shock force across deployments on this branch (N); zero without a canopy.
+    pub peak_opening_shock: f64,
 }
 
 /// Result of [`simulate`].
