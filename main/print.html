@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-f9c12e74.js";
+            window.path_to_searchindex_js = "searchindex-56675fcf.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -260,14 +260,18 @@ cd bowshock
 cargo run --release -p bowshock
 </code></pre>
 <p>The motor and parts catalogues come from the <code>data/</code> submodule; in an existing checkout without it, run <code>git submodule update --init</code>.</p>
+<h2 id="the-first-launch"><a class="header" href="#the-first-launch">The first launch</a></h2>
+<p>The first time you start Bowshock, a welcome window asks for the basics: units, theme, how the Build view opens (2D or 3D,
+and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket
+or a file of your own. <strong>Skip</strong> (Esc) keeps the defaults. Everything it asks can be changed later in <a href="#preferences">Preferences</a>.</p>
 <h2 id="your-first-five-minutes"><a class="header" href="#your-first-five-minutes">Your first five minutes</a></h2>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"><span class="img-wrapper"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"></span></label></p>
 <ol>
 <li><strong>Open an example.</strong> <strong>File &gt; Examples</strong> lists eight rockets, from a low-power Lark to a Mach 2 minimum-diameter rocket.
 <strong>Cmd/Ctrl+E</strong> opens the L1 certification rocket. The examples use most of what Bowshock can do, so they are a good place to look
 around.</li>
-<li><strong>Look at the rocket.</strong> The Build screen shows it in 3D. Right-drag to orbit, scroll to zoom. The CG (blue) and CP (red) markers
-and the stability margin in the status bar follow every change.</li>
+<li><strong>Look at the rocket.</strong> The Build screen shows it side-on in 2D; <strong>3D</strong> in the view’s toolbar lets you right-drag to orbit.
+Scroll to zoom. The CG (blue) and CP (red) markers and the stability margin in the status bar follow every change.</li>
 <li><strong>Change something.</strong> Click a part to select it. Drag a handle in the 3D view or type a number in the inspector on the right;
 both change the same dimension. Watch the margin move.</li>
 <li><strong>Fly it.</strong> Switch to <strong>Simulate</strong> and press <strong>F5</strong>. Each stored flight is flown and its apogee, speeds and landing appear on the
