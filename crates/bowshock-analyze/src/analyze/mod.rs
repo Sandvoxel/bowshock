@@ -12,7 +12,7 @@ use bowshock_app_core::aero::{self, Analysis, Conditions, FinishChoice, Method};
 use bowshock_app_core::{Action, Ctx, Mode, Request};
 #[cfg(feature = "cfd")]
 use bowshock_model::CfdGrid;
-use bowshock_model::Finish;
+use bowshock_model::{ConfigId, Finish};
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::accordion::{self, Accordion};
 use bowshock_ui::widgets::info::{self, Infos};
@@ -103,6 +103,8 @@ pub enum Message {
     Info(info::Message),
     /// Show or hide the CP and CG curves under the margin plot (an overlay: the margin is their difference).
     CpCg(bool),
+    /// Solo one configuration in the plots (clicking the already-soloed one restores all).
+    SoloConfig(ConfigId),
     /// Open or close the `Export` menu.
     ExportMenu,
     /// A press landed outside the open menu (`Export`, `Compare`): close it.
@@ -185,6 +187,18 @@ pub struct Key {
     stage_tables: Vec<(u64, u64)>,
 }
 
+/// Cache key for the built plots and table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BuiltKey {
+    generation: u64,
+    units: UnitSystem,
+    compare_rev: u64,
+    show_cpcg: bool,
+    flutter_min: Option<u64>,
+    active: ConfigId,
+    solo: Option<ConfigId>,
+}
+
 /// The Analyze screen's state.
 pub struct State {
     pub(crate) analysis: Analysis,
@@ -203,12 +217,14 @@ pub struct State {
     pub(crate) done: Option<Arc<aero::Output>>,
     pub(crate) computed_at: Option<Instant>,
     generation: u64,
-    built_for: Option<(u64, UnitSystem, u64, bool, Option<u64>)>,
+    built_for: Option<BuiltKey>,
     pub(crate) built: Option<plots::Built>,
     pub(crate) table: Option<aero::Table>,
     pub(crate) show_table: bool,
     /// Whether the CP and CG curves are drawn under the margin plot.
     pub(crate) show_cpcg: bool,
+    /// Configuration soloed from the plot bar's legend, if any.
+    pub(crate) solo_config: Option<ConfigId>,
     /// Which section of the right panel is open, per analysis.
     pub(crate) accordion: Accordion,
     /// Which info popover is open.
@@ -282,6 +298,7 @@ impl State {
             table: None,
             show_table: false,
             show_cpcg: false,
+            solo_config: None,
             accordion: Accordion::default(),
             infos: Infos::default(),
             export_open: false,
@@ -360,6 +377,9 @@ impl State {
             Message::Section(m) => self.accordion.update(m),
             Message::Info(m) => self.infos.update(m),
             Message::CpCg(on) => self.show_cpcg = on,
+            Message::SoloConfig(id) => {
+                self.solo_config = if self.solo_config == Some(id) { None } else { Some(id) };
+            }
             Message::ExportMenu => {
                 self.export_open = !self.export_open;
                 self.compare_open = false;

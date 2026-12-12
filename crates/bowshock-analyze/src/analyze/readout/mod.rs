@@ -137,9 +137,10 @@ impl Readout {
     }
 }
 
-/// The colour of the `i`-th configuration (the four categorical slots, in order).
+/// The colour of the `i`-th configuration (categorical slots ordered for hue separation).
 pub fn config_color(i: usize) -> SeriesColor {
-    SeriesColor::Series(i.min(3) as u8 + 1)
+    const ORDER: [SeriesColor; 4] = [SeriesColor::Series(1), SeriesColor::Series(4), SeriesColor::Series(2), SeriesColor::Series(3)];
+    ORDER[i.min(3)]
 }
 
 /// The colour keys of a drag breakdown, in stacking order.

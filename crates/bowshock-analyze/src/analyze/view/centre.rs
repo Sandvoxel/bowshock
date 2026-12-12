@@ -2,17 +2,17 @@
 
 use std::time::Instant;
 
-use iced::widget::{column, container, responsive, row, scrollable, text, tooltip, Space};
-use iced::{alignment, Element, Fill, Length, Theme, Widget};
+use iced::widget::{button, column, container, responsive, row, scrollable, text, tooltip, Space};
+use iced::{alignment, Background, Border, Element, Fill, Length, Theme, Widget};
 
 use super::left::export_menu;
 use super::muted;
-use crate::analyze::plots::Built;
+use crate::analyze::plots::{Built, LegendRun};
 use crate::analyze::{Message, State};
 use bowshock_app_core::aero::{Analysis, Output};
 use bowshock_app_core::Ctx;
-use bowshock_ui::theme::{self, MONO};
-use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::theme::{self, MONO, SANS, SANS_SEMIBOLD};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
@@ -20,7 +20,7 @@ use bowshock_ui::widgets::empty::empty;
 use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::glyph::Tone;
 use bowshock_ui::widgets::ground_track::GroundTrackView;
-use bowshock_ui::widgets::plot::{self, PlotView, Readout};
+use bowshock_ui::widgets::plot::{self, PlotView, Readout, SeriesColor};
 use bowshock_ui::widgets::tip::Tip;
 
 const NO_PARTS: &str = "the rocket has no parts";
@@ -77,18 +77,10 @@ pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message>
     } else if out.analysis == Analysis::Dispersion {
         dispersion(state, built)
     } else {
-        container(
-            PlotView::new(&built.group, &state.plot)
-                .selection_chip(true)
-                .readout(Readout::Off)
-                .names_on_hover(true)
-                .last_x_labels_only(true)
-                .element()
-                .map(Message::Plot),
-        )
-        .width(Fill)
-        .height(Fill)
-        .boxed()
+        container(PlotView::new(&built.group, &state.plot).selection_chip(true).readout(Readout::Off).last_x_labels_only(true).element().map(Message::Plot))
+            .width(Fill)
+            .height(Fill)
+            .boxed()
     };
     column![
         bar(
@@ -104,10 +96,120 @@ pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message>
     .boxed()
 }
 
+/// Compact horizontal legend on the left of the plot bar: config swatches (click to solo), dashed overlay, and Flutter style key.
+fn legend_strip<'a>(built: &'a Built, out: &Output) -> Option<Element<'a, Message>> {
+    let legend = &built.legend;
+    let multi = legend.runs.len() > 1;
+    let mut items: Vec<Element<'a, Message>> = Vec::new();
+    for run in &legend.runs {
+        items.push(legend_chip(run, multi));
+    }
+    if let Some(label) = &legend.overlay {
+        items.push(dashed_entry(label.as_str()));
+    }
+    if let Some(hint) = legend.style_hint {
+        items.push(text(hint).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed());
+    } else if out.analysis == Analysis::Flutter && !multi {
+        items.push(flutter_single_key());
+    }
+    if items.is_empty() {
+        None
+    } else {
+        Some(row(items).spacing(SPACE_2).align_y(alignment::Vertical::Center).boxed())
+    }
+}
+
+fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message> {
+    let (color, dimmed, active, solo) = (run.color, run.dimmed, run.active, run.solo);
+    let swatch = container(Space::new()).width(8).height(8).style(move |theme: &Theme| {
+        let c = color.resolve(theme::tokens(theme));
+        let c = if dimmed { c.scale_alpha(0.3) } else { c };
+        container::Style { background: Some(c.into()), ..container::Style::default() }
+    });
+    let name = text(run.label.as_str()).size(TEXT_LABEL).font(if active || solo { SANS_SEMIBOLD } else { SANS }).style(if dimmed {
+        theme::faint
+    } else if active || solo {
+        theme::ink
+    } else {
+        theme::muted
+    });
+    let mut parts: Vec<Element<'a, Message>> = vec![swatch.boxed(), name.boxed()];
+    if active && interactive {
+        let pip = container(Space::new()).width(4).height(4).style(move |theme: &Theme| {
+            let c = theme::tokens(theme).accent;
+            let c = if dimmed { c.scale_alpha(0.35) } else { c };
+            container::Style { background: Some(c.into()), ..container::Style::default() }
+        });
+        parts.push(pip.boxed());
+    }
+    let content = row(parts).spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center);
+    if !interactive {
+        return content.boxed();
+    }
+    let btn = button(content).padding([2.0, 6.0]).on_press(Message::SoloConfig(run.id)).style(move |theme: &Theme, status| {
+        let t = theme::tokens(theme);
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let (bg, border) = if solo {
+            (Some(Background::Color(t.bg_300)), theme::frame(t.accent))
+        } else if active && !dimmed {
+            (Some(Background::Color(if hovered { t.bg_400 } else { t.bg_300 })), theme::frame(t.line_200))
+        } else if hovered {
+            (Some(Background::Color(t.bg_400)), Border::default())
+        } else {
+            (None, Border::default())
+        };
+        button::Style { background: bg, text_color: t.ink, border, ..button::Style::default() }
+    });
+    let tip = if solo {
+        format!("Showing only {} · click to show all", run.full_name)
+    } else if active {
+        format!("{} (active) · click to solo", run.full_name)
+    } else {
+        format!("{} · click to solo", run.full_name)
+    };
+    let bubble = container(text(tip).size(TEXT_LABEL)).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
+    tooltip(btn, bubble).position(tooltip::Position::Bottom).gap(SPACE_1).boxed()
+}
+
+fn dashed_entry<'a>(label: &'a str) -> Element<'a, Message> {
+    let dash = || {
+        container(Space::new()).width(4).height(2).style(|theme: &Theme| container::Style {
+            background: Some(SeriesColor::Muted.resolve(theme::tokens(theme)).into()),
+            ..container::Style::default()
+        })
+    };
+    let sample = row![dash(), dash()].spacing(2).align_y(alignment::Vertical::Center);
+    row![sample, text(label).size(TEXT_LABEL).style(theme::muted)].spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center).boxed()
+}
+
+fn flutter_single_key<'a>() -> Element<'a, Message> {
+    let bar = |color: SeriesColor| {
+        container(Space::new())
+            .width(8)
+            .height(2)
+            .style(move |theme: &Theme| container::Style { background: Some(color.resolve(theme::tokens(theme)).into()), ..container::Style::default() })
+    };
+    row![
+        bar(SeriesColor::Ok),
+        text("flutter").font(MONO).size(TEXT_LABEL).style(theme::faint),
+        text("·").font(MONO).size(TEXT_LABEL).style(theme::faint),
+        bar(SeriesColor::Ink),
+        text("speed").font(MONO).size(TEXT_LABEL).style(theme::faint),
+    ]
+    .spacing(SPACE_1)
+    .align_y(alignment::Vertical::Center)
+    .boxed()
+}
+
 /// The bar over the plots, the tools of the plots and the only words about them: what the analysis is (behind an `i`), the zoom
 /// breadcrumb while zoomed, what the shading is, the CP and CG overlay, `Export` and the `?` with what the keys do.
 fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output, built: &'a Built) -> Element<'a, Message> {
     let mut cells: Vec<Element<'a, Message>> = Vec::new();
+    if !state.show_table {
+        if let Some(legend) = legend_strip(built, out) {
+            cells.push(legend);
+        }
+    }
     let about = match out.analysis {
         Analysis::Flutter => Some(("how this is estimated", "flutter_about", FLUTTER_ABOUT)),
         Analysis::Dispersion => Some(("what varies", "dispersion_about", DISPERSION_ABOUT)),

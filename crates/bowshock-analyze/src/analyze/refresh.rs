@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{accordion_key, has_method, overlay, plots, readout, Comparison, Key, Message, State};
+use super::{accordion_key, has_method, overlay, plots, readout, BuiltKey, Comparison, Key, Message, State};
 use bowshock_app_core::aero::{self, Analysis, Method};
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::{worker, Action, Ctx};
@@ -133,10 +133,21 @@ impl State {
             self.readout = None;
             return;
         };
+        let active = ctx.doc.rocket().active_config_id();
+        if self.solo_config.is_some_and(|id| out.runs.len() <= 1 || !out.runs.iter().any(|r| r.id == id)) {
+            self.solo_config = None;
+        }
         let flutter_min = ctx.effective_checks().on(Id::Flutter).then(|| ctx.effective_checks().flutter_min());
-        let stamp = (self.generation, ctx.units, self.compare_rev, self.show_cpcg, flutter_min.map(f64::to_bits));
+        let stamp = BuiltKey {
+            generation: self.generation,
+            units: ctx.units,
+            compare_rev: self.compare_rev,
+            show_cpcg: self.show_cpcg,
+            flutter_min: flutter_min.map(f64::to_bits),
+            active,
+            solo: self.solo_config,
+        };
         if self.built_for != Some(stamp) {
-            let active = ctx.doc.rocket().active_config_id();
             self.overlay = match &self.compare {
                 Some(Comparison::File { data, .. }) => Some(data.overlay(out.conditions.alpha, out.conditions.mach_fixed)),
                 Some(Comparison::Method(m)) => {
@@ -144,7 +155,7 @@ impl State {
                 }
                 None => None,
             };
-            let built = plots::build(&out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg, flutter_min);
+            let built = plots::build(&out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg, flutter_min, self.solo_config);
             self.plot.set_full(built.group.x_extent());
             self.table = Some(out.table(ctx.units));
             self.built = Some(built);
