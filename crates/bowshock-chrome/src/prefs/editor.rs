@@ -1,9 +1,10 @@
-//! Preferences > Editor: how a part is put down in Build: drag and drop (default) or click to place, which keeps the part in
-//! hand until the next click.
+//! Preferences > Editor: how a part is put down in Build (drag and drop or click to place) and how the Build view starts.
 
 use iced::Element;
 
 use super::{card, group, setting, Message};
+use bowshock_app_core::render::scene::InsideView;
+use bowshock_app_core::settings::StartView;
 use bowshock_app_core::Ctx;
 use bowshock_ui::widgets::segmented::segmented;
 
@@ -14,4 +15,16 @@ pub const PLACING_NOTE: &str = "Click to place keeps a part in hand after you le
 pub fn placing(ctx: &Ctx) -> Element<'_, Message> {
     let control = segmented(&[(false, "Drag and drop"), (true, "Click to place")], ctx.click_to_place, Message::Placing);
     group("BUILD", card(vec![setting("Placing parts", Some(PLACING_NOTE), control)]), None)
+}
+
+/// What the start view setting's note says.
+pub const START_VIEW_NOTE: &str = "How the Build view opens when Bowshock starts. The toolbar still switches it any time.";
+
+/// The start view setting: 2D or 3D, and the shell view.
+pub fn start_view(ctx: &Ctx) -> Element<'_, Message> {
+    let start = ctx.start_view;
+    let projection = segmented(&[(false, "2D"), (true, "3D")], start.three_d, move |three_d| Message::StartView(StartView { three_d, ..start }));
+    let shells = [(InsideView::Solid, "Solid"), (InsideView::Cutaway, "Cutaway"), (InsideView::XRay, "X-ray")];
+    let shell = segmented(&shells, start.shell, move |shell| Message::StartView(StartView { shell, ..start }));
+    group("BUILD VIEW", card(vec![setting("Start in", Some(START_VIEW_NOTE), projection), setting("Shell", None, shell)]), None)
 }

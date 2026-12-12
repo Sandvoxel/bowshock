@@ -130,6 +130,7 @@ impl App {
         app.ctx.settings_file = app.ctx.env.settings_file.clone();
         let settings = settings::Settings::load(app.ctx.settings_file.as_deref());
         app.ctx.apply_settings(settings);
+        app.viewport.start_as(app.ctx.start_view);
         app.ctx.experimental_cfd |= app.ctx.env.experimental_cfd;
         if let Some(dir) = app.ctx.env.history_dir.clone() {
             bowshock_app_core::history::prune(&dir, bowshock_app_core::history::KEEP);

@@ -145,6 +145,13 @@ impl View {
         view
     }
 
+    /// Puts the view into the user's start view (at launch), without animating.
+    pub fn start_as(&mut self, start: bowshock_app_core::settings::StartView) {
+        self.projection = if start.three_d { Projection::ThreeD } else { Projection::Profile };
+        self.set_profile(!start.three_d, false);
+        self.set_inside(start.shell, false);
+    }
+
     /// The camera.
     pub fn camera(&self) -> Camera {
         self.camera

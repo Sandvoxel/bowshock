@@ -6,7 +6,7 @@ kept for you, not in the rocket file. The search box at the top finds any settin
 | Section | What it sets |
 | --- | --- |
 | **Appearance** | dark or light theme; satellite imagery and terrain for launch sites |
-| **Editor** | drag and drop parts, or click to place them |
+| **Editor** | drag and drop parts, or click to place them; how the Build view starts (2D or 3D, and Solid, Cutaway or X-ray) |
 | **Units** | the unit set (mm / g, cm / g, m / kg, in / oz, ft / lb) or a unit per kind of quantity. Files always store SI units; only the display changes |
 | **Checks** | which health checks are on and their thresholds. **This rocket** overrides a check for the open rocket only, and is saved in its file |
 | **Storage** | where Bowshock keeps its files and caches, how large they are, and **Clear** for the caches. Clearing never touches your rockets or settings |

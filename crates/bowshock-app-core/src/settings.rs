@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use bowshock_ui::units::UnitSystem;
 
+use crate::render::scene::InsideView;
+
 /// What is stored on disk: the unit symbol chosen for each [`bowshock_ui::units::Family`], by its key.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Stored {
@@ -41,6 +43,41 @@ struct Stored {
     /// `false` when Preferences > About > Check for updates at start-up is off (loose, like `compute`).
     #[serde(default)]
     check_updates: Option<serde_json::Value>,
+    /// Preferences > Editor > Build view: `"2d"` or `"3d"` (loose, like `compute`).
+    #[serde(default)]
+    view: Option<serde_json::Value>,
+    /// Preferences > Editor > Build view: `"solid"`, `"cutaway"` or `"xray"` (loose, like `compute`).
+    #[serde(default)]
+    shell: Option<serde_json::Value>,
+}
+
+/// How the Build view starts: 2D or 3D, and the shell view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartView {
+    /// 3D (else the side-on 2D profile).
+    pub three_d: bool,
+    /// Solid, Cutaway or X-ray.
+    pub shell: InsideView,
+}
+
+impl Default for StartView {
+    fn default() -> Self {
+        StartView { three_d: false, shell: InsideView::Solid }
+    }
+}
+
+impl StartView {
+    /// The shell views a start can use, with their stored keys.
+    pub const SHELLS: [(InsideView, &'static str); 3] = [(InsideView::Solid, "solid"), (InsideView::Cutaway, "cutaway"), (InsideView::XRay, "xray")];
+
+    fn load(view: Option<&serde_json::Value>, shell: Option<&serde_json::Value>) -> StartView {
+        let shell = shell.and_then(|v| v.as_str()).and_then(|s| Self::SHELLS.iter().find(|(_, k)| *k == s)).map_or(InsideView::Solid, |(v, _)| *v);
+        StartView { three_d: view.and_then(|v| v.as_str()) == Some("3d"), shell }
+    }
+
+    fn shell_key(self) -> &'static str {
+        Self::SHELLS.iter().find(|(v, _)| *v == self.shell).map_or("solid", |(_, k)| k)
+    }
 }
 
 /// Which device the solves that run on this computer use.
@@ -303,6 +340,8 @@ pub struct Settings {
     pub checks: crate::checks::Checks,
     /// Preferences > About > Check for updates at start-up. On by default.
     pub check_updates: bool,
+    /// Preferences > Editor > Build view: how the Build view starts.
+    pub start_view: StartView,
 }
 
 impl Default for Settings {
@@ -318,6 +357,7 @@ impl Default for Settings {
             terrain: true,
             checks: crate::checks::Checks::default(),
             check_updates: true,
+            start_view: StartView::default(),
         }
     }
 }
@@ -336,6 +376,7 @@ impl Settings {
         let terrain = stored.terrain.as_ref().and_then(|v| v.as_bool()) != Some(false);
         let checks = stored.checks.as_ref().map(crate::checks::Checks::from_json).unwrap_or_default();
         let check_updates = stored.check_updates.as_ref().and_then(|v| v.as_bool()) != Some(false);
+        let start_view = StartView::load(stored.view.as_ref(), stored.shell.as_ref());
         Settings {
             units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))),
             compute,
@@ -347,6 +388,7 @@ impl Settings {
             terrain,
             checks,
             check_updates,
+            start_view,
         }
     }
 
@@ -367,6 +409,8 @@ impl Settings {
             terrain: Some(self.terrain.into()),
             checks: Some(self.checks.to_json()),
             check_updates: Some(self.check_updates.into()),
+            view: Some(if self.start_view.three_d { "3d" } else { "2d" }.into()),
+            shell: Some(self.start_view.shell_key().into()),
         };
         let text = serde_json::to_string_pretty(&stored).map_err(std::io::Error::other)?;
         std::fs::write(file, text)
@@ -387,6 +431,7 @@ impl crate::Ctx {
             terrain: self.terrain,
             checks: self.checks.clone(),
             check_updates: self.check_updates,
+            start_view: self.start_view,
         }
     }
 
@@ -401,6 +446,7 @@ impl crate::Ctx {
         self.satellite_imagery = settings.satellite_imagery;
         self.terrain = settings.terrain;
         self.check_updates = settings.check_updates;
+        self.start_view = settings.start_view;
         self.set_checks_unsaved(settings.checks);
     }
 
@@ -509,6 +555,12 @@ impl crate::Ctx {
     /// in hand back before it changes, so one gesture never ends under the other's rules.
     pub fn set_click_to_place(&mut self, click: bool) {
         self.click_to_place = click;
+        self.save_settings();
+    }
+
+    /// Chooses how the Build view starts (Preferences > Editor > Build view); the open view keeps its own until the next start.
+    pub fn set_start_view(&mut self, start: StartView) {
+        self.start_view = start;
         self.save_settings();
     }
 }
@@ -715,6 +767,23 @@ mod tests {
         ctx.settings_file = Some(file.clone());
         ctx.set_click_to_place(true);
         assert!(Settings::load(Some(&file)).click_to_place && ctx.settings().click_to_place);
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn the_build_view_start_survives_a_restart_and_unknown_values_fall_back_to_2d_solid() {
+        let file = temp("start-view.json");
+        assert_eq!(Settings::default().start_view, StartView::default());
+        let mut ctx = crate::Ctx::new();
+        ctx.settings_file = Some(file.clone());
+        for (three_d, shell) in [(true, InsideView::XRay), (false, InsideView::Cutaway), (true, InsideView::Solid)] {
+            ctx.set_start_view(StartView { three_d, shell });
+            assert_eq!(Settings::load(Some(&file)).start_view, StartView { three_d, shell });
+        }
+        std::fs::write(&file, r#"{"units":{"length":"in"},"view":"4d","shell":"exploded"}"#).unwrap();
+        assert_eq!(Settings::load(Some(&file)).start_view, StartView::default());
+        std::fs::write(&file, r#"{"units":{"length":"in"}}"#).unwrap();
+        assert_eq!(Settings::load(Some(&file)).start_view, StartView::default());
         let _ = std::fs::remove_file(&file);
     }
 }

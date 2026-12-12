@@ -11,6 +11,7 @@ pub(super) enum Body {
     Theme,
     Maps,
     Placing,
+    StartView,
     UnitSet,
     PerQuantity,
     /// One row of the Checks page.
@@ -47,6 +48,7 @@ const FIXED: &[Entry] = &[
     entry(PrefsSection::Appearance, "Theme", &["dark", "light", "appearance", "colour", "color", "mode"], Body::Theme),
     entry(PrefsSection::Appearance, "Maps", &["satellite", "imagery", "terrain", "hills", "elevation", "download", "offline"], Body::Maps),
     entry(PrefsSection::Editor, "Placing parts", &["drag", "drop", "click", "place", "carry", "build"], Body::Placing),
+    entry(PrefsSection::Editor, "Build view", &["view", "2d", "3d", "solid", "cutaway", "x-ray", "xray", "default", "start"], Body::StartView),
     entry(PrefsSection::Units, "Unit set", &["metric", "imperial", "mm", "inch", "si", "system", "custom"], Body::UnitSet),
     entry(
         PrefsSection::Units,

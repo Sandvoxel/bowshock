@@ -168,6 +168,8 @@ pub struct Ctx {
     /// Parts are placed by clicking (Preferences > Editor > Placing parts): a carried part stays in hand when the button is
     /// released and is put down by the next click. Kept in the user's settings.
     pub click_to_place: bool,
+    /// How the Build view starts (Preferences > Editor > Build view). Kept in the user's settings.
+    pub start_view: crate::settings::StartView,
     /// The cursor is over the parts bin (the bin reports it): a carried part released or clicked there is deleted or put back.
     pub over_bin: bool,
     /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
@@ -253,6 +255,7 @@ impl Ctx {
             selected_flight: None,
             run: None,
             click_to_place: false,
+            start_view: crate::settings::StartView::default(),
             over_bin: false,
             over_shelf: false,
             bin_bounds: std::cell::Cell::new(None),

@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use iced::keyboard;
 
 use super::*;
+use crate::app::env;
 use crate::app::menu::PrefsSection;
 #[cfg(feature = "cfd")]
 use crate::app::settings::LocalSolver;
@@ -41,6 +42,22 @@ fn the_cfd_switch_is_kept_and_turning_it_off_leaves_the_compute_page() {
     assert!(app.ctx().cfd_enabled());
     assert!(Settings::load(Some(&file)).experimental_cfd);
     let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn the_build_view_starts_as_preferences_say() {
+    use bowshock_app_core::render::scene::InsideView;
+    use bowshock_app_core::settings::StartView;
+    let (mut app, file) = open_app("start-view");
+    let _ = app.update(Message::Prefs(Prefs::StartView(StartView { three_d: true, shell: InsideView::XRay })));
+    assert_eq!(app.viewport.inside(), InsideView::Solid, "the open view keeps its own until the next start");
+    let next = App::launch_in(env::Env { settings_file: Some(file.clone()), ..env::Env::for_tests() }, true);
+    assert_eq!(next.viewport.inside(), InsideView::XRay);
+    assert_eq!(next.viewport.camera().ortho_blend, 0.0, "3D: the perspective home view");
+    let _ = std::fs::remove_file(&file);
+    let default = App::launch_in(env::Env { settings_file: Some(file.clone()), ..env::Env::for_tests() }, true);
+    assert_eq!(default.viewport.inside(), InsideView::Solid);
+    assert_eq!(default.viewport.camera().ortho_blend, 1.0, "no setting: the 2D profile, as before");
 }
 
 #[test]

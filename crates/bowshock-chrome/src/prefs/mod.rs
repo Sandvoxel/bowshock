@@ -78,6 +78,8 @@ pub enum Message {
     Terrain(bool),
     /// Editor: parts are placed by clicking (`true`) or by dragging and dropping.
     Placing(bool),
+    /// Editor: how the Build view starts.
+    StartView(bowshock_app_core::settings::StartView),
     /// Units: the unit set.
     Units(UnitSystem),
     /// Checks: a check on or off.
@@ -219,6 +221,7 @@ impl State {
             Message::Select(section) => return self.go(section, ctx),
             Message::Theme(dark) => ctx.set_dark(dark),
             Message::Placing(click) => ctx.set_click_to_place(click),
+            Message::StartView(start) => ctx.set_start_view(start),
             Message::Imagery(on) => ctx.set_satellite_imagery(on),
             Message::Terrain(on) => ctx.set_terrain(on),
             Message::Units(units) => ctx.set_units(units),
@@ -362,6 +365,7 @@ impl State {
             Body::Theme => appearance::theme(ctx),
             Body::Maps => appearance::maps(ctx),
             Body::Placing => editor::placing(ctx),
+            Body::StartView => editor::start_view(ctx),
             Body::UnitSet => units::unit_set(ctx),
             Body::PerQuantity => units::per_quantity(ctx),
             Body::Check(id) => checks::card_of(ctx, id),
