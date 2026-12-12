@@ -4,12 +4,12 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use bowshock_model::{FieldRef, Rocket};
+use bowshock_model::{ConfigId, FieldRef, MotorRef, PartId, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Phase};
 use bowshock_sim::{flutter_velocity, simulate_summary, Atmosphere};
 
-use bowshock_app_core::flight::{prepare_rocket, Spec};
+use bowshock_app_core::flight::{prepare_rocket, MotorChoice as FlightMotorChoice, Spec};
 use bowshock_app_core::flutter::stocks;
 
 /// The most variables a problem takes.
@@ -72,11 +72,8 @@ impl ParetoAxis {
 /// One dimension the search moves, with its range (SI).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variable {
-    /// The part and dimension.
     pub field: FieldRef,
-    /// Smallest value (m or rad).
     pub min: f64,
-    /// Largest value.
     pub max: f64,
     /// Discrete stock values inside `[min, max]`; empty means continuous.
     pub choices: Vec<f64>,
@@ -96,21 +93,13 @@ impl Variable {
 /// What the search minimises or aims for.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Goal {
-    /// The highest apogee.
     MaxApogee,
-    /// The lowest apogee.
     MinApogee,
-    /// An apogee (m above the site).
     TargetApogee(f64),
-    /// The highest speed before apogee.
     MaxVelocity,
-    /// The lowest speed before apogee.
     MinVelocity,
-    /// A static margin (calibers).
     TargetMargin(f64),
-    /// The landing nearest the pad.
     MinLandingDistance,
-    /// The lightest rocket.
     MinMass,
 }
 
@@ -139,90 +128,56 @@ impl Goal {
 /// Limits a design has to keep; `None` is off.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Constraints {
-    /// Lowest static margin (calibers).
     pub min_margin: Option<f64>,
-    /// Highest static margin (calibers).
     pub max_margin: Option<f64>,
-    /// Lowest speed at rail exit (m/s).
     pub min_rail_exit: Option<f64>,
-    /// Highest Mach number.
     pub max_mach: Option<f64>,
-    /// Lowest fin flutter margin (flutter speed ÷ speed).
     pub min_flutter_margin: Option<f64>,
-    /// Highest apogee (m).
     pub max_apogee: Option<f64>,
+}
+
+/// Candidate motors to search in one mount of a configuration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MotorSearch {
+    pub config: ConfigId,
+    pub mount: PartId,
+    pub choices: Vec<MotorRef>,
 }
 
 /// A search to run.
 #[derive(Debug, Clone)]
 pub struct Problem {
-    /// The design the search starts from.
     pub rocket: Rocket,
-    /// The motors the flight draws on.
     pub motors: Arc<MotorDb>,
-    /// The flight every candidate flies.
     pub spec: Spec,
-    /// The dimensions to move (1 to [`MAX_VARIABLES`]).
+    /// Dimensions to move (0 to [`MAX_VARIABLES`]; empty allowed when `motor_search` is set).
     pub variables: Vec<Variable>,
-    /// What to reach.
+    /// Optional motor sweep over candidate motors in one mount.
+    pub motor_search: Option<MotorSearch>,
     pub goal: Goal,
-    /// What to keep.
     pub constraints: Constraints,
-    /// How many designs to fly at most ([`EVALUATIONS`]).
     pub max_evaluations: usize,
 }
 
 /// The numbers of one flown design.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
-    /// Static margin at liftoff (calibers).
     pub margin: f64,
-    /// Liftoff mass (kg).
     pub mass: f64,
-    /// Apogee above the site (m).
     pub apogee: f64,
-    /// Peak speed before apogee (m/s).
     pub max_velocity: f64,
-    /// Peak Mach before apogee.
     pub max_mach: f64,
-    /// Speed at rail exit (m/s).
     pub rail_exit: f64,
-    /// Distance of the landing from the pad (m).
     pub landing_distance: f64,
-    /// Lowest flutter margin; `None` when not asked for or the rocket has no fins.
     pub flutter_margin: Option<f64>,
 }
 
 /// What the worker reports.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    /// A design was flown.
-    Evaluated {
-        /// Count of this evaluation, from 0.
-        index: usize,
-        /// Which solver stage produced this evaluation.
-        stage: Stage,
-        /// The variables' values as the rocket took them (m or rad).
-        values: Vec<f64>,
-        /// The goal's metric (apogee, margin…) in SI; `NaN` when the design could not be flown.
-        goal: f64,
-        /// The value being minimised, penalty included; infinite when the design could not be flown.
-        score: f64,
-        /// Whether every constraint holds (and the design flew).
-        feasible: bool,
-        /// Everything measured; `None` when the design could not be flown.
-        metrics: Option<Metrics>,
-    },
-    /// The search ended: the best design's values and why it stopped.
-    Done {
-        /// The values of the best design.
-        best: Vec<f64>,
-        /// `evaluation limit`, `converged` or `cancelled`.
-        reason: &'static str,
-    },
-    /// The search could not run.
+    Evaluated { index: usize, stage: Stage, values: Vec<f64>, motor: Option<MotorRef>, goal: f64, score: f64, feasible: bool, metrics: Option<Metrics> },
+    Done { best: Vec<f64>, best_motor: Option<MotorRef>, reason: &'static str },
     Failed(String),
-    /// The worker's beat, so the clock on screen moves.
     Tick,
 }
 
@@ -238,9 +193,28 @@ struct Flown {
     metrics: Metrics,
 }
 
-/// Flies the design with `values` (SI, one per variable) using `Fidelity::Summary` and measures it.
-fn fly(problem: &Problem, values: &[f64]) -> Result<Flown, String> {
+/// Swaps `mref` into `(config, mount)` on `rocket`, giving an empty slot a usable delay.
+fn apply_motor(rocket: &mut Rocket, db: &MotorDb, config: ConfigId, mount: PartId, mref: &MotorRef) -> Result<(), String> {
+    let was_empty = rocket.configuration(config).and_then(|c| c.slot(mount)).is_none_or(|s| s.motor.is_none() && s.delay == 0.0);
+    rocket.select_configuration(config);
+    rocket.set_motor(config, mount, Some(mref.clone())).map_err(|e| e.to_string())?;
+    if was_empty {
+        let delay = from_model::find_motor(db, mref)
+            .and_then(|m| m.delays.iter().copied().fold(None::<f64>, |a, d| Some(a.map_or(d, |x| x.max(d)))))
+            .unwrap_or(f64::INFINITY);
+        let _ = rocket.set_motor_delay(config, mount, delay);
+    }
+    Ok(())
+}
+
+/// Flies the design with `values` (SI) and optional `motor` using `Fidelity::Summary`.
+fn fly(problem: &Problem, values: &[f64], motor: Option<&MotorRef>) -> Result<Flown, String> {
     let mut rocket = problem.rocket.clone();
+    let mut spec = problem.spec.clone();
+    if let (Some(ms), Some(mref)) = (&problem.motor_search, motor) {
+        apply_motor(&mut rocket, &problem.motors, ms.config, ms.mount, mref)?;
+        spec.motor = FlightMotorChoice::Config(ms.config);
+    }
     let mut set = Vec::with_capacity(values.len());
     for (v, &value) in problem.variables.iter().zip(values) {
         rocket.set_dim(v.field.part, v.field.dim, value).ok_or("a dimension cannot be set")?;
@@ -249,7 +223,7 @@ fn fly(problem: &Problem, values: &[f64]) -> Result<Flown, String> {
     rocket.apply_formulas();
     let actual: Vec<f64> = set.iter().map(|f| rocket.dim(f.part, f.dim).unwrap_or(f64::NAN)).collect();
     let balance = from_model::balance(&rocket, &problem.motors, Phase::Full, MARGIN_MACH, 0.0, true).map_err(|e| e.to_string())?;
-    let (input, _delay) = prepare_rocket(rocket.clone(), &problem.motors, &problem.spec)?;
+    let (input, _delay) = prepare_rocket(rocket.clone(), &problem.motors, &spec)?;
     let s = simulate_summary(&input);
     let fin_stocks = stocks(&rocket, &input.vehicle);
     let flutter_margin = if !fin_stocks.is_empty() && s.max_velocity > 1.0 {
@@ -276,59 +250,47 @@ fn fly(problem: &Problem, values: &[f64]) -> Result<Flown, String> {
     Ok(Flown { values: actual, metrics })
 }
 
-/// The normalised shortfall of `value` against a lower limit (0 when met).
-fn below(value: f64, limit: f64) -> f64 {
-    if value < limit {
-        (limit - value) / if limit.abs() > 0.0 { limit.abs() } else { 1.0 }
+fn below(v: f64, limit: f64) -> f64 {
+    if v < limit {
+        (limit - v) / if limit.abs() > 0.0 { limit.abs() } else { 1.0 }
     } else {
         0.0
     }
 }
 
-/// The normalised excess of `value` over an upper limit (0 when met).
-fn above(value: f64, limit: f64) -> f64 {
-    if value > limit {
-        (value - limit) / if limit.abs() > 0.0 { limit.abs() } else { 1.0 }
+fn above(v: f64, limit: f64) -> f64 {
+    if v > limit {
+        (v - limit) / if limit.abs() > 0.0 { limit.abs() } else { 1.0 }
     } else {
         0.0
     }
 }
 
 /// The score of a measured design (to minimise) and whether it keeps every constraint.
-pub fn score(goal: Goal, constraints: &Constraints, m: &Metrics) -> (f64, bool) {
-    let mut violations = Vec::new();
-    if let Some(l) = constraints.min_margin {
-        violations.push(below(m.margin, l));
-    }
-    if let Some(l) = constraints.max_margin {
-        violations.push(above(m.margin, l));
-    }
-    if let Some(l) = constraints.min_rail_exit {
-        violations.push(below(m.rail_exit, l));
-    }
-    if let Some(l) = constraints.max_mach {
-        violations.push(above(m.max_mach, l));
-    }
-    if let (Some(l), Some(v)) = (constraints.min_flutter_margin, m.flutter_margin) {
-        violations.push(below(v, l));
-    }
-    if let Some(l) = constraints.max_apogee {
-        violations.push(above(m.apogee, l));
-    }
+pub fn score(goal: Goal, c: &Constraints, m: &Metrics) -> (f64, bool) {
+    let violations = [
+        c.min_margin.map_or(0.0, |l| below(m.margin, l)),
+        c.max_margin.map_or(0.0, |l| above(m.margin, l)),
+        c.min_rail_exit.map_or(0.0, |l| below(m.rail_exit, l)),
+        c.max_mach.map_or(0.0, |l| above(m.max_mach, l)),
+        c.min_flutter_margin.zip(m.flutter_margin).map_or(0.0, |(l, v)| below(v, l)),
+        c.max_apogee.map_or(0.0, |l| above(m.apogee, l)),
+    ];
     let base = goal.objective(goal.metric(m));
-    let feasible = violations.iter().all(|&v| v == 0.0);
-    if feasible {
+    if violations.iter().all(|&v| v == 0.0) {
         return (base, true);
     }
     let viol_sq: f64 = violations.iter().map(|v| v * v).sum();
     let viol_lin: f64 = violations.iter().sum();
-    let scale = base.abs().max(1.0);
-    (base + PENALTY * scale * (viol_sq + 0.1 * viol_lin), false)
+    (base + PENALTY * base.abs().max(1.0) * (viol_sq + 0.1 * viol_lin), false)
 }
 
 /// Why `problem` cannot be searched, if it cannot.
 pub fn check(problem: &Problem) -> Result<(), String> {
-    if problem.variables.is_empty() || problem.variables.len() > MAX_VARIABLES {
+    if problem.variables.is_empty() && problem.motor_search.is_none() {
+        return Err(format!("Choose 1 to {MAX_VARIABLES} variables or enable motor search"));
+    }
+    if problem.variables.len() > MAX_VARIABLES {
         return Err(format!("Choose 1 to {MAX_VARIABLES} variables"));
     }
     for v in &problem.variables {
@@ -340,6 +302,17 @@ pub fn check(problem: &Problem) -> Result<(), String> {
         }
         if problem.rocket.dim(v.field.part, v.field.dim).is_none() {
             return Err("A variable's part or dimension no longer exists".to_string());
+        }
+    }
+    if let Some(ms) = &problem.motor_search {
+        if ms.choices.is_empty() {
+            return Err("No fitting motors available to search".to_string());
+        }
+        if problem.rocket.configuration(ms.config).is_none() {
+            return Err("Motor search configuration no longer exists".to_string());
+        }
+        if !problem.rocket.motor_mounts().iter().any(|m| m.id == ms.mount) {
+            return Err("Motor search mount no longer exists".to_string());
         }
     }
     Ok(())
@@ -403,11 +376,11 @@ pub fn pareto_frontier(points: &[(f64, f64)], minimize_x: bool, maximize_y: bool
     frontier.into_iter().map(|(i, _)| i).collect()
 }
 
-/// One evaluated point remembered by the solver.
 #[derive(Clone)]
 struct Candidate {
     u: Vec<f64>,
     values: Vec<f64>,
+    motor: Option<MotorRef>,
     score: f64,
     feasible: bool,
 }
@@ -437,8 +410,8 @@ impl Search<'_> {
         self.count.load(Ordering::SeqCst)
     }
 
-    /// Flies the design at `u` in the unit box and reports it. `Err` when the search must stop instead.
-    fn eval(&self, u: &[f64], stage: Stage, cap: usize) -> Result<Candidate, Stop> {
+    /// Flies the design at `u` (and optional `motor`) and reports it.
+    fn eval(&self, u: &[f64], motor: Option<&MotorRef>, stage: Stage, cap: usize) -> Result<Candidate, Stop> {
         if self.cancel.load(Ordering::Relaxed) {
             return Err(Stop::Cancelled);
         }
@@ -449,17 +422,18 @@ impl Search<'_> {
             return Err(Stop::Limit);
         }
         let values = self.value_of(u);
-        let (event, cand) = match fly(self.problem, &values) {
+        let m_owned = motor.cloned();
+        let (event, cand) = match fly(self.problem, &values, motor) {
             Ok(flown) => {
                 let (sc, feasible) = score(self.problem.goal, &self.problem.constraints, &flown.metrics);
                 let goal = self.problem.goal.metric(&flown.metrics);
-                let cand = Candidate { u: u.to_vec(), values: flown.values.clone(), score: sc, feasible };
-                (Event::Evaluated { index, stage, values: flown.values, goal, score: sc, feasible, metrics: Some(flown.metrics) }, cand)
+                let cand = Candidate { u: u.to_vec(), values: flown.values.clone(), motor: m_owned.clone(), score: sc, feasible };
+                (Event::Evaluated { index, stage, values: flown.values, motor: m_owned, goal, score: sc, feasible, metrics: Some(flown.metrics) }, cand)
             }
             Err(e) => {
                 *self.last_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
-                let cand = Candidate { u: u.to_vec(), values: values.clone(), score: f64::INFINITY, feasible: false };
-                (Event::Evaluated { index, stage, values, goal: f64::NAN, score: f64::INFINITY, feasible: false, metrics: None }, cand)
+                let cand = Candidate { u: u.to_vec(), values: values.clone(), motor: m_owned.clone(), score: f64::INFINITY, feasible: false };
+                (Event::Evaluated { index, stage, values, motor: m_owned, goal: f64::NAN, score: f64::INFINITY, feasible: false, metrics: None }, cand)
             }
         };
         if cand.score.is_finite() {
@@ -473,6 +447,14 @@ impl Search<'_> {
     }
 }
 
+fn same_motor_ref(a: &MotorRef, b: &MotorRef) -> bool {
+    if !a.id.is_empty() && !b.id.is_empty() {
+        a.id == b.id
+    } else {
+        bowshock_motors::same_motor_name(&a.designation, &a.manufacturer, &b.designation, &b.manufacturer)
+    }
+}
+
 /// `a + t·(b − a)` clamped into the unit box.
 fn along(a: &[f64], b: &[f64], t: f64) -> Vec<f64> {
     a.iter().zip(b).map(|(a, b)| (a + t * (b - a)).clamp(0.0, 1.0)).collect()
@@ -482,8 +464,7 @@ fn dist(a: &[f64], b: &[f64]) -> f64 {
     a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt()
 }
 
-/// Runs the two-stage search (Stage 1: LHS sweep, Stage 2: Nelder–Mead polish), reporting every flown design through `emit`.
-/// `cancel` is checked before each design is flown.
+/// Runs the two-stage search (Stage 1: LHS/motor sweep, Stage 2: Nelder–Mead polish), reporting every flown design through `emit`.
 pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)) -> Event {
     if let Err(e) = check(problem) {
         return Event::Failed(e);
@@ -494,25 +475,20 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
     let x0: Vec<f64> = problem
         .variables
         .iter()
-        .map(|v| (problem.rocket.dim(v.field.part, v.field.dim).unwrap_or(v.min) - v.min) / (v.max - v.min))
-        .map(|u| u.clamp(0.0, 1.0))
+        .map(|v| ((problem.rocket.dim(v.field.part, v.field.dim).unwrap_or(v.min) - v.min) / (v.max - v.min)).clamp(0.0, 1.0))
         .collect();
+    let base_motor: Option<MotorRef> = problem.motor_search.as_ref().and_then(|ms| match &problem.spec.motor {
+        FlightMotorChoice::Motor(m) => Some(m.clone()),
+        _ => problem.rocket.configuration(ms.config).and_then(|c| c.slot(ms.mount)).and_then(|s| s.motor.clone()),
+    });
 
-    // Stage 0: evaluate current design as baseline (index 0).
     let mut pool: Vec<Candidate> = Vec::new();
-    match search.eval(&x0, Stage::Baseline, limit) {
-        Ok(c) if c.score.is_finite() => pool.push(c),
-        Ok(_) => {}
-        Err(Stop::Cancelled) => return finish(&search, "cancelled"),
-        Err(Stop::Limit) => return finish(&search, "evaluation limit"),
-    }
-
-    // Stage 1: Latin Hypercube global sweep (~40 % of budget, preserving room for Stage 2 polish).
-    let remaining = limit.saturating_sub(1);
-    let min_nm = (n + 2).max(6);
-    let lhs_count = if remaining <= min_nm { 0 } else { ((limit * 2) / 5).clamp(4, remaining - min_nm) };
-    for sample in latin_hypercube(n, lhs_count) {
-        match search.eval(&sample, Stage::Sweep, limit) {
+    let fail_empty = || {
+        let why = search.last_error.lock().unwrap_or_else(|p| p.into_inner()).clone().unwrap_or_else(|| "no design could be flown".to_string());
+        Event::Failed(why)
+    };
+    if problem.motor_search.is_none() || base_motor.is_some() {
+        match search.eval(&x0, base_motor.as_ref(), Stage::Baseline, limit) {
             Ok(c) if c.score.is_finite() => pool.push(c),
             Ok(_) => {}
             Err(Stop::Cancelled) => return finish(&search, "cancelled"),
@@ -520,9 +496,46 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
         }
     }
 
+    // Motor-only sweep: evaluate fitting motors (stratified across impulse range if exceeding budget).
+    if n == 0 {
+        let choices = &problem.motor_search.as_ref().unwrap().choices;
+        let pending: Vec<&MotorRef> = choices.iter().filter(|m| base_motor.as_ref().is_none_or(|b| !same_motor_ref(m, b))).collect();
+        let rem = limit.saturating_sub(search.evals());
+        let all_tested = pending.len() <= rem;
+        let sweep: Vec<&MotorRef> = if all_tested {
+            pending
+        } else if rem <= 1 {
+            pending.into_iter().take(rem).collect()
+        } else {
+            (0..rem).map(|i| pending[i * (pending.len() - 1) / (rem - 1)]).collect()
+        };
+        for m in sweep {
+            match search.eval(&[], Some(m), Stage::Sweep, limit) {
+                Ok(c) if c.score.is_finite() => pool.push(c),
+                Ok(_) => {}
+                Err(Stop::Cancelled) => return finish(&search, "cancelled"),
+                Err(Stop::Limit) => return finish(&search, "evaluation limit"),
+            }
+        }
+        return if pool.is_empty() { fail_empty() } else { finish(&search, if all_tested { "converged" } else { "evaluation limit" }) };
+    }
+
+    // Stage 1: Latin Hypercube global sweep (~40% of budget, stratified across motors when enabled).
+    let remaining = limit.saturating_sub(search.evals());
+    let min_nm = (n + 2).max(6);
+    let lhs_count = if remaining <= min_nm { 0 } else { ((limit * 2) / 5).clamp(4, remaining - min_nm) };
+    let m_choices = problem.motor_search.as_ref().map(|ms| ms.choices.as_slice());
+    for (i, sample) in latin_hypercube(n, lhs_count).into_iter().enumerate() {
+        let motor = m_choices.map(|cs| &cs[(i * cs.len()) / lhs_count.max(1)]);
+        match search.eval(&sample, motor, Stage::Sweep, limit) {
+            Ok(c) if c.score.is_finite() => pool.push(c),
+            Ok(_) => {}
+            Err(Stop::Cancelled) => return finish(&search, "cancelled"),
+            Err(Stop::Limit) => return finish(&search, "evaluation limit"),
+        }
+    }
     if pool.is_empty() {
-        let why = search.last_error.lock().unwrap_or_else(|p| p.into_inner()).clone().unwrap_or_else(|| "no design could be flown".to_string());
-        return Event::Failed(why);
+        return fail_empty();
     }
 
     // Stage 2: Nelder–Mead local polish from the top diverse feasible (or least-infeasible) Stage 1 candidates.
@@ -532,14 +545,11 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
     let mut seeds: Vec<Candidate> = vec![pool[0].clone()];
     let any_feasible = pool[0].feasible;
     for c in pool.iter().skip(1) {
-        if seeds.len() >= max_seeds {
-            break;
-        }
-        if any_feasible && !c.feasible {
+        if seeds.len() >= max_seeds || (any_feasible && !c.feasible) {
             break;
         }
         let min_sep = SEED_SEPARATION * (n as f64).sqrt();
-        if seeds.iter().all(|s| dist(&s.u, &c.u) >= min_sep) {
+        if seeds.iter().all(|s| s.motor != c.motor || dist(&s.u, &c.u) >= min_sep) {
             seeds.push(c.clone());
         }
     }
@@ -563,9 +573,8 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
         simplex.push((seed.u.clone(), seed.score));
         for i in 0..n {
             let mut p = seed.u.clone();
-            p[i] = if p[i] + step > 1.0 { p[i] - step } else { p[i] + step };
-            p[i] = p[i].clamp(0.0, 1.0);
-            match search.eval(&p, Stage::Polish, seed_cap) {
+            p[i] = (if p[i] + step > 1.0 { p[i] - step } else { p[i] + step }).clamp(0.0, 1.0);
+            match search.eval(&p, seed.motor.as_ref(), Stage::Polish, seed_cap) {
                 Ok(c) => simplex.push((p, c.score)),
                 Err(Stop::Cancelled) => return finish(&search, "cancelled"),
                 Err(Stop::Limit) => {
@@ -577,7 +586,7 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
         if simplex.len() < n + 1 {
             continue;
         }
-        match descend(&search, &mut simplex, seed_cap) {
+        match descend(&search, &mut simplex, seed.motor.as_ref(), seed_cap) {
             "cancelled" => return finish(&search, "cancelled"),
             "converged" => {}
             _ => all_converged = false,
@@ -591,16 +600,18 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
 }
 
 fn finish(search: &Search<'_>, reason: &'static str) -> Event {
-    let best = search.best.lock().unwrap_or_else(|p| p.into_inner()).as_ref().map(|c| c.values.clone()).unwrap_or_default();
-    Event::Done { best, reason }
+    let best = search.best.lock().unwrap_or_else(|p| p.into_inner());
+    let values = best.as_ref().map(|c| c.values.clone()).unwrap_or_default();
+    let best_motor = best.as_ref().and_then(|c| c.motor.clone());
+    Event::Done { best: values, best_motor, reason }
 }
 
 /// Nelder–Mead iterations on `simplex` (`n + 1` scored points of the unit box) up to `cap` total evaluations.
-fn descend(search: &Search<'_>, simplex: &mut [(Vec<f64>, f64)], cap: usize) -> &'static str {
+fn descend(search: &Search<'_>, simplex: &mut [(Vec<f64>, f64)], motor: Option<&MotorRef>, cap: usize) -> &'static str {
     let n = simplex[0].0.len();
     macro_rules! eval {
         ($u:expr) => {
-            match search.eval(&$u, Stage::Polish, cap) {
+            match search.eval(&$u, motor, Stage::Polish, cap) {
                 Ok(c) => c.score,
                 Err(Stop::Cancelled) => return "cancelled",
                 Err(Stop::Limit) => return "evaluation limit",
@@ -654,18 +665,20 @@ mod tests {
 
     const EXAMPLE: &[u8] = include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock");
 
-    fn problem(goal: Goal, evaluations: usize) -> Problem {
+    fn problem(goal: Goal, max_evaluations: usize) -> Problem {
         let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
         let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
         let spec = Spec::of(&rocket.flights()[0]);
+        let variables = vec![Variable { field: FieldRef::new(fins, Dim::Span), min: 0.03, max: 0.12, choices: Vec::new() }];
         Problem {
             rocket,
             motors: Arc::new(MotorDb::bundled()),
             spec,
-            variables: vec![Variable { field: FieldRef::new(fins, Dim::Span), min: 0.03, max: 0.12, choices: Vec::new() }],
+            variables,
+            motor_search: None,
             goal,
             constraints: Constraints::default(),
-            max_evaluations: evaluations,
+            max_evaluations,
         }
     }
 
@@ -678,7 +691,7 @@ mod tests {
                 rows.lock().unwrap().push((index, metrics, values));
             }
         });
-        let Event::Done { best, reason } = end else { panic!("{end:?}") };
+        let Event::Done { best, reason, .. } = end else { panic!("{end:?}") };
         let rows = rows.into_inner().unwrap();
         assert!(rows.len() <= 60 && rows.len() >= 3, "{} evaluations ({reason})", rows.len());
         assert!(best[0] >= 0.03 - 1e-9 && best[0] <= 0.12 + 1e-9);
@@ -732,21 +745,13 @@ mod tests {
 
     #[test]
     fn lhs_plus_nelder_mead_improves_apogee_over_baseline_while_feasible() {
-        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
-        let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
-        let spec = Spec::of(&rocket.flights()[0]);
-        let p = Problem {
-            rocket,
-            motors: Arc::new(MotorDb::bundled()),
-            spec,
-            variables: vec![
-                Variable { field: FieldRef::new(fins, Dim::Span), min: 0.04, max: 0.12, choices: Vec::new() },
-                Variable { field: FieldRef::new(fins, Dim::RootChord), min: 0.08, max: 0.22, choices: Vec::new() },
-            ],
-            goal: Goal::MaxApogee,
-            constraints: Constraints { min_margin: Some(1.2), min_rail_exit: Some(12.0), ..Constraints::default() },
-            max_evaluations: 60,
-        };
+        let mut p = problem(Goal::MaxApogee, 60);
+        let fins = p.variables[0].field.part;
+        p.variables = vec![
+            Variable { field: FieldRef::new(fins, Dim::Span), min: 0.04, max: 0.12, choices: Vec::new() },
+            Variable { field: FieldRef::new(fins, Dim::RootChord), min: 0.08, max: 0.22, choices: Vec::new() },
+        ];
+        p.constraints = Constraints { min_margin: Some(1.2), min_rail_exit: Some(12.0), ..Constraints::default() };
         let rows = Mutex::new(Vec::new());
         let end = run(&p, &AtomicBool::new(false), &|e| {
             if let Event::Evaluated { index, stage, feasible, metrics, .. } = e {
@@ -755,9 +760,11 @@ mod tests {
         });
         assert!(matches!(end, Event::Done { .. }), "{end:?}");
         let rows = rows.into_inner().unwrap();
-        assert!(rows.iter().any(|(_, s, _, _)| *s == Stage::Baseline));
-        assert!(rows.iter().any(|(_, s, _, _)| *s == Stage::Sweep));
-        assert!(rows.iter().any(|(_, s, _, _)| *s == Stage::Polish));
+        assert!(
+            rows.iter().any(|(_, s, _, _)| *s == Stage::Baseline)
+                && rows.iter().any(|(_, s, _, _)| *s == Stage::Sweep)
+                && rows.iter().any(|(_, s, _, _)| *s == Stage::Polish)
+        );
         let baseline_apogee = rows[0].3.unwrap().apogee;
         let best_feasible = rows.iter().filter(|(_, _, f, _)| *f).filter_map(|(_, _, _, m)| m.map(|m| m.apogee)).fold(f64::NEG_INFINITY, f64::max);
         assert!(best_feasible > baseline_apogee, "expected {best_feasible} > {baseline_apogee}");
@@ -765,16 +772,7 @@ mod tests {
 
     #[test]
     fn pareto_frontier_identifies_non_dominated_candidates() {
-        // Minimize x (mass/drift), maximize y (apogee).
-        let pts = [
-            (10.0, 500.0),     // 0: frontier
-            (12.0, 480.0),     // 1: dominated by 0
-            (12.0, 600.0),     // 2: frontier
-            (15.0, 590.0),     // 3: dominated by 2
-            (18.0, 720.0),     // 4: frontier
-            (10.0, 450.0),     // 5: dominated by 0 (same x, lower y)
-            (f64::NAN, 999.0), // 6: ignored
-        ];
+        let pts = [(10.0, 500.0), (12.0, 480.0), (12.0, 600.0), (15.0, 590.0), (18.0, 720.0), (10.0, 450.0), (f64::NAN, 999.0)];
         assert_eq!(pareto_frontier(&pts, true, true), vec![0, 2, 4]);
     }
 
@@ -782,11 +780,32 @@ mod tests {
     fn variable_resolve_snaps_to_nearest_choice_and_falls_back_when_empty() {
         let field = FieldRef::new(1, Dim::Diameter);
         let discrete = Variable { field, min: 0.06, max: 0.12, choices: vec![0.0660, 0.0762, 0.1016] };
-        assert_eq!(discrete.resolve(0.0), 0.0660);
-        assert_eq!(discrete.resolve(0.25), 0.0762);
-        assert_eq!(discrete.resolve(0.8), 0.1016);
-        assert_eq!(discrete.resolve(1.0), 0.1016);
+        assert_eq!((discrete.resolve(0.0), discrete.resolve(0.25), discrete.resolve(0.8), discrete.resolve(1.0)), (0.0660, 0.0762, 0.1016, 0.1016));
         let continuous = Variable { field, min: 0.06, max: 0.12, choices: Vec::new() };
         assert!((continuous.resolve(0.5) - 0.09).abs() < 1e-12);
+    }
+
+    #[test]
+    fn motor_only_optimization_picks_higher_apogee_fitting_motor() {
+        let mut p = problem(Goal::MaxApogee, 25);
+        let mount = bowshock_app_core::flight::first_mount_of(&p.rocket).unwrap();
+        let config = p.rocket.active_config_id();
+        let mut fits: Vec<_> = p.motors.fitting(mount.inner_diameter, Some(mount.room())).filter(|m| m.total_impulse() > 0.0).collect();
+        fits.sort_by(|a, b| a.total_impulse().total_cmp(&b.total_impulse()));
+        let choices: Vec<MotorRef> = fits.iter().rev().take(12).rev().map(|m| from_model::motor_ref(m)).collect();
+        assert!(choices.len() >= 3);
+        p.variables.clear();
+        p.motor_search = Some(MotorSearch { config, mount: mount.id, choices });
+        let rows = Mutex::new(Vec::new());
+        let end = run(&p, &AtomicBool::new(false), &|e| {
+            if let Event::Evaluated { stage, motor, metrics, .. } = e {
+                rows.lock().unwrap().push((stage, motor, metrics));
+            }
+        });
+        let Event::Done { best_motor, .. } = end else { panic!("{end:?}") };
+        let rows = rows.into_inner().unwrap();
+        let base_apogee = rows[0].2.unwrap().apogee;
+        let best_apogee = rows.iter().filter_map(|(_, _, m)| m.map(|m| m.apogee)).fold(f64::NEG_INFINITY, f64::max);
+        assert!(best_motor.is_some() && best_apogee > base_apogee, "expected motor search {best_apogee} > baseline {base_apogee}");
     }
 }

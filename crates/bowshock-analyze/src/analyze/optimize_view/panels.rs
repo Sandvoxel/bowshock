@@ -4,7 +4,7 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{checkbox as checkbox_widget, column, container, row, text, Space};
 use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
-use super::picks::{eligible_dims, part_choices, stock_choices, stock_label, DimChoice, FlightChoice, PartChoice};
+use super::picks::{eligible_dims, part_choices, stock_choices, stock_label, DimChoice, FlightChoice, ImpulseFilter, PartChoice};
 use super::results::{pareto_legend, pareto_plot, table};
 use super::{ChartMode, End, GoalKind, Limit, Msg, Run, State};
 use crate::analyze::optimize::{Goal, ParetoAxis, Stage};
@@ -52,6 +52,36 @@ impl State {
         if let Some((label, q)) = self.goal.target() {
             let value = if self.goal == GoalKind::TargetApogee { self.target_apogee } else { self.target_margin };
             goal_rows.push(unit_input(label, value, q, units).label_width(LABEL_W).on_commit(move |x| Message::Optimize(Msg::Target(x))).into());
+        }
+
+        let motor_info = self.motor_candidates(ctx);
+        let motor_pill = match &motor_info {
+            Some((_, mount, choices)) => {
+                let mm = (mount.inner_diameter * 1000.0).round();
+                let n = choices.len();
+                format!("{mm:.0} mm · {n} {}", if n == 1 { "motor" } else { "motors" })
+            }
+            None => "No mount".to_string(),
+        };
+        let motor_toggle: Element<'a, Message> = checkbox_widget(self.optimize_motor)
+            .label("Optimize motor")
+            .size(12)
+            .text_size(TEXT_BODY)
+            .spacing(SPACE_1)
+            .style(theme::check)
+            .on_toggle(|on| Message::Optimize(Msg::OptimizeMotor(on)))
+            .boxed();
+        let mut motor_rows: Vec<Element<'a, Message>> =
+            vec![row![motor_toggle, Space::new().width(Fill), stock_pill(motor_pill, self.optimize_motor)].spacing(SPACE_1).align_y(iced::Center).boxed()];
+        if self.optimize_motor {
+            let bands: [(ImpulseFilter, &str); 5] = ImpulseFilter::ALL.map(|f| (f, f.label()));
+            motor_rows.push(segmented_dense(
+                &bands,
+                self.impulse_filter,
+                |f| Message::Optimize(Msg::ImpulseFilter(f)),
+                Dense { height: 22.0, pad: 4.0, size: TEXT_LABEL },
+                true,
+            ));
         }
 
         let parts = part_choices(rocket);
@@ -155,6 +185,8 @@ impl State {
             rule(),
             pad(column![head("GOAL"), column(goal_rows).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
             rule(),
+            pad(column![head("MOTOR"), column(motor_rows).spacing(SPACE_2)].spacing(SPACE_1).boxed()),
+            rule(),
             pad(column![vars_head, column(variables).spacing(SPACE_2)].spacing(SPACE_1).boxed()),
             rule(),
             pad(column![head("CONSTRAINTS"), column(limits).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
@@ -257,15 +289,30 @@ impl State {
             } else {
                 ("feasible", Severity::Ok)
             };
-            let mut r = plain(label, format!("#{} ({})", c.index + 1, c.stage.tag()), "");
+            let summary_val = match &c.motor {
+                Some(m) => format!("#{} · {} ({})", c.index + 1, m.designation, c.stage.tag()),
+                None => format!("#{} ({})", c.index + 1, c.stage.tag()),
+            };
+            let mut r = plain(label, summary_val, "");
             r.tag = Some(Tag::Chip(sev, badge.to_string()));
             summary.push(r);
         }
         let mut sections = vec![Section::new("optimize", "Summary", "", summary)];
 
         if let Some(c) = chosen {
-            let diff_title = if is_best { "Variables · current → best" } else { "Variables · current → selected" };
+            let diff_title = match (run.has_motor(), is_best) {
+                (true, true) => "Best design · current → best",
+                (true, false) => "Selected · current → selected",
+                (false, true) => "Variables · current → best",
+                (false, false) => "Variables · current → selected",
+            };
             let mut vars = Vec::new();
+            if let Some(m) = &c.motor {
+                let base_motor = run.base_motor.as_deref().unwrap_or("None");
+                let mut r = plain("Motor", m.designation.clone(), "");
+                r.share = Some(format!("{base_motor} →"));
+                vars.push(r);
+            }
             for (i, (name, q)) in run.names.iter().enumerate() {
                 let (sel_val, unit) = ui::readout(c.values[i], *q, units);
                 let (base_val, _) = ui::readout(run.base[i], *q, units);
@@ -280,7 +327,6 @@ impl State {
                 vars.push(r);
             }
             sections.push(Section::new("optimize", diff_title, "", vars));
-
             if let Some(m) = c.metrics {
                 let mut perf = Vec::new();
                 perf.push(metric_row("Apogee", m.apogee, baseline.map(|b| b.apogee), Quantity::Altitude, units, true));

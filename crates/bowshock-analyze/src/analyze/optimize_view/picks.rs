@@ -1,11 +1,205 @@
 //! The pick lists of the variable rows and the dimensions a search may move.
 
+use super::VarRow;
+use crate::analyze::optimize::Metrics;
 use bowshock_app_core::refs::dim_quantity;
 use bowshock_model::snap::{FIN_STOCK_MM, MOTOR_DIAMETERS_MM, TUBE_LENGTHS_IN, TUBE_SIZES};
-use bowshock_model::{Dim, FlightId, InternalKind, PartId, PartKind, PartRef, Rocket};
+use bowshock_model::{Dim, FlightId, InternalKind, MotorMount, MotorRef, PartId, PartKind, PartRef, Rocket};
+use bowshock_motors::{Motor, MotorDb};
+use bowshock_sim::from_model;
 use bowshock_ui::units::Quantity;
 
-use super::VarRow;
+/// The goals as the pick list names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoalKind {
+    MaxApogee,
+    MinApogee,
+    TargetApogee,
+    MaxVelocity,
+    MinVelocity,
+    TargetMargin,
+    MinLanding,
+    MinMass,
+}
+
+impl GoalKind {
+    pub(super) const ALL: [GoalKind; 8] = [
+        GoalKind::MaxApogee,
+        GoalKind::MinApogee,
+        GoalKind::TargetApogee,
+        GoalKind::MaxVelocity,
+        GoalKind::MinVelocity,
+        GoalKind::TargetMargin,
+        GoalKind::MinLanding,
+        GoalKind::MinMass,
+    ];
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            GoalKind::MaxApogee => "Maximize apogee",
+            GoalKind::MinApogee => "Minimize apogee",
+            GoalKind::TargetApogee => "Target apogee",
+            GoalKind::MaxVelocity => "Maximize max speed",
+            GoalKind::MinVelocity => "Minimize max speed",
+            GoalKind::TargetMargin => "Target static margin",
+            GoalKind::MinLanding => "Minimize landing distance",
+            GoalKind::MinMass => "Minimize mass",
+        }
+    }
+
+    pub(super) fn quantity(self) -> (Quantity, &'static str) {
+        match self {
+            GoalKind::MaxApogee | GoalKind::MinApogee | GoalKind::TargetApogee => (Quantity::Altitude, "Apogee"),
+            GoalKind::MaxVelocity | GoalKind::MinVelocity => (Quantity::Velocity, "Max speed"),
+            GoalKind::TargetMargin => (Quantity::Scalar, "Static margin"),
+            GoalKind::MinLanding => (Quantity::Altitude, "Landing distance"),
+            GoalKind::MinMass => (Quantity::Mass, "Liftoff mass"),
+        }
+    }
+
+    pub(super) fn target(self) -> Option<(&'static str, Quantity)> {
+        match self {
+            GoalKind::TargetApogee => Some(("Apogee", Quantity::Altitude)),
+            GoalKind::TargetMargin => Some(("Margin", Quantity::Scalar)),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for GoalKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// The constraints, in the order of [`super::State::limits`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limit {
+    MinMargin,
+    MaxMargin,
+    MinRailExit,
+    MaxMach,
+    MinFlutter,
+    MaxApogee,
+}
+
+impl Limit {
+    pub(super) const ALL: [Limit; 6] = [Limit::MinMargin, Limit::MinFlutter, Limit::MinRailExit, Limit::MaxMargin, Limit::MaxMach, Limit::MaxApogee];
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Limit::MinMargin => "Min margin",
+            Limit::MaxMargin => "Max margin",
+            Limit::MinRailExit => "Min rail exit",
+            Limit::MaxMach => "Max Mach",
+            Limit::MinFlutter => "Min flutter",
+            Limit::MaxApogee => "Max apogee",
+        }
+    }
+
+    pub(super) fn quantity(self) -> Quantity {
+        match self {
+            Limit::MinMargin | Limit::MaxMargin => Quantity::Calibers,
+            Limit::MinRailExit => Quantity::Velocity,
+            Limit::MaxApogee => Quantity::Altitude,
+            _ => Quantity::Scalar,
+        }
+    }
+
+    pub(super) fn measured(self, m: &Metrics) -> Option<f64> {
+        match self {
+            Limit::MinMargin | Limit::MaxMargin => Some(m.margin),
+            Limit::MinRailExit => Some(m.rail_exit),
+            Limit::MaxMach => Some(m.max_mach),
+            Limit::MinFlutter => m.flutter_margin,
+            Limit::MaxApogee => Some(m.apogee),
+        }
+    }
+
+    pub(super) fn holds(self, measured: f64, limit: f64) -> bool {
+        match self {
+            Limit::MinMargin | Limit::MinRailExit | Limit::MinFlutter => measured >= limit,
+            Limit::MaxMargin | Limit::MaxMach | Limit::MaxApogee => measured <= limit,
+        }
+    }
+
+    pub(super) fn default_value(self) -> f64 {
+        match self {
+            Limit::MinMargin => 1.0,
+            Limit::MaxMargin => 3.0,
+            Limit::MinRailExit => 15.0,
+            Limit::MaxMach => 0.9,
+            Limit::MinFlutter => bowshock_app_core::checks::FLUTTER_MIN_MARGIN,
+            Limit::MaxApogee => 1500.0,
+        }
+    }
+}
+
+/// Impulse-class band filter for motor optimization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ImpulseFilter {
+    #[default]
+    All,
+    AG,
+    HJ,
+    KL,
+    MPlus,
+}
+
+impl ImpulseFilter {
+    pub const ALL: [ImpulseFilter; 5] = [ImpulseFilter::All, ImpulseFilter::AG, ImpulseFilter::HJ, ImpulseFilter::KL, ImpulseFilter::MPlus];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ImpulseFilter::All => "All",
+            ImpulseFilter::AG => "A–G",
+            ImpulseFilter::HJ => "H–J",
+            ImpulseFilter::KL => "K–L",
+            ImpulseFilter::MPlus => "M+",
+        }
+    }
+
+    pub fn matches(self, class: char) -> bool {
+        let c = class.to_ascii_uppercase();
+        match self {
+            ImpulseFilter::All => true,
+            ImpulseFilter::AG => ('A'..='G').contains(&c),
+            ImpulseFilter::HJ => ('H'..='J').contains(&c),
+            ImpulseFilter::KL => ('K'..='L').contains(&c),
+            ImpulseFilter::MPlus => c >= 'M',
+        }
+    }
+}
+
+impl std::fmt::Display for ImpulseFilter {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.label())
+    }
+}
+
+/// Motors from `db` that physically fit `mount` (bore within 0.5 mm, else up to 2.5 mm clearance) and length within `mount.room()`.
+pub(super) fn mount_motors<'a>(db: &'a MotorDb, mount: &MotorMount) -> Vec<&'a Motor> {
+    let mut fits: Vec<&Motor> = db.fitting(mount.inner_diameter, Some(mount.room())).collect();
+    if fits.is_empty() {
+        fits = db
+            .motors
+            .iter()
+            .filter(|m| m.diameter <= mount.inner_diameter + 0.0005 && mount.inner_diameter - m.diameter <= 0.0025 && m.length <= mount.room() + 1e-9)
+            .collect();
+    }
+    fits.retain(|m| !m.points.is_empty() && m.total_impulse() > 0.0);
+    fits
+}
+
+/// Candidate motors fitting `mount` and passing `filter`, deduplicated by `(designation, manufacturer)` and sorted by total impulse.
+pub(super) fn fitting_motors(db: &MotorDb, mount: &MotorMount, filter: ImpulseFilter) -> Vec<MotorRef> {
+    let mut fits: Vec<&Motor> = mount_motors(db, mount).into_iter().filter(|m| filter.matches(m.impulse_class())).collect();
+    fits.sort_by(|a, b| {
+        a.total_impulse().total_cmp(&b.total_impulse()).then_with(|| a.discontinued().cmp(&b.discontinued())).then_with(|| a.designation.cmp(&b.designation))
+    });
+    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    fits.into_iter().filter(|m| seen.insert((m.designation.to_ascii_uppercase(), m.manufacturer.to_ascii_uppercase()))).map(from_model::motor_ref).collect()
+}
 
 #[derive(Debug, Clone)]
 pub(super) struct FlightChoice {
@@ -283,6 +477,7 @@ mod tests {
             motors: Arc::new(MotorDb::bundled()),
             spec,
             variables: vec![Variable { field: FieldRef::new(fins, Dim::Thickness), min: 0.0015, max: 0.0065, choices: thick_vals.clone() }],
+            motor_search: None,
             goal: Goal::MaxApogee,
             constraints: Constraints::default(),
             max_evaluations: 20,
@@ -317,5 +512,111 @@ mod tests {
 
         let v = Variable { field: FieldRef::new(tube, Dim::Diameter), min: 0.080, max: 0.090, choices: Vec::new() };
         assert!((v.resolve(0.3) - 0.083).abs() < 1e-12);
+    }
+
+    #[test]
+    fn motor_only_apply_updates_config_motor_in_one_undo_step() {
+        use crate::analyze::optimize_view::{End, Msg, State};
+        use bowshock_app_core::{document::Document, worker, Ctx};
+
+        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let before = rocket.clone();
+        let mount = bowshock_app_core::flight::first_mount_of(&rocket).unwrap();
+        let config = rocket.active_config_id();
+        let start_motor = rocket.configuration(config).unwrap().slot(mount.id).unwrap().motor.clone().unwrap();
+
+        let mut ctx = Ctx::new();
+        ctx.doc = Document::new(rocket);
+        let mut state = State::new();
+        state.evaluations = 25;
+        state.sync(&ctx);
+        for i in 0..state.variables.len() {
+            let _ = state.update(Msg::ToggleVariable(i, false), &mut ctx);
+        }
+        let _ = state.update(Msg::OptimizeMotor(true), &mut ctx);
+        let _ = state.update(Msg::ImpulseFilter(ImpulseFilter::HJ), &mut ctx);
+
+        let problem = state.prepare(&ctx).expect("motor-only problem prepares cleanly");
+        assert!(problem.variables.is_empty());
+        let ms = problem.motor_search.as_ref().expect("motor_search populated");
+        assert!(!ms.choices.is_empty(), "H–J fitting motors exist for 38 mm mount");
+        let serial = state.serial;
+        let (_task, stream) = worker::spawn_iter(serial, Vec::new(), |_, e: Event| e);
+        state.begin(&problem, stream);
+        let events = Mutex::new(Vec::new());
+        let end = optimize::run(&problem, &AtomicBool::new(false), &|e| events.lock().unwrap().push(e));
+        for e in events.into_inner().unwrap() {
+            state.event(serial, e, &mut ctx);
+        }
+        state.event(serial, end, &mut ctx);
+
+        let run = state.run.as_ref().unwrap();
+        assert!(matches!(run.end, Some(End::Done { .. })));
+        let best = run.best().unwrap();
+        let base = run.baseline().unwrap();
+        let best_motor = best.motor.as_ref().expect("best row carries winning motor");
+        assert!(best.metrics.unwrap().apogee > base.metrics.unwrap().apogee);
+        assert_ne!(best_motor.designation, start_motor.designation);
+
+        let sections = state.readout(&ctx);
+        let motor_row = sections.iter().flat_map(|s| &s.rows).find(|r| r.label == "Motor").expect("Motor diff row");
+        assert_eq!(motor_row.value, best_motor.designation);
+        assert_eq!(motor_row.share.as_deref(), Some(format!("{} →", start_motor.designation).as_str()));
+
+        let best_ref = best_motor.clone();
+        let _ = state.update(Msg::Apply, &mut ctx);
+        assert_eq!(ctx.doc.undo_label(), Some("Apply optimization"));
+        let applied = ctx.doc.rocket().configuration(config).unwrap().slot(mount.id).unwrap().motor.as_ref().unwrap();
+        assert_eq!(applied.designation, best_ref.designation);
+
+        assert_eq!(ctx.doc.undo().as_deref(), Some("Apply optimization"));
+        assert_eq!(ctx.doc.rocket(), &before, "one undo restores original motor and design");
+    }
+
+    #[test]
+    fn joint_motor_and_geometry_optimizes_both_and_filters_impulse_classes() {
+        use crate::analyze::optimize_view::{Msg, State};
+        use bowshock_app_core::{document::Document, worker, Ctx};
+
+        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let before = rocket.clone();
+        let mount = bowshock_app_core::flight::first_mount_of(&rocket).unwrap();
+        let db = MotorDb::bundled();
+        let hj = fitting_motors(&db, &mount, ImpulseFilter::HJ);
+        let ag = fitting_motors(&db, &mount, ImpulseFilter::AG);
+        let mplus = fitting_motors(&db, &mount, ImpulseFilter::MPlus);
+        assert!(!hj.is_empty() && mplus.is_empty(), "38 mm mount has H–J motors and no M+ motors");
+        assert!(hj.iter().all(|r| ImpulseFilter::HJ.matches(from_model::find_motor(&db, r).unwrap().impulse_class())));
+        assert!(ag.iter().all(|r| ImpulseFilter::AG.matches(from_model::find_motor(&db, r).unwrap().impulse_class())));
+
+        let mut ctx = Ctx::new();
+        ctx.doc = Document::new(rocket);
+        let mut state = State::new();
+        state.evaluations = 25;
+        state.sync(&ctx);
+        for i in 1..state.variables.len() {
+            let _ = state.update(Msg::ToggleVariable(i, false), &mut ctx);
+        }
+        let _ = state.update(Msg::OptimizeMotor(true), &mut ctx);
+        let _ = state.update(Msg::ImpulseFilter(ImpulseFilter::HJ), &mut ctx);
+        let problem = state.prepare(&ctx).unwrap();
+        assert_eq!(problem.variables.len(), 1);
+        assert!(problem.motor_search.is_some());
+        let serial = state.serial;
+        let (_task, stream) = worker::spawn_iter(serial, Vec::new(), |_, e: Event| e);
+        state.begin(&problem, stream);
+        let events = Mutex::new(Vec::new());
+        let end = optimize::run(&problem, &AtomicBool::new(false), &|e| events.lock().unwrap().push(e));
+        for e in events.into_inner().unwrap() {
+            state.event(serial, e, &mut ctx);
+        }
+        state.event(serial, end, &mut ctx);
+        let run = state.run.as_ref().unwrap();
+        assert!(run.rows.iter().any(|r| r.stage == optimize::Stage::Polish));
+        assert!(run.best().and_then(|b| b.motor.as_ref()).is_some());
+        let _ = state.update(Msg::Apply, &mut ctx);
+        assert_eq!(ctx.doc.undo_label(), Some("Apply optimization"));
+        assert_eq!(ctx.doc.undo().as_deref(), Some("Apply optimization"));
+        assert_eq!(ctx.doc.rocket(), &before);
     }
 }

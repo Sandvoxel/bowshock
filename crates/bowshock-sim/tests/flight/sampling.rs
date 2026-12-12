@@ -16,6 +16,7 @@ fn monte_carlo_is_reproducible_and_spreads() {
         canopy_cda: 0.1,
         deploy_altitude: 10.0,
         aero_model_form: 0.0,
+        cluster_ignition_jitter: 0.0,
     };
     let a = monte_carlo(&inp, 24, &sigma);
     let b = monte_carlo(&inp, 24, &sigma);

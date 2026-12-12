@@ -222,6 +222,7 @@ fn the_jet_effect_fades_with_the_thrust_and_the_exit_comes_from_the_aftmost_moto
             ejection_delay: None,
             tilt_lockout: None,
             lateral_r2: 0.0,
+            cluster: Vec::new(),
         }),
         separation: Timing::BURNOUT,
     };

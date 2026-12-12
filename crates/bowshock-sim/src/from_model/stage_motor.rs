@@ -7,7 +7,7 @@ use bowshock_model::{EventKind, MotorMount, MotorRef, PartId, Rocket, Stage, Sta
 use bowshock_motors::{Motor, MotorDb};
 
 use super::{find_motor, BridgeError};
-use crate::vehicle::{StageMotor, ThrustCurve, Timing, Trigger};
+use crate::vehicle::{ClusterTube, StageMotor, ThrustCurve, Timing, Trigger};
 
 pub(super) fn thrust_curve(m: &Motor) -> ThrustCurve {
     // The file's shape at the certified total impulse, from zero thrust at ignition (`Motor::flown_points`).
@@ -92,6 +92,7 @@ fn merged_motor(parts: &[Flown], ignition: Timing) -> Option<StageMotor> {
                 ejection_delay,
                 tilt_lockout: None,
                 lateral_r2: 0.0,
+                cluster: Vec::new(),
             });
         }
     }
@@ -122,6 +123,15 @@ fn merged_motor(parts: &[Flown], ignition: Timing) -> Option<StageMotor> {
         let area = f64::from(first.mount.tubes()) * curves[0].0.nozzle_exit_area();
         2.0 * (area / PI).sqrt()
     });
+    let cluster: Vec<ClusterTube> = if parts.len() == 1 && first.mount.pod.is_none() {
+        first
+            .mount
+            .cluster
+            .map(|c| c.offsets(first.mount.outer_diameter).into_iter().map(|(y, z)| ClusterTube { offset: [y, z], delay: 0.0 }).collect())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     Some(StageMotor {
         curve: ThrustCurve { points, propellant_mass, total_mass, length, diameter, nozzle_diameter },
         mount_aft_station: cg + 0.5 * length,
@@ -129,6 +139,7 @@ fn merged_motor(parts: &[Flown], ignition: Timing) -> Option<StageMotor> {
         ejection_delay,
         tilt_lockout: None,
         lateral_r2,
+        cluster,
     })
 }
 

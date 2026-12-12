@@ -10,7 +10,15 @@ pub(super) fn two_stage(ignition: Timing, separation: Timing) -> Vehicle {
         dry: MassProps { mass: 0.4, cg: 1.3, i_long: 0.01, i_rot: 0.0003 },
         fore_station: 1.10,
         aft_station: 1.50,
-        motor: Some(StageMotor { curve: h128(), mount_aft_station: 1.50, ignition: Timing::LAUNCH, ejection_delay: None, tilt_lockout: None, lateral_r2: 0.0 }),
+        motor: Some(StageMotor {
+            curve: h128(),
+            mount_aft_station: 1.50,
+            ignition: Timing::LAUNCH,
+            ejection_delay: None,
+            tilt_lockout: None,
+            lateral_r2: 0.0,
+            cluster: Vec::new(),
+        }),
         separation,
     };
     let mut sustainer = v.stages[0].clone();

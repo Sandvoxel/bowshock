@@ -4,12 +4,12 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use bowshock_model::{Dim, FieldRef, FlightId, PartId};
+use bowshock_model::{ConfigId, Dim, FieldRef, FlightId, MotorMount, MotorRef, PartId};
 use iced::Task;
 
-use super::optimize::{self, Constraints, Event, Goal, Metrics, ParetoAxis, Problem, Stage, Variable};
+use super::optimize::{self, Constraints, Event, Goal, Metrics, MotorSearch, ParetoAxis, Problem, Stage, Variable};
 use super::Message;
-use bowshock_app_core::flight::{prepare_rocket, Spec};
+use bowshock_app_core::flight::{first_mount_of, prepare_rocket, MotorChoice as FlightMotorChoice, Spec};
 use bowshock_app_core::refs::{dim_name, dim_quantity};
 use bowshock_app_core::worker;
 use bowshock_app_core::{Action, Ctx};
@@ -20,7 +20,8 @@ mod panels;
 mod picks;
 mod results;
 
-use picks::{default_row, eligible_dims, part_choices, stock_choices};
+use picks::{default_row, eligible_dims, fitting_motors, part_choices, stock_choices};
+pub use picks::{GoalKind, ImpulseFilter, Limit};
 use results::score_plot;
 
 /// Seconds between the worker's beats.
@@ -49,175 +50,29 @@ impl ChartMode {
 /// The messages of the Optimize screen.
 #[derive(Debug, Clone)]
 pub enum Msg {
-    /// The flight to fly.
     Flight(FlightId),
-    /// Add a variable row.
     AddVariable,
-    /// Remove a variable row.
     RemoveVariable(usize),
-    /// Check or uncheck variable `i`.
     ToggleVariable(usize, bool),
-    /// Variable `i` moves another part.
     Part(usize, PartId),
-    /// Variable `i` moves another dimension of its part.
     Dimension(usize, Dim),
-    /// The smallest value of variable `i` (SI).
     Min(usize, f64),
-    /// The largest value of variable `i` (SI).
     Max(usize, f64),
-    /// Restrict eligible dimensions to stock sizes.
     CommonSizes(bool),
-    /// The goal.
+    OptimizeMotor(bool),
+    ImpulseFilter(ImpulseFilter),
     Goal(GoalKind),
-    /// The target of a Target goal (SI: m or calibers).
     Target(f64),
-    /// A constraint on or off.
     Enable(Limit, bool),
-    /// A constraint's value (SI).
     Value(Limit, f64),
-    /// The evaluation budget.
     Evaluations(usize),
-    /// Select a candidate (by evaluation index) for preview in the right panel.
     Select(usize),
-    /// Return selection to the `#1 Best` candidate.
     SelectBest,
-    /// Switch the centre chart mode.
     Chart(ChartMode),
-    /// Start the search.
     Run,
-    /// Stop the search after the design in flight.
     Cancel,
-    /// Put the selected (or best) design in the document.
     Apply,
-    /// From the score plot.
     Plot(PlotMessage),
-}
-
-/// The goals as the pick list names them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GoalKind {
-    MaxApogee,
-    MinApogee,
-    TargetApogee,
-    MaxVelocity,
-    MinVelocity,
-    TargetMargin,
-    MinLanding,
-    MinMass,
-}
-
-impl GoalKind {
-    const ALL: [GoalKind; 8] = [
-        GoalKind::MaxApogee,
-        GoalKind::MinApogee,
-        GoalKind::TargetApogee,
-        GoalKind::MaxVelocity,
-        GoalKind::MinVelocity,
-        GoalKind::TargetMargin,
-        GoalKind::MinLanding,
-        GoalKind::MinMass,
-    ];
-
-    fn name(self) -> &'static str {
-        match self {
-            GoalKind::MaxApogee => "Maximize apogee",
-            GoalKind::MinApogee => "Minimize apogee",
-            GoalKind::TargetApogee => "Target apogee",
-            GoalKind::MaxVelocity => "Maximize max speed",
-            GoalKind::MinVelocity => "Minimize max speed",
-            GoalKind::TargetMargin => "Target static margin",
-            GoalKind::MinLanding => "Minimize landing distance",
-            GoalKind::MinMass => "Minimize mass",
-        }
-    }
-
-    /// The quantity of the goal's value, and the label it is shown under.
-    fn quantity(self) -> (Quantity, &'static str) {
-        match self {
-            GoalKind::MaxApogee | GoalKind::MinApogee | GoalKind::TargetApogee => (Quantity::Altitude, "Apogee"),
-            GoalKind::MaxVelocity | GoalKind::MinVelocity => (Quantity::Velocity, "Max speed"),
-            GoalKind::TargetMargin => (Quantity::Scalar, "Static margin"),
-            GoalKind::MinLanding => (Quantity::Altitude, "Landing distance"),
-            GoalKind::MinMass => (Quantity::Mass, "Liftoff mass"),
-        }
-    }
-
-    fn target(self) -> Option<(&'static str, Quantity)> {
-        match self {
-            GoalKind::TargetApogee => Some(("Apogee", Quantity::Altitude)),
-            GoalKind::TargetMargin => Some(("Margin", Quantity::Scalar)),
-            _ => None,
-        }
-    }
-}
-
-impl std::fmt::Display for GoalKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.name())
-    }
-}
-
-/// The constraints, in the order of [`State::limits`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Limit {
-    MinMargin,
-    MaxMargin,
-    MinRailExit,
-    MaxMach,
-    MinFlutter,
-    MaxApogee,
-}
-
-impl Limit {
-    const ALL: [Limit; 6] = [Limit::MinMargin, Limit::MinFlutter, Limit::MinRailExit, Limit::MaxMargin, Limit::MaxMach, Limit::MaxApogee];
-
-    fn name(self) -> &'static str {
-        match self {
-            Limit::MinMargin => "Min margin",
-            Limit::MaxMargin => "Max margin",
-            Limit::MinRailExit => "Min rail exit",
-            Limit::MaxMach => "Max Mach",
-            Limit::MinFlutter => "Min flutter",
-            Limit::MaxApogee => "Max apogee",
-        }
-    }
-
-    fn quantity(self) -> Quantity {
-        match self {
-            Limit::MinMargin | Limit::MaxMargin => Quantity::Calibers,
-            Limit::MinRailExit => Quantity::Velocity,
-            Limit::MaxApogee => Quantity::Altitude,
-            _ => Quantity::Scalar,
-        }
-    }
-    /// The value of this constraint's metric in a measured design.
-    fn measured(self, m: &Metrics) -> Option<f64> {
-        match self {
-            Limit::MinMargin | Limit::MaxMargin => Some(m.margin),
-            Limit::MinRailExit => Some(m.rail_exit),
-            Limit::MaxMach => Some(m.max_mach),
-            Limit::MinFlutter => m.flutter_margin,
-            Limit::MaxApogee => Some(m.apogee),
-        }
-    }
-
-    fn holds(self, measured: f64, limit: f64) -> bool {
-        match self {
-            Limit::MinMargin | Limit::MinRailExit | Limit::MinFlutter => measured >= limit,
-            Limit::MaxMargin | Limit::MaxMach | Limit::MaxApogee => measured <= limit,
-        }
-    }
-
-    fn default_value(self) -> f64 {
-        match self {
-            Limit::MinMargin => 1.0,
-            Limit::MaxMargin => 3.0,
-            Limit::MinRailExit => 15.0,
-            Limit::MaxMach => 0.9,
-            Limit::MinFlutter => bowshock_app_core::checks::FLUTTER_MIN_MARGIN,
-            Limit::MaxApogee => 1500.0,
-        }
-    }
 }
 
 /// One variable row.
@@ -236,6 +91,7 @@ pub struct Evaluation {
     pub index: usize,
     pub stage: Stage,
     pub values: Vec<f64>,
+    pub motor: Option<MotorRef>,
     pub goal: f64,
     pub score: f64,
     pub feasible: bool,
@@ -245,7 +101,7 @@ pub struct Evaluation {
 /// How a run ended.
 #[derive(Debug, Clone, PartialEq)]
 pub enum End {
-    Done { best: Vec<f64>, reason: &'static str },
+    Done { best: Vec<f64>, best_motor: Option<MotorRef>, reason: &'static str },
     Failed(String),
 }
 
@@ -253,16 +109,15 @@ pub enum End {
 pub struct Run {
     stream: worker::StreamHandle,
     variables: Vec<Variable>,
-    /// The variables' names and quantities, as the table heads them.
     names: Vec<(String, Quantity)>,
+    pub motor_target: Option<(ConfigId, PartId)>,
+    pub base_motor: Option<String>,
     goal_kind: GoalKind,
     goal: Goal,
     constraints: Constraints,
     budget: usize,
-    /// The variables' values when the run began.
     base: Vec<f64>,
     pub rows: Vec<Evaluation>,
-    /// Candidate currently selected for preview (`None` follows `#1 Best`).
     pub selected: Option<usize>,
     started: Instant,
     elapsed: f64,
@@ -319,6 +174,11 @@ impl Run {
     pub fn stage(&self) -> Option<Stage> {
         self.rows.last().map(|r| r.stage)
     }
+
+    /// Whether this run searches motors.
+    pub fn has_motor(&self) -> bool {
+        self.motor_target.is_some() || self.rows.iter().any(|r| r.motor.is_some())
+    }
 }
 
 /// The Optimize screen's state.
@@ -326,6 +186,8 @@ pub struct State {
     flight: Option<FlightId>,
     pub variables: Vec<VarRow>,
     pub common_sizes: bool,
+    pub optimize_motor: bool,
+    pub impulse_filter: ImpulseFilter,
     goal: GoalKind,
     target_apogee: f64,
     target_margin: f64,
@@ -335,9 +197,7 @@ pub struct State {
     pub run: Option<Run>,
     pub serial: u64,
     seeded: bool,
-    /// Whether the chosen flight can fly (for the document revision and flight it was checked at).
-    flight_check: Option<(u64, Option<FlightId>, Result<(), String>)>,
-    /// Why Run is not possible, as of the last message.
+    flight_check: Option<(u64, Option<FlightId>, bool, ImpulseFilter, Result<(), String>)>,
     blocked: Option<String>,
     plot: PlotState,
     pub group: Option<PlotGroup>,
@@ -356,6 +216,8 @@ impl State {
             flight: None,
             variables: Vec::new(),
             common_sizes: false,
+            optimize_motor: false,
+            impulse_filter: ImpulseFilter::All,
             goal: GoalKind::MaxApogee,
             target_apogee: 1000.0,
             target_margin: 1.5,
@@ -406,14 +268,37 @@ impl State {
             let selected = ctx.selected_flight.filter(|id| rocket.flights().iter().any(|d| d.id == *id));
             self.flight = selected.or_else(|| rocket.flights().first().map(|f| f.id));
         }
-        let stamp = (ctx.doc.revision(), self.flight);
-        if self.flight_check.as_ref().map(|c| (c.0, c.1)) != Some(stamp) {
-            let check = self
-                .spec(ctx)
-                .ok_or_else(|| "The document has no flight".to_string())
-                .and_then(|spec| prepare_rocket(rocket.clone(), ctx.physics.motors(), &spec).map(|_| ()));
-            self.flight_check = Some((stamp.0, stamp.1, check));
+        let stamp = (ctx.doc.revision(), self.flight, self.optimize_motor, self.impulse_filter);
+        if self.flight_check.as_ref().map(|c| (c.0, c.1, c.2, c.3)) != Some(stamp) {
+            let check = self.check_flight(ctx);
+            self.flight_check = Some((stamp.0, stamp.1, stamp.2, stamp.3, check));
         }
+    }
+
+    fn check_flight(&self, ctx: &Ctx) -> Result<(), String> {
+        let mut spec = self.spec(ctx).ok_or_else(|| "The document has no flight".to_string())?;
+        let mut rocket = ctx.doc.rocket().clone();
+        if self.optimize_motor {
+            let (config, _mount, choices) = self.motor_candidates(ctx).ok_or_else(|| "The rocket has no motor mount".to_string())?;
+            let first = choices.first().ok_or_else(|| "No fitting motors in the selected class".to_string())?;
+            let mount = first_mount_of(&rocket).unwrap().id;
+            rocket.select_configuration(config);
+            let _ = rocket.set_motor(config, mount, Some(first.clone()));
+            spec.motor = FlightMotorChoice::Config(config);
+        }
+        prepare_rocket(rocket, ctx.physics.motors(), &spec).map(|_| ())
+    }
+
+    /// Primary mount, target configuration, and fitting candidate motors for the current flight and impulse filter.
+    pub(super) fn motor_candidates(&self, ctx: &Ctx) -> Option<(ConfigId, MotorMount, Vec<MotorRef>)> {
+        let rocket = ctx.doc.rocket();
+        let mount = first_mount_of(rocket)?;
+        let config = match self.spec(ctx).map(|s| s.motor) {
+            Some(FlightMotorChoice::Config(id)) if rocket.configuration(id).is_some() => id,
+            _ => rocket.active_config_id(),
+        };
+        let choices = fitting_motors(ctx.physics.motors(), &mount, self.impulse_filter);
+        Some((config, mount, choices))
     }
 
     fn spec(&self, ctx: &Ctx) -> Option<Spec> {
@@ -465,8 +350,8 @@ impl State {
             return Some("A search is running".to_string());
         }
         let active: Vec<&VarRow> = self.variables.iter().filter(|v| v.enabled).collect();
-        if active.is_empty() {
-            return Some("Enable at least one variable".to_string());
+        if active.is_empty() && !self.optimize_motor {
+            return Some("Enable at least one variable or Optimize motor".to_string());
         }
         if active.len() > optimize::MAX_VARIABLES {
             return Some(format!("At most {} active variables", optimize::MAX_VARIABLES));
@@ -480,7 +365,7 @@ impl State {
             }
         }
         match &self.flight_check {
-            Some((_, _, Err(e))) => Some(e.clone()),
+            Some((_, _, _, _, Err(e))) => Some(e.clone()),
             _ => None,
         }
     }
@@ -493,8 +378,15 @@ impl State {
         }
         let spec = self.spec(ctx).ok_or("The document has no flight")?;
         let rocket = ctx.doc.rocket().clone();
+        let motor_search = if self.optimize_motor {
+            let (config, mount, choices) = self.motor_candidates(ctx).ok_or("The rocket has no motor mount")?;
+            Some(MotorSearch { config, mount: mount.id, choices })
+        } else {
+            None
+        };
         let problem = Problem {
             variables: self.variables_list(&rocket),
+            motor_search,
             goal: self.goal(),
             constraints: self.constraints(),
             max_evaluations: self.evaluations,
@@ -519,10 +411,17 @@ impl State {
                 (format!("{part} · {}", dim_name(&problem.rocket, v.part, v.dim)), dim_quantity(v.dim))
             })
             .collect();
+        let motor_target = problem.motor_search.as_ref().map(|ms| (ms.config, ms.mount));
+        let base_motor = problem.motor_search.as_ref().and_then(|ms| match &problem.spec.motor {
+            FlightMotorChoice::Motor(m) => Some(m.designation.clone()),
+            _ => problem.rocket.configuration(ms.config).and_then(|c| c.slot(ms.mount)).and_then(|s| s.motor.as_ref()).map(|m| m.designation.clone()),
+        });
         self.run = Some(Run {
             stream,
             variables: problem.variables.clone(),
             names,
+            motor_target,
+            base_motor,
             goal_kind: self.goal,
             goal: problem.goal,
             constraints: problem.constraints,
@@ -609,6 +508,14 @@ impl State {
                 }
             }
             Msg::CommonSizes(on) => self.common_sizes = on,
+            Msg::OptimizeMotor(on) => {
+                self.optimize_motor = on;
+                self.flight_check = None;
+            }
+            Msg::ImpulseFilter(f) => {
+                self.impulse_filter = f;
+                self.flight_check = None;
+            }
             Msg::Goal(g) => self.goal = g,
             Msg::Target(x) => {
                 if self.goal == GoalKind::TargetApogee {
@@ -654,26 +561,34 @@ impl State {
         Task::none()
     }
 
-    /// Apply was pressed: every variable takes the selected (or best) candidate's value, as one undo step.
+    /// Apply was pressed: selected (or best) geometry and motor are written in one undo step.
     fn apply(&mut self, ctx: &mut Ctx) {
         let Some(run) = &self.run else { return };
-        let chosen = run.selected_row().map(|r| (r.values.clone(), run.is_best_selected(), r.index)).or_else(|| match &run.end {
-            Some(End::Done { best, .. }) => Some((best.clone(), true, 0)),
+        let chosen = run.selected_row().map(|r| (r.values.clone(), r.motor.clone(), run.is_best_selected(), r.index)).or_else(|| match &run.end {
+            Some(End::Done { best, best_motor, .. }) => Some((best.clone(), best_motor.clone(), true, 0)),
             _ => None,
         });
-        let Some((values, is_best, idx)) = chosen else { return };
+        let Some((values, motor, is_best, idx)) = chosen else { return };
         let variables = run.variables.clone();
+        let motor_target = run.motor_target;
+        let fallback_delay = motor.as_ref().and_then(|mref| {
+            bowshock_sim::from_model::find_motor(ctx.physics.motors(), mref)
+                .and_then(|m| m.delays.iter().copied().fold(None::<f64>, |a, d| Some(a.map_or(d, |x| x.max(d)))))
+        });
         ctx.doc.edit("Apply optimization", |r| {
             for (v, &x) in variables.iter().zip(&values) {
                 r.set_dim(v.field.part, v.field.dim, x);
             }
+            if let (Some((config, mount)), Some(mref)) = (motor_target, motor) {
+                let was_empty = r.configuration(config).and_then(|c| c.slot(mount)).is_none_or(|s| s.motor.is_none() && s.delay == 0.0);
+                let _ = r.set_motor(config, mount, Some(mref));
+                if was_empty {
+                    let _ = r.set_motor_delay(config, mount, fallback_delay.unwrap_or(f64::INFINITY));
+                }
+            }
             r.apply_formulas();
         });
-        if is_best {
-            ctx.notify("Applied the best design");
-        } else {
-            ctx.notify(format!("Applied design #{}", idx + 1));
-        }
+        ctx.notify(if is_best { "Applied the best design".to_string() } else { format!("Applied design #{}", idx + 1) });
     }
 
     /// Whether Apply can currently write a design to the document.
@@ -686,17 +601,17 @@ impl State {
         let Some(run) = self.run.as_mut().filter(|r| r.stream.serial() == serial) else { return };
         match event {
             Event::Tick => {}
-            Event::Evaluated { index, stage, values, goal, score, feasible, metrics } => {
-                run.rows.push(Evaluation { index, stage, values, goal, score, feasible, metrics });
+            Event::Evaluated { index, stage, values, motor, goal, score, feasible, metrics } => {
+                run.rows.push(Evaluation { index, stage, values, motor, goal, score, feasible, metrics });
                 run.rows.sort_by_key(|r| r.index);
                 self.group = Some(score_plot(run));
                 if let Some(g) = &self.group {
                     self.plot.set_full(g.x_extent());
                 }
             }
-            Event::Done { best, reason } => {
+            Event::Done { best, best_motor, reason } => {
                 run.elapsed = run.started.elapsed().as_secs_f64();
-                run.end = Some(End::Done { best, reason });
+                run.end = Some(End::Done { best, best_motor, reason });
                 run.stream.abort();
                 ctx.notify(format!("Optimization finished: {reason}"));
             }
@@ -746,6 +661,7 @@ mod tests {
             index,
             stage,
             values: vec![0.05 + index as f64 * 0.01],
+            motor: None,
             goal: apogee,
             score: if feasible { -apogee } else { 1e5 - apogee },
             feasible,
@@ -759,6 +675,8 @@ mod tests {
             stream,
             variables: Vec::new(),
             names: vec![("Fin · Span".into(), Quantity::Length)],
+            motor_target: None,
+            base_motor: None,
             goal_kind: GoalKind::MaxApogee,
             goal: Goal::MaxApogee,
             constraints: Constraints::default(),
@@ -768,7 +686,7 @@ mod tests {
             selected: None,
             started: Instant::now(),
             elapsed: 1.0,
-            end: Some(End::Done { best: vec![0.07], reason: "converged" }),
+            end: Some(End::Done { best: vec![0.07], best_motor: None, reason: "converged" }),
             cancelling: false,
         }
     }

@@ -429,6 +429,15 @@ pub const NOZZLE_EXIT_MACH: f64 = 2.5;
 /// of a 75 mm case, 0.56 of a 54 mm one, 0.64 of a 98 mm one).
 pub const NOZZLE_EXIT_FRACTION: (f64, f64) = (0.5, 0.8);
 
+/// One tube of a clustered motor mount: transverse body-frame offset and ignition delay relative to stage ignition.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ClusterTube {
+    /// Transverse offset `[y, z]` from the vehicle axis in the body frame (m; +x along the nose).
+    pub offset: [f64; 2],
+    /// Ignition delay after the stage's ignition time (s); `0.0` lights with the stage, `f64::INFINITY` fails to ignite.
+    pub delay: f64,
+}
+
 /// Motor installed in a stage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StageMotor {
@@ -446,12 +455,19 @@ pub struct StageMotor {
     /// Mean squared distance of the motor's mass from the stage axis (m^2): 0 for a lone motor on the axis, else the mean of the tubes' squared offsets;
     /// the parallel-axis terms are `m r^2` about the long axis and `m r^2 / 2` about a transverse one.
     pub lateral_r2: f64,
+    /// Per-tube offsets and ignition delays for a clustered mount; empty for a lone motor.
+    pub cluster: Vec<ClusterTube>,
 }
 
 impl StageMotor {
     /// Station of the motor CG from the tip (m).
     pub fn cg_station(&self) -> f64 {
         self.mount_aft_station - self.curve.cg()
+    }
+
+    /// Whether any cluster tube has a non-zero ignition delay (including `f64::INFINITY` for a failed ignition).
+    pub fn is_staggered(&self) -> bool {
+        !self.cluster.is_empty() && self.cluster.iter().any(|t| t.delay != 0.0)
     }
 }
 

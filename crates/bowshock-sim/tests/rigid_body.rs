@@ -74,6 +74,7 @@ fn rocket(dry_cg: f64, cant: f64) -> Vehicle {
                 ejection_delay: Some(9.0),
                 tilt_lockout: None,
                 lateral_r2: 0.0,
+                cluster: Vec::new(),
             }),
             separation: Timing::BURNOUT,
         }],

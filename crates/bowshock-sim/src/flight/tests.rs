@@ -71,6 +71,7 @@ fn vehicle() -> Vehicle {
                 ejection_delay: None,
                 tilt_lockout: None,
                 lateral_r2: 0.0,
+                cluster: Vec::new(),
             }),
             separation: Timing::BURNOUT,
         }],

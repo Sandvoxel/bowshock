@@ -257,6 +257,9 @@ pub struct Dispersion {
     /// The model-form uncertainty of the aerodynamics: 0 is off, 1 draws (once per flight, own stream) smooth Mach functions of zero-lift drag, normal-force
     /// slope and CP ([`AeroUncertainty`]); other values scale it. When on, this draw replaces the `cd_scale` draw, which stays at its nominal 1.
     pub aero_model_form: f64,
+    /// One-sigma per-tube ignition delay jitter (s) for clustered motors: draws `|N(0, sigma)|` per tube with the earliest tube
+    /// anchored at 0 so liftoff time is unchanged. 0 is simultaneous ignition.
+    pub cluster_ignition_jitter: f64,
 }
 
 /// Outcome of one dispersed flight.
@@ -327,6 +330,9 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
     let mut aero_rng = Rng::new(base.seed ^ 0xAE20_F0F0_0000_0002);
     // Wind GP draws come from their own stream so toggling wind dispersion or level count does not shift motor/mass/canopy draws.
     let mut wind_rng = Rng::new(base.seed ^ 0x5749_4E44_0000_0003);
+    // Cluster ignition jitter draws come from their own stream so toggling it does not shift any other dispersion draw.
+    let mut cluster_rng = Rng::new(base.seed ^ 0xC105_7E20_0000_0004);
+    let jitter_clusters = sigma.cluster_ignition_jitter > 0.0 && input.vehicle.stages.iter().any(|s| s.motor.as_ref().is_some_and(|m| m.cluster.len() >= 2));
     let perturb_winds = sigma.wind_speed > 0.0 || sigma.wind_dir > 0.0;
     let wind_gp = perturb_winds.then(|| {
         if base.wind_levels.is_empty() {
@@ -338,7 +344,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
             WindProfileGp::new(&altitudes, WIND_CORRELATION_LENGTH)
         }
     });
-    let cases: Vec<(Launch, Tweaks<'static>, Vec<RecoveryDevice>, Option<AeroDraw>)> = (0..runs)
+    let cases: Vec<(Launch, Tweaks<'static>, Vec<RecoveryDevice>, Option<AeroDraw>, Vec<Vec<f64>>)> = (0..runs)
         .map(|i| {
             let tx = nominal_tilt[0] + sigma.launch_angle * rng.normal();
             let ty = nominal_tilt[1] + sigma.launch_angle * rng.normal();
@@ -399,7 +405,29 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                     d
                 })
                 .collect();
-            (launch, tw, recovery, draw)
+            let cluster_delays = if jitter_clusters {
+                input
+                    .vehicle
+                    .stages
+                    .iter()
+                    .map(|s| {
+                        let Some(mo) = s.motor.as_ref().filter(|m| m.cluster.len() >= 2) else {
+                            return Vec::new();
+                        };
+                        let raw: Vec<f64> = mo
+                            .cluster
+                            .iter()
+                            .map(|t| if t.delay.is_finite() { (sigma.cluster_ignition_jitter * cluster_rng.normal()).abs() } else { f64::INFINITY })
+                            .collect();
+                        let min_raw = raw.iter().copied().filter(|d| d.is_finite()).fold(f64::INFINITY, f64::min);
+                        let anchor = if min_raw.is_finite() { min_raw } else { 0.0 };
+                        mo.cluster.iter().zip(raw).map(|(t, r)| if t.delay.is_finite() { t.delay + (r - anchor) } else { t.delay }).collect()
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            (launch, tw, recovery, draw, cluster_delays)
         })
         .collect();
 
@@ -415,8 +443,17 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
                     let (mut done, mut varied) = (Vec::new(), input.clone());
                     loop {
                         let i = next.fetch_add(1, Ordering::Relaxed);
-                        let Some((launch, tw, recovery, draw)) = cases.get(i) else { break };
+                        let Some((launch, tw, recovery, draw, cluster_delays)) = cases.get(i) else { break };
                         varied.recovery.clone_from(recovery);
+                        if !cluster_delays.is_empty() {
+                            for (stage, delays) in varied.vehicle.stages.iter_mut().zip(cluster_delays) {
+                                if let Some(mo) = &mut stage.motor {
+                                    for (tube, &delay) in mo.cluster.iter_mut().zip(delays) {
+                                        tube.delay = delay;
+                                    }
+                                }
+                            }
+                        }
                         let r = run_with_bodies(&varied, launch, Tweaks { aero: draw.as_ref(), ..*tw }, aeros);
                         done.push((
                             i,
@@ -627,5 +664,55 @@ mod tests {
         let d = dup.draw(&mut rng, 1.5);
         assert!(d.iter().all(|v| v.is_finite()));
         assert!((d[0] - d[1]).abs() < 1e-12);
+    }
+
+    #[test]
+    fn cluster_ignition_jitter_spreads_landing_and_apogee_reproducibly() {
+        let mut v = simple();
+        let r = 0.025;
+        let cluster: Vec<ClusterTube> = (0..3)
+            .map(|k| {
+                let a = std::f64::consts::TAU * k as f64 / 3.0;
+                ClusterTube { offset: [r * a.cos(), r * a.sin()], delay: 0.0 }
+            })
+            .collect();
+        v.stages.push(StageMass {
+            dry: MassProps { mass: 0.8, cg: 0.45, i_long: 0.06, i_rot: 0.001 },
+            fore_station: 0.0,
+            aft_station: 0.8,
+            motor: Some(StageMotor {
+                curve: ThrustCurve {
+                    points: vec![(0.0, 0.0), (0.04, 180.0), (0.9, 180.0), (0.95, 0.0)],
+                    propellant_mass: 0.15,
+                    total_mass: 0.36,
+                    length: 0.18,
+                    diameter: 0.029,
+                    nozzle_diameter: None,
+                },
+                mount_aft_station: 0.8,
+                ignition: Timing::LAUNCH,
+                ejection_delay: None,
+                tilt_lockout: None,
+                lateral_r2: r * r,
+                cluster,
+            }),
+            separation: Timing::BURNOUT,
+        });
+        let launch = Launch { rail_length: 0.5, ..Launch::default() };
+        let input = SimInput::new(v.clone(), launch.clone(), vec![]);
+        let zero = monte_carlo(&input, 8, &Dispersion::default());
+        assert!(zero.runs.windows(2).all(|w| w[0] == w[1]));
+        assert!(zero.stats.apogee_std < 1e-12 && zero.stats.ellipse_major < 1e-12);
+
+        let sigma = Dispersion { cluster_ignition_jitter: 0.08, ..Dispersion::default() };
+        let a = monte_carlo(&input, 16, &sigma);
+        let b = monte_carlo(&input, 16, &sigma);
+        assert_eq!(a, b);
+        assert!(a.stats.apogee_std > 0.1 && a.stats.ellipse_major > 0.5, "{:?}", a.stats);
+
+        // Non-clustered vehicle is unaffected by cluster_ignition_jitter.
+        v.stages[0].motor.as_mut().unwrap().cluster.clear();
+        let single = SimInput::new(v, launch, vec![]);
+        assert_eq!(monte_carlo(&single, 4, &sigma), monte_carlo(&single, 4, &Dispersion::default()));
     }
 }

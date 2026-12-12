@@ -220,6 +220,7 @@ pub fn dispersion() -> Dispersion {
         canopy_cda: bowshock_sim::CANOPY_CDA_SIGMA,
         deploy_altitude: 10.0,
         aero_model_form: 1.0,
+        cluster_ignition_jitter: 0.0,
     }
 }
 

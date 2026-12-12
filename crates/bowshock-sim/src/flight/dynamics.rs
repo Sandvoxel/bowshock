@@ -40,30 +40,58 @@ impl Ctx<'_> {
                 let tau = self.sched.ignition[k].map_or(-1.0, |ign| t - ign);
                 let c = &mo.curve;
                 let burn = &self.burns[k];
-                let mm = burn.mass(c, tau);
-                left += (mm - (c.total_mass - c.propellant_mass)).max(0.0);
                 let xm = mo.cg_station();
-                m += mm;
-                mx += mm * xm;
-                mx2 += mm * xm * xm;
                 let (r, l) = (0.5 * c.diameter, c.length);
-                let casing = (c.total_mass - c.propellant_mass).max(0.0);
-                let propellant = (mm - casing).max(0.0);
-                i_long += casing * (0.5 * r * r + l * l / 12.0) + propellant * (0.25 * r * r + l * l / 12.0) + mm * mo.lateral_r2 / 2.0;
-                i_rot += casing * r * r + 0.5 * propellant * r * r + mm * mo.lateral_r2;
-                let raw = c.thrust(tau);
-                if raw * self.tw.thrust > 0.0 {
-                    burning = true;
-                    thrust += raw * self.tw.thrust;
-                }
                 let impulse = burn.total;
-                if raw > 0.0 && impulse > 0.0 {
-                    // Propellant burns in proportion to the impulse delivered (see `ThrustCurve::mass`).
-                    let mdot = c.propellant_mass * raw / impulse;
-                    let xe = mo.mount_aft_station;
-                    d0 += mdot;
-                    d1 += mdot * xe;
-                    d2 += mdot * xe * xe;
+                let xe = mo.mount_aft_station;
+                if mo.is_staggered() {
+                    let inv_n = 1.0 / mo.cluster.len() as f64;
+                    let casing_j = ((c.total_mass - c.propellant_mass) * inv_n).max(0.0);
+                    for tube in &mo.cluster {
+                        let tau_j = if self.sched.ignition[k].is_some() && tube.delay.is_finite() { tau - tube.delay.max(0.0) } else { -1.0 };
+                        let mm_j = burn.mass(c, tau_j) * inv_n;
+                        let prop_j = (mm_j - casing_j).max(0.0);
+                        left += prop_j;
+                        m += mm_j;
+                        mx += mm_j * xm;
+                        mx2 += mm_j * xm * xm;
+                        let r2_j = tube.offset[0] * tube.offset[0] + tube.offset[1] * tube.offset[1];
+                        i_long += casing_j * (0.5 * r * r + l * l / 12.0) + prop_j * (0.25 * r * r + l * l / 12.0) + mm_j * r2_j / 2.0;
+                        i_rot += casing_j * r * r + 0.5 * prop_j * r * r + mm_j * r2_j;
+                        let raw_j = c.thrust(tau_j) * inv_n;
+                        if raw_j * self.tw.thrust > 0.0 {
+                            burning = true;
+                            thrust += raw_j * self.tw.thrust;
+                        }
+                        if raw_j > 0.0 && impulse > 0.0 {
+                            let mdot = c.propellant_mass * raw_j / impulse;
+                            d0 += mdot;
+                            d1 += mdot * xe;
+                            d2 += mdot * xe * xe;
+                        }
+                    }
+                } else {
+                    let mm = burn.mass(c, tau);
+                    left += (mm - (c.total_mass - c.propellant_mass)).max(0.0);
+                    m += mm;
+                    mx += mm * xm;
+                    mx2 += mm * xm * xm;
+                    let casing = (c.total_mass - c.propellant_mass).max(0.0);
+                    let propellant = (mm - casing).max(0.0);
+                    i_long += casing * (0.5 * r * r + l * l / 12.0) + propellant * (0.25 * r * r + l * l / 12.0) + mm * mo.lateral_r2 / 2.0;
+                    i_rot += casing * r * r + 0.5 * propellant * r * r + mm * mo.lateral_r2;
+                    let raw = c.thrust(tau);
+                    if raw * self.tw.thrust > 0.0 {
+                        burning = true;
+                        thrust += raw * self.tw.thrust;
+                    }
+                    if raw > 0.0 && impulse > 0.0 {
+                        // Propellant burns in proportion to the impulse delivered (see `ThrustCurve::mass`).
+                        let mdot = c.propellant_mass * raw / impulse;
+                        d0 += mdot;
+                        d1 += mdot * xe;
+                        d2 += mdot * xe * xe;
+                    }
                 }
             }
         }
@@ -107,11 +135,45 @@ impl Ctx<'_> {
         for (k, st) in self.input.vehicle.stages.iter().enumerate().skip(nsep) {
             let Some(mo) = &st.motor else { continue };
             let Some(ign) = self.sched.ignition[k] else { continue };
-            if mo.curve.thrust(t - ign) * self.tw.thrust > 0.0 {
+            if mo.is_staggered() {
+                let inv_n = 1.0 / mo.cluster.len() as f64;
+                let p_tube = mo.curve.pressure_thrust(ambient) * inv_n;
+                for tube in &mo.cluster {
+                    if tube.delay.is_finite() && mo.curve.thrust(t - ign - tube.delay.max(0.0)) * self.tw.thrust > 0.0 {
+                        extra += p_tube;
+                    }
+                }
+            } else if mo.curve.thrust(t - ign) * self.tw.thrust > 0.0 {
                 extra += mo.curve.pressure_thrust(ambient);
             }
         }
         extra
+    }
+
+    /// Body-frame pitch/yaw torque `[my, mz]` (N m) from off-axis thrust of staggered cluster tubes: `r_k × (F_k, 0, 0) = (0, z_k F_k, -y_k F_k)`.
+    pub(super) fn cluster_thrust_torque(&self, t: f64, nsep: usize, ambient: f64) -> [f64; 2] {
+        let (mut my, mut mz) = (0.0, 0.0);
+        for (k, st) in self.input.vehicle.stages.iter().enumerate().skip(nsep) {
+            let Some(mo) = &st.motor else { continue };
+            if !mo.is_staggered() {
+                continue;
+            }
+            let Some(ign) = self.sched.ignition[k] else { continue };
+            let inv_n = 1.0 / mo.cluster.len() as f64;
+            let p_tube = mo.curve.pressure_thrust(ambient) * inv_n;
+            for tube in &mo.cluster {
+                if !tube.delay.is_finite() {
+                    continue;
+                }
+                let raw_j = mo.curve.thrust(t - ign - tube.delay.max(0.0)) * inv_n * self.tw.thrust;
+                if raw_j > 0.0 {
+                    let f_j = (raw_j + p_tube).max(0.0);
+                    my += tube.offset[1] * f_j;
+                    mz -= tube.offset[0] * f_j;
+                }
+            }
+        }
+        [my, mz]
     }
 
     /// Equations of motion at `(t, st)`.
@@ -133,7 +195,12 @@ impl Ctx<'_> {
             re_per_m: s * air.density / air.viscosity,
             g: self.g_surface * (6_371_000.0 / (6_371_000.0 + st.pos[2].max(0.0) + self.launch.site_altitude)).powi(2),
         };
-        let mut d = if mode == Mode::Rigid { self.rigid_eval(st, &flow, nsep) } else { self.point_eval(t, st, &flow, nsep, mode == Mode::Rail, chutes, body) };
+        let mut d = if mode == Mode::Rigid {
+            let torque = self.cluster_thrust_torque(t, nsep, air.pressure);
+            self.rigid_eval(st, &flow, nsep, torque)
+        } else {
+            self.point_eval(t, st, &flow, nsep, mode == Mode::Rail, chutes, body)
+        };
         // The rotating Earth (WGS 84, NIMA TR8350.2): the Coriolis acceleration in the local east-north-up frame, off the rail.
         if mode != Mode::Rail {
             let c = self.coriolis(st.vel);
@@ -243,7 +310,7 @@ impl Ctx<'_> {
 
     /// Rigid body: forces and moments in the body frame (x along the nose); tail first (`alpha > pi/2`) uses the mirror angle `pi - alpha`.
     /// The moment is the normal force times the lever arm `x_cg - x_cp`, stabilising when the CP is aft of the CG.
-    pub(super) fn rigid_eval(&self, st: &State, f: &Flow, nsep: usize) -> Diag {
+    pub(super) fn rigid_eval(&self, st: &State, f: &Flow, nsep: usize, thrust_torque: [f64; 2]) -> Diag {
         let aero = &self.aeros[nsep.min(self.aeros.len() - 1)];
         let (p, s) = (&f.p, f.s);
         let vb = rotate_inv(st.q, f.rel);
@@ -297,7 +364,12 @@ impl Ctx<'_> {
         let roll = if st.w[0] == 0.0 && !aero.can_roll() { RollAero::default() } else { aero.roll(f.mach) };
         // Roll moment about the nose direction (right-handed, so clockwise seen from behind, the way a fin's angle increases).
         let roll_moment = if s > 1e-9 { q * (roll.forcing + roll.damping * st.w[0] / s) } else { 0.0 };
-        let (mx, my, mz) = (roll_moment, -arm * fz - damp * st.w[1], arm * fy - damp * st.w[2]);
+        let (mut my, mut mz) = (-arm * fz - damp * st.w[1], arm * fy - damp * st.w[2]);
+        if thrust_torque[0] != 0.0 || thrust_torque[1] != 0.0 {
+            my += thrust_torque[0];
+            mz += thrust_torque[1];
+        }
+        let mx = roll_moment;
 
         // Euler's equations of an axisymmetric body (I_y = I_z = i_long, I_x = i_rot).
         let (i, ix) = (p.i_long, p.i_rot);
@@ -335,5 +407,137 @@ impl Ctx<'_> {
             pitch_freq,
             q: st.q,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flight::{build_aeros, simulate, Launch, SimInput, Tweaks};
+    use crate::staging::Timeline;
+    use crate::vehicle::{
+        BodyKind, BodySegment, ClusterTube, FinCrossSection, FinPlanform, FinSet, MassProps, NoseShape, StageMass, StageMotor, ThrustCurve, Timing, Vehicle,
+        CURVE_PRESSURE,
+    };
+
+    fn cluster_vehicle(cluster: Vec<ClusterTube>, lateral_r2: f64) -> Vehicle {
+        let r = 0.05;
+        Vehicle {
+            reference_diameter: 2.0 * r,
+            body: vec![
+                BodySegment {
+                    station: 0.0,
+                    length: 0.25,
+                    fore_radius: 0.0,
+                    aft_radius: r,
+                    kind: BodyKind::Nose(NoseShape::TangentOgive),
+                    tip_radius: 0.0,
+                    roughness: 0.0,
+                    aft_bore_radius: 0.0,
+                },
+                BodySegment {
+                    station: 0.25,
+                    length: 0.85,
+                    fore_radius: r,
+                    aft_radius: r,
+                    kind: BodyKind::Tube,
+                    tip_radius: 0.0,
+                    roughness: 0.0,
+                    aft_bore_radius: 0.0,
+                },
+            ],
+            tube_fins: vec![],
+            fin_sets: vec![FinSet {
+                count: 4,
+                station: 0.90,
+                body_radius: r,
+                root_chord: 0.16,
+                tip_chord: 0.08,
+                span: 0.09,
+                sweep: 0.08,
+                thickness: 0.003,
+                cross_section: FinCrossSection::Square,
+                cant: 0.0,
+                roughness: 0.0,
+                planform: FinPlanform::Trapezoidal,
+                angles: Vec::new(),
+                parent: 0,
+                bodies: 1,
+                mid_chord_cos: None,
+                root_extent: None,
+                le_radius: 0.0,
+            }],
+            protuberances: vec![],
+            stages: vec![StageMass {
+                dry: MassProps { mass: 1.0, cg: 0.55, i_long: 0.12, i_rot: 0.002 },
+                fore_station: 0.0,
+                aft_station: 1.10,
+                motor: Some(StageMotor {
+                    curve: ThrustCurve {
+                        points: vec![(0.0, 0.0), (0.05, 200.0), (1.0, 200.0), (1.05, 0.0)],
+                        propellant_mass: 0.20,
+                        total_mass: 0.44,
+                        length: 0.20,
+                        diameter: 0.038,
+                        nozzle_diameter: None,
+                    },
+                    mount_aft_station: 1.10,
+                    ignition: Timing::LAUNCH,
+                    ejection_delay: None,
+                    tilt_lockout: None,
+                    lateral_r2,
+                    cluster,
+                }),
+                separation: Timing::BURNOUT,
+            }],
+            labels: Default::default(),
+        }
+    }
+
+    #[test]
+    fn zero_delay_cluster_matches_nominal_flight_bit_for_bit() {
+        let d = 0.022;
+        let launch = Launch { rail_length: 1.2, wind_speed: 2.0, wind_from: 0.7, ..Launch::default() };
+        let nominal = simulate(&SimInput::new(cluster_vehicle(Vec::new(), d * d), launch.clone(), vec![]));
+        let tubes = vec![ClusterTube { offset: [d, 0.0], delay: 0.0 }, ClusterTube { offset: [-d, 0.0], delay: 0.0 }];
+        let clustered = simulate(&SimInput::new(cluster_vehicle(tubes, d * d), launch, vec![]));
+        assert_eq!(clustered.summary, nominal.summary);
+        assert_eq!(clustered.trajectory.samples, nominal.trajectory.samples);
+    }
+
+    #[test]
+    fn staggered_and_motor_out_cluster_torques_and_tilts_toward_late_or_dead_tube() {
+        let d = 0.025;
+        // Motor-out on -y tube: lit tube at +y pushes forward, creating Mz = -y * F < 0 that tilts the nose toward -y (South).
+        let dead_minus_y = cluster_vehicle(vec![ClusterTube { offset: [d, 0.0], delay: 0.0 }, ClusterTube { offset: [-d, 0.0], delay: f64::INFINITY }], d * d);
+        let input = SimInput::new(dead_minus_y.clone(), Launch { rail_length: 0.5, ..Launch::default() }, vec![]);
+        let aeros = build_aeros(&input);
+        let ctx = Ctx::build(&input, &input.launch, Tweaks::NOMINAL, &aeros, Timeline::of(&input.vehicle));
+        let p_mid = ctx.mass_props(0.5, 0);
+        assert!((p_mid.thrust - 100.0).abs() < 1e-12);
+        let torque = ctx.cluster_thrust_torque(0.5, 0, CURVE_PRESSURE);
+        assert!(torque[0].abs() < 1e-12 && (torque[1] - (-d * 100.0)).abs() < 1e-12, "torque={torque:?}");
+        // Unlit tube retains its full propellant mass after the lit tube burns out.
+        let p_end = ctx.mass_props(5.0, 0);
+        assert!((p_end.propellant - 0.10).abs() < 1e-12, "propellant={}", p_end.propellant);
+
+        // Full rigid-body flight: dead tube on -y (South) pulls landing South; dead tube on +y (North) pulls landing North.
+        let fly = |v| simulate(&SimInput::new(v, Launch { rail_length: 0.5, ..Launch::default() }, vec![]));
+        let r_south = fly(dead_minus_y);
+        let dead_plus_y = cluster_vehicle(vec![ClusterTube { offset: [d, 0.0], delay: f64::INFINITY }, ClusterTube { offset: [-d, 0.0], delay: 0.0 }], d * d);
+        let r_north = fly(dead_plus_y);
+        assert!(r_south.summary.landing_position[1] < -5.0, "expected tilt toward -y (South): {:?}", r_south.summary.landing_position);
+        assert!(r_north.summary.landing_position[1] > 5.0, "expected tilt toward +y (North): {:?}", r_north.summary.landing_position);
+
+        // Staggered ignition on z axis: lit tube at +z (West), delayed tube at -z (East) -> My = +z * F > 0 tilts nose toward -z (East).
+        let late_minus_z = cluster_vehicle(vec![ClusterTube { offset: [0.0, d], delay: 0.0 }, ClusterTube { offset: [0.0, -d], delay: 0.35 }], d * d);
+        let z_input = SimInput::new(late_minus_z.clone(), Launch { rail_length: 0.5, ..Launch::default() }, vec![]);
+        let z_aeros = build_aeros(&z_input);
+        let z_ctx = Ctx::build(&z_input, &z_input.launch, Tweaks::NOMINAL, &z_aeros, Timeline::of(&z_input.vehicle));
+        assert!((z_ctx.cluster_thrust_torque(0.2, 0, CURVE_PRESSURE)[0] - d * 100.0).abs() < 1e-12);
+        assert!(z_ctx.cluster_thrust_torque(0.6, 0, CURVE_PRESSURE)[0].abs() < 1e-12);
+        assert!((z_ctx.cluster_thrust_torque(1.2, 0, CURVE_PRESSURE)[0] - (-d * 100.0)).abs() < 1e-12);
+        let r_east = fly(late_minus_z);
+        assert!(r_east.summary.landing_position[0] > 1.0, "expected tilt toward -z (East): {:?}", r_east.summary.landing_position);
     }
 }

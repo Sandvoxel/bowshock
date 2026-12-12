@@ -1872,6 +1872,14 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Result:** Aero scorecard and flight apogees unchanged; all workspace tests pass.
 
+## 44. Per-tube cluster ignition stagger / off-axis torque and motor optimization (12 Dec 2026)
+
+**Change:**
+1. `vehicle.rs`, `from_model/stage_motor.rs`, `flight/dynamics.rs`, `analysis.rs`: added `ClusterTube { offset, delay }`, `StageMotor::cluster`, per-tube shifted thrust/mass/inertia/jet-damping and off-axis pitch/yaw torque `r_k x F_k` when staggered (`f64::INFINITY` = motor-out dead weight; zero-delay fast path bit-identical), plus `Dispersion::cluster_ignition_jitter` on a dedicated RNG stream in `monte_carlo`.
+2. `bowshock-analyze/src/analyze/{optimize.rs,optimize_view/*}`: added `MotorSearch` for motor-only and joint motor + geometry optimization over fitting `MotorDb` motors with impulse-class filter (`All`, `A-G`, `H-J`, `K-L`, `M+`), table/diff display, and single-undo `Apply`.
+
+**Result:** Aero scorecard unchanged; all workspace tests pass.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

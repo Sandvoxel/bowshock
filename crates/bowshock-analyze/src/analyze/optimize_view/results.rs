@@ -55,6 +55,7 @@ pub(super) fn score_plot(run: &Run) -> PlotGroup {
 /// One plotted point in display units.
 struct ScatterPoint {
     index: usize,
+    motor: Option<String>,
     x: f64,
     y: f64,
     margin: f64,
@@ -106,6 +107,7 @@ impl ParetoCanvas {
             yhi = yhi.max(y);
             points.push(ScatterPoint {
                 index: r.index,
+                motor: r.motor.as_ref().map(|m| m.designation.clone()),
                 x,
                 y,
                 margin: m.margin,
@@ -315,7 +317,8 @@ impl canvas::Program<Message> for ParetoCanvas {
             } else {
                 ""
             };
-            let tip = format!("#{} · {:.1} {} · {:.2} {} · {:.2} cal{tag}", p.index + 1, p.y, self.y_unit, p.x, self.x_unit, p.margin);
+            let motor_part = p.motor.as_deref().map_or_else(String::new, |m| format!(" · {m}"));
+            let tip = format!("#{}{motor_part} · {:.1} {} · {:.2} {} · {:.2} cal{tag}", p.index + 1, p.y, self.y_unit, p.x, self.x_unit, p.margin);
             let w = (tip.chars().count() as f32 * 6.2 + 12.0).min(plot.width - 8.0);
             let bx = (c.x + 10.0).min(right - w - 4.0).max(plot.x + 4.0);
             let by = (c.y - 24.0).max(plot.y + 4.0);
@@ -405,16 +408,19 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
         (if left { t } else { t.align_x(alignment::Horizontal::Right) }).boxed()
     };
 
-    let heads = vec![
-        head_cell("#".into(), Length::Fixed(38.0), true),
-        head_cell("Stage".into(), Length::Fixed(42.0), true),
+    let has_motor = run.has_motor();
+    let mut heads = vec![head_cell("#".into(), Length::Fixed(38.0), true), head_cell("Stage".into(), Length::Fixed(42.0), true)];
+    if has_motor {
+        heads.push(head_cell("Motor".into(), Length::Fixed(78.0), true));
+    }
+    heads.extend([
         head_cell(format!("{primary_label} · {}", primary_q.unit_for(units).symbol), Length::FillPortion(2), false),
         head_cell("Margin".into(), Length::Fixed(58.0), false),
         head_cell("Flutter".into(), Length::Fixed(58.0), false),
         head_cell(format!("{axis_label} · {}", axis_q.unit_for(units).symbol), Length::FillPortion(2), false),
         head_cell("Δ".into(), Length::Fixed(72.0), false),
         head_cell("OK".into(), Length::Fixed(30.0), false),
-    ];
+    ]);
     let head = container(row(heads).spacing(SPACE_2)).padding([SPACE_2, SPACE_3]);
 
     let ranked = run.ranked();
@@ -466,16 +472,20 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
                     (false, _) => ("✗", |th| text::Style { color: Some(theme::tokens(th).err), selection: None }),
                 };
 
-                let cells = vec![
-                    val_cell(rank_str, Length::Fixed(38.0), true, rank_style),
-                    val_cell(r.stage.tag().into(), Length::Fixed(42.0), true, theme::faint),
+                let mut cells =
+                    vec![val_cell(rank_str, Length::Fixed(38.0), true, rank_style), val_cell(r.stage.tag().into(), Length::Fixed(42.0), true, theme::faint)];
+                if has_motor {
+                    let motor_str = r.motor.as_ref().map_or_else(|| "—".into(), |m| m.designation.clone());
+                    cells.push(val_cell(motor_str, Length::Fixed(78.0), true, theme::ink));
+                }
+                cells.extend([
                     val_cell(primary_val, Length::FillPortion(2), false, theme::ink),
                     val_cell(margin_str, Length::Fixed(58.0), false, theme::ink),
                     val_cell(flutter_str, Length::Fixed(58.0), false, theme::muted),
                     val_cell(axis_str, Length::FillPortion(2), false, theme::ink),
                     val_cell(delta_str, Length::Fixed(72.0), false, delta_style),
                     val_cell(ok_str.into(), Length::Fixed(30.0), false, ok_style),
-                ];
+                ]);
 
                 let idx = r.index;
                 button(row(cells).spacing(SPACE_2).align_y(alignment::Vertical::Center))

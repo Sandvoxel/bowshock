@@ -138,6 +138,7 @@ fn the_exhaust_covers_the_nozzle_exit_not_the_motor_case() {
             ejection_delay: None,
             tilt_lockout: None,
             lateral_r2: 0.0,
+            cluster: Vec::new(),
         }),
         separation: Timing::BURNOUT,
     });
