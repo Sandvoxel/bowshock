@@ -9,7 +9,7 @@ fn apply_best_is_one_undo_step_and_a_run_fills_the_table() {
     let mut state = State::new();
     state.evaluations = 20;
     state.sync(app.ctx());
-    assert_eq!(state.variables.len(), 1, "the first variable is the fin span");
+    assert!(state.variables.len() >= 2, "seeds multiple default variables");
     let before = app.ctx().doc.rocket().clone();
     let problem = state.prepare(app.ctx()).unwrap();
     let serial = state.serial;

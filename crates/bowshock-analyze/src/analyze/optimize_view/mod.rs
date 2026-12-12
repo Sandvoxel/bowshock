@@ -378,11 +378,21 @@ impl State {
         let rocket = ctx.doc.rocket();
         if !self.seeded {
             self.seeded = true;
-            let fin = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| (r.id, Dim::Span));
-            let first = fin.or_else(|| rocket.parts().first().map(|p| (p.id, Dim::Length)));
-            if let Some((part, dim)) = first {
-                if let Some(row) = default_row(rocket, part, dim) {
-                    self.variables.push(row);
+            let fin_id = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id);
+            let nose_id = rocket.parts().first().map(|p| p.id);
+            let mut defaults: Vec<(PartId, Dim)> = Vec::new();
+            if let Some(id) = fin_id {
+                defaults.push((id, Dim::Span));
+                defaults.push((id, Dim::Sweep));
+            }
+            if let Some(id) = nose_id {
+                defaults.push((id, Dim::Length));
+            }
+            for (part, dim) in defaults {
+                if !self.variables.iter().any(|v| (v.part, v.dim) == (part, dim)) {
+                    if let Some(row) = default_row(rocket, part, dim) {
+                        self.variables.push(row);
+                    }
                 }
             }
         }

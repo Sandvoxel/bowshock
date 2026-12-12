@@ -13,10 +13,9 @@ use bowshock_app_core::flight::{prepare_rocket, Spec};
 use bowshock_app_core::flutter::stocks;
 
 /// The most variables a problem takes.
-pub const MAX_VARIABLES: usize = 4;
+pub const MAX_VARIABLES: usize = 12;
 /// The bounds of the evaluation budget.
-pub const EVALUATIONS: std::ops::RangeInclusive<usize> = 20..=1000;
-/// The default evaluation budget.
+pub const EVALUATIONS: std::ops::RangeInclusive<usize> = 20..=2000;
 pub const DEFAULT_EVALUATIONS: usize = 150;
 /// Mach at which the static margin is taken (the builder's).
 const MARGIN_MACH: f64 = 0.3;
@@ -523,7 +522,8 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
         if any_feasible && !c.feasible {
             break;
         }
-        if seeds.iter().all(|s| dist(&s.u, &c.u) >= SEED_SEPARATION) {
+        let min_sep = SEED_SEPARATION * (n as f64).sqrt();
+        if seeds.iter().all(|s| dist(&s.u, &c.u) >= min_sep) {
             seeds.push(c.clone());
         }
     }

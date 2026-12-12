@@ -95,7 +95,7 @@ impl State {
         add = if self.variables.len() < crate::analyze::optimize::MAX_VARIABLES {
             add.on_press(opt(Msg::AddVariable))
         } else {
-            add.disabled("At most four variables")
+            add.disabled("At most 12 variables")
         };
         variables.push(add.into());
 
