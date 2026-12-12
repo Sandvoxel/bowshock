@@ -134,8 +134,13 @@ impl App {
         let settings = settings::Settings::load(app.ctx.settings_file.as_deref());
         app.ctx.apply_settings(settings);
         app.viewport.start_as(app.ctx.start_view);
-        // Only a plain start welcomes: one that opens a file or the example leaves it for the next.
-        app.welcome = prefs::welcome::State::new(app.ctx.env.welcome && !example && app.ctx.env.open_path.is_none());
+        // A first launch welcomes only on a plain start: one that opens a file or the example leaves it for the next.
+        let welcome = match app.ctx.env.welcome {
+            env::Welcome::Forced => true,
+            env::Welcome::FirstLaunch => !example && app.ctx.env.open_path.is_none(),
+            env::Welcome::Never => false,
+        };
+        app.welcome = prefs::welcome::State::new(welcome);
         app.ctx.experimental_cfd |= app.ctx.env.experimental_cfd;
         if let Some(dir) = app.ctx.env.history_dir.clone() {
             bowshock_app_core::history::prune(&dir, bowshock_app_core::history::KEEP);

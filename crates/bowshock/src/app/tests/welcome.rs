@@ -7,8 +7,14 @@ use bowshock_chrome::prefs::welcome::{Message as Welcome, Start};
 fn first_start(name: &str, example: bool) -> (App, std::path::PathBuf) {
     let file = std::env::temp_dir().join(format!("bowshock_welcome_{}_{name}.json", std::process::id()));
     let _ = std::fs::remove_file(&file);
-    let app = App::launch_in(env::Env { welcome: true, settings_file: Some(file.clone()), ..env::Env::for_tests() }, example);
+    let app = App::launch_in(env::Env { welcome: env::Welcome::FirstLaunch, settings_file: Some(file.clone()), ..env::Env::for_tests() }, example);
     (app, file)
+}
+
+#[test]
+fn a_forced_welcome_shows_on_any_start() {
+    let forced = env::Env { welcome: env::Welcome::Forced, ..env::Env::for_tests() };
+    assert!(App::launch_in(forced, true).welcome.is_open(), "even one that opens the example");
 }
 
 #[test]

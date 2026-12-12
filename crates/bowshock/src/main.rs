@@ -17,9 +17,10 @@ use iced::Theme;
 use app::{App, Message};
 use bowshock_ui::theme::SANS;
 
-const USAGE: &str = "usage: bowshock [--example]                         open the app (optionally with the example rocket loaded)
+const USAGE: &str =
+    "usage: bowshock [--example] [--welcome]             open the app (optionally with the example rocket loaded, or showing the first-launch welcome)
        bowshock <file>                                open the app on a document (.bowshock, .ork, or an assembly's .bowasm)
-       bowshock drive [--example] <script> [out-dir]  run a UI script headless, saving screenshots (see src/drive.rs)
+       bowshock drive [--example] [--welcome] <script> [out-dir]  run a UI script headless, saving screenshots (see src/drive.rs)
        bowshock gallery [script [out-dir]]            the widget gallery
        bowshock import <file.ork> <out.bowshock>      convert an OpenRocket design (warnings on stderr)
        bowshock export-ork <file> <out.ork>           write a document (.bowshock or .ork) as an OpenRocket design (what it cannot hold on stderr)
@@ -33,7 +34,11 @@ fn main() -> std::process::ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     // `--example` loads the built-in example rocket first (also the way a drive script gets one: it cannot press Ctrl+E).
     let example = args.iter().any(|a| a == "--example");
-    args.retain(|a| a != "--example");
+    // `--welcome` shows the first-launch welcome on this start, for testing it without deleting the settings file.
+    if args.iter().any(|a| a == "--welcome") {
+        app::env::set_cli_welcome();
+    }
+    args.retain(|a| a != "--example" && a != "--welcome");
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         [] => match app(example, true).run() {
             Ok(()) => std::process::ExitCode::SUCCESS,
