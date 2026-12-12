@@ -392,6 +392,7 @@ impl View {
                 }
             }
             Message::CopiesStep(forward) => crate::build::parts_bin::cycle_symmetry(ctx, forward),
+            Message::NewWizard => return Task::done(Action::Request(Request::NewWizard)),
             camera => self.camera_update(camera, ctx.env.animate),
         }
         Task::none()

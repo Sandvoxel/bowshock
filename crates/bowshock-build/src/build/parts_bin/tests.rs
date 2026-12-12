@@ -48,3 +48,26 @@ fn the_bin_offers_an_ejection_charge_that_goes_at_the_fore_end_of_the_forward_tu
     assert!(r.charge_setup(id).is_some());
     assert!((items::default_offset(&r, host, &kind) - (0.6 - bowshock_model::CHARGE_LENGTH)).abs() < 1e-9, "the second goes aft");
 }
+
+#[test]
+fn empty_rocket_highlights_body_tube_first() {
+    let mut ctx = Ctx::new();
+    let drags = crate::drag::Drags::default();
+    let bin = State::from_env(&ctx.env);
+    let listed = bin.listed(&ctx);
+    let b_ref = BuildRef { core: &ctx, drag: &drags };
+    let started: Vec<String> = listed
+        .iter()
+        .filter_map(|(id, item)| {
+            let view = bin.row_view(*id, item, b_ref);
+            view.start.then_some(view.name)
+        })
+        .collect();
+    assert_eq!(started, vec!["Body tube".to_string()]);
+
+    // Once the rocket has a part, the starter highlight turns off.
+    ctx.doc.edit("Add body tube", |r| r.insert(0, PartKind::BodyTube { length: 0.6, diameter: 0.0762 }).unwrap());
+    let b_ref = BuildRef { core: &ctx, drag: &drags };
+    let any_started = listed.iter().any(|(id, item)| bin.row_view(*id, item, b_ref).start);
+    assert!(!any_started);
+}

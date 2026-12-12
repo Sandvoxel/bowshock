@@ -6,7 +6,7 @@ use std::time::Instant;
 use bowshock_model::PartId;
 use iced::{keyboard, Point};
 
-use crate::app::{import, part_menu, scale, Mode};
+use crate::app::{import, part_menu, scale, wizard, Mode};
 use bowshock_analyze::analyze;
 use bowshock_build::build::{inspector, inspector::ground_tests, lanes, parts_bin};
 use bowshock_build::export;
@@ -66,6 +66,10 @@ pub enum Message {
     Redo,
     /// New document.
     New,
+    /// File > New from wizard… (opens the New Rocket Wizard modal).
+    NewWizard,
+    /// The New Rocket Wizard modal.
+    Wizard(wizard::Message),
     /// Open a document (shows the file dialog).
     Open,
     /// The open dialog finished.

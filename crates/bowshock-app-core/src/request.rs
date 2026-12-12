@@ -21,6 +21,8 @@ pub enum Request {
     Ungroup,
     /// New document.
     New,
+    /// Open the New Rocket Wizard modal.
+    NewWizard,
     /// Fly the flights selected on the Simulate screen.
     RunSelected,
     /// Add and fly one flight per configuration.

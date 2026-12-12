@@ -53,7 +53,7 @@ pub struct RowView {
     pub reason: String,
     /// A right click deletes this preset (index into the bin's presets).
     pub deletable: Option<usize>,
-    /// The tile that starts a rocket (the nose cone of an empty one): drawn with an accent edge.
+    /// The tile that starts a rocket (the body tube of an empty one): drawn with an accent edge.
     pub start: bool,
 }
 

@@ -59,6 +59,8 @@ impl Selection {
 pub enum Pending {
     /// File > New.
     New,
+    /// File > New from wizard….
+    NewWizard,
     /// Open (the file dialog comes after the answer).
     Open,
     /// Open the built-in example.

@@ -27,6 +27,8 @@ pub enum Start {
     Example,
     /// The empty rocket already open.
     Blank,
+    /// Open the New Rocket Wizard modal.
+    Wizard,
     /// The file dialog.
     Open,
 }
@@ -82,6 +84,7 @@ impl State {
                     Start::Example => Task::done(Action::Request(Request::OpenExample(examples::DEFAULT))),
                     Start::Open => Task::done(Action::Request(Request::Open)),
                     Start::Blank => Task::none(),
+                    Start::Wizard => Task::done(Action::Request(Request::NewWizard)),
                 };
             }
             Message::Nothing => {}
@@ -115,6 +118,7 @@ impl State {
         let starts = row![
             button("Open the example rocket", Weight::Primary, Message::Start(Start::Example)),
             button("Blank rocket", Weight::Secondary, Message::Start(Start::Blank)),
+            button("New from wizard…", Weight::Secondary, Message::Start(Start::Wizard)),
             button("Open a file…", Weight::Secondary, Message::Start(Start::Open)),
             Space::new().width(Fill),
             button("Getting started guide", Weight::Ghost, Message::Guide),

@@ -524,8 +524,8 @@ impl State {
             RowState::Idle
         };
         let name = self.name_of(item);
-        // On an empty rocket the one part that can start it is marked.
-        let start = reason.is_none() && rocket.ids().is_empty() && matches!(item, Item::Axial(_, PartKind::NoseCone { .. }));
+        // On an empty rocket the Body tube tile is marked as the starter part.
+        let start = reason.is_none() && rocket.ids().is_empty() && matches!(item, Item::Axial("Body tube", PartKind::BodyTube { .. }));
         RowView { id, name, size, sil, state, reason: reason.unwrap_or_default(), deletable, start }
     }
 

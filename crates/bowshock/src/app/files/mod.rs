@@ -39,6 +39,7 @@ pub(super) fn guard(ctx: &mut Ctx, what: Pending) -> bool {
 pub(super) fn proceed(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
     match what {
         Pending::New => new(ctx),
+        Pending::NewWizard => return Task::done(Message::Wizard(crate::app::wizard::Message::Open)),
         Pending::Open => return pick_open(),
         Pending::Example => example(ctx),
         Pending::OpenExample(id) => open_example(ctx, id),

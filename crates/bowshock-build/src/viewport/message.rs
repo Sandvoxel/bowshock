@@ -115,4 +115,6 @@ pub enum Message {
     AxialSurface(Option<SurfaceTarget>),
     /// An image export: render the model once with this request (see [`bowshock_app_core::render::capture`]); `None` ends it.
     Capture(Option<Arc<Capture>>),
+    /// Open the New Rocket Wizard from the empty-viewport prompt.
+    NewWizard,
 }

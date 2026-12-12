@@ -91,6 +91,7 @@ pub fn rows(menu: TopMenu, ctx: &Ctx) -> Vec<Row> {
 fn file_rows(ctx: &Ctx) -> Vec<Row> {
     let mut rows = vec![
         item("New", format!("{MOD}N"), Message::Request(Request::New)),
+        item("New from wizard…", "", Message::Request(Request::NewWizard)),
         item("Open…", format!("{MOD}O"), Message::Request(Request::Open)),
         item("Open example", format!("{MOD}E"), Message::Request(Request::Example)),
         Row::Separator,
@@ -269,6 +270,7 @@ mod tests {
         let rows = rows(TopMenu::File, &ctx);
         let expected: Vec<String> = [
             "New",
+            "New from wizard…",
             "Open…",
             "Open example",
             "|",
@@ -302,6 +304,7 @@ mod tests {
             assert!(matches!(message(&rows, e.name), Some(Message::Request(Request::OpenExample(id))) if id == e.id), "{}", e.name);
         }
         assert!(matches!(message(&rows, "New"), Some(Message::Request(Request::New))));
+        assert!(matches!(message(&rows, "New from wizard…"), Some(Message::Request(Request::NewWizard))));
         assert!(matches!(message(&rows, "Open…"), Some(Message::Request(Request::Open))));
         assert!(matches!(message(&rows, "Open example"), Some(Message::Request(Request::Example))));
         assert!(matches!(message(&rows, "Save"), Some(Message::Request(Request::Save))));
