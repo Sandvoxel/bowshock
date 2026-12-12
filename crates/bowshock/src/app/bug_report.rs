@@ -3,12 +3,15 @@
 use std::path::PathBuf;
 
 use bowshock_app_core::diagnostics::{self, CrashReport, Level};
+use bowshock_app_core::glitchtip::{self, Dsn, ReportKind, Submission};
 use bowshock_app_core::{open, worker, Ctx};
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL, TOPBAR_H};
 use bowshock_ui::widgets::button::{button, icon_button, Weight};
+use bowshock_ui::widgets::field::checkbox;
 use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 use bowshock_ui::widgets::modal::modal;
+use bowshock_ui::widgets::segmented::segmented;
 use iced::widget::{column, container, mouse_area, row, scrollable, text, text_input, Space};
 use iced::{Background, Center, Element, Fill, Padding, Task, Theme, Widget};
 
@@ -30,8 +33,14 @@ pub enum Message {
     DismissCrashBanner,
     /// Close the modal.
     Close,
-    /// User edited the "What happened?" input.
+    /// User switched between Bug and Feedback modes.
+    KindChanged(ReportKind),
+    /// User edited the summary / feedback input.
     NoteChanged(String),
+    /// User edited the optional contact input.
+    ContactChanged(String),
+    /// User toggled whether diagnostic logs are included.
+    IncludeLogsChanged(bool),
     /// Copy the full redacted Markdown report to the clipboard.
     CopyReport,
     /// Clipboard write failed.
@@ -40,24 +49,53 @@ pub enum Message {
     SaveReport,
     /// Open a pre-filled GitHub new-issue URL in the browser.
     OpenGitHubIssue,
+    /// Explicitly send the report/feedback directly to the configured GlitchTip DSN.
+    Send,
+    /// Result of an in-flight GlitchTip upload.
+    SendFinished(Result<String, String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Feedback {
+    Info(String),
     Ok(String),
     Err(String),
 }
 
-/// State of the in-app Bug Report modal and startup crash notice.
-#[derive(Debug, Clone, Default)]
+/// State of the in-app Bug Report / Feedback modal and startup crash notice.
+#[derive(Debug, Clone)]
 pub struct BugReportModal {
     open: bool,
+    kind: ReportKind,
+    include_logs: bool,
+    sending: bool,
+    dsn: Option<Dsn>,
     pending_crash: Option<CrashReport>,
     crash: Option<CrashReport>,
     note: String,
+    contact: String,
     recent: Vec<String>,
     preview: String,
     feedback: Option<Feedback>,
+}
+
+impl Default for BugReportModal {
+    fn default() -> Self {
+        Self {
+            open: false,
+            kind: ReportKind::Bug,
+            include_logs: true,
+            sending: false,
+            dsn: None,
+            pending_crash: None,
+            crash: None,
+            note: String::new(),
+            contact: String::new(),
+            recent: Vec::new(),
+            preview: String::new(),
+            feedback: None,
+        }
+    }
 }
 
 impl BugReportModal {
@@ -67,6 +105,11 @@ impl BugReportModal {
 
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    /// Whether direct GlitchTip sending is currently enabled.
+    pub fn can_send(&self) -> bool {
+        self.dsn.is_some() && !self.sending
     }
 
     #[cfg(test)]
@@ -80,13 +123,45 @@ impl BugReportModal {
     }
 
     #[cfg(test)]
+    pub fn kind(&self) -> ReportKind {
+        self.kind
+    }
+
+    #[cfg(test)]
+    pub fn include_logs(&self) -> bool {
+        self.include_logs
+    }
+
+    #[cfg(test)]
+    pub fn is_sending(&self) -> bool {
+        self.sending
+    }
+
+    #[cfg(test)]
     pub fn note(&self) -> &str {
         &self.note
     }
 
     #[cfg(test)]
+    pub fn contact(&self) -> &str {
+        &self.contact
+    }
+
+    #[cfg(test)]
     pub fn preview(&self) -> &str {
         &self.preview
+    }
+
+    #[cfg(test)]
+    pub fn feedback_text(&self) -> Option<&str> {
+        match self.feedback.as_ref()? {
+            Feedback::Info(s) | Feedback::Ok(s) | Feedback::Err(s) => Some(s.as_str()),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn set_dsn(&mut self, dsn: Option<Dsn>) {
+        self.dsn = dsn;
     }
 
     /// Records an unseen crash found on startup so the banner is shown.
@@ -103,19 +178,42 @@ impl BugReportModal {
         self.recent = diagnostics::recent_lines(PREVIEW_LINES);
         self.preview = diagnostics::diagnostic_preview(attached.as_ref().map(|c| c.contents.as_str()), &self.recent);
         self.crash = attached;
+        self.kind = ReportKind::Bug;
+        self.include_logs = true;
+        self.sending = false;
+        self.dsn = glitchtip::configured_dsn();
         self.note.clear();
+        self.contact.clear();
         self.feedback = None;
         self.open = true;
     }
 
     pub fn close(&mut self) {
         self.open = false;
+        self.sending = false;
         self.feedback = None;
     }
 
     /// Builds the full redacted Markdown report for the current modal state.
     pub fn report_text(&self) -> String {
-        diagnostics::build_report(&self.note, self.crash.as_ref().map(|c| c.contents.as_str()), &self.recent)
+        if self.include_logs {
+            diagnostics::build_report(&self.note, self.crash.as_ref().map(|c| c.contents.as_str()), &self.recent)
+        } else {
+            let note = self.note.trim();
+            let note_body = if note.is_empty() { "(not provided)" } else { note };
+            diagnostics::redact_paths(&format!("## Feedback\n\n{note_body}\n\n## Environment\n\n- {}\n", diagnostics::system_summary()))
+        }
+    }
+
+    /// Builds the GlitchTip submission payload for the current modal state.
+    pub fn submission(&self) -> Submission {
+        Submission {
+            kind: self.kind,
+            summary: self.note.clone(),
+            contact: self.contact.clone(),
+            report: self.include_logs.then(|| self.report_text()),
+            is_crash: self.crash.is_some(),
+        }
     }
 
     /// Builds the GitHub issue title and URL for the current modal state.
@@ -130,12 +228,13 @@ impl BugReportModal {
             }
         } else if self.crash.is_some() {
             "Crash report".to_string()
+        } else if self.kind == ReportKind::Feedback {
+            "Feedback".to_string()
         } else {
             "Bug report".to_string()
         };
         diagnostics::github_issue_url(&title, &self.report_text())
     }
-
     pub fn update(&mut self, message: Message, ctx: &Ctx) -> Task<AppMessage> {
         let dir = resolved_log_dir(ctx);
         match message {
@@ -153,8 +252,21 @@ impl BugReportModal {
                 self.close();
                 Task::none()
             }
+            Message::KindChanged(kind) => {
+                self.kind = kind;
+                self.include_logs = kind == ReportKind::Bug;
+                Task::none()
+            }
             Message::NoteChanged(text) => {
                 self.note = text;
+                Task::none()
+            }
+            Message::ContactChanged(text) => {
+                self.contact = text;
+                Task::none()
+            }
+            Message::IncludeLogsChanged(on) => {
+                self.include_logs = on;
                 Task::none()
             }
             Message::CopyReport => {
@@ -202,6 +314,40 @@ impl BugReportModal {
                     worker::perform(move || open::open(&url), |_| AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing))
                 }
             }
+            Message::Send => {
+                if self.sending {
+                    return Task::none();
+                }
+                let Some(dsn) = self.dsn.clone().or_else(glitchtip::configured_dsn) else {
+                    self.feedback = Some(Feedback::Err("Set BOWSHOCK_GLITCHTIP_DSN to send directly.".to_string()));
+                    return Task::none();
+                };
+                let sub = self.submission();
+                self.sending = true;
+                self.feedback = Some(Feedback::Info("Sending\u{2026}".to_string()));
+                if cfg!(test) {
+                    Task::none()
+                } else {
+                    Task::perform(worker::offload(move || glitchtip::send(&dsn, &sub)), |res| {
+                        let outcome = res.unwrap_or_else(|| Err("Report upload was interrupted.".to_string()));
+                        AppMessage::BugReport(Message::SendFinished(outcome))
+                    })
+                }
+            }
+            Message::SendFinished(outcome) => {
+                self.sending = false;
+                match outcome {
+                    Ok(id) => {
+                        diagnostics::log(Level::Info, "diagnostics", format!("Sent report {id}"));
+                        self.feedback = Some(Feedback::Ok(format!("Sent (id {id})")));
+                    }
+                    Err(err) => {
+                        diagnostics::log(Level::Error, "diagnostics", format!("Failed to send report: {err}"));
+                        self.feedback = Some(Feedback::Err(err));
+                    }
+                }
+                Task::none()
+            }
         }
     }
 
@@ -243,6 +389,11 @@ impl BugReportModal {
         let nothing = AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing);
 
         let mut items: Vec<Element<'_, AppMessage>> = Vec::new();
+        let kind_toggle = segmented(&[(ReportKind::Bug, "Bug"), (ReportKind::Feedback, "Feedback")], self.kind, move |k| wrap(Message::KindChanged(k)));
+        let top_row = row![kind_toggle, Space::new().width(Fill), text(diagnostics::system_summary()).font(MONO).size(12.0).style(theme::muted)]
+            .spacing(SPACE_2)
+            .align_y(Center);
+        items.push(top_row.boxed());
 
         if let Some(crash) = &self.crash {
             let banner = container(
@@ -270,15 +421,13 @@ impl BugReportModal {
             items.push(banner.boxed());
         }
 
-        let sys_info =
-            row![text("System").size(TEXT_LABEL).style(theme::faint), text(diagnostics::system_summary()).font(MONO).size(12.0).style(theme::muted),]
-                .spacing(SPACE_2)
-                .align_y(Center);
-        items.push(sys_info.boxed());
-
+        let (note_label, note_placeholder) = match self.kind {
+            ReportKind::Bug => ("What happened?", "Briefly describe what you were doing\u{2026}"),
+            ReportKind::Feedback => ("Your feedback", "Share an idea, suggestion, or experience\u{2026}"),
+        };
         let note_input = column![
-            text("What happened?").size(TEXT_BODY).style(theme::ink),
-            text_input("Briefly describe what you were doing…", &self.note)
+            text(note_label).size(TEXT_BODY).style(theme::ink),
+            text_input(note_placeholder, &self.note)
                 .on_input(move |s| wrap(Message::NoteChanged(s)))
                 .size(TEXT_BODY)
                 .padding([SPACE_1 + 2.0, SPACE_2])
@@ -287,31 +436,67 @@ impl BugReportModal {
         .spacing(SPACE_1);
         items.push(note_input.boxed());
 
-        let preview_label = if self.crash.is_some() { "Crash log (redacted)" } else { "Recent diagnostic log (redacted)" };
-        let preview_scroll =
-            scrollable(container(text(self.preview.as_str()).font(MONO).size(11.0).style(theme::muted)).width(Fill).padding([SPACE_2, SPACE_2]))
-                .direction(theme::thin_scrollbar())
-                .style(theme::scroll)
-                .width(Fill)
-                .height(PREVIEW_H);
-        let preview_box = container(preview_scroll).width(Fill).style(theme::ground);
-        items.push(column![text(preview_label).size(TEXT_LABEL).style(theme::faint), preview_box].spacing(SPACE_1).boxed());
+        let contact_input = column![
+            text("Contact (optional)").size(TEXT_BODY).style(theme::ink),
+            text_input("Email or handle", &self.contact)
+                .on_input(move |s| wrap(Message::ContactChanged(s)))
+                .size(TEXT_BODY)
+                .padding([SPACE_1 + 2.0, SPACE_2])
+                .style(theme::input),
+        ]
+        .spacing(SPACE_1);
+        items.push(contact_input.boxed());
 
-        if let Some(fb) = &self.feedback {
-            let (msg, tone): (&str, fn(&bowshock_ui::tokens::Tokens) -> iced::Color) = match fb {
-                Feedback::Ok(m) => (m.as_str(), |t| t.ok),
-                Feedback::Err(m) => (m.as_str(), |t| t.err),
-            };
-            items.push(text(msg).font(MONO).size(11.5).style(theme::colored(tone)).boxed());
+        let logs_toggle = checkbox("Include diagnostic logs", self.include_logs, move |on| wrap(Message::IncludeLogsChanged(on)));
+        if self.include_logs {
+            let preview_label = if self.crash.is_some() { "Crash log (redacted)" } else { "Recent diagnostic log (redacted)" };
+            let preview_scroll =
+                scrollable(container(text(self.preview.as_str()).font(MONO).size(11.0).style(theme::muted)).width(Fill).padding([SPACE_2, SPACE_2]))
+                    .direction(theme::thin_scrollbar())
+                    .style(theme::scroll)
+                    .width(Fill)
+                    .height(PREVIEW_H);
+            let preview_box = container(preview_scroll).width(Fill).style(theme::ground);
+            items.push(
+                column![row![logs_toggle, Space::new().width(Fill), text(preview_label).size(TEXT_LABEL).style(theme::faint)].align_y(Center), preview_box,]
+                    .spacing(SPACE_1)
+                    .boxed(),
+            );
+        } else {
+            items.push(logs_toggle);
         }
 
-        let copy_btn: Element<'_, AppMessage> = button("Copy report", Weight::Secondary).on_press(wrap(Message::CopyReport)).into();
-        let save_btn: Element<'_, AppMessage> = button("Save report…", Weight::Secondary).on_press(wrap(Message::SaveReport)).into();
-        let gh_btn: Element<'_, AppMessage> = button("Open GitHub Issue", Weight::Primary).on_press(wrap(Message::OpenGitHubIssue)).into();
-        let close_btn: Element<'_, AppMessage> = button("Close", Weight::Ghost).key("Esc").on_press(wrap(Message::Close)).into();
-        let buttons = row![copy_btn, save_btn, Space::new().width(Fill), close_btn, gh_btn].spacing(SPACE_2).align_y(Center).boxed();
+        if let Some(fb) = &self.feedback {
+            let line = match fb {
+                Feedback::Info(m) => text(m.as_str()).font(MONO).size(11.5).style(theme::muted),
+                Feedback::Ok(m) => text(m.as_str()).font(MONO).size(11.5).style(theme::colored(|t| t.ok)),
+                Feedback::Err(m) => text(m.as_str()).font(MONO).size(11.5).style(theme::colored(|t| t.err)),
+            };
+            items.push(line.boxed());
+        }
 
-        let title = if self.crash.is_some() { "Report a crash" } else { "Report a bug" };
+        let copy_btn: Element<'_, AppMessage> =
+            button("Copy", Weight::Secondary).tooltip("Copy report to clipboard").on_press(wrap(Message::CopyReport)).into();
+        let save_btn: Element<'_, AppMessage> =
+            button("Save\u{2026}", Weight::Secondary).tooltip("Save report to file").on_press(wrap(Message::SaveReport)).into();
+        let gh_btn: Element<'_, AppMessage> = button("GitHub Issue", Weight::Secondary).on_press(wrap(Message::OpenGitHubIssue)).into();
+        let close_btn: Element<'_, AppMessage> = button("Close", Weight::Ghost).key("Esc").on_press(wrap(Message::Close)).into();
+        let send_btn: Element<'_, AppMessage> = if self.sending {
+            button("Sending\u{2026}", Weight::Primary).disabled("Sending report\u{2026}").into()
+        } else if self.can_send() {
+            button("Send", Weight::Primary).on_press(wrap(Message::Send)).into()
+        } else {
+            button("Send", Weight::Primary).disabled("Set BOWSHOCK_GLITCHTIP_DSN to send directly").into()
+        };
+        let buttons = row![copy_btn, save_btn, gh_btn, Space::new().width(Fill), close_btn, send_btn].spacing(SPACE_2).align_y(Center).boxed();
+
+        let title = if self.crash.is_some() {
+            "Report a crash"
+        } else if self.kind == ReportKind::Feedback {
+            "Send feedback"
+        } else {
+            "Report a bug"
+        };
         Some(modal(title, column(items).spacing(SPACE_2 + 2.0).boxed(), buttons, MODAL_W, nothing, wrap(Message::Close)))
     }
 }

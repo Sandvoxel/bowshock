@@ -25,6 +25,7 @@ pub mod files_name;
 pub mod flash;
 pub mod flight;
 pub mod flutter;
+pub mod glitchtip;
 pub mod health;
 pub mod history;
 pub mod library;

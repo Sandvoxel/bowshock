@@ -2,11 +2,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use bowshock_app_core::diagnostics;
-
 use super::*;
 use crate::app::bug_report::Message as BugMsg;
 use crate::app::{env, Request};
+use bowshock_app_core::diagnostics;
+use bowshock_app_core::glitchtip::{Dsn, ReportKind};
 
 fn temp_log_dir(label: &str) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -66,6 +66,9 @@ fn startup_detects_unseen_crash_surfaces_banner_and_marks_seen() {
     assert!(app.bug_report().is_open());
     assert!(app.bug_report().has_crash());
     assert!(!app.bug_report().has_pending_crash());
+    assert_eq!(app.bug_report().kind(), ReportKind::Bug);
+    assert!(app.bug_report().include_logs());
+    assert!(!app.bug_report().is_sending());
     assert!(app.bug_report().preview().contains("simulated panic"));
     assert_eq!(fs::read_to_string(dir.join("last_seen_crash")).unwrap().trim(), crash_name);
 
@@ -87,5 +90,79 @@ fn dismissing_crash_banner_marks_crash_seen() {
     assert!(!app.bug_report().has_pending_crash());
     assert!(!app.bug_report().is_open());
     assert!(diagnostics::latest_unseen_crash(&dir).is_none());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn feedback_mode_toggles_logs_contact_and_submission() {
+    let dir = temp_log_dir("feedback");
+    let mut app = App::launch_in(env::Env { log_dir: Some(dir.clone()), ..env::Env::for_tests() }, false);
+    let _ = app.update(Message::Request(Request::ReportBug));
+    assert_eq!(app.bug_report().kind(), ReportKind::Bug);
+    assert!(app.bug_report().include_logs());
+
+    let _ = app.update(Message::BugReport(BugMsg::KindChanged(ReportKind::Feedback)));
+    assert_eq!(app.bug_report().kind(), ReportKind::Feedback);
+    assert!(!app.bug_report().include_logs());
+    assert!(app.bug_report().issue_url().contains("title=Feedback"));
+    assert!(app.bug_report().view().is_some());
+
+    let _ = app.update(Message::BugReport(BugMsg::NoteChanged("Add keyboard shortcut for cutaway".to_string())));
+    let _ = app.update(Message::BugReport(BugMsg::ContactChanged("pilot@example.com".to_string())));
+    assert_eq!(app.bug_report().contact(), "pilot@example.com");
+    let sub = app.bug_report().submission();
+    assert_eq!(sub.kind, ReportKind::Feedback);
+    assert_eq!(sub.summary, "Add keyboard shortcut for cutaway");
+    assert_eq!(sub.contact, "pilot@example.com");
+    assert!(sub.report.is_none());
+    assert!(!sub.is_crash);
+
+    let _ = app.update(Message::BugReport(BugMsg::IncludeLogsChanged(true)));
+    assert!(app.bug_report().include_logs());
+    assert!(app.bug_report().submission().report.is_some());
+    assert!(app.bug_report().view().is_some());
+
+    let _ = app.update(Message::BugReport(BugMsg::KindChanged(ReportKind::Bug)));
+    assert_eq!(app.bug_report().kind(), ReportKind::Bug);
+    assert!(app.bug_report().include_logs());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn send_state_transitions_and_dsn_gating() {
+    let dir = temp_log_dir("send");
+    let mut app = App::launch_in(env::Env { log_dir: Some(dir.clone()), ..env::Env::for_tests() }, false);
+    let _ = app.update(Message::Request(Request::ReportBug));
+
+    app.bug_report.set_dsn(None);
+    assert!(!app.bug_report().can_send());
+    assert!(app.bug_report().view().is_some());
+    let _ = app.update(Message::BugReport(BugMsg::Send));
+    assert!(!app.bug_report().is_sending());
+    assert!(app.bug_report().feedback_text().unwrap_or("").contains("BOWSHOCK_GLITCHTIP_DSN"));
+
+    let dsn = Dsn::parse("https://abc123@127.0.0.1:1/42").unwrap();
+    app.bug_report.set_dsn(Some(dsn));
+    assert!(app.bug_report().can_send());
+
+    // Explicit Send transitions into Sending… state and disables repeat clicks.
+    let _ = app.update(Message::BugReport(BugMsg::Send));
+    assert!(app.bug_report().is_sending());
+    assert!(!app.bug_report().can_send());
+    assert_eq!(app.bug_report().feedback_text(), Some("Sending\u{2026}"));
+    assert!(app.bug_report().view().is_some());
+
+    // Success transitions to Sent (id …).
+    let _ = app.update(Message::BugReport(BugMsg::SendFinished(Ok("0123456789abcdef0123456789abcdef".to_string()))));
+    assert!(!app.bug_report().is_sending());
+    assert!(app.bug_report().can_send());
+    assert_eq!(app.bug_report().feedback_text(), Some("Sent (id 0123456789abcdef0123456789abcdef)"));
+
+    // Failure displays error text and re-enables Send.
+    let _ = app.update(Message::BugReport(BugMsg::SendFinished(Err("Server returned HTTP 503".to_string()))));
+    assert!(!app.bug_report().is_sending());
+    assert!(app.bug_report().can_send());
+    assert_eq!(app.bug_report().feedback_text(), Some("Server returned HTTP 503"));
+
     let _ = fs::remove_dir_all(&dir);
 }
