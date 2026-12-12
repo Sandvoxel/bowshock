@@ -1,18 +1,19 @@
 //! The Optimize screen's three columns.
 
-use iced::widget::{column, container, row, text, Space};
-use iced::{alignment, Element, Fill, Length, Widget};
+use iced::widget::text::{Ellipsis, Wrapping};
+use iced::widget::{checkbox as checkbox_widget, column, container, row, text, Space};
+use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
-use super::picks::{eligible_dims, part_choices, DimChoice, FlightChoice, PartChoice};
-use super::results::{pareto_plot, table};
+use super::picks::{eligible_dims, part_choices, stock_choices, stock_label, DimChoice, FlightChoice, PartChoice};
+use super::results::{pareto_legend, pareto_plot, table};
 use super::{ChartMode, End, GoalKind, Limit, Msg, Run, State};
-use crate::analyze::optimize::{Goal, Stage};
+use crate::analyze::optimize::{Goal, ParetoAxis, Stage};
 use crate::analyze::readout::{Row as ReadoutRow, Section, Tag};
 use crate::analyze::Message;
 use bowshock_app_core::refs::{dim_name, dim_quantity};
 use bowshock_app_core::Ctx;
-use bowshock_ui::theme;
-use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::theme::{self, MONO};
+use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
@@ -22,7 +23,6 @@ use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::plot::PlotView;
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 use bowshock_ui::widgets::unit_input::unit_input;
-
 /// Width of the label column of the left panel's rows.
 const LABEL_W: f32 = 70.0;
 
@@ -62,17 +62,27 @@ impl State {
             let dim = dims.iter().find(|c| c.dim == v.dim).cloned();
             let q = dim_quantity(v.dim);
             let title = format!("{} · {}", part.as_ref().map_or("Part", |p| p.label.as_str()), dim_name(rocket, v.part, v.dim));
-            let header = row![
-                checkbox("", v.enabled, move |on| Message::Optimize(Msg::ToggleVariable(i, on))),
-                text(title).size(TEXT_BODY).style(if v.enabled { theme::ink } else { theme::muted }),
-                Space::new().width(Fill),
-                Element::from(icon_button(Mark::Close, "Remove variable").on_press(opt(Msg::RemoveVariable(i)))),
-            ]
-            .spacing(SPACE_1)
-            .align_y(iced::Center);
-            let mut card: Vec<Element<'a, Message>> = vec![header.boxed()];
+            let toggle: Element<'a, Message> =
+                checkbox_widget(v.enabled).size(12).spacing(0).style(theme::check).on_toggle(move |on| Message::Optimize(Msg::ToggleVariable(i, on))).boxed();
+            let label = text(title).size(TEXT_BODY).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill).style(if v.enabled {
+                theme::ink
+            } else {
+                theme::muted
+            });
+            let mut header_items: Vec<Element<'a, Message>> = vec![toggle, label.boxed()];
+            if self.common_sizes {
+                let n = stock_choices(rocket, v.part, v.dim, v.min, v.max).len();
+                if n > 0 {
+                    let pill = if n == 1 { "1 stock size".to_string() } else { format!("{n} stock sizes") };
+                    header_items.push(stock_pill(pill, v.enabled));
+                }
+            }
+            header_items.push(Element::from(icon_button(Mark::Close, "Remove variable").small().on_press(opt(Msg::RemoveVariable(i)))));
+            let header = row(header_items).spacing(SPACE_1).align_y(iced::Center);
+
+            let mut card_rows: Vec<Element<'a, Message>> = vec![header.boxed()];
             if v.enabled {
-                card.push(
+                card_rows.push(
                     row![
                         select(parts.clone(), part, move |c: PartChoice| Message::Optimize(Msg::Part(i, c.id))),
                         select(dims, dim, move |c: DimChoice| Message::Optimize(Msg::Dimension(i, c.dim))),
@@ -80,35 +90,47 @@ impl State {
                     .spacing(SPACE_1)
                     .boxed(),
                 );
-                card.push(
+                card_rows.push(
                     row![
-                        unit_input("Min", v.min, q, units).label_width(LABEL_W / 2.0).on_commit(move |x| Message::Optimize(Msg::Min(i, x))),
-                        unit_input("Max", v.max, q, units).label_width(LABEL_W / 2.0).on_commit(move |x| Message::Optimize(Msg::Max(i, x))),
+                        unit_input("Min", v.min, q, units).label_width(28.0).on_commit(move |x| Message::Optimize(Msg::Min(i, x))),
+                        unit_input("Max", v.max, q, units).label_width(28.0).on_commit(move |x| Message::Optimize(Msg::Max(i, x))),
                     ]
                     .spacing(SPACE_2)
                     .boxed(),
                 );
             }
-            variables.push(column(card).spacing(SPACE_1).boxed());
+            let enabled = v.enabled;
+            variables.push(container(column(card_rows).spacing(SPACE_1)).padding(SPACE_2).width(Fill).style(var_card(enabled)).boxed());
         }
-        let mut add = push("Add variable", Weight::Secondary).small().icon(Mark::Plus);
+
+        let mut add = push("Add", Weight::Secondary).small().icon(Mark::Plus);
         add = if self.variables.len() < crate::analyze::optimize::MAX_VARIABLES {
             add.on_press(opt(Msg::AddVariable))
         } else {
             add.disabled("At most 12 variables")
         };
-        variables.push(add.into());
+        let common_toggle: Element<'a, Message> = checkbox_widget(self.common_sizes)
+            .label("Common sizes")
+            .size(12)
+            .text_size(TEXT_LABEL)
+            .spacing(SPACE_1)
+            .style(theme::check)
+            .on_toggle(|on| Message::Optimize(Msg::CommonSizes(on)))
+            .boxed();
+        let vars_head =
+            container(row![ui::label("VARIABLES"), Space::new().width(Fill), common_toggle, Element::from(add)].spacing(SPACE_2).align_y(iced::Center))
+                .padding([SPACE_2, 0.0]);
 
         let mut limits: Vec<Element<'a, Message>> = Vec::new();
         for l in Limit::ALL {
             let (on, value) = self.limits[l as usize];
-            let toggle = checkbox(l.name(), on, move |b| Message::Optimize(Msg::Enable(l, b)));
+            let toggle = container(checkbox(l.name(), on, move |b| Message::Optimize(Msg::Enable(l, b)))).width(Fill).height(CONTROL_H).center_y(CONTROL_H);
             limits.push(if on {
-                column![toggle, unit_input("", value, l.quantity(), units).label_width(0.0).on_commit(move |x| Message::Optimize(Msg::Value(l, x)))]
-                    .spacing(SPACE_1)
-                    .boxed()
+                let input = container(unit_input("", value, l.quantity(), units).label_width(0.0).on_commit(move |x| Message::Optimize(Msg::Value(l, x))))
+                    .width(Length::Fixed(98.0));
+                row![toggle, input].spacing(SPACE_2).align_y(iced::Center).boxed()
             } else {
-                toggle
+                toggle.boxed()
             });
         }
 
@@ -120,23 +142,20 @@ impl State {
             .on_commit(|x| Message::Optimize(Msg::Evaluations(x.round().max(0.0) as usize)));
 
         let (run, cancel): (Element<'a, Message>, Element<'a, Message>) = (run.into(), cancel.into());
-        container(
-            column![
-                row![run, cancel].spacing(SPACE_2),
-                head("GOAL"),
-                column(goal_rows).spacing(SPACE_1),
-                head("VARIABLES"),
-                column(variables).spacing(SPACE_2),
-                head("CONSTRAINTS"),
-                column(limits).spacing(SPACE_1),
-                head("FLIGHT"),
-                flight,
-                Space::new().height(SPACE_1),
-                evaluations,
-            ]
-            .spacing(SPACE_1),
-        )
-        .padding([0.0, SPACE_3])
+        let pad = |e: Element<'a, Message>| -> Element<'a, Message> { container(e).padding([0.0, SPACE_3]).width(Fill).boxed() };
+        column![
+            pad(row![run, cancel].spacing(SPACE_2).boxed()),
+            rule(),
+            pad(column![head("GOAL"), column(goal_rows).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
+            rule(),
+            pad(column![vars_head, column(variables).spacing(SPACE_2)].spacing(SPACE_1).boxed()),
+            rule(),
+            pad(column![head("CONSTRAINTS"), column(limits).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
+            rule(),
+            pad(column![head("FLIGHT"), flight, evaluations].spacing(SPACE_2).boxed()),
+        ]
+        .spacing(SPACE_2)
+        .width(Fill)
         .boxed()
     }
 
@@ -175,6 +194,7 @@ impl State {
         let top = container(row(header).spacing(SPACE_2).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]);
 
         let axis = self.chart.pareto_axis();
+        let mut centre_rows: Vec<Element<'a, Message>> = vec![top.boxed()];
         let plot: Element<'a, Message> = match self.chart {
             ChartMode::Score => match &self.group {
                 Some(group) => container(PlotView::new(group, &self.plot).element().map(|m| Message::Optimize(Msg::Plot(m))))
@@ -183,9 +203,23 @@ impl State {
                     .boxed(),
                 None => container(Space::new()).height(Length::FillPortion(5)).boxed(),
             },
-            ChartMode::ParetoMass | ChartMode::ParetoDrift => container(pareto_plot(run, axis, ctx.units)).width(Fill).height(Length::FillPortion(5)).boxed(),
+            ChartMode::ParetoMass | ChartMode::ParetoDrift => {
+                let title = match axis {
+                    ParetoAxis::Mass => "PARETO · APOGEE VS MASS",
+                    ParetoAxis::Drift => "PARETO · APOGEE VS DRIFT",
+                };
+                let legend_bar =
+                    container(row![ui::label(title), Space::new().width(Fill), pareto_legend()].spacing(SPACE_2).align_y(alignment::Vertical::Center))
+                        .padding([SPACE_1, SPACE_3]);
+                centre_rows.push(rule());
+                centre_rows.push(legend_bar.boxed());
+                container(pareto_plot(run, axis, ctx.units)).width(Fill).height(Length::FillPortion(5)).boxed()
+            }
         };
-        column![top, plot, rule(), container(table(run, axis, ctx.units)).height(Length::FillPortion(5))].height(Fill).boxed()
+        centre_rows.push(plot);
+        centre_rows.push(rule());
+        centre_rows.push(container(table(run, axis, ctx.units)).height(Length::FillPortion(5)).boxed());
+        column(centre_rows).height(Fill).boxed()
     }
 
     /// The right panel's sections: selected candidate vs current design diff, metrics deltas and constraints.
@@ -228,6 +262,12 @@ impl State {
             for (i, (name, q)) in run.names.iter().enumerate() {
                 let (sel_val, unit) = ui::readout(c.values[i], *q, units);
                 let (base_val, _) = ui::readout(run.base[i], *q, units);
+                let stock = run.variables.get(i).and_then(|v| stock_label(ctx.doc.rocket(), v.field.part, v.field.dim, c.values[i]));
+                let unit = match stock {
+                    Some(s) if unit.is_empty() => format!("({s})"),
+                    Some(s) => format!("{unit} ({s})"),
+                    None => unit.to_string(),
+                };
                 let mut r = plain(name.clone(), sel_val, unit);
                 r.share = Some(format!("{base_val} →"));
                 vars.push(r);
@@ -334,4 +374,30 @@ fn flutter_row(val: f64, base: Option<f64>) -> ReadoutRow {
 
 fn plain(label: impl Into<String>, value: impl Into<String>, unit: impl Into<String>) -> ReadoutRow {
     ReadoutRow { label: label.into(), value: value.into(), unit: unit.into(), swatch: None, tag: None, big: false, help: None, share: None, muted: false }
+}
+
+fn var_card(enabled: bool) -> impl Fn(&Theme) -> container::Style {
+    move |theme| {
+        let t = theme::tokens(theme);
+        container::Style {
+            background: Some(t.bg_100.into()),
+            border: theme::frame(if enabled { t.line_200 } else { t.line_100 }),
+            text_color: Some(t.ink),
+            ..container::Style::default()
+        }
+    }
+}
+
+fn stock_pill<'a>(label: String, enabled: bool) -> Element<'a, Message> {
+    container(text(label).font(MONO).size(10.0).style(if enabled { theme::muted } else { theme::faint }))
+        .padding([1.0, 5.0])
+        .style(move |theme: &Theme| {
+            let t = theme::tokens(theme);
+            container::Style {
+                background: Some(t.bg_200.into()),
+                border: theme::frame(if enabled { t.line_200 } else { t.line_100 }),
+                ..container::Style::default()
+            }
+        })
+        .boxed()
 }

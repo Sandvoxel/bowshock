@@ -70,7 +70,7 @@ impl ParetoAxis {
     }
 }
 /// One dimension the search moves, with its range (SI).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Variable {
     /// The part and dimension.
     pub field: FieldRef,
@@ -78,6 +78,19 @@ pub struct Variable {
     pub min: f64,
     /// Largest value.
     pub max: f64,
+    /// Discrete stock values inside `[min, max]`; empty means continuous.
+    pub choices: Vec<f64>,
+}
+
+impl Variable {
+    /// Maps a unit-box coordinate `u ∈ [0, 1]` to a physical value, snapping to the nearest stock choice when set.
+    pub fn resolve(&self, u: f64) -> f64 {
+        let raw = self.min + u.clamp(0.0, 1.0) * (self.max - self.min);
+        if self.choices.is_empty() {
+            return raw;
+        }
+        self.choices.iter().copied().min_by(|a, b| (a - raw).abs().total_cmp(&(b - raw).abs())).unwrap_or(raw)
+    }
 }
 
 /// What the search minimises or aims for.
@@ -322,6 +335,9 @@ pub fn check(problem: &Problem) -> Result<(), String> {
         if !(v.min.is_finite() && v.max.is_finite() && v.min < v.max) {
             return Err("Each variable needs a minimum below its maximum".to_string());
         }
+        if v.choices.iter().any(|c| !c.is_finite()) {
+            return Err("A variable has an invalid stock size".to_string());
+        }
         if problem.rocket.dim(v.field.part, v.field.dim).is_none() {
             return Err("A variable's part or dimension no longer exists".to_string());
         }
@@ -414,7 +430,7 @@ struct Search<'a> {
 
 impl Search<'_> {
     fn value_of(&self, u: &[f64]) -> Vec<f64> {
-        self.problem.variables.iter().zip(u).map(|(v, &u)| v.min + u.clamp(0.0, 1.0) * (v.max - v.min)).collect()
+        self.problem.variables.iter().zip(u).map(|(v, &u)| v.resolve(u)).collect()
     }
 
     fn evals(&self) -> usize {
@@ -646,7 +662,7 @@ mod tests {
             rocket,
             motors: Arc::new(MotorDb::bundled()),
             spec,
-            variables: vec![Variable { field: FieldRef::new(fins, Dim::Span), min: 0.03, max: 0.12 }],
+            variables: vec![Variable { field: FieldRef::new(fins, Dim::Span), min: 0.03, max: 0.12, choices: Vec::new() }],
             goal,
             constraints: Constraints::default(),
             max_evaluations: evaluations,
@@ -724,8 +740,8 @@ mod tests {
             motors: Arc::new(MotorDb::bundled()),
             spec,
             variables: vec![
-                Variable { field: FieldRef::new(fins, Dim::Span), min: 0.04, max: 0.12 },
-                Variable { field: FieldRef::new(fins, Dim::RootChord), min: 0.08, max: 0.22 },
+                Variable { field: FieldRef::new(fins, Dim::Span), min: 0.04, max: 0.12, choices: Vec::new() },
+                Variable { field: FieldRef::new(fins, Dim::RootChord), min: 0.08, max: 0.22, choices: Vec::new() },
             ],
             goal: Goal::MaxApogee,
             constraints: Constraints { min_margin: Some(1.2), min_rail_exit: Some(12.0), ..Constraints::default() },
@@ -760,5 +776,17 @@ mod tests {
             (f64::NAN, 999.0), // 6: ignored
         ];
         assert_eq!(pareto_frontier(&pts, true, true), vec![0, 2, 4]);
+    }
+
+    #[test]
+    fn variable_resolve_snaps_to_nearest_choice_and_falls_back_when_empty() {
+        let field = FieldRef::new(1, Dim::Diameter);
+        let discrete = Variable { field, min: 0.06, max: 0.12, choices: vec![0.0660, 0.0762, 0.1016] };
+        assert_eq!(discrete.resolve(0.0), 0.0660);
+        assert_eq!(discrete.resolve(0.25), 0.0762);
+        assert_eq!(discrete.resolve(0.8), 0.1016);
+        assert_eq!(discrete.resolve(1.0), 0.1016);
+        let continuous = Variable { field, min: 0.06, max: 0.12, choices: Vec::new() };
+        assert!((continuous.resolve(0.5) - 0.09).abs() < 1e-12);
     }
 }

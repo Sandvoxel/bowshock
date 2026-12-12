@@ -20,7 +20,7 @@ mod panels;
 mod picks;
 mod results;
 
-use picks::{default_row, eligible_dims, part_choices};
+use picks::{default_row, eligible_dims, part_choices, stock_choices};
 use results::score_plot;
 
 /// Seconds between the worker's beats.
@@ -65,6 +65,8 @@ pub enum Msg {
     Min(usize, f64),
     /// The largest value of variable `i` (SI).
     Max(usize, f64),
+    /// Restrict eligible dimensions to stock sizes.
+    CommonSizes(bool),
     /// The goal.
     Goal(GoalKind),
     /// The target of a Target goal (SI: m or calibers).
@@ -171,23 +173,23 @@ impl Limit {
 
     fn name(self) -> &'static str {
         match self {
-            Limit::MinMargin => "Min margin (cal)",
-            Limit::MaxMargin => "Max margin (cal)",
-            Limit::MinRailExit => "Min rail-exit speed",
+            Limit::MinMargin => "Min margin",
+            Limit::MaxMargin => "Max margin",
+            Limit::MinRailExit => "Min rail exit",
             Limit::MaxMach => "Max Mach",
-            Limit::MinFlutter => "Min flutter margin",
+            Limit::MinFlutter => "Min flutter",
             Limit::MaxApogee => "Max apogee",
         }
     }
 
     fn quantity(self) -> Quantity {
         match self {
+            Limit::MinMargin | Limit::MaxMargin => Quantity::Calibers,
             Limit::MinRailExit => Quantity::Velocity,
             Limit::MaxApogee => Quantity::Altitude,
             _ => Quantity::Scalar,
         }
     }
-
     /// The value of this constraint's metric in a measured design.
     fn measured(self, m: &Metrics) -> Option<f64> {
         match self {
@@ -323,6 +325,7 @@ impl Run {
 pub struct State {
     flight: Option<FlightId>,
     pub variables: Vec<VarRow>,
+    pub common_sizes: bool,
     goal: GoalKind,
     target_apogee: f64,
     target_margin: f64,
@@ -352,6 +355,7 @@ impl State {
         State {
             flight: None,
             variables: Vec::new(),
+            common_sizes: false,
             goal: GoalKind::MaxApogee,
             target_apogee: 1000.0,
             target_margin: 1.5,
@@ -443,8 +447,16 @@ impl State {
         }
     }
 
-    fn variables_list(&self) -> Vec<Variable> {
-        self.variables.iter().filter(|v| v.enabled).map(|v| Variable { field: FieldRef::new(v.part, v.dim), min: v.min, max: v.max }).collect()
+    fn variables_list(&self, rocket: &bowshock_model::Rocket) -> Vec<Variable> {
+        self.variables
+            .iter()
+            .filter(|v| v.enabled)
+            .map(|v| {
+                let choices =
+                    if self.common_sizes { stock_choices(rocket, v.part, v.dim, v.min, v.max).into_iter().map(|s| s.value).collect() } else { Vec::new() };
+                Variable { field: FieldRef::new(v.part, v.dim), min: v.min, max: v.max, choices }
+            })
+            .collect()
     }
 
     /// Why Run is not possible, if it is not.
@@ -482,7 +494,7 @@ impl State {
         let spec = self.spec(ctx).ok_or("The document has no flight")?;
         let rocket = ctx.doc.rocket().clone();
         let problem = Problem {
-            variables: self.variables_list(),
+            variables: self.variables_list(&rocket),
             goal: self.goal(),
             constraints: self.constraints(),
             max_evaluations: self.evaluations,
@@ -591,6 +603,7 @@ impl State {
                     v.max = rocket.clamp_dim(v.part, v.dim, x).map_or(x, |c| c.0);
                 }
             }
+            Msg::CommonSizes(on) => self.common_sizes = on,
             Msg::Goal(g) => self.goal = g,
             Msg::Target(x) => {
                 if self.goal == GoalKind::TargetApogee {

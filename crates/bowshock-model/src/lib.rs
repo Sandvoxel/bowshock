@@ -30,7 +30,7 @@ mod recovery;
 mod rocket;
 mod scale;
 mod skip;
-mod snap;
+pub mod snap;
 mod sourcing;
 mod stage;
 mod symmetry;

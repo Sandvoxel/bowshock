@@ -4,11 +4,11 @@ use std::collections::HashSet;
 
 use iced::advanced::text::Alignment;
 use iced::widget::canvas::{self, Action, Canvas, Event, Frame, Geometry, LineJoin, Path, Stroke, Text};
-use iced::widget::{button, column, container, row, scrollable, text};
+use iced::widget::{button, column, container, row, scrollable, text, Space};
 use iced::{alignment, mouse, Color, Element, Fill, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Widget};
 
-use super::{Msg, Run};
-use crate::analyze::optimize::{ParetoAxis, Stage};
+use super::{GoalKind, Msg, Run};
+use crate::analyze::optimize::{Goal, ParetoAxis, Stage};
 use crate::analyze::Message;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_LABEL};
@@ -16,12 +16,13 @@ use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::plot::ticks::{decimals_for, fmt_fixed, nice_step, nice_ticks};
-use bowshock_ui::widgets::plot::{legend, Axis, LabelAt, Panel, PlotGroup, Series, SeriesColor, YTicks};
+use bowshock_ui::widgets::plot::{Axis, LabelAt, Panel, PlotGroup, Series, SeriesColor, YTicks};
 
-const PAD_L: f32 = 56.0;
+const PAD_L: f32 = 54.0;
 const PAD_R: f32 = 16.0;
-const PAD_T: f32 = 24.0;
+const PAD_T: f32 = 14.0;
 const PAD_B: f32 = 30.0;
+
 const FONT_TICK: f32 = 10.5;
 const FONT_SMALL: f32 = 9.5;
 const HIT_PX: f32 = 12.0;
@@ -65,7 +66,6 @@ struct ScatterPoint {
 }
 
 struct ParetoCanvas {
-    title: String,
     x_label: String,
     y_label: String,
     x_unit: &'static str,
@@ -126,7 +126,6 @@ impl ParetoCanvas {
             (lo - margin, hi + margin)
         };
         ParetoCanvas {
-            title: format!("PARETO · APOGEE VS {}", x_name.to_uppercase()),
             x_label: format!("{x_name} · {}", x_u.symbol),
             y_label: format!("Apogee · {}", y_u.symbol),
             x_unit: x_u.symbol,
@@ -230,9 +229,8 @@ impl canvas::Program<Message> for ParetoCanvas {
         }
         f.stroke_rectangle(plot.position(), plot.size(), Stroke::default().with_color(t.line_200).with_width(1.0));
 
-        // Title and axis captions.
-        put(&mut f, &self.title, Point::new(plot.x, 7.0), t.ink_faint, FONT_TICK, Alignment::Left, alignment::Vertical::Top);
-        put(&mut f, &self.y_label, Point::new(right, 7.0), t.ink_faint, FONT_SMALL, Alignment::Right, alignment::Vertical::Top);
+        // Axis captions.
+        put(&mut f, &self.y_label, Point::new(plot.x + 4.0, plot.y + 3.0), t.ink_faint, FONT_SMALL, Alignment::Left, alignment::Vertical::Top);
         put(&mut f, &self.x_label, Point::new(right, bottom + 17.0), t.ink_faint, FONT_SMALL, Alignment::Right, alignment::Vertical::Top);
 
         // 1. Infeasible candidates: small dim × marks.
@@ -287,29 +285,20 @@ impl canvas::Program<Message> for ParetoCanvas {
             };
             f.fill(&diamond(7.0), t.bg_200);
             f.fill(&diamond(5.2), t.warn);
-            let ax = if c.x + 62.0 > right { Alignment::Right } else { Alignment::Left };
-            let dx = if matches!(ax, Alignment::Right) { -8.0 } else { 8.0 };
-            put(&mut f, "CURRENT", Point::new(c.x + dx, (c.y + 8.0).min(bottom - 10.0)), t.warn, FONT_SMALL, ax, alignment::Vertical::Center);
         }
 
-        // 5. #1 Best marker: bold ok dot with halo and label.
+        // 5. #1 Best marker: bold ok dot with halo.
         if let Some(best) = self.points.iter().find(|p| p.is_best) {
             let c = self.to_px(plot, best.x, best.y);
             f.fill(&Path::circle(c, 7.5), t.bg_200);
             f.fill(&Path::circle(c, 5.5), t.ok);
             f.stroke(&Path::circle(c, 7.0), Stroke::default().with_color(t.ok).with_width(1.5));
-            let ax = if c.x + 62.0 > right { Alignment::Right } else { Alignment::Left };
-            let dx = if matches!(ax, Alignment::Right) { -10.0 } else { 10.0 };
-            put(&mut f, "#1 BEST", Point::new(c.x + dx, (c.y - 8.0).max(plot.y + 10.0)), t.ok, FONT_SMALL, ax, alignment::Vertical::Center);
         }
 
         // 6. Selected candidate highlight ring (when inspecting another design).
         if let Some(sel) = self.points.iter().find(|p| p.is_selected && !p.is_best) {
             let c = self.to_px(plot, sel.x, sel.y);
             f.stroke(&Path::circle(c, 7.5), Stroke::default().with_color(t.ink).with_width(1.8));
-            let ax = if c.x + 40.0 > right { Alignment::Right } else { Alignment::Left };
-            let dx = if matches!(ax, Alignment::Right) { -10.0 } else { 10.0 };
-            put(&mut f, &format!("#{}", sel.index + 1), Point::new(c.x + dx, c.y), t.ink, FONT_SMALL, ax, alignment::Vertical::Center);
         }
 
         // 7. Hover callout.
@@ -347,40 +336,85 @@ impl canvas::Program<Message> for ParetoCanvas {
     }
 }
 
-/// Interactive Pareto scatter plot with its legend strip.
-pub(super) fn pareto_plot<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> Element<'a, Message> {
-    let items = vec![
-        (SeriesColor::Series(1), "Feasible".into()),
-        (SeriesColor::Err, "Infeasible".into()),
-        (SeriesColor::Accent, "Pareto".into()),
-        (SeriesColor::Warn, "Current".into()),
-        (SeriesColor::Ok, "#1 Best".into()),
+/// External legend chips for the Pareto plot header bar.
+pub(super) fn pareto_legend<'a>() -> Element<'a, Message> {
+    let entries: [(SeriesColor, &str); 5] = [
+        (SeriesColor::Series(1), "Feasible"),
+        (SeriesColor::Err, "Infeasible"),
+        (SeriesColor::Accent, "Pareto"),
+        (SeriesColor::Warn, "Current"),
+        (SeriesColor::Ok, "#1 Best"),
     ];
-    let canvas: Element<'a, Message> = Canvas::new(ParetoCanvas::from_run(run, axis, units)).width(Fill).height(Fill).boxed();
-    let strip = container(legend::<Message>(&items)).padding([SPACE_1, SPACE_3]);
-    column![canvas, strip].width(Fill).height(Fill).boxed()
+    let chips: Vec<Element<'a, Message>> = entries
+        .into_iter()
+        .map(|(color, name)| {
+            let swatch = container(Space::new())
+                .width(7)
+                .height(7)
+                .style(move |theme: &Theme| container::Style { background: Some(color.resolve(theme::tokens(theme)).into()), ..container::Style::default() });
+            let label = text(name).font(MONO).size(10.5).style(theme::muted);
+            container(row![swatch, label].spacing(SPACE_1 + 1.0).align_y(alignment::Vertical::Center))
+                .padding([2.0, 6.0])
+                .style(|theme: &Theme| {
+                    let t = theme::tokens(theme);
+                    container::Style { background: Some(t.bg_200.into()), border: theme::frame(t.line_100), ..container::Style::default() }
+                })
+                .boxed()
+        })
+        .collect();
+    row(chips).spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center).boxed()
 }
 
-/// Ranked top-candidates table: clicking any row selects that design for preview in the right panel.
+/// Interactive Pareto scatter plot (legend lives in the header bar above).
+pub(super) fn pareto_plot<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> Element<'a, Message> {
+    Canvas::new(ParetoCanvas::from_run(run, axis, units)).width(Fill).height(Fill).boxed()
+}
+
+/// Whether `val` improves on `base` for `goal`.
+fn improved_goal(goal: Goal, val: f64, base: f64) -> bool {
+    match goal {
+        Goal::MaxApogee | Goal::MaxVelocity => val > base,
+        Goal::MinApogee | Goal::MinVelocity | Goal::MinLandingDistance | Goal::MinMass => val < base,
+        Goal::TargetApogee(t) | Goal::TargetMargin(t) => (val - t).abs() < (base - t).abs(),
+    }
+}
+
+/// Ranked top-candidates table with fixed scannable columns (variable diff lives in the right panel).
 pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> Element<'a, Message> {
     let best = run.best().map(|b| b.index);
     let selected = run.selected_row().map(|s| s.index);
     let pareto: HashSet<usize> = run.pareto_indices(axis).into_iter().collect();
-    let (goal_q, goal_label) = run.goal_kind.quantity();
+    let base_goal = run.baseline().map(|b| b.goal).filter(|v| v.is_finite());
 
-    let cell = |s: String, header: bool, width: Length, left: bool| -> Element<'a, Message> {
-        let t = text(s).font(MONO).size(if header { TEXT_LABEL } else { 12.0 }).width(width);
-        let t = if left { t } else { t.align_x(alignment::Horizontal::Right) };
-        (if header { t.style(theme::faint) } else { t.style(theme::ink) }).boxed()
+    let duplicate_axis =
+        (run.goal_kind == GoalKind::MinMass && axis == ParetoAxis::Mass) || (run.goal_kind == GoalKind::MinLanding && axis == ParetoAxis::Drift);
+    let (primary_q, primary_label) = if duplicate_axis { (Quantity::Altitude, "Apogee") } else { run.goal_kind.quantity() };
+    let (axis_q, axis_label) = match axis {
+        ParetoAxis::Mass => (Quantity::Mass, "Mass"),
+        ParetoAxis::Drift => (Quantity::Altitude, "Drift"),
+    };
+    let (delta_q, _) = run.goal_kind.quantity();
+    let delta_u = delta_q.unit_for(units);
+
+    let head_cell = |s: String, width: Length, left: bool| -> Element<'a, Message> {
+        let t = text(s).font(MONO).size(TEXT_LABEL).width(width).style(theme::faint);
+        (if left { t } else { t.align_x(alignment::Horizontal::Right) }).boxed()
+    };
+    let val_cell = |s: String, width: Length, left: bool, style: fn(&Theme) -> text::Style| -> Element<'a, Message> {
+        let t = text(s).font(MONO).size(12.0).width(width).style(style);
+        (if left { t } else { t.align_x(alignment::Horizontal::Right) }).boxed()
     };
 
-    let mut heads = vec![cell("Rank".into(), true, Length::Fixed(42.0), true), cell("Stage".into(), true, Length::Fixed(42.0), true)];
-    for (name, q) in &run.names {
-        heads.push(cell(format!("{name} · {}", q.unit_for(units).symbol), true, Length::FillPortion(1), false));
-    }
-    heads.push(cell(format!("{goal_label} · {}", goal_q.unit_for(units).symbol), true, Length::FillPortion(1), false));
-    heads.push(cell("Margin".into(), true, Length::Fixed(56.0), false));
-    heads.push(cell("OK".into(), true, Length::Fixed(34.0), false));
+    let heads = vec![
+        head_cell("#".into(), Length::Fixed(38.0), true),
+        head_cell("Stage".into(), Length::Fixed(42.0), true),
+        head_cell(format!("{primary_label} · {}", primary_q.unit_for(units).symbol), Length::FillPortion(2), false),
+        head_cell("Margin".into(), Length::Fixed(58.0), false),
+        head_cell("Flutter".into(), Length::Fixed(58.0), false),
+        head_cell(format!("{axis_label} · {}", axis_q.unit_for(units).symbol), Length::FillPortion(2), false),
+        head_cell("Δ".into(), Length::Fixed(72.0), false),
+        head_cell("OK".into(), Length::Fixed(30.0), false),
+    ];
     let head = container(row(heads).spacing(SPACE_2)).padding([SPACE_2, SPACE_3]);
 
     let ranked = run.ranked();
@@ -393,24 +427,60 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
                 let is_selected = Some(r.index) == selected;
                 let is_pareto = pareto.contains(&r.index);
                 let rank_str = if is_best { format!("#{}", rank + 1) } else { format!("{}", rank + 1) };
-                let mut cells = vec![cell(rank_str, false, Length::Fixed(42.0), true), cell(r.stage.tag().into(), false, Length::Fixed(42.0), true)];
-                for (v, (_, q)) in r.values.iter().zip(&run.names) {
-                    cells.push(cell(ui::readout(*v, *q, units).0, false, Length::FillPortion(1), false));
-                }
-                cells.push(cell(if r.goal.is_finite() { ui::readout(r.goal, goal_q, units).0 } else { "—".into() }, false, Length::FillPortion(1), false));
-                let margin_str = r.metrics.map_or_else(|| "—".into(), |m| format!("{:.2}", m.margin));
-                cells.push(cell(margin_str, false, Length::Fixed(56.0), false));
-                let ok_str = match (r.feasible, is_pareto) {
-                    (true, true) => "★✓",
-                    (true, false) => "✓",
-                    (false, _) => "✗",
+                let rank_style: fn(&Theme) -> text::Style =
+                    if is_best && r.feasible { |th| text::Style { color: Some(theme::tokens(th).ok), selection: None } } else { theme::ink };
+                let primary_val = if duplicate_axis {
+                    r.metrics.map_or_else(|| "—".into(), |m| ui::readout(m.apogee, primary_q, units).0)
+                } else if r.goal.is_finite() {
+                    ui::readout(r.goal, primary_q, units).0
+                } else {
+                    "—".into()
                 };
-                cells.push(cell(ok_str.into(), false, Length::Fixed(34.0), false));
+                let margin_str = r.metrics.map_or_else(|| "—".into(), |m| format!("{:.2}", m.margin));
+                let flutter_str = r.metrics.and_then(|m| m.flutter_margin).map_or_else(|| "—".into(), |f| format!("{f:.2}×"));
+                let axis_str = r.metrics.map_or_else(|| "—".into(), |m| ui::readout(axis.value(&m), axis_q, units).0);
+
+                let (delta_str, delta_style): (String, fn(&Theme) -> text::Style) = if r.stage == Stage::Baseline {
+                    ("base".into(), theme::faint)
+                } else if let (Some(bg), true) = (base_goal, r.goal.is_finite()) {
+                    let d = delta_u.from_si(r.goal) - delta_u.from_si(bg);
+                    let eps = 10f64.powi(-(delta_u.decimals as i32)) * 0.5;
+                    if d.abs() < eps {
+                        ("0".into(), theme::faint)
+                    } else {
+                        let sign = if d > 0.0 { "+" } else { "" };
+                        let st: fn(&Theme) -> text::Style = if improved_goal(run.goal, r.goal, bg) {
+                            |th| text::Style { color: Some(theme::tokens(th).ok), selection: None }
+                        } else {
+                            |th| text::Style { color: Some(theme::tokens(th).warn), selection: None }
+                        };
+                        (format!("{sign}{d:.prec$}", prec = delta_u.decimals), st)
+                    }
+                } else {
+                    ("—".into(), theme::faint)
+                };
+
+                let (ok_str, ok_style): (&str, fn(&Theme) -> text::Style) = match (r.feasible, is_pareto) {
+                    (true, true) => ("★", |th| text::Style { color: Some(theme::tokens(th).accent), selection: None }),
+                    (true, false) => ("✓", |th| text::Style { color: Some(theme::tokens(th).ok), selection: None }),
+                    (false, _) => ("✗", |th| text::Style { color: Some(theme::tokens(th).err), selection: None }),
+                };
+
+                let cells = vec![
+                    val_cell(rank_str, Length::Fixed(38.0), true, rank_style),
+                    val_cell(r.stage.tag().into(), Length::Fixed(42.0), true, theme::faint),
+                    val_cell(primary_val, Length::FillPortion(2), false, theme::ink),
+                    val_cell(margin_str, Length::Fixed(58.0), false, theme::ink),
+                    val_cell(flutter_str, Length::Fixed(58.0), false, theme::muted),
+                    val_cell(axis_str, Length::FillPortion(2), false, theme::ink),
+                    val_cell(delta_str, Length::Fixed(72.0), false, delta_style),
+                    val_cell(ok_str.into(), Length::Fixed(30.0), false, ok_style),
+                ];
 
                 let idx = r.index;
                 button(row(cells).spacing(SPACE_2).align_y(alignment::Vertical::Center))
                     .width(Fill)
-                    .padding([3.0, SPACE_3])
+                    .padding([5.0, SPACE_3])
                     .on_press(Message::Optimize(Msg::Select(idx)))
                     .style(move |theme: &Theme, status| {
                         let t = theme::tokens(theme);
@@ -421,7 +491,7 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
                         } else {
                             None
                         };
-                        let border = if is_selected { iced::Border { color: t.accent, width: 1.0, radius: 0.0.into() } } else { iced::Border::default() };
+                        let border = if is_selected { theme::frame(t.accent) } else { iced::Border::default() };
                         button::Style { background, border, text_color: t.ink, ..button::Style::default() }
                     })
                     .boxed()
