@@ -44,6 +44,7 @@ mod simulate_selection;
 mod simulate_sites;
 mod simulate_support;
 mod view;
+mod welcome;
 
 use super::message::shortcut;
 use super::{part_menu, scale, settings};

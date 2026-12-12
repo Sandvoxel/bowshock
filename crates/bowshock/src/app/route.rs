@@ -20,6 +20,21 @@ impl App {
     pub(super) fn intercept_modals(&self, message: &mut Message) -> bool {
         use keyboard::key::Named;
         let enter = matches!(message, Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers, .. }) if modifiers.is_empty());
+        if self.welcome.is_open() {
+            match message {
+                Message::Cancel => *message = Message::Welcome(prefs::welcome::Message::Start(prefs::welcome::Start::Blank)),
+                Message::Frame(_)
+                | Message::Cursor(_)
+                | Message::Resized(_)
+                | Message::Released
+                | Message::Key(_)
+                | Message::Welcome(_)
+                | Message::MotorsFetched(..)
+                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
+                | Message::Chrome(chrome::Message::Nothing) => {}
+                _ => return true,
+            }
+        }
         if self.ctx.unsaved.is_some() {
             match message {
                 Message::Cancel => *message = Message::UnsavedCancel,
@@ -442,6 +457,18 @@ impl App {
                 }
                 return self.prefs.update(m, ctx).map(lift(Message::Prefs));
             }
+            Message::Welcome(m) => {
+                let start = matches!(m, prefs::welcome::Message::Start(_));
+                if let prefs::welcome::Message::StartView(view) = m {
+                    self.viewport.start_as(view);
+                }
+                let task = self.welcome.update(m, ctx).map(lift(Message::Welcome));
+                // The update check waits for the welcome's answer.
+                if start && ctx.check_updates && ctx.env.update_url.is_some() {
+                    return Task::batch([task, Task::done(Message::Prefs(prefs::Message::CheckUpdates))]);
+                }
+                return task;
+            }
             Message::GroundTests(m) => {
                 // The window takes the screen: a part in hand goes back first.
                 if matches!(m, ground_tests::Message::Show) {
@@ -466,7 +493,7 @@ impl App {
             return self.route(Message::Chrome(chrome::Message::Picker(key)));
         }
         // Typing in Preferences is not a shortcut of the screen behind it.
-        if self.prefs.is_open() || self.ground_tests.is_open() {
+        if self.prefs.is_open() || self.ground_tests.is_open() || self.welcome.is_open() {
             return Task::none();
         }
         if press.captured {

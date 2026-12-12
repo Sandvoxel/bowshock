@@ -131,6 +131,8 @@ pub enum Message {
     Print(print::Message),
     /// The Preferences window.
     Prefs(prefs::Message),
+    /// The first-launch welcome.
+    Welcome(prefs::welcome::Message),
     /// The Ground tests window: the ground-test plan and log of every ejection charge.
     GroundTests(ground_tests::Message),
     /// A screen's request (another screen's action or an app command); the router turns it into the message it stands for.

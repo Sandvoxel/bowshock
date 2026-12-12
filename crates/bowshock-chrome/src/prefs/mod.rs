@@ -13,6 +13,7 @@ mod nav;
 mod registry;
 pub mod storage;
 mod units;
+pub mod welcome;
 
 use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Background, Element, Fill, Task, Theme, Widget};

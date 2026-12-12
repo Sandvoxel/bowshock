@@ -60,6 +60,8 @@ pub struct App {
     print: print::State,
     /// The Preferences window.
     prefs: prefs::State,
+    /// The first-launch welcome.
+    welcome: prefs::welcome::State,
     /// The Ground tests window.
     ground_tests: inspector::ground_tests::State,
     /// The document's revision and dirty flag the crash recovery file was last brought up to date for (see [`App::after_update`]).
@@ -98,6 +100,7 @@ impl App {
             export: export::State::new(),
             print: print::State::new(),
             prefs: prefs::State::new(),
+            welcome: prefs::welcome::State::new(false),
             ground_tests: inspector::ground_tests::State::new(),
             recovery_seen: None,
         }
@@ -131,6 +134,8 @@ impl App {
         let settings = settings::Settings::load(app.ctx.settings_file.as_deref());
         app.ctx.apply_settings(settings);
         app.viewport.start_as(app.ctx.start_view);
+        // Only a plain start welcomes: one that opens a file or the example leaves it for the next.
+        app.welcome = prefs::welcome::State::new(app.ctx.env.welcome && !example && app.ctx.env.open_path.is_none());
         app.ctx.experimental_cfd |= app.ctx.env.experimental_cfd;
         if let Some(dir) = app.ctx.env.history_dir.clone() {
             bowshock_app_core::history::prune(&dir, bowshock_app_core::history::KEEP);
@@ -170,8 +175,12 @@ impl App {
     pub fn boot(example: bool, animate: bool) -> (Self, Task<Message>) {
         let mut app = App::launch(example, animate);
         let fetch = motor_fetch::start(&mut app.ctx);
-        let updates =
-            if app.ctx.check_updates && app.ctx.env.update_url.is_some() { Task::done(Message::Prefs(prefs::Message::CheckUpdates)) } else { Task::none() };
+        // The welcome asks first: its answer starts the check (see `route`).
+        let updates = if app.ctx.check_updates && app.ctx.env.update_url.is_some() && !app.welcome.is_open() {
+            Task::done(Message::Prefs(prefs::Message::CheckUpdates))
+        } else {
+            Task::none()
+        };
         (app, Task::batch([fetch, updates]))
     }
 
@@ -400,6 +409,7 @@ impl App {
         layers.extend(self.export.view().map(|e| e.map(Message::Export).boxed()));
         layers.extend(self.print.view().map(|e| e.map(Message::Print).boxed()));
         layers.extend(self.prefs.view(ctx).map(|e| e.map(Message::Prefs).boxed()));
+        layers.extend(self.welcome.view(ctx).map(|e| e.map(Message::Welcome).boxed()));
         layers.extend(self.ground_tests.view(ctx).map(|e| e.map(Message::GroundTests).boxed()));
         layers.extend(build::inspector::refs_menu::menu_view(ctx).map(|e| e.map(Message::Inspector).boxed()));
         layers.extend(part_menu::view(ctx));

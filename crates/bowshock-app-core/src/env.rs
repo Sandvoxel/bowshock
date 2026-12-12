@@ -39,6 +39,8 @@ pub struct Env {
     /// Where the check for a newer release asks (`BOWSHOCK_UPDATE_URL`, else GitHub's latest-release API in the windowed app); `None`
     /// (a headless run or a test without the variable): no check at start-up.
     pub update_url: Option<String>,
+    /// Show the first-launch welcome: a windowed start with no settings file yet, or `BOWSHOCK_WELCOME=1`.
+    pub welcome: bool,
     /// The URL of the parts-catalog server (`BOWSHOCK_PARTS_SERVER`); with none, Source never touches the network.
     pub parts_server: Option<String>,
     /// Fetch the motors a loaded document needs from ThrustCurve.org: in the windowed app, and in a headless run or a test only
@@ -172,6 +174,8 @@ impl Env {
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty())
                 .or_else(|| animate.then(|| crate::update::LATEST_API.to_string())),
+            welcome: std::env::var_os("BOWSHOCK_WELCOME").is_some_and(|v| v == "1")
+                || (animate && var("BOWSHOCK_SETTINGS_FILE").is_none() && config_file("settings.json").is_some_and(|f| !f.exists())),
             parts_server: std::env::var("BOWSHOCK_PARTS_SERVER").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             fetch_motors: animate || std::env::var("BOWSHOCK_THRUSTCURVE_API").is_ok_and(|v| !v.trim().is_empty()),
             // Like the settings: a headless `bowshock drive` keeps no library (a script must not write into the user's), unless
@@ -217,6 +221,7 @@ impl Env {
             presets_dir: None,
             thrustcurve_api: None,
             update_url: None,
+            welcome: false,
             parts_server: None,
             fetch_motors: false,
             assemblies_dir: None,

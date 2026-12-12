@@ -1,0 +1,46 @@
+use super::*;
+use crate::app::env;
+use bowshock_app_core::render::scene::InsideView;
+use bowshock_app_core::settings::StartView;
+use bowshock_chrome::prefs::welcome::{Message as Welcome, Start};
+
+fn first_start(name: &str, example: bool) -> (App, std::path::PathBuf) {
+    let file = std::env::temp_dir().join(format!("bowshock_welcome_{}_{name}.json", std::process::id()));
+    let _ = std::fs::remove_file(&file);
+    let app = App::launch_in(env::Env { welcome: true, settings_file: Some(file.clone()), ..env::Env::for_tests() }, example);
+    (app, file)
+}
+
+#[test]
+fn the_welcome_shows_only_on_a_plain_first_start_and_escape_skips_it_for_good() {
+    let (mut app, file) = first_start("skip", false);
+    assert!(app.welcome.is_open());
+    let _ = app.update(Message::New);
+    assert!(app.welcome.is_open(), "the window behind it takes nothing");
+    let _ = app.update(Message::Cancel);
+    assert!(!app.welcome.is_open());
+    assert!(file.exists(), "skipping keeps the defaults, so the next start has a settings file");
+    assert_eq!(settings::Settings::load(Some(&file)).units, UnitSystem::default());
+    let _ = std::fs::remove_file(&file);
+    let (app, file) = first_start("example", true);
+    assert!(!app.welcome.is_open(), "a start that opens the example leaves the welcome for the next one");
+    assert!(!file.exists());
+    assert!(!App::launch_in(env::Env::for_tests(), false).welcome.is_open());
+}
+
+#[test]
+fn the_welcome_s_choices_are_kept_and_apply_at_once() {
+    let (mut app, file) = first_start("choices", false);
+    let _ = app.update(Message::Welcome(Welcome::Units(UnitSystem::IN_OZ_S)));
+    let _ = app.update(Message::Welcome(Welcome::Theme(false)));
+    let _ = app.update(Message::Welcome(Welcome::StartView(StartView { three_d: true, shell: InsideView::Cutaway })));
+    let _ = app.update(Message::Welcome(Welcome::Updates(false)));
+    assert_eq!(app.viewport.inside(), InsideView::Cutaway, "the Build view behind follows at once");
+    let _ = app.update(Message::Welcome(Welcome::Start(Start::Blank)));
+    assert!(!app.welcome.is_open());
+    let kept = settings::Settings::load(Some(&file));
+    assert_eq!(kept.units, UnitSystem::IN_OZ_S);
+    assert!(!kept.dark && !kept.check_updates);
+    assert_eq!(kept.start_view, StartView { three_d: true, shell: InsideView::Cutaway });
+    let _ = std::fs::remove_file(&file);
+}

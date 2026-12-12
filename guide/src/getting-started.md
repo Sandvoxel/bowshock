@@ -30,6 +30,12 @@ cargo run --release -p bowshock
 
 The motor and parts catalogues come from the `data/` submodule; in an existing checkout without it, run `git submodule update --init`.
 
+## The first launch
+
+The first time you start Bowshock, a welcome window asks for the basics: units, theme, how the Build view opens (2D or 3D,
+and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket
+or a file of your own. **Skip** (Esc) keeps the defaults. Everything it asks can be changed later in [Preferences](preferences.md).
+
 ## Your first five minutes
 
 ![The File menu with the examples expanded](images/examples-menu.png)
@@ -37,8 +43,8 @@ The motor and parts catalogues come from the `data/` submodule; in an existing c
 1. **Open an example.** **File > Examples** lists eight rockets, from a low-power Lark to a Mach 2 minimum-diameter rocket.
    **Cmd/Ctrl+E** opens the L1 certification rocket. The examples use most of what Bowshock can do, so they are a good place to look
    around.
-2. **Look at the rocket.** The Build screen shows it in 3D. Right-drag to orbit, scroll to zoom. The CG (blue) and CP (red) markers
-   and the stability margin in the status bar follow every change.
+2. **Look at the rocket.** The Build screen shows it side-on in 2D; **3D** in the view's toolbar lets you right-drag to orbit.
+   Scroll to zoom. The CG (blue) and CP (red) markers and the stability margin in the status bar follow every change.
 3. **Change something.** Click a part to select it. Drag a handle in the 3D view or type a number in the inspector on the right;
    both change the same dimension. Watch the margin move.
 4. **Fly it.** Switch to **Simulate** and press **F5**. Each stored flight is flown and its apogee, speeds and landing appear on the

@@ -1,0 +1,133 @@
+//! The first-launch welcome: the basics (units, theme, Build view, update check) and what to start with. Shown once, while no
+//! settings file exists; every choice is saved as Preferences saves it.
+
+use iced::widget::{column, row, text, Space};
+use iced::{Center, Element, Fill, Task, Widget};
+
+use super::{card, group, setting};
+use bowshock_app_core::render::scene::InsideView;
+use bowshock_app_core::settings::StartView;
+use bowshock_app_core::{examples, Action, Ctx, Request};
+use bowshock_ui::theme;
+use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
+use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::modal::modal;
+use bowshock_ui::widgets::segmented::{segmented, segmented_dense_tips, Dense};
+
+/// The guide's Getting started chapter.
+pub const GETTING_STARTED: &str = "https://sandvoxel.github.io/bowshock/getting-started.html";
+
+const CARD_W: f32 = 660.0;
+
+/// What the user starts with when the welcome closes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    /// The default example rocket.
+    Example,
+    /// The empty rocket already open.
+    Blank,
+    /// The file dialog.
+    Open,
+}
+
+/// The welcome's messages.
+#[derive(Debug, Clone)]
+pub enum Message {
+    Units(UnitSystem),
+    /// Dark (`true`) or light.
+    Theme(bool),
+    StartView(StartView),
+    /// Check for updates at start-up.
+    Updates(bool),
+    /// Open the guide's Getting started chapter in the browser.
+    Guide,
+    /// Close, keeping the choices, and start with this (Skip and Escape: [`Start::Blank`]).
+    Start(Start),
+    Nothing,
+}
+
+/// Whether the welcome is up.
+#[derive(Debug, Default)]
+pub struct State {
+    open: bool,
+}
+
+impl State {
+    /// Up when `open`.
+    pub fn new(open: bool) -> State {
+        State { open }
+    }
+
+    /// Whether the welcome is up.
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Applies a choice; [`Message::Start`] closes the welcome and saves the settings, so it never shows again.
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
+            Message::Units(units) => ctx.set_units(units),
+            Message::Theme(dark) => ctx.set_dark(dark),
+            Message::StartView(start) => ctx.set_start_view(start),
+            Message::Updates(on) => ctx.set_check_updates(on),
+            Message::Guide => {
+                let url = GETTING_STARTED.to_string();
+                return bowshock_app_core::worker::perform(move || bowshock_app_core::open::open(&url), |_| Action::Own(Message::Nothing));
+            }
+            Message::Start(start) => {
+                self.open = false;
+                ctx.save_settings();
+                return match start {
+                    Start::Example => Task::done(Action::Request(Request::OpenExample(examples::DEFAULT))),
+                    Start::Open => Task::done(Action::Request(Request::Open)),
+                    Start::Blank => Task::none(),
+                };
+            }
+            Message::Nothing => {}
+        }
+        Task::none()
+    }
+
+    /// The welcome over the window, when up.
+    pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, Message>> {
+        if !self.open {
+            return None;
+        }
+        let units: Vec<(UnitSystem, String, Option<String>)> = UnitSystem::PRESETS.iter().map(|u| (*u, u.label(), None)).collect();
+        let units = segmented_dense_tips(units, ctx.units, Message::Units, Dense { height: 22.0, pad: 6.0, size: 11.5 });
+        let start = ctx.start_view;
+        let projection = segmented(&[(false, "2D"), (true, "3D")], start.three_d, move |three_d| Message::StartView(StartView { three_d, ..start }));
+        let shells = [(InsideView::Solid, "Solid"), (InsideView::Cutaway, "Cutaway"), (InsideView::XRay, "X-ray")];
+        let shell = segmented(&shells, start.shell, move |shell| Message::StartView(StartView { shell, ..start }));
+        let basics = card(vec![
+            setting("Units", Some("What lengths and masses read in. Files always store SI units."), units),
+            setting("Theme", None, segmented(&[(true, "Dark"), (false, "Light")], ctx.dark, Message::Theme)),
+            setting("Build view", Some("How the Build view opens: 2D or 3D."), projection),
+            setting("Shell", Some("Solid, cut in half, or see-through."), shell),
+            setting(
+                "Check for updates",
+                Some("At start-up, asks GitHub for the latest release and shows UPDATE in the top bar when there is one."),
+                segmented(&[(true, "On"), (false, "Off")], ctx.check_updates, Message::Updates),
+            ),
+        ]);
+        let button = |label: &'static str, weight: Weight, message: Message| -> Element<'a, Message> { push(label, weight).on_press(message).into() };
+        let starts = row![
+            button("Open the example rocket", Weight::Primary, Message::Start(Start::Example)),
+            button("Blank rocket", Weight::Secondary, Message::Start(Start::Blank)),
+            button("Open a file…", Weight::Secondary, Message::Start(Start::Open)),
+            Space::new().width(Fill),
+            button("Getting started guide", Weight::Ghost, Message::Guide),
+        ]
+        .spacing(SPACE_2)
+        .align_y(Center);
+        let intro = text("A few basics before you start. Every one of them can be changed later in Preferences.").size(TEXT_BODY).style(theme::muted);
+        let body =
+            column![intro, group("THE BASICS", basics, None), group("START WITH", starts.boxed(), Some("More example rockets are in File > Examples.")),]
+                .spacing(SPACE_3 + 4.0)
+                .boxed();
+        let skip: Element<'a, Message> = push("Skip", Weight::Ghost).key("Esc").on_press(Message::Start(Start::Blank)).into();
+        let buttons = row![Space::new().width(Fill), skip].align_y(Center).boxed();
+        Some(modal("Welcome to Bowshock", body, buttons, CARD_W, Message::Nothing, Message::Nothing))
+    }
+}
