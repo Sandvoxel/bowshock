@@ -24,12 +24,12 @@ number on the configurations the model was developed against, for comparison; th
 | CD | 377 | **5.573** | 0.030 | +0.009 | 860 | 4.004 |
 | CD_nose | 6 | **1.084** | 0.002 | -0.001 | 212 | 0.489 |
 | CD_prot | - | **-** | - | - | 50 | 0.879 |
-| Cmq (/rad) | - | **-** | - | - | 32 | 3.486 |
+| Cmq (/rad) | - | **-** | - | - | 32 | 2.322 |
 | Clp (/rad) | - | **-** | - | - | 26 | 2.591 |
 
 Apogee of the flights (percent of the measured apogee): holdout 35 flights, mean |e| 11.4 %, bias +9.9 %; training 21 flights, mean |e| 6.0 %, bias +3.6 %.
 Of them, the flights whose launch weight was recorded for the flight (`mass_provenance: launch_weight`; the others fly a design file's mass or a mass weighed without the motor): holdout 27 flights, mean |e| 10.6 %, bias +8.7 %; training 7 flights, mean |e| 5.4 %, bias -1.7 %.
-Same flights at the design file's own setting (`roughness_in`, an `.ork`'s own finishes): holdout 35 flights, mean |e| 13.7 %, bias +13.5 %; training 21 flights, mean |e| 13.7 %, bias +12.1 %.
+Same flights at the design file's own setting (`roughness_in`, an `.ork`'s own finishes): holdout 35 flights, mean |e| 13.7 %, bias +13.4 %; training 21 flights, mean |e| 13.7 %, bias +12.1 %.
 
 
 Holdout coverage: a finned configuration below Mach 1.2 and one from Mach 1.2 up are held out.
@@ -520,11 +520,11 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | CD_prot | supersonic (1.2-2.5) | 38 | 0.032 | 0.127 | -0.017 | 5.8 | 79 % | 92 % | 0.999 |
 | CD_prot | high (2.5-5) | 4 | 0.019 | 0.036 | +0.019 | 4.6 | 100 % | 100 % | 0.249 |
 | **CD_prot** | all | 50 | 0.028 | 0.127 | -0.011 | 5.2 | 84 % | 94 % | 0.879 |
-| Cmq (/rad) | subsonic (< 0.8) | 4 | 18.3 | 37.0 | +16.5 | 5.1 | 50 % | 75 % | 1.272 |
-| Cmq (/rad) | transonic (0.8-1.2) | 10 | 75.5 | 195 | -62.7 | 21.2 | 30 % | 40 % | 3.448 |
-| Cmq (/rad) | supersonic (1.2-2.5) | 11 | 81.2 | 177 | -19.9 | 23.1 | 9 % | 36 % | 3.693 |
-| Cmq (/rad) | high (2.5-5) | 7 | 49.8 | 107 | +47.9 | 20.2 | 14 % | 29 % | 4.027 |
-| **Cmq** | all | 32 | 64.7 | 195 | -13.9 | 19.6 | 22 % | 41 % | 3.486 |
+| Cmq (/rad) | subsonic (< 0.8) | 4 | 20.0 | 40.5 | +20.0 | 5.6 | 50 % | 75 % | 1.416 |
+| Cmq (/rad) | transonic (0.8-1.2) | 10 | 53.3 | 182 | -38.4 | 15.3 | 50 % | 50 % | 2.281 |
+| Cmq (/rad) | supersonic (1.2-2.5) | 11 | 56.8 | 159 | -19.2 | 15.9 | 27 % | 55 % | 2.583 |
+| Cmq (/rad) | high (2.5-5) | 7 | 25.1 | 72.9 | +13.4 | 11.0 | 57 % | 71 % | 2.362 |
+| **Cmq** | all | 32 | 44.2 | 182 | -13.1 | 13.3 | 44 % | 59 % | 2.322 |
 | Clp (/rad) | subsonic (< 0.8) | 2 | 1.722 | 3.036 | -1.313 | 14.3 | 0 % | 50 % | 2.663 |
 | Clp (/rad) | transonic (0.8-1.2) | 4 | 3.085 | 6.515 | -3.057 | 19.6 | 25 % | 50 % | 4.716 |
 | Clp (/rad) | supersonic (1.2-2.5) | 13 | 1.030 | 3.032 | +0.447 | 10.0 | 31 % | 77 % | 1.806 |
@@ -577,7 +577,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `basic-finner-drev9703-table-ix-high-mach` | training | CD0 | 2 | 0.046 | 0.051 | -0.046 | 16.0 | 0 % | 0 % | 31.9 |
 | `basic-finner-drev9703-tables` | training | CNa | 17 | 0.650 | 1.293 | -0.365 | 6.6 | 53 % | 71 % | 2.033 |
 | `basic-finner-drev9703-tables` | training | Xcp_cal | 17 | 0.144 | 0.346 | -0.084 | 1.9 | 41 % | 100 % | 1.088 |
-| `basic-finner-drev9703-tables` | training | Cmq | 15 | 80.3 | 195 | +3.083 | 25.4 | 13 % | 33 % | 3.466 |
+| `basic-finner-drev9703-tables` | training | Cmq | 15 | 57.2 | 182 | -18.6 | 17.8 | 40 % | 67 % | 2.366 |
 | `basic-finner-drev9703-tables` | training | Clp | 13 | 2.099 | 6.515 | +0.024 | 12.0 | 0 % | 77 % | 3.027 |
 | `bluescout-tn-d1958` | training | CNa | 60 | 1.142 | 3.363 | -1.009 | 15.9 | 20 % | 35 % | 6.549 |
 | `bluescout-tn-d1958` | training | Xcp_cal | 60 | 1.512 | 3.957 | -1.444 | 11.9 | 13 % | 30 % | 19.9 |
@@ -586,7 +586,7 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 | `delta4fin-rm-l53j06` | training | CNa | 8 | 0.479 | 0.869 | -0.373 | 30.4 | 25 % | 88 % | 1.506 |
 | `delta4fin-rm-l53j06` | training | Xcp_cal | 12 | 0.352 | 0.646 | -0.352 | 5.7 | 8 % | 25 % | 3.806 |
 | `delta4fin-rm-l53j06` | training | CA_nobase | 8 | 0.019 | 0.033 | +0.018 | 23.6 | 25 % | 75 % | 2.455 |
-| `franzmann2022-basic-finner-cmq` | training | Cmq | 17 | 50.9 | 116 | -28.8 | 14.5 | 29 % | 47 % | 3.503 |
+| `franzmann2022-basic-finner-cmq` | training | Cmq | 17 | 32.6 | 79.8 | -8.355 | 9.4 | 47 % | 53 % | 2.283 |
 | `gaudet-winter-rae-tm1538-cylinders` | training | CD_prot | 50 | 0.028 | 0.127 | -0.011 | 5.2 | 84 % | 94 % | 0.879 |
 | `hart-rm-l52e06-finned-body` | training | CD0 | 87 | 0.026 | 0.111 | +0.019 | 6.4 | 51 % | 83 % | 2.411 |
 | `hart-rm-l52e06-finned-body` | training | CA_nobase | 37 | 0.019 | 0.032 | +0.019 | 19.5 | 19 % | 73 % | 1.854 |
@@ -667,57 +667,57 @@ two differ by more than 15 %, or for a motor from a fixture's own file or the lo
 
 | rocket | split | motor | measured ft | instrument | Bowshock ft (as read) | geometric ft | error | at the design file's setting ft | error at the design file's setting | peak speed error | peak Mach | band | mass | fixture confidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Bdale Garbee 'Altus ARCAS' (4.5 in HV ARCAS kit, 98 mm mount, added tailcone), rebuilt Cesaroni N3301 White, Airfest 2023, Argonia, Kansas, 2 Sep 2023 | holdout | Cesaroni N3301 | 36555 | barometric altimeter assumed (Altus Metrum TeleMega v3.0 primary, TeleMetrum v2.0 backup; the page says only 'reaching Mach 2.2+ on the way to 36555 feet above ground' and names no sensor. AltosUI's 'maximum height' is the barometer's height above the pad; the TeleMega also carries GPS). The figure is as stated; no log is published, nothing was re-derived | 42081 | 43068 | +15.1 % | 44378 | +21.4 % | - | 2.55 | high | launch weight | low |
-| Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | holdout | AeroTech M1297 | 5951 | barometric altimeters (mean of a PerfectFlite MAWD, 5,953 ft, and a MissileWorks miniRRC2, 5,949 ft: 'The two altimeters agreed within 4 feet on the apogee') | 6797 | 6854 | +14.2 % | 7084 | +19.0 % | - | 0.80 | subsonic | dry weighed | medium |
+| Bdale Garbee 'Altus ARCAS' (4.5 in HV ARCAS kit, 98 mm mount, added tailcone), rebuilt Cesaroni N3301 White, Airfest 2023, Argonia, Kansas, 2 Sep 2023 | holdout | Cesaroni N3301 | 36555 | barometric altimeter assumed (Altus Metrum TeleMega v3.0 primary, TeleMetrum v2.0 backup; the page says only 'reaching Mach 2.2+ on the way to 36555 feet above ground' and names no sensor. AltosUI's 'maximum height' is the barometer's height above the pad; the TeleMega also carries GPS). The figure is as stated; no log is published, nothing was re-derived | 42069 | 43056 | +15.1 % | 44365 | +21.4 % | - | 2.55 | high | launch weight | low |
+| Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | holdout | AeroTech M1297 | 5951 | barometric altimeters (mean of a PerfectFlite MAWD, 5,953 ft, and a MissileWorks miniRRC2, 5,949 ft: 'The two altimeters agreed within 4 feet on the apogee') | 6795 | 6852 | +14.2 % | 7082 | +19.0 % | - | 0.80 | subsonic | dry weighed | medium |
 | Blister (Ray Kinsel), 3 May 2008 | holdout | Animal Motor Works K1075 | 9026 | barometric altimeter | 8512 | 8933 | -5.7 % | 9061 | +0.4 % | - | 0.85 | transonic | launch weight | high |
 | Gary Byrum, LDRS 26, Jean Dry Lake | training | AeroTech J570 | 5732 | barometric altimeter | 5577 | 6079 | -2.7 % | 5907 | +3.0 % | - | 0.72 | subsonic | launch weight | - |
-| Caliber Isp 04, AVTC Team 1, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3837 | barometric altimeter (AltAcc) | 3844 | 4034 | +0.2 % | 4145 | +8.0 % | - | 0.67 | subsonic | launch weight | high |
+| Caliber Isp 04, AVTC Team 1, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3837 | barometric altimeter (AltAcc) | 3843 | 4034 | +0.2 % | 4145 | +8.0 % | - | 0.67 | subsonic | launch weight | high |
 | Caliber Isp 04, AVTC Team 2, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3710 | barometric altimeter (AltAcc) | 3777 | 3951 | +1.8 % | 4058 | +9.4 % | - | 0.65 | subsonic | launch weight | high |
 | Caliber Isp 04, AVTC Team 3, USAF Test Pilot School 2004 | holdout | Cesaroni I205 | 3964 | barometric altimeter (AltAcc) | 3768 | 3949 | -4.9 % | 4047 | +2.1 % | - | 0.64 | subsonic | launch weight | high |
 | Caliber Isp 05, ARO-414 Team Columbia, Cal Poly Pomona 2005 | holdout | Cesaroni I285 | 5085 | barometric altimeter (AltAcc) | 5004 | 5120 | -1.6 % | 5517 | +8.5 % | - | 0.88 | transonic | launch weight | high |
 | Caliber Isp 05, ARO-414 Team Discovery, Cal Poly Pomona 2005 | holdout | Cesaroni I285 | 4930 | barometric altimeter (AltAcc) | 4942 | 5075 | +0.2 % | 5427 | +10.1 % | - | 0.84 | transonic | launch weight | high |
 | Cancer Descending (Corky Borgman), LDRS 26, Jean Dry Lake | training | AeroTech M1297 | 6188 | barometric altimeters: Transolve 6400 ft and Olsen 5975 ft, averaged | 6195 | 6746 | +0.1 % | 6374 | +3.0 % | - | 0.58 | subsonic | launch weight | - |
-| Don't Debate This, N5800 minimum-diameter rocket (Mike Pasaretti), Black Rock | training | Cesaroni N5800 | 56573 | barometric altimeters: Featherweight 56504 ft and PerfectFlite 56641 ft, averaged | 60797 | 61566 | +7.5 % | 60797 | +7.5 % | - | 3.12 | high | launch weight | - |
+| Don't Debate This, N5800 minimum-diameter rocket (Mike Pasaretti), Black Rock | training | Cesaroni N5800 | 56573 | barometric altimeters: Featherweight 56504 ft and PerfectFlite 56641 ft, averaged | 60795 | 61564 | +7.5 % | 60795 | +7.5 % | - | 3.12 | high | launch weight | - |
 | Gibb, LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3913 | barometric altimeter | 4225 | 4615 | +8.0 % | 4442 | +13.5 % | - | 0.56 | subsonic | launch weight | high |
-| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | Cesaroni J530 | 10601 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 10739 | 10739 | +1.3 % | 11868 | +12.0 % | +1.7 % | 1.03 | transonic | dry weighed | medium |
+| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | Cesaroni J530 | 10601 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 10739 | 10739 | +1.3 % | 11868 | +11.9 % | +1.7 % | 1.03 | transonic | dry weighed | medium |
 | HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | Cesaroni J530 | 10033 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 10685 | 10685 | +6.5 % | 11816 | +17.8 % | +5.3 % | 1.04 | transonic | dry weighed | medium |
 | HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | AeroTech J570W | 9359 | GPS (Featherweight GPS tracker on board, 10 Hz, altitude above the pad) | 9524 | 9524 | +1.8 % | 10575 | +13.0 % | +5.6 % | 0.94 | transonic | dry weighed | medium |
 | HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | training | AeroTech J825R | 8989 | GPS (Featherweight GPS tracker, ground-station log at 1 Hz, altitude above the pad) | 9456 | 9456 | +5.2 % | 10463 | +16.4 % | +3.5 % | 0.99 | transonic | dry weighed | medium |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | AeroTech J510 | 10668 | GPS (Featherweight GPS tracker, altitude above the pad) | 10776 | 10776 | +1.0 % | 11930 | +11.8 % | -0.9 % | 1.05 | transonic | dry weighed | medium |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | AeroTech J510 | 10668 | GPS (Featherweight GPS tracker, altitude above the pad) | 10775 | 10775 | +1.0 % | 11929 | +11.8 % | -0.9 % | 1.05 | transonic | dry weighed | medium |
 | HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | Cesaroni J530 | 9059 | GPS (Featherweight GPS tracker, altitude above the pad) | 10510 | 10510 | +16.0 % | 11651 | +28.6 % | +3.8 % | 1.05 | transonic | dry weighed | medium |
 | HMC E190 class prototype (modified GoDevil 38), Cesaroni J150, 9 Dec 2017 10:50, Lucerne Dry Lake | training | Cesaroni J150 | 11190 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 13331 | 13651 | +19.1 % | 14628 | +30.7 % | - | 1.08 | transonic | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | training | Cesaroni J354 | 10560 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 10924 | 11376 | +3.4 % | 12142 | +15.0 % | - | 1.23 | supersonic | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J394, 7 Oct 2017 10:35 PDT, FAR site (Mojave) | training | Cesaroni J394 | 12040 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12181 | 12449 | +1.2 % | 13585 | +12.8 % | - | 1.38 | supersonic | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | training | Cesaroni J354 | 10560 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 10923 | 11376 | +3.4 % | 12142 | +15.0 % | - | 1.23 | supersonic | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J394, 7 Oct 2017 10:35 PDT, FAR site (Mojave) | training | Cesaroni J394 | 12040 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12181 | 12448 | +1.2 % | 13584 | +12.8 % | - | 1.38 | supersonic | dry weighed | medium |
 | HMC E190 class prototype (modified GoDevil 38), AeroTech J500, 8 Jul 2017 07:21, Lucerne Dry Lake | training | AeroTech J500 | 9279 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 9936 | 10405 | +7.1 % | 11061 | +19.2 % | - | 1.21 | supersonic | dry weighed | medium |
 | HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake | training | AeroTech J510 | 13821 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 13964 | 14961 | +1.0 % | 15526 | +12.3 % | - | 1.53 | supersonic | dry weighed | medium |
 | HMC E190 class prototype (modified GoDevil 38), AeroTech J570, 9 Dec 2017 10:43, Lucerne Dry Lake | training | AeroTech J570 | 11057 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12549 | 12600 | +13.5 % | 14026 | +26.9 % | - | 1.43 | supersonic | dry weighed | medium |
-| HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | training | AeroTech J825 | 11433 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12270 | 12822 | +7.3 % | 13682 | +19.7 % | - | 1.54 | supersonic | dry weighed | medium |
+| HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | training | AeroTech J825 | 11433 | barometric altimeter (Featherweight Raven, baro altitude above the pad) | 12270 | 12821 | +7.3 % | 13681 | +19.7 % | - | 1.54 | supersonic | dry weighed | medium |
 | Ion Drive (Steve Sawyer), LDRS 26, Jean Dry Lake | training | AeroTech K550 | 8027 | barometric altimeters: AltAcc2 8302 ft and Perfect Flight 7752 ft, averaged | 6839 | 7439 | -14.8 % | 7293 | -9.1 % | - | 0.76 | subsonic | launch weight | - |
-| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | AeroTech L2200 | 5984 | barometric altimeter (PerfectFlite StratoLoggerCF, primary; a redundant Entacore AIM USB 4.0 flew but its apogee is not reported) | 6113 | 6262 | +2.2 % | 6341 | +6.0 % | - | 0.69 | subsonic | launch weight | medium |
-| NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | AeroTech L1940 | 3812 | barometric altimeter (Eggtimer Quasar, secondary altimeter; the primary RRC3 data were 'skewed' and the unit judged faulty) | 3992 | 4172 | +4.7 % | 4051 | +6.3 % | - | 0.47 | subsonic | launch weight | low |
-| Rabia, short fin can (Ray Kinsel), 14 June 2008 | training | Cesaroni L730 | 10584 | barometric altimeter | 10598 | 11245 | +0.1 % | 11282 | +6.6 % | - | 0.90 | transonic | launch weight | - |
+| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | AeroTech L2200 | 5984 | barometric altimeter (PerfectFlite StratoLoggerCF, primary; a redundant Entacore AIM USB 4.0 flew but its apogee is not reported) | 6110 | 6259 | +2.1 % | 6338 | +5.9 % | - | 0.69 | subsonic | launch weight | medium |
+| NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | AeroTech L1940 | 3812 | barometric altimeter (Eggtimer Quasar, secondary altimeter; the primary RRC3 data were 'skewed' and the unit judged faulty) | 3991 | 4172 | +4.7 % | 4050 | +6.2 % | - | 0.47 | subsonic | launch weight | low |
+| Rabia, short fin can (Ray Kinsel), 14 June 2008 | training | Cesaroni L730 | 10584 | barometric altimeter | 10599 | 11246 | +0.1 % | 11283 | +6.6 % | - | 0.90 | transonic | launch weight | - |
 | Raven (Dave Rose), LDRS 26, Jean Dry Lake | holdout | AeroTech J570 | 8815 | barometric altimeter | 10009 | 10833 | +13.5 % | 10906 | +23.7 % | - | 1.08 | transonic | launch weight | high |
 | Thunder and Lightning (David Cooper), LDRS 26, Jean Dry Lake | holdout | AeroTech I284 | 3577 | barometric altimeter (MissileWorks) | 4014 | 4386 | +12.2 % | 4212 | +17.8 % | - | 0.56 | subsonic | launch weight | high |
-| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | AeroTech L1256 | 5327 | barometric altimeter (Missile Works RRC3+, primary scoring computer; log read in full: peak 5327.35 ft AGL at 18.4 s) | 5188 | 5138 | -2.6 % | 5332 | +0.1 % | - | 0.54 | subsonic | launch weight | medium |
-| Torrent (Ray Kinsel), 2 May 2008 | training | Animal Motor Works M1850 | 12807 | barometric altimeter | 13478 | 14078 | +5.2 % | 14243 | +11.2 % | - | 1.25 | supersonic | launch weight | - |
-| Vern Knowles 'Angelfire' (Air-X Black Rock, 5.15 in), AMW L1060GG, 30 Jul 2005, Brothers, Oregon (flight 2) | holdout | Animal Motor Works L1060 | 3367 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor; the flyer's log: 'ARTS data: BaroAlt: 3367'') | 4486 | 4813 | +33.2 % | 4583 | +36.1 % | - | 0.50 | subsonic | launch weight | low |
-| Vern Knowles 'Angelfire', AeroTech M1315W, 15 Oct 2005, Swan Falls, Idaho (flight 4) | holdout | AeroTech M1315 | 8108 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor; log: 'ARTS data: BaroAlt=8108'') | 10633 | 10887 | +31.1 % | 11328 | +39.7 % | - | 0.83 | transonic | launch weight | low |
-| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | AeroTech M1939 | 14830 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor: 'Max Baro Alt 14,830 feet', barometric apogee detection at 28.32 s) | 16146 | 16593 | +8.9 % | 17096 | +15.3 % | - | 1.10 | transonic | launch weight | medium |
-| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | AeroTech L952 | 5338 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 3009.5 m - 1382.4 m = 1627.1 m; the page states 5,337 feet) | 5966 | 5966 | +11.8 % | 6110 | +14.5 % | +4.8 % | 0.49 | subsonic | launch weight | medium |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | AeroTech M1419 | 10021 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 3740.9 m - 686.4 m = 3054.5 m; the page states 10,021 feet) | 12536 | 12536 | +25.1 % | 13393 | +33.6 % | +18.5 % | 0.85 | transonic | launch weight | medium |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | AeroTech M1419 | 10327 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 4528.2 m - 1380.4 m = 3147.8 m; the page states 10,328 feet) | 12043 | 12043 | +16.6 % | 12700 | +23.0 % | +10.6 % | 0.80 | transonic | launch weight | medium |
+| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | AeroTech L1256 | 5327 | barometric altimeter (Missile Works RRC3+, primary scoring computer; log read in full: peak 5327.35 ft AGL at 18.4 s) | 5187 | 5137 | -2.6 % | 5331 | +0.1 % | - | 0.54 | subsonic | launch weight | medium |
+| Torrent (Ray Kinsel), 2 May 2008 | training | Animal Motor Works M1850 | 12807 | barometric altimeter | 13477 | 14077 | +5.2 % | 14243 | +11.2 % | - | 1.25 | supersonic | launch weight | - |
+| Vern Knowles 'Angelfire' (Air-X Black Rock, 5.15 in), AMW L1060GG, 30 Jul 2005, Brothers, Oregon (flight 2) | holdout | Animal Motor Works L1060 | 3367 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor; the flyer's log: 'ARTS data: BaroAlt: 3367'') | 4485 | 4813 | +33.2 % | 4582 | +36.1 % | - | 0.50 | subsonic | launch weight | low |
+| Vern Knowles 'Angelfire', AeroTech M1315W, 15 Oct 2005, Swan Falls, Idaho (flight 4) | holdout | AeroTech M1315 | 8108 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor; log: 'ARTS data: BaroAlt=8108'') | 10624 | 10878 | +31.0 % | 11319 | +39.6 % | - | 0.83 | transonic | launch weight | low |
+| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | AeroTech M1939 | 14830 | barometric altimeter (Ozark Aerospace ARTS recording altimeter, pressure sensor: 'Max Baro Alt 14,830 feet', barometric apogee detection at 28.32 s) | 16142 | 16590 | +8.8 % | 17092 | +15.3 % | - | 1.10 | transonic | launch weight | medium |
+| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | AeroTech L952 | 5338 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 3009.5 m - 1382.4 m = 1627.1 m; the page states 5,337 feet) | 5964 | 5964 | +11.7 % | 6108 | +14.4 % | +4.8 % | 0.49 | subsonic | launch weight | medium |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | AeroTech M1419 | 10021 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 3740.9 m - 686.4 m = 3054.5 m; the page states 10,021 feet) | 12533 | 12533 | +25.1 % | 13390 | +33.6 % | +18.5 % | 0.85 | transonic | launch weight | medium |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | AeroTech M1419 | 10327 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 4528.2 m - 1380.4 m = 3147.8 m; the page states 10,328 feet) | 12040 | 12040 | +16.6 % | 12697 | +23.0 % | +10.6 % | 0.80 | transonic | launch weight | medium |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | AeroTech M1419 | 10328 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 3993.5 m - 845.4 m = 3148.1 m; the page states 10,326 feet) | 11771 | 11771 | +14.0 % | 12407 | +20.1 % | +11.4 % | 0.77 | subsonic | launch weight | medium |
-| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | Animal Motor Works M2500 | 10432 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 4123.5 m - 943.9 m = 3179.6 m; the page states 10,432 feet) | 11534 | 11534 | +10.6 % | 12236 | +17.3 % | +15.0 % | 0.93 | transonic | launch weight | medium |
+| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | Animal Motor Works M2500 | 10432 | GPS (5 Hz receiver in the nose, radio downlink; maximum altitude above the pad, re-derived from the published KML: 4123.5 m - 943.9 m = 3179.6 m; the page states 10,432 feet) | 11534 | 11534 | +10.6 % | 12235 | +17.3 % | +15.0 % | 0.93 | transonic | launch weight | medium |
 | Vern Knowles 'Wildfire' (scratch-built, 5.5 in, video payload), AeroTech M1315W, 28 Sep 2002, XPRS-1, Black Rock Desert, Nevada (first flight) | holdout | AeroTech M1315 | 8940 | GPS (receiver of the on-board video payload, GPS overlay; peak altitude above the pad as tabulated by the flyer on http://vernk.com/Altimeters.htm, 'Comparison to Altitude Reported by GPS': Wildfire 28-Sep-02, GPS altitude 8,940 ft, average altimeter 8,862 ft, -0.9 %) | 10894 | 10894 | +21.9 % | 11538 | +29.1 % | - | 0.82 | transonic | launch weight | medium |
-| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | Cesaroni N1560 | 31323 | barometric altimeter (AltiMAX, filtered height above the pad) | 32476 | 32492 | +3.7 % | 32476 | +3.7 % | -1.9 % | 1.58 | supersonic | design file | medium |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | Cesaroni Technology 7450M2505-P | 9353 | barometric (Featherweight Blue Raven, primary) | 11443 | 12156 | +22.3 % | 10789 | +15.4 % | +18.8 % | 0.93 | transonic | design file | low |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | AeroTech M2500T | 9550 | barometric (SRAD flight computer, log FLGT0023) | 11781 | 11994 | +23.4 % | 9920 | +3.9 % | -1.7 % | 0.97 | transonic | design file | medium |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | Cesaroni N1560 | 31323 | barometric altimeter (AltiMAX, filtered height above the pad) | 32452 | 32468 | +3.6 % | 32452 | +3.6 % | -1.9 % | 1.58 | supersonic | design file | medium |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | Cesaroni Technology 7450M2505-P | 9353 | barometric (Featherweight Blue Raven, primary) | 11443 | 12156 | +22.3 % | 10789 | +15.3 % | +18.8 % | 0.93 | transonic | design file | low |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | AeroTech M2500T | 9550 | barometric (SRAD flight computer, log FLGT0023) | 11774 | 11987 | +23.3 % | 9915 | +3.8 % | -1.7 % | 0.97 | transonic | design file | medium |
 | UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | AeroTech L1420R | 7182 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 7271 | 7171 | +1.2 % | 6863 | -4.4 % | - | 0.73 | subsonic | design file | low |
 | UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | AeroTech L1420R | 5651 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 6276 | 6411 | +11.1 % | 6273 | +11.0 % | - | 0.63 | subsonic | design file | low |
-| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | AeroTech L1420R | 4370 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 5471 | 5352 | +25.2 % | 5227 | +19.6 % | - | 0.59 | subsonic | design file | low |
-| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | AeroTech HP-H182R | 740 | barometric (PerfectFlite StratoLogger SL100, serial 4048) | 816 | 782 | +10.3 % | 802 | +8.3 % | - | 0.20 | subsonic | design file | medium |
-| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | Cesaroni Technology 7579M1520-P | 12780 | barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583) | 13349 | 14360 | +4.5 % | 13490 | +5.6 % | +7.0 % | 0.98 | transonic | design file | low |
-| Qu8k (Derek Deville), Q motor as flown, Black Rock, 30 Sep 2011 | training | Deville Q13000-flight | 121478 | integrated accelerometer (R-DAS, 200 Hz), distance along the path as the builder integrated the record; 120926 ft vertical by his triangle | 112699 | 112699 | -7.2 % | 112699 | -7.2 % | - | 3.05 | high | launch weight | medium |
+| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | AeroTech L1420R | 4370 | barometric (two PerfectFlite StratoLogger SL100s, serials 4048 primary and 4047 secondary) | 5466 | 5347 | +25.1 % | 5222 | +19.5 % | - | 0.59 | subsonic | design file | low |
+| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | holdout | AeroTech HP-H182R | 740 | barometric (PerfectFlite StratoLogger SL100, serial 4048) | 816 | 782 | +10.3 % | 801 | +8.3 % | - | 0.20 | subsonic | design file | medium |
+| WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | holdout | Cesaroni Technology 7579M1520-P | 12780 | barometric (two Altus Metrum altimeters: TeleMetrum serial 5115, TeleMega serial 6583) | 13349 | 14359 | +4.4 % | 13489 | +5.6 % | +7.0 % | 0.98 | transonic | design file | low |
+| Qu8k (Derek Deville), Q motor as flown, Black Rock, 30 Sep 2011 | training | Deville Q13000-flight | 121478 | integrated accelerometer (R-DAS, 200 Hz), distance along the path as the builder integrated the record; 120926 ft vertical by his triangle | 112698 | 112698 | -7.2 % | 112698 | -7.2 % | - | 3.05 | high | launch weight | medium |
 | Full Metal Jacket, BALLS 005 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 37981 | optical track | 36898 | 36898 | -2.9 % | 38277 | +0.8 % | - | 2.30 | supersonic | launch weight | high |
 | Full Metal Jacket, Black Rock 6 (Frank Kosdon), Black Rock (local) | holdout | Kosdon O10000 | 30038 | optical track | 30552 | 30552 | +1.7 % | 31519 | +4.9 % | - | 2.46 | supersonic | launch weight | high |
 | A-601 (Ray Kinsel), P4935 Loki-EX (local) | holdout | Loki P4935 | 42771 | GPS | 46264 | 46264 | +8.2 % | 46264 | +8.2 % | - | 2.15 | supersonic | launch weight | high |
@@ -731,11 +731,11 @@ Apogee error by split and peak-Mach band (percent of the measured apogee):
 | split | band | n | mean \|e\| % | bias % | worst \|e\| % |
 |---|---|---|---|---|---|
 | holdout | subsonic | 16 | 9.8 | +8.9 | 33.2 |
-| holdout | transonic | 13 | 14.3 | +13.1 | 31.1 |
+| holdout | transonic | 13 | 14.2 | +13.1 | 31.0 |
 | holdout | supersonic | 4 | 5.2 | -0.3 | 8.3 |
 | holdout | high | 2 | 17.7 | +17.7 | 20.3 |
 | holdout | **all** | 35 | 11.4 | +9.9 | 33.2 |
-| holdout | **all, at the design file's setting** | 35 | 13.7 | +13.5 | 39.7 |
+| holdout | **all, at the design file's setting** | 35 | 13.7 | +13.4 | 39.6 |
 | training | subsonic | 3 | 5.9 | -5.8 | 14.8 |
 | training | transonic | 8 | 6.4 | +6.4 | 19.1 |
 | training | supersonic | 8 | 5.3 | +5.3 | 13.5 |
@@ -749,11 +749,11 @@ Apogee error by where the flown mass comes from (`mass_provenance`; percent of t
 |---|---|---|---|---|---|
 | holdout | launch weight | 27 | 10.6 | +8.7 | 33.2 |
 | holdout | dry weighed | 1 | 14.2 | +14.2 | 14.2 |
-| holdout | design file | 7 | 14.0 | +14.0 | 25.2 |
+| holdout | design file | 7 | 14.0 | +14.0 | 25.1 |
 | holdout | **all** | 35 | 11.4 | +9.9 | 33.2 |
 | training | launch weight | 7 | 5.4 | -1.7 | 14.8 |
 | training | dry weighed | 13 | 6.5 | +6.5 | 19.1 |
-| training | design file | 1 | 3.7 | +3.7 | 3.7 |
+| training | design file | 1 | 3.6 | +3.6 | 3.6 |
 | training | **all** | 21 | 6.0 | +3.6 | 19.1 |
 
 Other logged values:
@@ -761,10 +761,10 @@ Other logged values:
 | rocket | quantity | measured | Bowshock | error |
 |---|---|---|---|---|
 | Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | time to apogee s | 19.00 | 18.98 | -0.1 % |
-| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | max velocity ft/s | 1166.00 | 1185.78 | +1.7 % |
+| HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | max velocity ft/s | 1166.00 | 1185.77 | +1.7 % |
 | HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | max Mach  | 1.02 | 1.03 | +1.4 % |
 | HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | time to apogee s | 23.10 | 23.29 | +0.8 % |
-| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | max velocity ft/s | 1125.00 | 1184.37 | +5.3 % |
+| HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | max velocity ft/s | 1125.00 | 1184.36 | +5.3 % |
 | HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | max Mach  | 0.98 | 1.04 | +5.9 % |
 | HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | time to apogee s | 24.30 | 23.22 | -4.4 % |
 | HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | max velocity ft/s | 1002.00 | 1057.63 | +5.6 % |
@@ -773,37 +773,37 @@ Other logged values:
 | HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | max velocity ft/s | 1094.00 | 1131.99 | +3.5 % |
 | HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | max Mach  | 0.96 | 0.99 | +3.1 % |
 | HMC Madcow Adventurer, AeroTech J825R, 9 Jun 2022 10:18 PDT, Lucerne Dry Lake | time to apogee s | 21.40 | 21.85 | +2.1 % |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max velocity ft/s | 1187.00 | 1176.79 | -0.9 % |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max velocity ft/s | 1187.00 | 1176.78 | -0.9 % |
 | HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | max Mach  | 1.06 | 1.05 | -0.9 % |
 | HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max velocity ft/s | 1136.00 | 1179.38 | +3.8 % |
 | HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | max Mach  | 1.01 | 1.05 | +4.0 % |
 | HMC E190 class prototype (modified GoDevil 38), Cesaroni J150, 9 Dec 2017 10:50, Lucerne Dry Lake | time to apogee s | 25.70 | 26.61 | +3.5 % |
-| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.30 | 23.20 | -0.5 % |
+| HMC E190 class prototype (modified GoDevil 38), Cesaroni J354, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.30 | 23.19 | -0.5 % |
 | HMC E190 class prototype (modified GoDevil 38), Cesaroni J394, 7 Oct 2017 10:35 PDT, FAR site (Mojave) | time to apogee s | 25.60 | 24.06 | -6.0 % |
 | HMC E190 class prototype (modified GoDevil 38), AeroTech J500, 8 Jul 2017 07:21, Lucerne Dry Lake | time to apogee s | 22.20 | 22.01 | -0.9 % |
 | HMC E190 class prototype (modified GoDevil 38), AeroTech J510, 8 Jul 2017 09:45, Lucerne Dry Lake | time to apogee s | 26.50 | 25.70 | -3.0 % |
 | HMC E190 class prototype (modified GoDevil 38), AeroTech J570, 9 Dec 2017 10:43, Lucerne Dry Lake | time to apogee s | 24.40 | 23.63 | -3.2 % |
 | HMC E190 class prototype (modified GoDevil 38), AeroTech J825, 9 Sep 2017, Lucerne Dry Lake | time to apogee s | 23.50 | 23.76 | +1.1 % |
 | NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | time to apogee s | 20.60 | 18.98 | -7.9 % |
-| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | time to apogee s | 18.40 | 18.48 | +0.5 % |
-| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | max velocity ft/s | 526.00 | 551.24 | +4.8 % |
+| University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | time to apogee s | 18.40 | 18.48 | +0.4 % |
+| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | max velocity ft/s | 526.00 | 551.25 | +4.8 % |
 | Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | max Mach  | 0.47 | 0.49 | +5.2 % |
-| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | time to apogee s | 20.00 | 21.46 | +7.3 % |
-| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | max velocity ft/s | 795.00 | 941.72 | +18.5 % |
+| Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | time to apogee s | 20.00 | 21.45 | +7.3 % |
+| Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | max velocity ft/s | 795.00 | 941.71 | +18.5 % |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | max Mach  | 0.71 | 0.85 | +19.2 % |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | max velocity ft/s | 801.00 | 886.18 | +10.6 % |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | max Mach  | 0.72 | 0.80 | +11.1 % |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | time to apogee s | 26.00 | 28.39 | +9.2 % |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | max velocity ft/s | 785.00 | 874.38 | +11.4 % |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | max Mach  | 0.69 | 0.77 | +12.2 % |
-| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | max velocity ft/s | 908.00 | 1044.55 | +15.0 % |
+| Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | max velocity ft/s | 908.00 | 1044.54 | +15.0 % |
 | Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | max Mach  | 0.81 | 0.93 | +15.0 % |
 | Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | time to apogee s | 25.00 | 26.16 | +4.6 % |
-| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max velocity ft/s | 1736.00 | 1702.37 | -1.9 % |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max velocity ft/s | 1736.00 | 1702.35 | -1.9 % |
 | EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | max Mach  | 1.61 | 1.58 | -1.7 % |
 | WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max velocity ft/s | 897.00 | 1065.75 | +18.8 % |
 | WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | max Mach  | 0.78 | 0.93 | +19.4 % |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max velocity ft/s | 1095.00 | 1076.81 | -1.7 % |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max velocity ft/s | 1095.00 | 1076.78 | -1.7 % |
 | UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | max Mach  | 0.98 | 0.97 | -1.0 % |
 | WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max velocity ft/s | 1043.00 | 1116.38 | +7.0 % |
 | WERT Prometheus ('Blue Streak Mk.2'), Cesaroni M1520, Spaceport America Cup, 2022-06-24 | max Mach  | 0.91 | 0.98 | +8.0 % |
@@ -815,23 +815,23 @@ Logged values shown for reference and **not scored** (no aggregate, no gate; `me
 | rocket | quantity | logged | Bowshock | difference | why it is not scored |
 |---|---|---|---|---|---|
 | Bdale Garbee 'Altus ARCAS' (4.5 in HV ARCAS kit, 98 mm mount, added tailcone), rebuilt Cesaroni N3301 White, Airfest 2023, Argonia, Kansas, 2 Sep 2023 | max Mach  | 2.20 | 2.55 | +15.9 % | reference only, not scored: 'Mach 2.2+' is a rounded lower bound without a sensor, speed or temperature; no log is public |
-| Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | max velocity ft/s | 980.00 | 873.11 | -10.9 % | reference only, not scored: the miniRRC2's speed is the derivative of its barometric altitude; the flyer: 'the accuracy of that measurement is likely limited since it is based on pressure data' (a barometer in a vented bay lags through the boost: fixtures README, the UND flights) |
+| Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | max velocity ft/s | 980.00 | 873.10 | -10.9 % | reference only, not scored: the miniRRC2's speed is the derivative of its barometric altitude; the flyer: 'the accuracy of that measurement is likely limited since it is based on pressure data' (a barometer in a vented bay lags through the boost: fixtures README, the UND flights) |
 | Bdale Garbee 'Goblin 10' (Polecat Aerospace 10 in kit, NAR L3 certification), AeroTech M1297W, 15 Nov 2008, SCORE Hudson Ranch, Colorado | max Mach  | 0.90 | 0.80 | -11.3 % | as above |
-| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | max velocity ft/s | 751.00 | 770.85 | +2.6 % | reference only, not scored: the StratoLoggerCF's velocity is the time derivative of its barometric altitude (a barometer in a vented bay lags through the boost and overshoots while it catches up: fixtures README, the UND flights); added by the integrating agent for consistency with the existing fixtures |
+| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | max velocity ft/s | 751.00 | 770.84 | +2.6 % | reference only, not scored: the StratoLoggerCF's velocity is the time derivative of its barometric altitude (a barometer in a vented bay lags through the boost and overshoots while it catches up: fixtures README, the UND flights); added by the integrating agent for consistency with the existing fixtures |
 | NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | max Mach  | 0.67 | 0.69 | +2.5 % | as above |
 | University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | max velocity ft/s | 609.00 | 592.74 | -2.7 % | reference only, not scored: the RRC3+ velocity column is the time derivative of its barometric altitude (a barometer in a vented bay lags through the boost and overshoots while it catches up: fixtures README, the UND flights); added by the integrating agent for consistency with the existing fixtures |
 | University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | max Mach  | 0.55 | 0.54 | -2.2 % | as above |
-| Vern Knowles 'Angelfire' (Air-X Black Rock, 5.15 in), AMW L1060GG, 30 Jul 2005, Brothers, Oregon (flight 2) | max velocity ft/s | 431.70 | 564.68 | +30.8 % | reference only, not scored: the ARTS velocity is the time integral of its axial accelerometer; on the five flights of this airframe that also have a GPS speed it reads 4-7 % below the GPS (515 against 537 mph, 511 against 535, 661 against 701, 676 against 723, 479 ft/s against 513), and its integrated altitude is 3-17 % above the barometric one |
-| Vern Knowles 'Angelfire', AeroTech M1315W, 15 Oct 2005, Swan Falls, Idaho (flight 4) | max velocity ft/s | 701.00 | 919.20 | +31.1 % | reference only, not scored: the ARTS velocity is the time integral of its axial accelerometer; on the five flights of this airframe that also have a GPS speed it reads 4-7 % below the GPS (515 against 537 mph, 511 against 535, 661 against 701, 676 against 723, 479 ft/s against 513), and its integrated altitude is 3-17 % above the barometric one |
-| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | max velocity ft/s | 985.00 | 1218.57 | +23.7 % | reference only, not scored: the ARTS velocity is the time integral of its axial accelerometer; on the five flights of this airframe that also have a GPS speed it reads 4-7 % below the GPS (515 against 537 mph, 511 against 535, 661 against 701, 676 against 723, 479 ft/s against 513), and its integrated altitude is 3-17 % above the barometric one |
+| Vern Knowles 'Angelfire' (Air-X Black Rock, 5.15 in), AMW L1060GG, 30 Jul 2005, Brothers, Oregon (flight 2) | max velocity ft/s | 431.70 | 564.67 | +30.8 % | reference only, not scored: the ARTS velocity is the time integral of its axial accelerometer; on the five flights of this airframe that also have a GPS speed it reads 4-7 % below the GPS (515 against 537 mph, 511 against 535, 661 against 701, 676 against 723, 479 ft/s against 513), and its integrated altitude is 3-17 % above the barometric one |
+| Vern Knowles 'Angelfire', AeroTech M1315W, 15 Oct 2005, Swan Falls, Idaho (flight 4) | max velocity ft/s | 701.00 | 919.16 | +31.1 % | reference only, not scored: the ARTS velocity is the time integral of its axial accelerometer; on the five flights of this airframe that also have a GPS speed it reads 4-7 % below the GPS (515 against 537 mph, 511 against 535, 661 against 701, 676 against 723, 479 ft/s against 513), and its integrated altitude is 3-17 % above the barometric one |
+| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | max velocity ft/s | 985.00 | 1218.56 | +23.7 % | reference only, not scored: the ARTS velocity is the time integral of its axial accelerometer; on the five flights of this airframe that also have a GPS speed it reads 4-7 % below the GPS (515 against 537 mph, 511 against 535, 661 against 701, 676 against 723, 479 ft/s against 513), and its integrated altitude is 3-17 % above the barometric one |
 | Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | max Mach  | 0.89 | 1.10 | +24.4 % | as above |
 | UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | max velocity ft/s | 893.00 | 808.56 | -9.5 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.90-3.95 s, 0.65 s after the L1420R's 3.24 s burn. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
 | UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | max Mach  | 0.81 | 0.73 | -9.3 % | as above |
 | UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | max velocity ft/s | 755.00 | 707.35 | -6.3 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.50-3.55 s, 0.3 s after the L1420R's 3.24 s burn. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
 | UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | max Mach  | 0.67 | 0.63 | -5.8 % | as above |
-| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | max velocity ft/s | 559.00 | 643.25 | +15.1 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.25-3.30 s, at the end of the L1420R's 3.24 s burn, and the two loggers differ by 12 ft/s. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
+| UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | max velocity ft/s | 559.00 | 643.17 | +15.1 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 3.25-3.30 s, at the end of the L1420R's 3.24 s burn, and the two loggers differ by 12 ft/s. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
 | UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | max Mach  | 0.51 | 0.59 | +15.8 % | as above |
-| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | max velocity ft/s | 203.00 | 217.98 | +7.4 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 1.25 s, at the end of the 1.2 s burn, at Mach 0.19. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
+| UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | max velocity ft/s | 203.00 | 217.97 | +7.4 % | reference only, not scored: the StratoLogger's Velocity column is the time derivative of its barometric altitude, and a barometer in a vented bay reads low through the boost and the first seconds of the coast (Hyperion-II, the one flight of this set with an inertial height beside its barometer: 125 m against 211 m at 2 s, 279 m against 455 m at 3 s, equal again by 8 s), so the derivative is low during the burn and high while the barometer catches up; it peaks at 1.25 s, at the end of the 1.2 s burn, at Mach 0.19. It is not a measurement of the rocket's peak speed (docs/aero-changelog.md, the boost and coast split of 2026-12-09) |
 | UND ARC NASA Student Launch 2024 subscale flight, AeroTech HP-H182R, December 2023 | max Mach  | 0.19 | 0.20 | +6.3 % | as above |
 | Qu8k (Derek Deville), Q motor as flown, Black Rock, 30 Sep 2011 | max velocity ft/s | 3200.00 | 3202.02 | +0.1 % | the fixture's thrust curve is reduced from the same accelerometer record, so the peak speed is reproduced by construction |
 
@@ -884,7 +884,7 @@ Time to apogee (report only, no gate), error in percent of the measured value:
 | HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 733 / 733 / 656 | 22.1 +- 0.5 | 24.0 | +8.6 % | scored |
 | HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 55.5 +- 0.5 | 60.4 | +8.8 % | scored |
 | HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 783 / 783 / 656 | 21.6 +- 0.5 | 24.2 | +12.2 % | scored |
-| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 61.3 +- 0.6 | 59.1 | -3.7 % | scored |
+| HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | drogue | 0.30 m, Cd 0.75 (stated) | apogee | 61.3 +- 0.6 | 59.0 | -3.7 % | scored |
 | HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | main | 1.14 m, Cd 0.75 (stated) | 802 / 802 / 656 | 15.0 +- 0.6 | 23.9 | +59.6 % | scored |
 | NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | drogue | 0.46 m, Cd 1.50 (stated) | apogee | - | - | - | unscored (see below) |
 | NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | main | 3.05 m, Cd 2.20 (stated) | - / - / 500 | - | - | - | unscored (see below) |
@@ -928,20 +928,20 @@ Descent time (apogee to landing), the model flown with the devices above:
 | HMC Madcow Adventurer, Cesaroni J530, 10 Jun 2022 10:33 PDT, Lucerne Dry Lake | training | 190.9 +- 1.5 | 193.0 | +1.1 % | scored |
 | HMC Madcow Adventurer, Cesaroni J530, 11 Jun 2022 09:13 PDT, Lucerne Dry Lake | training | 196.4 +- 1.5 | 194.2 | -1.1 % | scored |
 | HMC Madcow Adventurer, AeroTech J570W, 10 Jun 2022 07:31 PDT, Lucerne Dry Lake | training | 172.3 +- 1.5 | 178.2 | +3.4 % | scored |
-| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | 210.7 +- 1.5 | 196.9 | -6.6 % | scored |
+| HMC Madcow Adventurer, AeroTech J510, 17 Apr 2021, 12:06, Lucerne Dry Lake | training | 210.7 +- 1.5 | 196.8 | -6.6 % | scored |
 | HMC Madcow Adventurer, Cesaroni J530, 17 Apr 2021, 14:39, Lucerne Dry Lake | training | 187.8 +- 1.5 | 195.6 | +4.2 % | scored |
-| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | 112.8 +- 0.5 | 117.7 | - | unscored (see below) |
+| NC State Tacho Lycos 2018 full-scale test launch (Vehicle Demonstration Flight), AeroTech L2200G, 24 Feb 2018, Paul farm near Bayboro NC | holdout | 112.8 +- 0.5 | 117.6 | - | unscored (see below) |
 | NC State Tacho Lycos 2024 'Shake N' Bake' vehicle demonstration re-flight, AeroTech L1940X-PS, 31 Mar 2024 13:50 EDT, Paul Farm, Bayboro NC | holdout | 73.5 +- 1.0 | 76.6 | - | unscored (see below) |
 | University of Toledo Rocketry Club 'Astraeus' (Project Astraeus, NASA SL 2026), Vehicle Demonstration Flight, AeroTech L1256WS, 28 Feb 2026 15:53 EST, Tripoli Mid Ohio | holdout | 66.8 +- 1.0 | 97.9 | - | unscored (see below) |
-| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | 169.5 +- 3.6 | 251.5 | +48.4 % | scored |
+| Vern Knowles 'Angelfire', AeroTech M1939W, 24 Sep 2005, XPRS, Black Rock Desert, Nevada (flight 3) | holdout | 169.5 +- 3.6 | 251.4 | +48.3 % | scored |
 | Vern Knowles 'Angelfire', AeroTech L952W, 18 Jun 2006, Summer Skies, Brothers, Oregon (flight 6) | holdout | 211.2 +- 2.0 | 241.0 | +14.1 % | scored |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 28 May 2006, FITS, Mansfield, Washington (flight 5) | holdout | 130.8 +- 3.5 | 212.1 | +62.2 % | scored |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 16 Jun 2007, Summer Skies, Brothers, Oregon (flight 10) | holdout | 135.4 +- 4.0 | 185.8 | +37.2 % | scored |
 | Vern Knowles 'Angelfire', AeroTech M1419W, 13 Jul 2007 15:56 UTC, LDRS 26, Jean Dry Lake, Nevada (flight 11) | holdout | 162.9 +- 3.0 | 208.7 | +28.1 % | scored |
 | Vern Knowles 'Angelfire', AMW M2500GG, 31 May 2008, Swan Falls, Idaho (flight 14) | holdout | 144.4 +- 4.0 | 197.4 | +36.7 % | scored |
-| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | 417.6 +- 8.0 | 405.1 | - | unscored (see below) |
-| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | 32.5 +- 1.5 | 227.5 | - | unscored (see below) |
-| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | 132.1 +- 1.5 | 215.3 | +62.9 % | scored |
+| EPFL Rocket Team Wildhorn, Cesaroni N1560, EuRoC 2022, Ponte de Sor (Portugal) | training | 417.6 +- 8.0 | 404.9 | - | unscored (see below) |
+| WERT Hyperion-II, Cesaroni M2505, 2025-08-21 (47.987 N, 81.848 W) | holdout | 32.5 +- 1.5 | 227.4 | - | unscored (see below) |
+| UTRGV Itzamna (The Rocket Launchers), AeroTech M2500T, Lonestar 2026 (33.498 N, 99.334 W) | holdout | 132.1 +- 1.5 | 215.2 | +62.9 % | scored |
 | UND ARC NASA Student Launch full-scale demonstration flight, AeroTech L1420R, 2023-03-05 | holdout | 117.9 +- 1.5 | 137.6 | +16.7 % | scored |
 | UND ARC NASA Student Launch full-scale flight 2, AeroTech L1420R, 2023-04-02 | holdout | 296.1 +- 1.5 | 276.1 | - | unscored (see below) |
 | UND ARC NASA Student Launch full-scale launch 1, AeroTech L1420R, 2024-03-02 | holdout | 59.8 +- 1.5 | 105.9 | - | unscored (see below) |

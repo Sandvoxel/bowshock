@@ -187,9 +187,8 @@ fn pitch_rate_is_damped_by_the_strip_sum_of_the_lifting_components() {
         assert_eq!(d.thrust, 0.0);
         let rho = d.air.density;
         let aero = &ctx.aeros[0];
-        let st = aero.stability(v / d.air.speed_of_sound, v * d.air.density / d.air.viscosity, 0.0);
-        let strip: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - p.cg).powi(2)).sum();
-        let linear = 0.5 * rho * v * ctx.a_ref * strip;
+        let nf = aero.normal_force(v / d.air.speed_of_sound, v * d.air.density / d.air.viscosity, 0.0);
+        let linear = 0.5 * rho * v * ctx.a_ref * nf.damping_sum(p.cg);
         let crossflow = 0.5 * rho * aero.crossflow_damping(p.cg, d.mach) * wy;
         let moment = d.ang_acc[1] * p.i_long;
         assert!((moment + (linear + crossflow) * wy).abs() < 1e-9 * moment.abs(), "{moment} vs {}", -(linear + crossflow) * wy);

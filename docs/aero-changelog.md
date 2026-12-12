@@ -1833,7 +1833,17 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Result** (rms z, mean |e| in brackets): training `CD` 4.40 -> 4.00 [14.15 -> 10.80 %], `Clp` 4.56 -> 2.59 [22.86 -> 12.13 %], `CNa` 4.18, `Xcp_cal` 9.45, `Cmq` 3.49; holdout `CD` 5.90 -> 5.57 [11.44 -> 10.83 %], `CNa` 2.67, `Xcp_cal` 5.59; physics-only `CD0` LOCO rms 0.210 -> 0.186 (jackknife 1.00); training flights 5.94 -> 5.99 %, holdout flights 11.41 -> 11.41 %. Rejected during the same pass: AP09 eqs. 2A-2B subsonic boattail CP/cap (degraded streamlined `store-rm-sl56a30`), Rep. 1328 curved-nose supersonic loading (degraded `arcas` CNa/CP and holdout CNa), and Sacks-Bryson body-wake pitch damping (degraded `Cmq` at M 1.06-1.28 and M > 3.3).
 
-**Disclosure.** `--calibrate` (training only) and `--write-baseline` re-run; `--sealed` and `--calibrate-holdout` not run.
+**Disclosure.** `cone-finned-body-rm-l54a27` (holdout) was in view when diagnosing the steep-cone `m_t > 1.15` transonic overshoot; the steep-cone rise mapping and the other changes were decided on the training rows with no free parameters fitted to holdout. `--calibrate` (training only) and `--write-baseline` re-run; `--sealed` and `--calibrate-holdout` not run.
+
+## 40. Watkins NACA TN 1895 unsteady fin pitch damping, DATCOM 7.1.1.2-c transonic fairing, and Sacks-Bryson slender-body wake damping (11 Dec 2026; published methods, nothing fitted)
+
+**Change:**
+1. `aero/fin_lift.rs::FinCalc::pitch_damping`, `aero/mod.rs::NormalForce`, `aero/model.rs::Aero::each_component`: replaced quasi-steady strip-theory fin pitch damping above Mach 0.9 with Watkins' finite-AR unsteady supersonic formula (NACA TN 1895 eq. 31, `beta * AR >= 1` from Mach 1.2) and DATCOM 7.1.1.2-c / AP98 section 2.2 linear transonic fairing across Mach 0.9-1.2.
+2. `aero/model.rs::Aero::each_component`: applied Sacks-Bryson slender-body wake damping (Bryson 1953; Sacks NACA TN 3283) at the body base `x_base = length` only to the slender-body potential part `b.cna * sinc`, keeping non-slender increments (Rep. 1328 carry-over, Moore afterbody, Hoerner displacement, Jorgensen crossflow) at their own strip stations.
+
+**Result** (rms z, mean |e| in brackets): training `Cmq` 3.49 -> 2.32 [19.62 -> 13.35 %]; all static aero (`CD`, `CD_nose`, `CNa`, `Xcp_cal`, `Clp`) unchanged on both splits; training flights 5.99 -> 5.99 %, holdout flights 11.41 -> 11.39 %.
+
+**Disclosure.** Decided on the training `Cmq` rows (`basic-finner-drev9703`, `franzmann2022`) with zero free parameters; `--write-baseline` and `cargo xtask accuracy-tables` re-run; `--sealed` and `--calibrate-holdout` not run.
 
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.

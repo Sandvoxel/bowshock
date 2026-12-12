@@ -2,16 +2,16 @@
   "flight_slack_pct": 0.75,
   "flights": {
     "holdout": {
-      "bias_pct": 10.944950870640657,
-      "mean_abs_pct": 11.934255282087706,
+      "bias_pct": 10.92315848308199,
+      "mean_abs_pct": 11.914170113558793,
       "n": 30,
-      "worst_abs_pct": 33.21990489489248
+      "worst_abs_pct": 33.20667115613518
     },
     "training": {
-      "bias_pct": 3.6374643848813317,
-      "mean_abs_pct": 5.9927957527788625,
+      "bias_pct": 3.6320843054086485,
+      "mean_abs_pct": 5.987455654485501,
       "n": 21,
-      "worst_abs_pct": 19.1326480908816
+      "worst_abs_pct": 19.130964764029535
     }
   },
   "headline": {
@@ -112,14 +112,14 @@
         "worst_abs": 6.514765882179535
       },
       "Cmq": {
-        "bias": -13.880160583247783,
-        "mean_abs": 64.69788631648262,
-        "mean_rel_pct": 19.618408094102552,
+        "bias": -13.147563855335633,
+        "mean_abs": 44.173463407209816,
+        "mean_rel_pct": 13.348271254990612,
         "n": 32,
-        "rms_z": 3.4858339512542447,
-        "within_1": 0.21875,
-        "within_2": 0.40625,
-        "worst_abs": 194.82348702126967
+        "rms_z": 2.321887899197258,
+        "within_1": 0.4375,
+        "within_2": 0.59375,
+        "worst_abs": 181.87383933721298
       },
       "Xcp_cal": {
         "bias": -0.309940916320499,
@@ -136,16 +136,16 @@
   "note": "Written by `cargo run --release -p bowshock-sim --example scorecard -- --write-baseline`. tests/scorecard_regression.rs fails when a headline rms_z exceeds its value here by more than `rms_z_slack_rel` (relative) + `rms_z_slack_abs`, or a flight mean_abs_pct by more than `flight_slack_pct` percentage points, or a peak-speed mean_abs_pct by more than `peak_speed_slack_pct` percentage points.",
   "peak_speed": {
     "holdout": {
-      "bias_pct": 10.562453745075143,
-      "mean_abs_pct": 10.977686699420133,
+      "bias_pct": 10.561909391029136,
+      "mean_abs_pct": 10.977861431225133,
       "n": 8,
-      "worst_abs_pct": 18.812593036392975
+      "worst_abs_pct": 18.81225096158787
     },
     "training": {
-      "bias_pct": 2.4314022652035936,
-      "mean_abs_pct": 3.230655160478354,
+      "bias_pct": 2.43077981779875,
+      "mean_abs_pct": 3.23072023635213,
       "n": 7,
-      "worst_abs_pct": 5.551976454691077
+      "worst_abs_pct": 5.551933293170164
     }
   },
   "peak_speed_slack_pct": 1.5,

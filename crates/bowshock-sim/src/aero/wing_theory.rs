@@ -478,8 +478,8 @@ impl WingTable {
         Self { g: Curve::new(g), xcp: Curve::new(sol.iter().map(|l| l.x_cp).collect()), plan: *plan, roll: Mutex::new(HashMap::new()) }
     }
 
-    /// The roll integrals `[L0, L1, L2]` of one panel standing alone (the Mach-box solve of each node; units of `cr^2`, `cr^3`, `cr^4`, `cr` the root chord)
-    /// at `mach` from the Mach-box solutions at the nodes, interpolated monotonically; held at Mach 5 in the nodes and scaled with `1/beta` above it.
+    /// The roll integrals `[L0, forcing, damping]` of one exposed panel on a body of radius `r_cr` (in units of `cr`; integrals in units of `cr^2`, `cr^3`, `cr^4`),
+    /// solved by antisymmetric (`sigma = -1`) Mach-box over the centerline-extended wing `b + 2R` (AP09 s. 2.5 eq. 8), interpolated monotonically across the nodes and scaled with `1/beta` above Mach 5.
     pub(super) fn roll_integrals(&self, mach: f64, r_cr: f64) -> [f64; 3] {
         let key = ((r_cr * 1e4).round() / 1e4).to_bits();
         let nodes = {

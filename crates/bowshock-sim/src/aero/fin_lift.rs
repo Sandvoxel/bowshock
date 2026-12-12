@@ -1,4 +1,4 @@
-//! Fin normal force and CP against Mach number: Diederich's lift slope to Mach 0.9, finite-span lifting-surface theory ([`super::wing_theory`]) from 1.05, a
+//! Fin normal force and CP against Mach number: Diederich's lift slope to Mach 0.9, finite-span lifting-surface theory ([`super::wing_theory`]) from 1.2, a
 //! quartic/smoothstep between; NACA Rep. 1307 body-fin interference.
 
 use super::interference::{afterbody_weight, carry_centre_subsonic, carry_centre_supersonic, carry_over_ordinate, carry_plateau};
@@ -281,7 +281,7 @@ impl FinCalc {
     }
 
     /// Roll forcing per radian of cant `(m^3)` and roll damping `-L_p/(q p/V)` `(m^4)` of one fin about the rocket's axis: Barrowman 1967 strip theory to
-    /// Mach 0.9, Mach-box solution of one panel ([`super::wing_theory`]) from 1.05, a smootherstep between.
+    /// Mach 0.9, antisymmetric Mach-box over the centerline-extended wing `b + 2R` ([`super::wing_theory`]) from 1.2, a smootherstep between.
     pub(super) fn roll_moments(&self, mach: f64, a_ref: f64) -> (f64, f64) {
         if self.degenerate() || self.cos_mid < 1e-9 {
             return (0.0, 0.0);
@@ -396,6 +396,44 @@ impl FinCalc {
     pub(super) fn set_cp_at(&self, mach: f64, carry: Option<(f64, f64)>) -> f64 {
         let share = self.fin_share_at(mach, carry);
         share * self.cp(mach) + (1.0 - share) * self.carry_station_at(mach, carry)
+    }
+
+    /// Pitch-damping polynomial sums `(d0, d1, d2)` of this fin set (`D(cg) = d2 - 2 cg d1 + cg^2 d0`): strip theory up to Mach 0.9, Watkins (NACA TN 1895
+    /// eq. 31) unsteady supersonic lag from Mach 1.2 (`beta * AR >= 1`), and DATCOM 7.1.1.2-c / AP98 s. 2.2 linear fairing across Mach 0.9-1.2.
+    pub(super) fn pitch_damping(&self, mach: f64, alpha: f64, a_ref: f64, wake: f64, k: f64, shift: f64) -> (f64, f64, f64) {
+        let strip_at = |m: f64| {
+            let carry = self.carry_at(m);
+            let cna = self.cna_at(m, alpha, a_ref, carry) * wake * k;
+            let cp = self.set_cp_at(m, carry) + shift;
+            (cna, cp)
+        };
+        let sup_at = |m: f64| {
+            let (cna, cp) = strip_at(m);
+            let beta = (m * m - 1.0).max(1e-6).sqrt();
+            if beta * self.ar < 1.0 {
+                return (cna, cna * cp, cna * cp * cp);
+            }
+            let kappa = 1.0 / (beta * self.ar);
+            let denom = 1.0 - 0.5 * kappa;
+            let x_bar = (0.5 - kappa / 3.0) / denom;
+            let x_le = cp - x_bar * self.mac;
+            let b2 = beta * beta;
+            let dc1 = (kappa / 3.0 - (1.0 - 2.0 * kappa / 3.0) / (2.0 * b2)) / denom;
+            let dc0 = (1.0 / 3.0 - (1.0 - 0.75 * kappa) / (3.0 * b2)) / denom - x_bar * x_bar;
+            (cna, cna * (cp + 0.5 * dc1 * self.mac), cna * (cp * cp + dc1 * self.mac * x_le + dc0 * self.mac * self.mac))
+        };
+        if mach <= M_SUB {
+            let (cna, cp) = strip_at(mach);
+            (cna, cna * cp, cna * cp * cp)
+        } else if mach >= M_SUP {
+            sup_at(mach)
+        } else {
+            let (c0, cp0) = strip_at(M_SUB);
+            let lo = (c0, c0 * cp0, c0 * cp0 * cp0);
+            let hi = sup_at(M_SUP);
+            let t = (mach - M_SUB) / (M_SUP - M_SUB);
+            (lo.0 + t * (hi.0 - lo.0), lo.1 + t * (hi.1 - lo.1), lo.2 + t * (hi.2 - lo.2))
+        }
     }
 }
 

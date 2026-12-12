@@ -302,12 +302,13 @@ impl Aero {
         Stability { cn_alpha, cp, components: comps }
     }
 
-    /// Calls `f(component, name, CN_alpha per rad, CP station)` for every component with lift at `mach`, `re_per_m` and `alpha`; the name
-    /// is only built when `f` asks for it, so the flight code can sum the components without allocating.
-    fn each_component(&self, mach: f64, re_per_m: f64, alpha: f64, mut f: impl FnMut(Comp, &dyn Fn() -> String, f64, f64, f64)) {
+    /// Calls `f(component, name, CN_alpha per rad, CP station, (d0, d1, d2) pitch-damping sums)` for every component with lift at `mach`, `re_per_m` and `alpha`;
+    /// the name is only built when `f` asks for it, so the flight code can sum the components without allocating.
+    fn each_component(&self, mach: f64, re_per_m: f64, alpha: f64, mut f: impl FnMut(Comp, &dyn Fn() -> String, f64, f64, (f64, f64, f64))) {
         let sin_a = alpha.abs().sin();
         let sinc = if alpha.abs() > 1e-9 { sin_a / alpha.abs() } else { 1.0 };
         let lift = self.factors.as_deref().map(|f| f.lift(mach));
+        let x_base = self.length;
         // Viscous crossflow of every body: Jorgensen's `eta Cd_n` at the flight condition (the same for all bodies; the body is the whole vehicle).
         let crossflow_cd = if alpha.abs() > 1e-9 { body_lift_cd(mach, re_per_m * self.max_diameter, alpha.abs(), self.fineness()) } else { 0.0 };
         for (i, b) in self.bodies.iter().enumerate() {
@@ -315,64 +316,73 @@ impl Aero {
                 b.cone_lift.as_ref().map_or(1.0, |t| 1.0 - super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach) * (1.0 - t.at(mach)));
             let mut cna = boattail_slope(b.cna, mach) * sinc * cone;
             let mut moment = cna * b.cp;
-            // `sum CN_i x_i^2` over the terms of the body, each at its own station: `moment^2/cna` is unbounded where a boat-tail's negative slender term
-            // and its positive crossflow term cancel (`cna` through zero with the moment not)
-            let mut second = cna * b.cp * b.cp;
+            // Slender-body potential part `b.cna * sinc` acts at the body base for pitch damping (Bryson 1953; Sacks NACA TN 3283); non-slender increments stay at their own stations.
+            let slender = b.cna * sinc;
+            let (mut d0, mut d1, mut d2) = (slender, slender * x_base, slender * x_base * x_base);
             if let Some((share, at)) = b.cap {
                 let loss = super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach) * share * b.cna * sinc * cone;
                 cna -= loss;
                 moment -= loss * at;
-                second -= loss * at * at;
             }
             if alpha.abs() > 1e-9 {
                 // viscous crossflow lift: CN = eta Cd_n A_plan / A_ref sin^2(alpha), at the planform centroid.
                 let extra = crossflow_cd * b.plan_area / self.a_ref * sin_a * sin_a / alpha.abs();
                 cna += extra;
                 moment += extra * b.plan_cp;
-                second += extra * b.plan_cp * b.plan_cp;
+                d0 += extra;
+                d1 += extra * b.plan_cp;
+                d2 += extra * b.plan_cp * b.plan_cp;
             }
             let (share, at) = self.displacement[i];
             if share > 0.0 {
                 let extra = share * self.displacement_slope * sinc * (1.0 - super::nose::smootherstep(super::CARRY_BLEND_LO, super::CARRY_BLEND_TOP, mach));
                 cna += extra;
                 moment += extra * at;
-                second += extra * at * at;
+                d0 += extra;
+                d1 += extra * at;
+                d2 += extra * at * at;
             }
             if let Some(c) = &b.carry {
                 let (extra, arm) = c.lift(mach);
                 if extra != 0.0 {
                     cna += extra * sinc;
                     moment += extra * sinc * arm;
-                    second += extra * sinc * arm * arm;
+                    d0 += extra * sinc;
+                    d1 += extra * sinc * arm;
+                    d2 += extra * sinc * arm * arm;
                 }
             }
-            if cna.abs() > 1e-12 {
-                let mut cp = moment / cna;
+            if cna.abs() > 1e-12 || d0.abs() > 1e-12 {
+                let mut cp = if cna.abs() > 1e-12 { moment / cna } else { b.cp };
                 if let Some(k) = &lift {
-                    // every term moves by `d` and scales by `k`
                     let d = k.body_cp * self.d_ref;
-                    second = k.body_cna * (second + 2.0 * d * moment + d * d * cna);
+                    d2 = k.body_cna * (d2 + 2.0 * d * d1 + d * d * d0);
+                    d1 = k.body_cna * (d1 + d * d0);
+                    d0 *= k.body_cna;
                     cna *= k.body_cna;
                     cp += d;
                 }
-                f(Comp::Body(i), &|| b.name.clone(), cna, cp, second);
+                f(Comp::Body(i), &|| b.name.clone(), cna, cp, (d0, d1, d2));
             }
         }
         for (i, fin) in self.fins.iter().enumerate() {
             let (k, shift) = lift.map_or((1.0, 0.0), |k| (k.fin_cna, k.fin_cp * fin.mac));
             let carry = fin.carry_at(mach);
-            let (cna, cp) = (fin.cna_at(mach, alpha, self.a_ref, carry) * self.wake_factor(i, mach, alpha) * k, fin.set_cp_at(mach, carry) + shift);
-            f(Comp::Fin(i), &|| fin.name.clone(), cna, cp, cna * cp * cp);
+            let wake = self.wake_factor(i, mach, alpha);
+            let (cna, cp) = (fin.cna_at(mach, alpha, self.a_ref, carry) * wake * k, fin.set_cp_at(mach, carry) + shift);
+            let damp = fin.pitch_damping(mach, alpha, self.a_ref, wake, k, shift);
+            f(Comp::Fin(i), &|| fin.name.clone(), cna, cp, damp);
         }
         for (i, t) in self.tube_fins.iter().enumerate() {
             let cna = t.cna(alpha, self.a_ref);
             if cna.abs() > 1e-12 {
+                let cp = t.cp(mach);
                 f(
                     Comp::TubeFin(i),
                     &|| if self.tube_fins.len() > 1 { format!("Tube fins {}", i + 1) } else { "Tube fins".to_string() },
                     cna,
-                    t.cp(mach),
-                    cna * t.cp(mach) * t.cp(mach),
+                    cp,
+                    (cna, cna * cp, cna * cp * cp),
                 );
             }
         }
@@ -432,13 +442,15 @@ impl Aero {
 
     /// Normal-force slope and CP with the sums behind the pitch damping moment ([`NormalForce::damping_sum`]), without the per-component list of [`Aero::stability`] (no allocation): what the flight model evaluates every step.
     pub fn normal_force(&self, mach: f64, re_per_m: f64, alpha: f64) -> NormalForce {
-        let (mut s0, mut s1, mut s2) = (0.0, 0.0, 0.0);
-        self.each_component(mach, re_per_m, alpha, |_, _, cna, cp, second| {
+        let (mut s0, mut s1, mut d0, mut d1, mut d2) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        self.each_component(mach, re_per_m, alpha, |_, _, cna, cp, (dd0, dd1, dd2)| {
             s0 += cna;
             s1 += cna * cp;
-            s2 += second;
+            d0 += dd0;
+            d1 += dd1;
+            d2 += dd2;
         });
-        NormalForce { cn_alpha: s0, cp: if s0.abs() > 1e-9 { s1 / s0 } else { 0.5 * self.length }, s1, s2 }
+        NormalForce { cn_alpha: s0, cp: if s0.abs() > 1e-9 { s1 / s0 } else { 0.5 * self.length }, d0, d1, d2 }
     }
 
     /// Static margin in calibers (positive = stable) for centre of gravity station `cg`, at Reynolds number per metre `re_per_m`.

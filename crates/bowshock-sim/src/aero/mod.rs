@@ -49,28 +49,29 @@ pub struct NormalForce {
     pub cn_alpha: f64,
     /// Centre of pressure station from the tip (m).
     pub cp: f64,
-    /// `sum CN_alpha_i x_i` over the components (m).
-    s1: f64,
-    /// `sum CN_alpha_i x_i^2` over the components (m^2).
-    s2: f64,
+    /// `sum CN_alpha_i` for pitch damping (m^0), `sum CN_alpha_i x_damp_i` (m), `sum CN_alpha_i x_damp_i^2` (m^2).
+    d0: f64,
+    d1: f64,
+    d2: f64,
 }
 
 impl NormalForce {
-    /// `sum CN_alpha_i (x_i - cg)^2` (m^2): each lifting component at its CP station `x_i` sees `w (x_i - cg)/V` from a pitch or yaw rate `w`, so the damping
-    /// moment is `-1/2 rho V A_ref (sum ...) w` (strip theory, Barrowman 1967; see `docs/aero-changelog.md`).
+    /// Pitch/yaw damping sum `sum CN_alpha_i (x_damp_i - cg)^2` (m^2): Sacks-Bryson slender-body wake term at the body base (NACA TN 3283),
+    /// Watkins (NACA TN 1895 eq. 31) unsteady supersonic fin lag with DATCOM 7.1.1.2-c transonic fairing, and strip theory for non-slender increments.
     pub fn damping_sum(&self, cg: f64) -> f64 {
-        (self.s2 - 2.0 * cg * self.s1 + cg * cg * self.cn_alpha).max(0.0)
+        (self.d2 - 2.0 * cg * self.d1 + cg * cg * self.d0).max(0.0)
     }
 
     /// The normal force with every lifting component's slope scaled by `cn_scale` and the whole lift moved `cp_shift` metres aft (negative: forward), the
-    /// model-form perturbation of [`AeroDraw`]; the damping sums follow as if each component had moved: `k (s1 + d CN)`, `k (s2 + 2 d s1 + d^2 CN)`.
+    /// model-form perturbation of [`AeroDraw`]; the damping sums follow as if each component had moved: `k (d1 + d d0)`, `k (d2 + 2 d d1 + d^2 d0)`.
     #[must_use]
     pub fn perturbed(&self, cn_scale: f64, cp_shift: f64) -> NormalForce {
         NormalForce {
             cn_alpha: self.cn_alpha * cn_scale,
             cp: self.cp + cp_shift,
-            s1: cn_scale * (self.s1 + cp_shift * self.cn_alpha),
-            s2: cn_scale * (self.s2 + 2.0 * cp_shift * self.s1 + cp_shift * cp_shift * self.cn_alpha),
+            d0: self.d0 * cn_scale,
+            d1: cn_scale * (self.d1 + cp_shift * self.d0),
+            d2: cn_scale * (self.d2 + 2.0 * cp_shift * self.d1 + cp_shift * cp_shift * self.d0),
         }
     }
 }

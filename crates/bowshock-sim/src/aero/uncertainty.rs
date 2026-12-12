@@ -356,7 +356,13 @@ mod tests {
     fn the_normal_force_perturbation_is_exact() {
         // Two components: CN 2 at station 0.3 and CN 4 at station 1.0.
         let (c1, x1, c2, x2) = (2.0_f64, 0.3_f64, 4.0_f64, 1.0_f64);
-        let nf = super::super::NormalForce { cn_alpha: c1 + c2, cp: (c1 * x1 + c2 * x2) / (c1 + c2), s1: c1 * x1 + c2 * x2, s2: c1 * x1 * x1 + c2 * x2 * x2 };
+        let nf = super::super::NormalForce {
+            cn_alpha: c1 + c2,
+            cp: (c1 * x1 + c2 * x2) / (c1 + c2),
+            d0: c1 + c2,
+            d1: c1 * x1 + c2 * x2,
+            d2: c1 * x1 * x1 + c2 * x2 * x2,
+        };
         let (k, d, cg) = (1.2, 0.05, 0.6);
         let p = nf.perturbed(k, d);
         assert!((p.cn_alpha - k * (c1 + c2)).abs() < 1e-12);

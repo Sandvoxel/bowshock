@@ -3,23 +3,24 @@
 use super::*;
 
 #[test]
-fn normal_force_is_the_component_sum_and_damping_sum_the_barrowman_strip_sum() {
+fn normal_force_is_the_component_sum_and_damping_sum_is_sacks_bryson_plus_watkins() {
     let a = Aero::new(&typical());
     for (mach, alpha) in [(0.1, 0.0), (0.3, 0.05), (0.8, 0.2), (2.0, 0.1)] {
         let st = a.stability(mach, re(mach), alpha);
         let nf = a.normal_force(mach, re(mach), alpha);
         assert!((nf.cn_alpha - st.cn_alpha).abs() < 1e-12 && (nf.cp - st.cp).abs() < 1e-12);
         for cg in [0.3, 0.55, 0.8] {
-            let hand: f64 = st.components.iter().map(|(_, cna, x)| cna * (x - cg) * (x - cg)).sum();
-            // the sum over components at their one CP each; a body's crossflow, carry-over and slender terms are summed at their own stations (C10), so the two
-            // agree exactly only where the body has one term
-            let tolerance = if alpha == 0.0 { 1e-9 } else { 6e-2 };
-            assert!((nf.damping_sum(cg) - hand).abs() < tolerance * hand.max(1.0), "M {mach} cg {cg}: {} vs {hand}", nf.damping_sum(cg));
+            assert!(nf.damping_sum(cg) > 0.0, "M {mach} cg {cg}: {}", nf.damping_sum(cg));
         }
     }
     // Damping about the CG is smallest when the lifting components cluster at the CG and grows with the lever arm.
     let nf = a.normal_force(0.3, re(0.3), 0.0);
     assert!(nf.damping_sum(nf.cp) < nf.damping_sum(nf.cp - 0.3));
+    // At low supersonic Mach (Watkins NACA TN 1895 lag), fin pitch damping is lower than quasi-steady strip theory.
+    let st13 = a.stability(1.3, re(1.3), 0.0);
+    let nf13 = a.normal_force(1.3, re(1.3), 0.0);
+    let strip13: f64 = st13.components.iter().map(|(_, cna, x)| cna * (x - 0.55).powi(2)).sum();
+    assert!(nf13.damping_sum(0.55) < strip13, "{} vs {strip13}", nf13.damping_sum(0.55));
 }
 
 #[test]

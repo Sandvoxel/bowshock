@@ -59,7 +59,7 @@ Apogee error by peak Mach, then by how well the flight's mass is known.
 | split | peak-Mach band | n | mean \|error\| | bias | worst |
 |---|---|---|---|---|---|
 | holdout | subsonic | 16 | 9.8 | +8.9 | 33.2 |
-| | transonic | 13 | 14.3 | +13.1 | 31.1 |
+| | transonic | 13 | 14.2 | +13.1 | 31.0 |
 | | supersonic | 4 | 5.2 | −0.3 | 8.3 |
 | | high (> 2.5) | 2 | 17.7 | +17.7 | 20.3 |
 | | **all** | **35** | **11.4** | **+9.9** | 33.2 |
@@ -75,10 +75,10 @@ Apogee error by peak Mach, then by how well the flight's mass is known.
 |---|---|---|---|---|---|
 | holdout | launch weight recorded for the flight | 27 | 10.6 | +8.7 | 33.2 |
 | holdout | dry weighed (Goblin 10) | 1 | 14.2 | +14.2 | 14.2 |
-| holdout | design file (`.ork` flights) | 7 | 14.0 | +14.0 | 25.2 |
+| holdout | design file (`.ork` flights) | 7 | 14.0 | +14.0 | 25.1 |
 | training | launch weight recorded | 7 | 5.4 | −1.7 | 14.8 |
 | training | **dry weighed** (the 13 Harvey Mudd course flights: 7 E190 at +7.5 %, 6 Adventurer at +5.3 %) | 13 | 6.5 | +6.5 | 19.1 |
-| training | design file (Wildhorn) | 1 | 3.7 | +3.7 | 3.7 |
+| training | design file (Wildhorn) | 1 | 3.6 | +3.6 | 3.6 |
 <!-- /table -->
 
 How often the measured apogee falls inside the app's uncertainty band, as each source of uncertainty is added:
