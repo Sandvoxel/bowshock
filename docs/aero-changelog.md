@@ -1845,6 +1845,15 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Disclosure.** Decided on the training `Cmq` rows (`basic-finner-drev9703`, `franzmann2022`) with zero free parameters; `--write-baseline` and `cargo xtask accuracy-tables` re-run; `--sealed` and `--calibrate-holdout` not run.
 
+## 41. Frustum-cylinder carry-over for widening conical transitions (11 Dec 2026; published method, nothing fitted)
+
+**Change:**
+1. `aero/model.rs::Aero::new`: attached `CarryOver` (NACA Rep. 1328 App. C supersonically; Moore AP09 Figs. 3-4 subsonically/transonically) to cylinders behind widening `BodyKind::Transition` frusta using the virtual-cone fineness `L / (2 (r_aft - r_fore))`, virtual vertex `station - r_fore L / (r_aft - r_fore)`, and area increment `pi (r_aft^2 - r_fore^2) / A_ref` (exact nose limit as `r_fore -> 0`, continuous to 0 as `r_fore -> r_aft`).
+
+**Result** (rms z, mean |e| in brackets): training `CNa` 4.18 -> 4.09 [10.64 -> 10.41 %], `Xcp_cal` 9.45 -> 9.12 [0.524 -> 0.512 cal]; holdout `CNa` 2.67 -> 2.45 [8.80 -> 7.95 %], `Xcp_cal` 5.59 -> 5.28 [0.590 -> 0.541 cal]; `CD`, `Cmq`, `Clp`, and flights unchanged.
+
+**Disclosure.** Decided on training `bluescout-tn-d1958` with zero free parameters; `--write-baseline` and `cargo xtask accuracy-tables` re-run; `--sealed` and `--calibrate-holdout` not run. Also audited during the same pass and kept unchanged: Basic Finner `LeWedge` high-Mach drag (shortfall is cold-wall range friction + unmodeled 0.004 cal LE bluntness) and transonic fin lift/CP (PG horseshoe VLM subsonic CP regressed `Cmq`).
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.

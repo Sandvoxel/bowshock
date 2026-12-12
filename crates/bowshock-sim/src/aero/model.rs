@@ -92,35 +92,35 @@ impl Aero {
                 b.base_ahead = area;
             }
         }
+        // Nose or widening frustum: supersonic cone lift and carry-over on the cylinder behind it (Rep. 1328 App. C; AP09 Figs. 3-4).
         for (i, s) in v.body.iter().enumerate() {
-            if matches!(s.kind, BodyKind::Transition) && s.length >= 0.001 && s.aft_radius > s.fore_radius + 1e-9 {
-                bodies[i].cone_lift = super::nose::cone_lift_table(((s.aft_radius - s.fore_radius) / s.length).atan());
-            }
-        }
-        // The nose induces lift on the cylinder behind it: attach it to the tube segments that follow a nose and have its radius.
-        for (i, s) in v.body.iter().enumerate() {
-            let BodyKind::Nose(shape) = s.kind else { continue };
-            let (r, end) = (s.aft_radius, s.station + s.length);
-            let profile = match shape {
-                crate::vehicle::NoseShape::TangentOgive => super::nose::Profile::TangentOgive,
-                crate::vehicle::NoseShape::Parabolic => super::nose::Profile::Parabolic(0.5),
-                crate::vehicle::NoseShape::VonKarman => super::nose::Profile::VonKarman,
-                crate::vehicle::NoseShape::Conical | crate::vehicle::NoseShape::Elliptical => super::nose::Profile::Cone,
+            let (profile, r, end, vertex, fineness, area_ratio) = match s.kind {
+                BodyKind::Transition if s.length >= 0.001 && s.aft_radius > s.fore_radius + 1e-9 => {
+                    let (r0, r, dr) = (s.fore_radius, s.aft_radius, s.aft_radius - s.fore_radius);
+                    bodies[i].cone_lift = super::nose::cone_lift_table((dr / s.length).atan());
+                    (super::nose::Profile::Cone, r, s.station + s.length, s.station - r0 * s.length / dr, 0.5 * s.length / dr, PI * (r * r - r0 * r0) / a_ref)
+                }
+                BodyKind::Nose(shape) if s.aft_radius > 0.0 && s.fore_radius == 0.0 => {
+                    let (r, end) = (s.aft_radius, s.station + s.length);
+                    let profile = match shape {
+                        crate::vehicle::NoseShape::TangentOgive => super::nose::Profile::TangentOgive,
+                        crate::vehicle::NoseShape::Parabolic => super::nose::Profile::Parabolic(0.5),
+                        crate::vehicle::NoseShape::VonKarman => super::nose::Profile::VonKarman,
+                        crate::vehicle::NoseShape::Conical | crate::vehicle::NoseShape::Elliptical => super::nose::Profile::Cone,
+                    };
+                    let fineness = s.sharp_length() / (2.0 * r).max(1e-12);
+                    if matches!(shape, crate::vehicle::NoseShape::Conical) {
+                        bodies[i].cone_lift = super::nose::cone_lift_table((r / s.sharp_length().max(1e-12)).atan());
+                    }
+                    if let Some(bn) = s.blunt_nose() {
+                        let x_t = bn.x_t - bn.apex();
+                        let r_t = s.radius_at(x_t);
+                        bodies[i].cap = Some(((r_t / r) * (r_t / r), s.station + 0.5 * x_t));
+                    }
+                    (profile, r, end, s.station - (s.sharp_length() - s.length), fineness, PI * r * r / a_ref)
+                }
+                _ => continue,
             };
-            let fineness = s.sharp_length() / (2.0 * r).max(1e-12);
-            let table = super::nose::carry_over_table(profile, fineness);
-            if r <= 0.0 || s.fore_radius != 0.0 {
-                continue;
-            }
-            if profile == super::nose::Profile::Cone && matches!(shape, crate::vehicle::NoseShape::Conical) {
-                bodies[i].cone_lift = super::nose::cone_lift_table((r / s.sharp_length().max(1e-12)).atan());
-            }
-            if let Some(bn) = s.blunt_nose() {
-                // the spherical cap ahead of the tangent point, as seen along the axis
-                let x_t = bn.x_t - bn.apex();
-                let r_t = s.radius_at(x_t);
-                bodies[i].cap = Some(((r_t / r) * (r_t / r), s.station + 0.5 * x_t));
-            }
             let mut j_end = i + 1;
             while j_end < v.body.len() {
                 let t = &v.body[j_end];
@@ -129,17 +129,21 @@ impl Aero {
                 }
                 j_end += 1;
             }
-            let la = if j_end > i + 1 { (v.body[j_end - 1].station + v.body[j_end - 1].length - end) / (2.0 * r) } else { 0.0 };
+            if j_end <= i + 1 {
+                continue;
+            }
+            let table = super::nose::carry_over_table(profile, fineness);
+            let la = (v.body[j_end - 1].station + v.body[j_end - 1].length - end) / (2.0 * r);
             let (sub_scale, sub_rate) = super::afterbody_subsonic_shape(la);
             for j in (i + 1)..j_end {
                 let t = &v.body[j];
                 let (s0, s1) = ((t.station - end) / (2.0 * r), (t.station + t.length - end) / (2.0 * r));
                 bodies[j].carry = Some(CarryOver {
                     table: table.clone(),
-                    fineness: s.sharp_length() / (2.0 * r),
-                    area_ratio: PI * r * r / a_ref,
+                    fineness,
+                    area_ratio,
                     diameter: 2.0 * r,
-                    vertex: s.station - (s.sharp_length() - s.length),
+                    vertex,
                     s0,
                     s1,
                     sub_scale,
