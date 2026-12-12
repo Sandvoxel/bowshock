@@ -57,8 +57,15 @@ impl State {
         let parts = part_choices(rocket);
         let mut variables: Vec<Element<'a, Message>> = Vec::new();
         for (i, v) in self.variables.iter().enumerate() {
-            let part = parts.iter().find(|c| c.id == v.part).cloned();
-            let dims: Vec<DimChoice> = eligible_dims(rocket, v.part).into_iter().map(|d| DimChoice { dim: d, label: dim_name(rocket, v.part, d) }).collect();
+            let taken_other = |p, d| self.variables.iter().enumerate().any(|(j, o)| j != i && (o.part, o.dim) == (p, d));
+            let row_parts: Vec<PartChoice> =
+                parts.iter().filter(|c| c.id == v.part || eligible_dims(rocket, c.id).into_iter().any(|d| !taken_other(c.id, d))).cloned().collect();
+            let part = row_parts.iter().find(|c| c.id == v.part).cloned();
+            let dims: Vec<DimChoice> = eligible_dims(rocket, v.part)
+                .into_iter()
+                .filter(|&d| d == v.dim || !taken_other(v.part, d))
+                .map(|d| DimChoice { dim: d, label: dim_name(rocket, v.part, d) })
+                .collect();
             let dim = dims.iter().find(|c| c.dim == v.dim).cloned();
             let q = dim_quantity(v.dim);
             let title = format!("{} · {}", part.as_ref().map_or("Part", |p| p.label.as_str()), dim_name(rocket, v.part, v.dim));
@@ -84,7 +91,7 @@ impl State {
             if v.enabled {
                 card_rows.push(
                     row![
-                        select(parts.clone(), part, move |c: PartChoice| Message::Optimize(Msg::Part(i, c.id))),
+                        select(row_parts, part, move |c: PartChoice| Message::Optimize(Msg::Part(i, c.id))),
                         select(dims, dim, move |c: DimChoice| Message::Optimize(Msg::Dimension(i, c.dim))),
                     ]
                     .spacing(SPACE_1)

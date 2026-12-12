@@ -577,8 +577,13 @@ impl State {
             Msg::Part(i, part) => {
                 let rocket = ctx.doc.rocket();
                 let dims = eligible_dims(rocket, part);
-                if let Some(v) = self.variables.get_mut(i) {
-                    let dim = if dims.contains(&v.dim) { v.dim } else { dims.first().copied().unwrap_or(v.dim) };
+                let cur = self.variables.get(i).map(|v| v.dim);
+                let taken = |d| self.variables.iter().enumerate().any(|(j, o)| j != i && (o.part, o.dim) == (part, d));
+                let dim = cur
+                    .and_then(|d| (dims.contains(&d) && !taken(d)).then_some(d))
+                    .or_else(|| dims.iter().copied().find(|&d| !taken(d)))
+                    .or_else(|| dims.first().copied());
+                if let (Some(dim), Some(v)) = (dim, self.variables.get_mut(i)) {
                     if let Some(row) = default_row(rocket, part, dim) {
                         *v = row;
                     }
