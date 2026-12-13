@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-741f6f08.js";
+            window.path_to_searchindex_js = "searchindex-c55bb5c5.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -182,39 +182,23 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="motors-and-configurations"><a class="header" href="#motors-and-configurations">Motors and configurations</a></h1>
-<p>A <strong>configuration</strong> is one choice of motor (and ejection delay) for every motor mount in the rocket. A rocket can have several,
-for example the same airframe on a J and on a K motor; the status bar shows the active one, and the stored flights each say which
-configuration they fly. Motor data comes from <a href="https://www.thrustcurve.org">ThrustCurve.org</a>: the catalogue ships with the app and
-works offline.</p>
+<p>A <strong>configuration</strong> is one choice of motor (and ejection delay) for every motor mount in the rocket. A rocket can have several, for example the same airframe on a J and on a K motor; the status bar shows the active one, and the stored flights each say which configuration they fly. Motor data comes from <a href="https://www.thrustcurve.org">ThrustCurve.org</a>: the catalogue ships with the app and works offline.</p>
 <h2 id="the-motor-chooser"><a class="header" href="#the-motor-chooser">The motor chooser</a></h2>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/motor-chooser.png" alt="The motor chooser with the motors that fit the L2 rocket’s mount"><span class="img-wrapper"><img src="images/motor-chooser.png" alt="The motor chooser with the motors that fit the L2 rocket’s mount"></span></label></p>
-<p><strong>Cmd/Ctrl+L</strong>, or <strong>New configuration…</strong> in the configuration menu of the status bar, opens the motor chooser. <strong>Edit</strong> on an
-existing configuration opens it on that configuration instead.</p>
+<p><strong>Cmd/Ctrl+L</strong>, or <strong>New configuration…</strong> in the configuration menu of the status bar, opens the motor chooser. <strong>Edit</strong> on an existing configuration opens it on that configuration instead.</p>
 <p>The chooser has three columns:</p>
 <ul>
-<li><strong>Filters</strong> (left): a search box, the impulse classes (click one class, then another to choose a range), <em>Fits mount</em> or <em>Any
-size</em>, maker, motor type, adjustable delay, and <em>Show discontinued</em>. The search is forgiving: <code>h128</code>, <code>at j</code>, <code>cti 38</code> and
-<code>estes c6</code> all work.</li>
-<li><strong>Results</strong> (middle): the motors that fit, best match first. Next to each motor’s own numbers are what <strong>your rocket</strong> does
-with it: apogee, rail-exit speed and the margin off the rail, flown in the background as you scroll. A chip marks a rail exit
-under 15 m/s or a margin outside the rocket’s limits. Click a column heading to sort.</li>
-<li><strong>Detail</strong> (right): the highlighted motor’s thrust curve, its specs, and its <strong>ejection delay</strong>: the delay it ships with, how much
-to drill off, and the optimum delay for this rocket (burnout to apogee), with <strong>Apply</strong> to use the nearest cut. <strong>Plugged</strong> removes the
-ejection charge (for electronic deployment).</li>
+<li><strong>Filters</strong> (left): a search box, the impulse classes (click one class, then another to choose a range), <em>Fits mount</em> or <em>Any size</em>, maker, motor type, adjustable delay, and <em>Show discontinued</em>. The search is forgiving: <code>h128</code>, <code>at j</code>, <code>cti 38</code> and <code>estes c6</code> all work.</li>
+<li><strong>Results</strong> (middle): the motors that fit, best match first. Next to each motor’s own numbers are what <strong>your rocket</strong> does with it: apogee, rail-exit speed and the margin off the rail, flown in the background as you scroll. A chip marks a rail exit under 15 m/s or a margin outside the rocket’s limits. Click a column heading to sort.</li>
+<li><strong>Detail</strong> (right): the highlighted motor’s thrust curve, its specs, and its <strong>ejection delay</strong>: the delay it ships with, how much to drill off, and the optimum delay for this rocket (burnout to apogee), with <strong>Apply</strong> to use the nearest cut. <strong>Plugged</strong> removes the ejection charge (for electronic deployment).</li>
 </ul>
-<p><strong>P</strong> pins up to three motors to compare their curves and numbers side by side. <strong>Enter</strong> or a double click uses the highlighted
-motor; <strong>Esc</strong> cancels.</p>
-<p>If a motor is not in the catalogue, type its name and choose <strong>Search ThrustCurve.org for “…”</strong>: the curve is downloaded and kept
-for offline use. <strong>Load .eng / .rse…</strong> adds your own motor files.</p>
+<p><strong>P</strong> pins up to three motors to compare their curves and numbers side by side. <strong>Enter</strong> or a double click uses the highlighted motor; <strong>Esc</strong> cancels.</p>
+<p>If a motor is not in the catalogue, type its name and choose <strong>Search ThrustCurve.org for “…”</strong>: the curve is downloaded and kept for offline use. <strong>Load .eng / .rse…</strong> adds your own motor files.</p>
 <h2 id="clusters-and-stages"><a class="header" href="#clusters-and-stages">Clusters and stages</a></h2>
-<p>A motor mount can be a <strong>cluster</strong> of identical tubes, set in the mount’s inspector: in a row, a ring, a star (one in the middle,
-the rest around it) or a grid, with the spacing and rotation you choose. Every tube of the cluster holds the motor you pick for the
-mount.</p>
-<p>A rocket with motor mounts in more than one stage gets one tab per stage in the chooser. Select a separation marker in the 3D view or
-the lanes to set when each stage separates and when the next one lights, per configuration.</p>
+<p>A motor mount can be a <strong>cluster</strong> of identical tubes, set in the mount’s inspector: in a row, a ring, a star (one in the middle, the rest around it) or a grid, with the spacing and rotation you choose. Every tube of the cluster holds the motor you pick for the mount.</p>
+<p>A rocket with motor mounts in more than one stage gets one tab per stage in the chooser. Select a separation marker in the 3D view or the lanes to set when each stage separates and when the next one lights, per configuration.</p>
 <h2 id="when-a-file-names-a-motor-you-dont-have"><a class="header" href="#when-a-file-names-a-motor-you-dont-have">When a file names a motor you don’t have</a></h2>
-<p>A <code>.bowshock</code> file carries a copy of every motor it uses, so it flies the same on any computer. If your catalogue has the same
-motor with a different curve, the rocket keeps its own copy and says so; pick the catalogue’s version in the chooser if you want it.</p>
+<p>A <code>.bowshock</code> file carries a copy of every motor it uses, so it flies the same on any computer. If your catalogue has the same motor with a different curve, the rocket keeps its own copy and says so; pick the catalogue’s version in the chooser if you want it.</p>
 
                     </main>
 

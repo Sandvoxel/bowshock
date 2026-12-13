@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-741f6f08.js";
+            window.path_to_searchindex_js = "searchindex-c55bb5c5.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -182,8 +182,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="recovery"><a class="header" href="#recovery">Recovery</a></h1>
-<p>Recovery parts live in the <strong>Recovery</strong> category of the parts bin: parachutes, streamers, shock cord and ejection charges. Put
-them inside a tube like any internal part.</p>
+<p>Recovery parts live in the <strong>Recovery</strong> category of the parts bin: parachutes, streamers, shock cord and ejection charges. Put them inside a tube like any internal part.</p>
 <h2 id="when-each-device-deploys"><a class="header" href="#when-each-device-deploys">When each device deploys</a></h2>
 <p>Every parachute and streamer has a <strong>deployment event</strong> and an optional delay:</p>
 <div class="table-wrapper">
@@ -201,43 +200,26 @@ them inside a tube like any internal part.</p>
 </tbody>
 </table>
 </div>
-<p>A parachute’s drag comes from its diameter and drag coefficient (default 0.8); a streamer’s from its length, width and drag
-coefficient.</p>
+<p>A parachute’s drag comes from its diameter and drag coefficient (default 0.8); a streamer’s from its length, width and drag coefficient.</p>
 <h2 id="where-the-rocket-splits"><a class="header" href="#where-the-rocket-splits">Where the rocket splits</a></h2>
-<p>When a device deploys it <strong>opens a joint</strong> in the airframe: by default the end of its tube nearest to it. A joint a coupler runs
-through stays closed. In the device’s inspector you can pick another joint, let it deploy without separating anything, choose what
-it <strong>hangs from</strong>, and set whether the opened joint stays <strong>tethered</strong> by a shock cord or lets go. A joint can also be set to open
-with no canopy at all, for a drogueless descent.</p>
-<p>The rocket then comes down as separate <strong>bodies</strong>: each piece that is no longer tied to the others is flown on its own, under its
-canopy or tumbling. Station Lanes draws opened joints as dashed lines with the event, and the health checks warn about a device
-that opens no joint or a piece that would come down loose.</p>
+<p>When a device deploys it <strong>opens a joint</strong> in the airframe: by default the end of its tube nearest to it. A joint a coupler runs through stays closed. In the device’s inspector you can pick another joint, let it deploy without separating anything, choose what it <strong>hangs from</strong>, and set whether the opened joint stays <strong>tethered</strong> by a shock cord or lets go. A joint can also be set to open with no canopy at all, for a drogueless descent.</p>
+<p>The rocket then comes down as separate <strong>bodies</strong>: each piece that is no longer tied to the others is flown on its own, under its canopy or tumbling. Station Lanes draws opened joints as dashed lines with the event, and the health checks warn about a device that opens no joint or a piece that would come down loose.</p>
 <h2 id="ejection-charges-and-shear-pins"><a class="header" href="#ejection-charges-and-shear-pins">Ejection charges and shear pins</a></h2>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/charge.png" alt="An ejection charge selected: the sizing, shear pins, flight load and ground-test plan"><span class="img-wrapper"><img src="images/charge.png" alt="An ejection charge selected: the sizing, shear pins, flight load and ground-test plan"></span></label></p>
-<p>An <strong>ejection charge</strong> is a part you add to the bay whose joint it opens, usually against the bulkhead the gas pushes on. It is a
-planning tool: the flight does not depend on it (only its few grams count toward mass). Select it to see:</p>
+<p>An <strong>ejection charge</strong> is a part you add to the bay whose joint it opens, usually against the bulkhead the gas pushes on. It is a planning tool: the flight does not depend on it (only its few grams count toward mass). Select it to see:</p>
 <ul>
-<li><strong>Charge:</strong> the black powder (FFFFg) needed, sized either for a target pressure in the bay (15 psi by default; 10–20 psi is
-common practice) or for the force that breaks the shear pins times a margin (1.5 by default). The bay volume is measured from the
-joint to the nearest bulkhead.</li>
-<li><strong>Shear pins:</strong> count and size (2-56, 4-40, 6-32 nylon, or a custom strength). Bowshock checks both that the pins <strong>hold</strong> in
-flight and that the charge <strong>breaks</strong> them, using the weakest and strongest plausible strength of each pin.</li>
-<li><strong>Fit:</strong> how snug the joint is (tight, normal, loose), which adds friction that the pins and the charge also have to overcome.
-You can type a measured pull-apart force instead.</li>
-<li><strong>Flight load:</strong> the largest force the flight puts on the joint before it is meant to open (drag separation, burnout, trapped
-air, an earlier canopy opening), and the number of <strong>pins needed</strong> to hold it with a factor of two.</li>
+<li><strong>Charge:</strong> the black powder (FFFFg) needed, sized either for a target pressure in the bay (15 psi by default; 10–20 psi is common practice) or for the force that breaks the shear pins times a margin (1.5 by default). The bay volume is measured from the joint to the nearest bulkhead.</li>
+<li><strong>Shear pins:</strong> count and size (2-56, 4-40, 6-32 nylon, or a custom strength). Bowshock checks both that the pins <strong>hold</strong> in flight and that the charge <strong>breaks</strong> them, using the weakest and strongest plausible strength of each pin.</li>
+<li><strong>Fit:</strong> how snug the joint is (tight, normal, loose), which adds friction that the pins and the charge also have to overcome. You can type a measured pull-apart force instead.</li>
+<li><strong>Flight load:</strong> the largest force the flight puts on the joint before it is meant to open (drag separation, burnout, trapped air, an earlier canopy opening), and the number of <strong>pins needed</strong> to hold it with a factor of two.</li>
 <li><strong>Backup:</strong> a backup charge is sized at 1.2× the primary (at least 0.5 g more), for the second altimeter.</li>
-<li><strong>Ground test:</strong> the shots to fire at 70, 85, 100 and 115 % of the estimate, and a log for your own results. <strong>View &gt; Ground
-tests…</strong> (<strong>Shift+Cmd/Ctrl+T</strong>) shows the plan and log of every charge in the rocket in one window; clicking a step logs a shot.</li>
+<li><strong>Ground test:</strong> the shots to fire at 70, 85, 100 and 115 % of the estimate, and a log for your own results. <strong>View &gt; Ground tests…</strong> (<strong>Shift+Cmd/Ctrl+T</strong>) shows the plan and log of every charge in the rocket in one window; clicking a step logs a shot.</li>
 </ul>
-<p><strong>The calculator is a starting point, never a substitute for ground testing.</strong> Test the charge with the parachute packed as it
-will fly.</p>
+<p><strong>The calculator is a starting point, never a substitute for ground testing.</strong> Test the charge with the parachute packed as it will fly.</p>
 <h3 id="vent-holes"><a class="header" href="#vent-holes">Vent holes</a></h3>
-<p>Body tubes and couplers have a <strong>Vent holes</strong> setting (count and diameter). Bowshock suggests the usual size for an altimeter’s
-static port and works out whether air trapped in a bay with too few holes could push the joint open on a fast climb.</p>
+<p>Body tubes and couplers have a <strong>Vent holes</strong> setting (count and diameter). Bowshock suggests the usual size for an altimeter’s static port and works out whether air trapped in a bay with too few holes could push the joint open on a fast climb.</p>
 <h2 id="in-the-simulation"><a class="header" href="#in-the-simulation">In the simulation</a></h2>
-<p>Simulate’s <strong>Recovery</strong> card lists each joint that opened, with its charge and whether the pins hold the load the flight put on
-them. Each separated body is flown to the ground and shown on the map with its own landing point. In the 3D replay the charge
-pushes the two halves apart (for show only).</p>
+<p>Simulate’s <strong>Recovery</strong> card lists each joint that opened, with its charge and whether the pins hold the load the flight put on them. Each separated body is flown to the ground and shown on the map with its own landing point. In the 3D replay the charge pushes the two halves apart (for show only).</p>
 
                     </main>
 

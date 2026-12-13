@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-741f6f08.js";
+            window.path_to_searchindex_js = "searchindex-c55bb5c5.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -183,60 +183,39 @@
                     <main>
                         <h1 id="simulating-flights"><a class="header" href="#simulating-flights">Simulating flights</a></h1>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-plots.png" alt="Simulate: the flights on the left, plots in the middle, results on the right"><span class="img-wrapper"><img src="images/simulate-plots.png" alt="Simulate: the flights on the left, plots in the middle, results on the right"></span></label></p>
-<p>The Simulate screen has the <strong>flights</strong> and their <strong>conditions</strong> on the left, a strip of key numbers and one large view in the
-middle, and the <strong>results</strong> on the right. The view switches between <strong>Plots</strong>, <strong>Map</strong>, <strong>3D</strong> and <strong>Table</strong>.</p>
+<p>The Simulate screen has the <strong>flights</strong> and their <strong>conditions</strong> on the left, a strip of key numbers and one large view in the middle, and the <strong>results</strong> on the right. The view switches between <strong>Plots</strong>, <strong>Map</strong>, <strong>3D</strong> and <strong>Table</strong>.</p>
 <h2 id="flights"><a class="header" href="#flights">Flights</a></h2>
-<p>A <strong>flight</strong> is a saved scenario: a name, a motor configuration, and launch conditions. Flights are stored in the rocket file; a new
-rocket has one, <em>Nominal</em>. The examples come with several, such as <em>Windy</em> and <em>Hot day</em>.</p>
+<p>A <strong>flight</strong> is a saved scenario: a name, a motor configuration, and launch conditions. Flights are stored in the rocket file; a new rocket has one, <em>Nominal</em>. The examples come with several, such as <em>Windy</em> and <em>Hot day</em>.</p>
 <ul>
-<li><strong>F5</strong> (or <strong>Run</strong> in the top bar) flies every flight in the background; results appear as they finish. <strong>Run selected</strong> flies only
-the selected ones.</li>
+<li><strong>F5</strong> (or <strong>Run</strong> in the top bar) flies every flight in the background; results appear as they finish. <strong>Run selected</strong> flies only the selected ones.</li>
 <li>A result whose rocket or conditions changed since it was flown is drawn <strong>faint</strong>: run it again.</li>
-<li>Click a flight to select it; <strong>Cmd/Ctrl</strong>-click and <strong>Shift</strong>-click select several, and the conditions then edit all of them at
-once.</li>
-<li>Tick up to four flights to <strong>compare</strong> them on every plot and in the results. One button flies every motor configuration and
-compares them.</li>
+<li>Click a flight to select it; <strong>Cmd/Ctrl</strong>-click and <strong>Shift</strong>-click select several, and the conditions then edit all of them at once.</li>
+<li>Tick up to four flights to <strong>compare</strong> them on every plot and in the results. One button flies every motor configuration and compares them.</li>
 </ul>
 <h2 id="conditions"><a class="header" href="#conditions">Conditions</a></h2>
 <ul>
 <li><strong>Motor:</strong> a configuration of the rocket, or a motor you pick for this flight.</li>
-<li><strong>Launch:</strong> rail length and angle, and the <strong>site</strong>. The site list has launch sites across North America (search by name, club
-or state); any other place is <em>Custom</em>, and <strong>Save as site…</strong> keeps it under <em>My sites</em>. A site with a latitude and longitude also
-brings its satellite imagery and terrain.</li>
+<li><strong>Launch:</strong> rail length and angle, and the <strong>site</strong>. The site list has launch sites across North America (search by name, club or state); any other place is <em>Custom</em>, and <strong>Save as site…</strong> keeps it under <em>My sites</em>. A site with a latitude and longitude also brings its satellite imagery and terrain.</li>
 <li><strong>Atmosphere:</strong> the standard atmosphere at the site’s altitude, with a temperature offset, and the size of the landing field.</li>
-<li><strong>Wind:</strong> a ground wind (speed and the direction it comes from), a <strong>wind profile</strong> by altitude, and turbulence. <strong>Fetch</strong> fills
-them from the hourly forecast for a date and hour (Open-Meteo).</li>
+<li><strong>Wind:</strong> a ground wind (speed and the direction it comes from), a <strong>wind profile</strong> by altitude, and turbulence. <strong>Fetch</strong> fills them from the hourly forecast for a date and hour (Open-Meteo).</li>
 </ul>
 <h2 id="reading-the-results"><a class="header" href="#reading-the-results">Reading the results</a></h2>
-<p>The results column has apogee, time to apogee, maximum speed, Mach and acceleration, rail-exit speed, stability off the rail,
-descent rates, landing distance and the optimum ejection delay. Pointing at a number moves a crosshair to the moment it happened on
-every plot.</p>
-<p><strong>90 % ranges.</strong> Under the main numbers a faint line such as <code>874–985 m</code> gives the range that 90 % of 100 slightly different flights
-fell in: thrust, mass, the aerodynamic model’s own error, wind, rail tilt and parachute drag are varied. It is computed in the
-background after the result appears. If some of those flights lost stability, a <strong>Lost stability</strong> line says how many: give the
-rocket more margin at its top speed.</p>
-<p><strong>Outside the tested data.</strong> When a flight goes where the model has little measured data (above Mach 2.5, unusual fins, and so on),
-a notice says so. The flight still runs; treat its numbers with extra care. See <a href="accuracy.html">Accuracy</a>.</p>
+<p>The results column has apogee, time to apogee, maximum speed, Mach and acceleration, rail-exit speed, stability off the rail, descent rates, landing distance and the optimum ejection delay. Pointing at a number moves a crosshair to the moment it happened on every plot.</p>
+<p><strong>90 % ranges.</strong> Under the main numbers a faint line such as <code>874–985 m</code> gives the range that 90 % of 100 slightly different flights fell in: thrust, mass, the aerodynamic model’s own error, wind, rail tilt and parachute drag are varied. It is computed in the background after the result appears. If some of those flights lost stability, a <strong>Lost stability</strong> line says how many: give the rocket more margin at its top speed.</p>
+<p><strong>Outside the tested data.</strong> When a flight goes where the model has little measured data (above Mach 2.5, unusual fins, and so on), a notice says so. The flight still runs; treat its numbers with extra care. See <a href="accuracy.html">Accuracy</a>.</p>
 <h3 id="plots"><a class="header" href="#plots">Plots</a></h3>
-<p>Every quantity the flight records can be plotted: position, velocity, acceleration, aerodynamics, forces, mass and balance,
-atmosphere, recovery. Click a panel’s title to choose what it shows; <strong>+ series</strong> adds another line with the same unit. The layout
-presets (Flight profile, Aerodynamics, Forces, Stability, Roll) are a starting point; your layout is saved in the rocket file. Drag
-across a plot and press <strong>Enter</strong> to zoom; <strong>Esc</strong> steps back.</p>
+<p>Every quantity the flight records can be plotted: position, velocity, acceleration, aerodynamics, forces, mass and balance, atmosphere, recovery. Click a panel’s title to choose what it shows; <strong>+ series</strong> adds another line with the same unit. The layout presets (Flight profile, Aerodynamics, Forces, Stability, Roll) are a starting point; your layout is saved in the rocket file. Drag across a plot and press <strong>Enter</strong> to zoom; <strong>Esc</strong> steps back.</p>
 <h3 id="map"><a class="header" href="#map">Map</a></h3>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-map.png" alt="The map: the flight track, the landing, and the dispersion ellipse"><span class="img-wrapper"><img src="images/simulate-map.png" alt="The map: the flight track, the landing, and the dispersion ellipse"></span></label></p>
-<p>The <strong>Map</strong> shows the ground track of every body that comes down (the rocket, dropped stages, separated sections), the pad, the
-wind and the landing field. <strong>Run dispersion</strong> flies the flight 100 times with small variations and draws where they land, with a
-95 % ellipse. Where the site has a location, the map shows satellite imagery and the flight lands on the real terrain.</p>
+<p>The <strong>Map</strong> shows the ground track of every body that comes down (the rocket, dropped stages, separated sections), the pad, the wind and the landing field. <strong>Run dispersion</strong> flies the flight 100 times with small variations and draws where they land, with a 95 % ellipse. Where the site has a location, the map shows satellite imagery and the flight lands on the real terrain.</p>
 <h3 id="3d-replay"><a class="header" href="#3d-replay">3D replay</a></h3>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-3d.png" alt="The 3D replay of a flight"><span class="img-wrapper"><img src="images/simulate-3d.png" alt="The 3D replay of a flight"></span></label></p>
-<p>The <strong>3D</strong> view replays the flight with the rocket’s attitude, separations and canopies, over the site’s terrain. The scrubber runs
-the replay forward and back.</p>
+<p>The <strong>3D</strong> view replays the flight with the rocket’s attitude, separations and canopies, over the site’s terrain. The scrubber runs the replay forward and back.</p>
 <h3 id="table"><a class="header" href="#table">Table</a></h3>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-table.png" alt="The per-phase table of a flight"><span class="img-wrapper"><img src="images/simulate-table.png" alt="The per-phase table of a flight"></span></label></p>
 <p>The <strong>Table</strong> breaks the flight into phases (boost, coast, each descent) with their times, speeds and drift.</p>
 <h2 id="what-the-flight-model-is"><a class="header" href="#what-the-flight-model-is">What the flight model is</a></h2>
-<p>A six-degree-of-freedom rigid body (pitch, yaw and roll), with the aerodynamics of the <a href="analyzing.html">Analyze</a> screen and the
-thrust curve of the motor. Stages that drop off and pieces that separate under recovery are flown on their own to the ground.</p>
+<p>A six-degree-of-freedom rigid body (pitch, yaw and roll), with the aerodynamics of the <a href="analyzing.html">Analyze</a> screen and the thrust curve of the motor. Stages that drop off and pieces that separate under recovery are flown on their own to the ground.</p>
 
                     </main>
 
