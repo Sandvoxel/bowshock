@@ -233,7 +233,7 @@ fn method<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &'a Ctx) -> Element
 
 /// A text button that opens a menu: its caption and a caret.
 fn menu_trigger<'a>(caption: String, id: &'static str, on_press: Message) -> Element<'a, Message> {
-    let trigger = button(text(format!("{caption} ▾")).size(TEXT_BODY))
+    let trigger = button(text(format!("{caption} ▾")).size(TEXT_BODY).wrapping(iced::widget::text::Wrapping::None))
         .padding([SPACE_1, SPACE_2])
         .on_press(on_press)
         .style(|theme: &Theme, status| theme::ghost(theme, status));

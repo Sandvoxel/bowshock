@@ -2,11 +2,11 @@
 
 use std::time::Instant;
 
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{button, column, container, responsive, row, scrollable, text, tooltip, Space};
 use iced::{alignment, Background, Border, Element, Fill, Length, Theme, Widget};
 
 use super::left::export_menu;
-use super::muted;
 use crate::analyze::plots::{Built, LegendRun};
 use crate::analyze::{Message, State};
 use bowshock_app_core::aero::{Analysis, Output};
@@ -216,19 +216,21 @@ fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output,
         Analysis::Altitude => Some(("what changes with altitude", "altitude_about", ALTITUDE_ABOUT)),
         _ => None,
     };
+    // The `i` and what it explains; the words give way (cut with `…`) before the tools at the right do.
+    let fill = |t: iced::widget::Text<'a>| t.size(TEXT_LABEL).width(Fill).wrapping(Wrapping::None).ellipsis(Ellipsis::End).boxed();
     if let Some((label, key, paragraph)) = about {
-        cells.push(muted(label, TEXT_LABEL));
         cells.push(state.infos.view(key, paragraph, Message::Info));
+        cells.push(fill(text(label).style(theme::muted)));
     }
     // The zoom breadcrumb is there only while zoomed: the full range is what the axis already says.
     if !state.show_table && state.plot.is_zoomed() {
         cells.push(plot::header_parts(&built.group, &state.plot, true).0.map(Message::Plot).boxed());
     }
-    cells.push(Space::new().width(Fill).boxed());
-    if !state.show_table {
-        if let Some(beyond) = &built.beyond {
-            cells.push(text(beyond.as_str()).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed());
-        }
+    // The shading note shares the free width the same way, against the right.
+    match built.beyond.as_ref().filter(|_| !state.show_table) {
+        Some(beyond) => cells.push(fill(text(beyond.as_str()).font(MONO).style(theme::faint).align_x(alignment::Horizontal::Right))),
+        None if about.is_none() => cells.push(Space::new().width(Fill).boxed()),
+        None => {}
     }
     if state.omitted > 0 {
         cells.push(chip(Severity::Info, format!("Showing {} of {} configurations", out.runs.len(), out.runs.len() + state.omitted)).into());

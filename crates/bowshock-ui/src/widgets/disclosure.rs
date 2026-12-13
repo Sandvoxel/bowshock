@@ -3,8 +3,9 @@
 
 use std::collections::HashSet;
 
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{button, column, row, text, Space};
-use iced::{Element, Fill, Theme, Widget};
+use iced::{Element, Fill, Right, Theme, Widget};
 
 use super::field::chevron;
 use crate::theme::{self, MONO};
@@ -36,9 +37,13 @@ pub fn advanced<'a, M: Clone + 'a>(open: bool, on_toggle: M, fields: Vec<Element
 /// A disclosure row with its own `label` (`Fillet`, `Shoulders`) and an optional one-line `hint` at the right while it is closed
 /// (`none`, `3 mm`).
 pub fn disclosure<'a, M: Clone + 'a>(label: &'a str, hint: Option<String>, open: bool, on_toggle: M, fields: Vec<Element<'a, M>>) -> Element<'a, M> {
-    let mut cells: Vec<Element<'a, M>> = vec![chevron(open), text(label).size(TEXT_BODY).style(theme::muted).boxed(), Space::new().width(Fill).boxed()];
-    if let (false, Some(hint)) = (open, hint) {
-        cells.push(text(hint).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed());
+    let mut cells: Vec<Element<'a, M>> = vec![chevron(open), text(label).size(TEXT_BODY).style(theme::muted).wrapping(Wrapping::None).boxed()];
+    // The hint takes the free width and is cut short with `…` when it does not fit, never wrapped.
+    match hint.filter(|_| !open) {
+        Some(hint) => cells.push(
+            text(hint).font(MONO).size(TEXT_LABEL).style(theme::faint).width(Fill).align_x(Right).wrapping(Wrapping::None).ellipsis(Ellipsis::End).boxed(),
+        ),
+        None => cells.push(Space::new().width(Fill).boxed()),
     }
     let head = button(row(cells).spacing(SPACE_2).align_y(iced::Center).width(Fill))
         .on_press(on_toggle)

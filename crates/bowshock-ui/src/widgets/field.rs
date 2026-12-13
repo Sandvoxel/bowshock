@@ -79,16 +79,20 @@ where
     L: Borrow<[T]> + 'a,
     M: Clone + 'a,
 {
-    pick_list(selected, options, |item: &T| item.to_string())
+    use iced::advanced::text::Renderer as _;
+    // iced draws its caret at the right padding, so it would move in with the room kept for it: ours sits at the edge instead,
+    // over a list whose text stops 16 px short of it.
+    let list = pick_list(selected, options, |item: &T| item.to_string())
         .placeholder("—")
         .on_select(on_select)
         .width(Length::Fill)
         .text_size(TEXT_BODY)
-        // Room on the right for the caret, so a long choice is cut before it, not under it.
         .padding(iced::Padding { top: 4.0, bottom: 4.0, left: SPACE_2, right: SPACE_2 + 16.0 })
+        .handle(pick_list::Handle::None)
         .style(theme::select)
-        .menu_style(theme::select_menu)
-        .boxed()
+        .menu_style(theme::select_menu);
+    let caret = text(iced::Renderer::ARROW_DOWN_ICON.to_string()).font(iced::Renderer::ICON_FONT).size(TEXT_BODY).style(theme::muted);
+    iced::widget::stack![list, container(caret).padding([0.0, SPACE_2]).align_right(Fill).center_y(Fill)].boxed()
 }
 
 /// A checkbox: square, `accent` when on, `ink-muted` label.
