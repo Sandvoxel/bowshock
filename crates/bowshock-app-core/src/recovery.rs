@@ -102,7 +102,7 @@ impl Recovery {
             match thread::Builder::new().name("bowshock-recovery".to_string()).spawn(move || run(&rx, dir)) {
                 Ok(thread) => self.writer = Some(WriterHandle { tx, thread }),
                 Err(e) => {
-                    eprintln!("bowshock: could not start the crash-recovery writer: {e}");
+                    log::warn!("could not start the crash-recovery writer: {e}");
                     self.spawn_failed = true;
                 }
             }
@@ -278,7 +278,7 @@ impl Writer {
             Ok(()) => self.last_error = None,
             Err(e) => {
                 if self.last_error.as_deref() != Some(e.as_str()) {
-                    eprintln!("bowshock: {e}");
+                    log::warn!("{e}");
                     self.last_error = Some(e);
                 }
             }
@@ -298,6 +298,7 @@ impl Writer {
         match open_session(dir) {
             Ok(session) => {
                 let rec = session.rec.clone();
+                log::info!("crash recovery file started: {}", rec.display());
                 self.session = Some(session);
                 Ok(Some(rec))
             }
@@ -342,7 +343,9 @@ impl Writer {
 
     fn discard(&self) {
         if let Some(session) = &self.session {
-            let _ = fs::remove_file(&session.rec);
+            if fs::remove_file(&session.rec).is_ok() {
+                log::info!("crash recovery file discarded: {}", session.rec.display());
+            }
         }
     }
 
@@ -388,7 +391,7 @@ pub fn orphans(dir: &Path) -> Vec<PathBuf> {
             Ok(true) => found.push((entry.metadata().and_then(|m| m.modified()).unwrap_or(UNIX_EPOCH), path)),
             Ok(false) => {}
             Err(e) => {
-                eprintln!("bowshock: discarding the unreadable recovery file {}: {e}", path.display());
+                log::warn!("discarding the unreadable recovery file {}: {e}", path.display());
                 remove_with_lock(&path);
             }
         }
@@ -426,11 +429,12 @@ pub fn restore(path: &Path) -> Result<(Document, Option<AssemblyDoc>, String), S
     match result {
         Ok(restored) => {
             remove_with_lock(path);
+            log::info!("restored unsaved work from {} (\"{}\")", path.display(), restored.2);
             Ok(restored)
         }
         Err(e) => {
             if !e.keep {
-                eprintln!("bowshock: discarding the unreadable recovery file {}: {}", path.display(), e.why);
+                log::warn!("discarding the unreadable recovery file {}: {}", path.display(), e.why);
                 remove_with_lock(path);
             }
             Err(e.why)

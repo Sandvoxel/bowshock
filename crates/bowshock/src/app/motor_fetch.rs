@@ -52,6 +52,17 @@ pub fn pick(found: &[RemoteMotor], reference: &MotorRef) -> Result<RemoteMotor, 
 /// Looks `missing` up with `client`: by ThrustCurve id, else by designation (manufacturer checked on the results, [`pick`]); accepted motors
 /// download in one request. A network failure ends the lookup: the motors not yet tried get the same reason.
 pub fn fetch(client: &Client, missing: &[MotorRef]) -> Vec<Outcome> {
+    let results = fetch_all(client, missing);
+    for (reference, result) in &results {
+        match result {
+            Ok(m) => log::info!("motor lookup: {} found on ThrustCurve.org ({})", reference.designation, m.id),
+            Err(why) => log::warn!("motor lookup: {} not fetched: {why}", reference.designation),
+        }
+    }
+    results
+}
+
+fn fetch_all(client: &Client, missing: &[MotorRef]) -> Vec<Outcome> {
     let mut slots: Vec<Option<Result<Motor, String>>> = vec![None; missing.len()];
     let mut accepted: Vec<(usize, RemoteMotor)> = Vec::new();
     let mut stopped: Option<String> = None;
@@ -117,6 +128,8 @@ pub(super) fn start(ctx: &mut Ctx) -> Task<Message> {
     if wanted.is_empty() {
         return Task::none();
     }
+    let names: Vec<&str> = wanted.iter().map(|m| m.designation.as_str()).collect();
+    log::info!("motor lookup: fetching {} from ThrustCurve.org: {}", count(wanted.len()), names.join(", "));
     ctx.notify(format!("Fetching {} from ThrustCurve.org…", count(wanted.len())));
     let ticket = ctx.load_ticket;
     let base = ctx.env.thrustcurve_api.clone();

@@ -299,7 +299,9 @@ impl Ctx {
 
     /// Shows `message` in the status strip for a few seconds.
     pub fn notify(&mut self, message: impl Into<String>) {
-        self.notice = Some((message.into(), Instant::now() + NOTICE_TIME));
+        let message = message.into();
+        log::info!(target: "bowshock::notice", "{message}");
+        self.notice = Some((message, Instant::now() + NOTICE_TIME));
         self.notice_revision = None;
     }
 

@@ -103,8 +103,12 @@ pub(super) fn open_example(ctx: &mut BuildCtx<'_>, id: &str) {
             ctx.loaded();
             ctx.drag.reload();
             ctx.fetch_wanted = true;
+            log::info!("opened example {id}");
         }
-        Err(e) => ctx.notify(format!("The example rocket is not loadable: {e}")),
+        Err(e) => {
+            log::error!("example {id} is not loadable: {e}");
+            ctx.notify(format!("The example rocket is not loadable: {e}"));
+        }
     }
 }
 
@@ -298,6 +302,7 @@ fn open_assembly(ctx: &mut BuildCtx<'_>, path: &Path) {
     let def = std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| bowshock_model::AssemblyDef::from_bytes(&bytes).map_err(|e| e.to_string()));
     match def {
         Ok(def) => {
+            log::info!("opened assembly {} (version {}) from {}", def.name, def.version, path.display());
             let mut path = path.to_path_buf();
             let outside = ctx.library.dir().is_some_and(|dir| !path.starts_with(dir));
             if outside && ctx.library.get(&def.identity).is_none_or(|e| e.def.version < def.version) {
@@ -315,7 +320,10 @@ fn open_assembly(ctx: &mut BuildCtx<'_>, path: &Path) {
             ctx.mode = Mode::Build;
             ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version: def.version, path });
         }
-        Err(e) => ctx.file_error = Some(format!("Could not open {}: {e}", path.display())),
+        Err(e) => {
+            log::error!("could not open assembly {}: {e}", path.display());
+            ctx.file_error = Some(format!("Could not open {}: {e}", path.display()));
+        }
     }
 }
 
@@ -332,6 +340,7 @@ pub(super) fn save_assembly(ctx: &mut Ctx) {
     let def = match bowshock_model::AssemblyDef::from_rocket(open.identity.clone(), version, &name, ctx.doc.rocket()) {
         Ok(def) => def,
         Err(e) => {
+            log::warn!("assembly {name} not saved: {e}");
             ctx.file_error = Some(format!("Not saved: {e}"));
             return;
         }
@@ -345,12 +354,16 @@ pub(super) fn save_assembly(ctx: &mut Ctx) {
     match written {
         Ok(path) => {
             ctx.library.refresh();
+            log::info!("saved assembly {name} version {version} to {}", path.display());
             ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version, path });
             ctx.doc.mark_saved();
             ctx.file_error = None;
             ctx.notify(format!("Saved {name} · version {version}"));
         }
-        Err(e) => ctx.file_error = Some(format!("Could not save {name}: {e}")),
+        Err(e) => {
+            log::error!("could not save assembly {name}: {e}");
+            ctx.file_error = Some(format!("Could not save {name}: {e}"));
+        }
     }
 }
 
@@ -364,6 +377,7 @@ pub(super) fn save_assembly_as(ctx: &mut Ctx) {
     let def = match bowshock_model::AssemblyDef::from_rocket(bowshock_model::AssemblyId::random(), 1, &name, ctx.doc.rocket()) {
         Ok(def) => def,
         Err(e) => {
+            log::warn!("assembly {name} not saved: {e}");
             ctx.file_error = Some(format!("Not saved: {e}"));
             return;
         }
@@ -373,10 +387,14 @@ pub(super) fn save_assembly_as(ctx: &mut Ctx) {
             ctx.doc.edit("Rename", |r| r.name = name.clone());
             ctx.doc.mark_saved();
             ctx.file_error = None;
+            log::info!("saved assembly {name} as a new library entry at {}", path.display());
             ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version: 1, path });
             ctx.notify(format!("Saved as {name} in your library"));
         }
-        Err(e) => ctx.file_error = Some(format!("Could not save {name}: {e}")),
+        Err(e) => {
+            log::error!("could not save assembly {name} to the library: {e}");
+            ctx.file_error = Some(format!("Could not save {name}: {e}"));
+        }
     }
 }
 
@@ -472,7 +490,12 @@ pub(super) fn export_ork(ctx: &Ctx) -> Task<Message> {
     let name = format!("{}.ork", ctx.doc.title());
     dialogs::save_file(ctx.env.export_file.clone(), "Export OpenRocket design", name, ("OpenRocket design", &["ork"]), move |path| {
         Message::ExportedOrk(match path {
-            Some(p) => std::fs::write(&p, &export.bytes).map(|()| Some((p, export.warnings))).map_err(|e| e.to_string()),
+            Some(p) => std::fs::write(&p, &export.bytes)
+                .map(|()| {
+                    log::info!("exported OpenRocket design {} ({} bytes, {} warning(s))", p.display(), export.bytes.len(), export.warnings.len());
+                    Some((p, export.warnings))
+                })
+                .map_err(|e| e.to_string()),
             None => Ok(None),
         })
     })

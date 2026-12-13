@@ -291,6 +291,17 @@ pub fn build_envelope(dsn: &Dsn, sub: &Submission, event_id: &str) -> String {
 
 /// Sends `sub` as a Sentry Envelope to `dsn`, returning the generated 32-hex `event_id` on 2xx.
 pub fn send(dsn: &Dsn, sub: &Submission) -> Result<String, String> {
+    let started = std::time::Instant::now();
+    let result = send_inner(dsn, sub);
+    let ms = started.elapsed().as_millis();
+    match &result {
+        Ok(id) => log::info!(target: "bowshock::net", "bug report sent: event {id}, {ms} ms"),
+        Err(e) => log::warn!(target: "bowshock::net", "bug report not sent after {ms} ms: {e}"),
+    }
+    result
+}
+
+fn send_inner(dsn: &Dsn, sub: &Submission) -> Result<String, String> {
     let event_id = generate_event_id();
     let envelope = build_envelope(dsn, sub, &event_id);
     let config = ureq::Agent::config_builder()

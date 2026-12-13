@@ -19,6 +19,7 @@ pub mod cutouts;
 pub mod diagnostics;
 pub mod dialogs;
 pub mod document;
+pub mod edit_log;
 pub mod env;
 pub mod envelope;
 pub mod examples;

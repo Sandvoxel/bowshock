@@ -226,6 +226,20 @@ fn app(example: bool, interactive: bool) -> iced::Application<impl iced::Program
             "app",
             format!("Starting {}", bowshock_app_core::diagnostics::system_summary()),
         );
+        let env = app::env::Env::from_process(true);
+        let show = |p: &Option<std::path::PathBuf>| p.as_ref().map_or_else(|| "(off)".to_string(), |p| p.display().to_string());
+        bowshock_app_core::diagnostics::log(
+            bowshock_app_core::diagnostics::Level::Info,
+            "app",
+            format!(
+                "Settings {} · logs {} · recovery {} · history {} · opened with {}",
+                show(&env.settings_file),
+                show(&app::env::default_log_dir()),
+                show(&env.recovery_dir),
+                show(&env.history_dir),
+                env.open_path.as_ref().map_or_else(|| "no file".to_string(), |p| p.display().to_string()),
+            ),
+        );
         platform::accept_opened_files();
     }
     iced::application(

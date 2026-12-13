@@ -142,7 +142,7 @@ impl UserSites {
             }
             Err(e) => {
                 if self.problem.as_deref() != Some(e.as_str()) {
-                    eprintln!("sites file {}: {e}", path.display());
+                    log::warn!("sites file {}: {e}", path.display());
                 }
                 self.sites = Vec::new();
                 self.problem = Some(e);

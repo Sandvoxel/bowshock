@@ -595,6 +595,7 @@ impl State {
             Msg::Apply => self.apply(ctx),
             Msg::Run => match self.prepare(ctx) {
                 Ok(problem) => {
+                    log::info!("optimize started");
                     let (task, stream) = spawn(problem.clone(), self.serial);
                     self.begin(&problem, stream, ctx);
                     return task;
@@ -738,6 +739,14 @@ impl State {
             Event::Failed(e) => End::Failed(e),
         };
         run.elapsed = run.started.elapsed().as_secs_f64();
+        let best = run.best().map(|b| format!("best score {:.4}", b.score)).unwrap_or_else(|| "no feasible design".to_string());
+        match &end {
+            End::Done { reason } => {
+                log::info!("optimize finished ({reason}) on flight {}: {} candidates in {:.1} s, {best}", run.flight_name, run.rows.len(), run.elapsed)
+            }
+            End::Cancelled => log::info!("optimize cancelled on flight {}: {} candidates in {:.1} s, {best}", run.flight_name, run.rows.len(), run.elapsed),
+            End::Failed(e) => log::warn!("optimize failed on flight {}: {e}", run.flight_name),
+        }
         ctx.notify(match &end {
             End::Done { .. } if run.rows.is_empty() => "Optimization finished: no candidates evaluated".to_string(),
             End::Done { .. } if run.best().is_none() => "Optimization finished: no feasible design found".to_string(),

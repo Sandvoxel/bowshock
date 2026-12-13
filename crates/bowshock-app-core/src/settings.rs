@@ -404,7 +404,20 @@ impl Default for Settings {
 impl Settings {
     /// The settings stored in `file`; the defaults when there is no file or it cannot be read.
     pub fn load(file: Option<&Path>) -> Settings {
-        let stored: Stored = file.and_then(|f| std::fs::read_to_string(f).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let stored: Stored = match file {
+            None => Stored::default(),
+            Some(f) => match std::fs::read_to_string(f) {
+                Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+                    log::warn!("settings file {} could not be parsed, using defaults: {e}", f.display());
+                    Stored::default()
+                }),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Stored::default(),
+                Err(e) => {
+                    log::warn!("settings file {} could not be read, using defaults: {e}", f.display());
+                    Stored::default()
+                }
+            },
+        };
         let mut compute = stored.compute.and_then(Compute::from_json).unwrap_or_default();
         compute.normalise();
         let dark = stored.theme.as_ref().and_then(|v| v.as_str()) != Some("light");
@@ -417,8 +430,10 @@ impl Settings {
         let check_updates = stored.check_updates.as_ref().and_then(|v| v.as_bool()) != Some(false);
         let start_view = StartView::load(stored.view.as_ref(), stored.shell.as_ref());
         let placement = Placement::load(stored.symmetry.as_ref(), stored.angle_snap.as_ref());
+        let units = UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        log::info!("settings loaded from {}: units {}", file.map_or_else(|| "(none)".to_string(), |f| f.display().to_string()), units.label());
         Settings {
-            units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))),
+            units,
             compute,
             dark,
             local_solver,

@@ -45,6 +45,18 @@ pub struct Release {
 
 /// The latest published release at `api` (GitHub's `releases/latest`); `Ok(None)` when none is published yet. Blocking: run it on a worker.
 pub fn latest(api: &str) -> Result<Option<Release>, String> {
+    let started = std::time::Instant::now();
+    let result = latest_inner(api);
+    let ms = started.elapsed().as_millis();
+    match &result {
+        Ok(Some(r)) => log::info!(target: "bowshock::net", "GET {api}: ok, latest release {}, {ms} ms", r.version),
+        Ok(None) => log::info!(target: "bowshock::net", "GET {api}: ok, no release published, {ms} ms"),
+        Err(e) => log::warn!(target: "bowshock::net", "GET {api}: failed after {ms} ms: {e}"),
+    }
+    result
+}
+
+fn latest_inner(api: &str) -> Result<Option<Release>, String> {
     let config = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(TIMEOUT))

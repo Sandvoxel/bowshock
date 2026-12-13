@@ -68,9 +68,25 @@ pub fn fetch(lat: f64, lon: f64, site_altitude: f64, local_hour: &str) -> Result
         .build();
     let agent: ureq::Agent = config.into();
     let unavailable = |e: &dyn std::fmt::Display| format!("Forecast unavailable: {e}");
-    let mut response = agent.get(&url).call().map_err(|e| unavailable(&e))?;
-    let body = response.body_mut().read_to_string().map_err(|e| unavailable(&e))?;
-    let mut forecast = parse(&body, site_altitude)?;
+    let started = std::time::Instant::now();
+    let fetched = (|| {
+        let mut response = agent.get(&url).call().map_err(|e| unavailable(&e))?;
+        let status = response.status().as_u16();
+        let body = response.body_mut().read_to_string().map_err(|e| unavailable(&e))?;
+        Ok::<_, String>((status, body))
+    })();
+    let ms = started.elapsed().as_millis();
+    let body = match fetched {
+        Ok((status, body)) => {
+            log::info!(target: "bowshock::net", "GET {API} ({lat:.3}, {lon:.3}) at {hour}: HTTP {status}, {} bytes, {ms} ms", body.len());
+            body
+        }
+        Err(e) => {
+            log::warn!(target: "bowshock::net", "GET {API} ({lat:.3}, {lon:.3}) at {hour}: failed after {ms} ms: {e}");
+            return Err(e);
+        }
+    };
+    let mut forecast = parse(&body, site_altitude).inspect_err(|e| log::warn!(target: "bowshock::net", "forecast answer unusable: {e}"))?;
     forecast.source.fetched = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     Ok(forecast)
 }

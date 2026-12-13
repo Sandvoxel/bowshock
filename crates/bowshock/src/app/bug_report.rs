@@ -22,7 +22,7 @@ const BODY_MAX_H: f32 = 420.0;
 const DESCRIPTION_H: f32 = 96.0;
 const PREVIEW_H: f32 = 140.0;
 const BANNER_W: f32 = 340.0;
-const PREVIEW_LINES: usize = 200;
+const PREVIEW_LINES: usize = 1000;
 
 /// Bug Report modal and crash banner messages.
 #[derive(Debug, Clone)]

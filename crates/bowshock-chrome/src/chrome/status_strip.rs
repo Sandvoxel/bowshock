@@ -94,7 +94,7 @@ fn strip<'a>(state: &'a State, ctx: &'a Ctx, width: f32) -> Element<'a, Message>
 
     let mut trailing: Vec<Element<'a, Message>> = Vec::new();
     let chips = chips(ctx);
-    let chips_w: f32 = chips.iter().map(|(w, _)| w + SPACE_2).sum();
+    let chips_w: f32 = chips.iter().map(|(w, _)| w + SPACE_2).sum::<f32>() + FEEDBACK_W;
     // The transient message takes only the room the cells and the chips leave: it is cut to fit, and dropped when even a few words
     // do not fit, so it can never push a chip off the strip's end. A value under a drag needs the room for its deltas.
     let room = ((width - used - chips_w - 24.0) / NOTICE_CHAR_W).floor().max(0.0) as usize;
@@ -103,8 +103,24 @@ fn strip<'a>(state: &'a State, ctx: &'a Ctx, width: f32) -> Element<'a, Message>
         let tone: fn(&bowshock_ui::tokens::Tokens) -> iced::Color = if is_failure(message) { |t| t.err } else { |t| t.ok };
         trailing.push(single_line(message, NOTICE_MAX.min(room), TEXT_BODY, false, theme::colored(tone)));
     }
+    trailing.push(feedback_button());
     trailing.extend(chips.into_iter().map(|(_, chip)| chip));
     status::strip(cells, trailing)
+}
+
+/// Width the Feedback button takes, px.
+const FEEDBACK_W: f32 = 84.0;
+
+/// The ghost "Feedback" button: opens the same bug report form as Help > Found an issue….
+fn feedback_button<'a>() -> Element<'a, Message> {
+    let label = text("Feedback").size(TEXT_LABEL).style(theme::muted);
+    let bubble = container(text("Report a bug or send feedback").size(TEXT_BODY)).padding([SPACE_1, SPACE_2]).style(|t: &iced::Theme| theme::tooltip(t));
+    let button = button(label).padding([SPACE_1, SPACE_2]).style(theme::ghost).on_press(feedback_message());
+    tooltip(button, bubble).position(tooltip::Position::Top).gap(SPACE_1).boxed()
+}
+
+fn feedback_message() -> Message {
+    Message::Request(Request::ReportBug)
 }
 
 /// What the hover on the stability cell says: the margin, and the CG and CP whose markers the rocket and the lanes already draw,
@@ -236,6 +252,11 @@ fn single_line<'a>(full: &str, max: usize, size: f32, mono: bool, style: impl Fn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feedback_button_reports_a_bug() {
+        assert!(matches!(feedback_message(), Message::Request(Request::ReportBug)));
+    }
 
     #[test]
     fn failures_are_told_from_confirmations() {

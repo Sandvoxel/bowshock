@@ -41,10 +41,24 @@ impl State {
         let (mut input, delay) = match bowshock_app_core::flight::prepare(ctx, &spec) {
             Ok(prepared) => prepared,
             Err(message) => {
+                log::warn!("flight {} could not be prepared: {message}", flight.name);
                 flight.error = Some(message);
                 return Task::none();
             }
         };
+        log::info!(
+            "flight {} launched: motor {:?}, drag {:?}, wind {:.1} m/s from {:.0}°, launch angle {:.1}°, rail {:.2} m, site {} at {:.0} m, {:.0} K",
+            flight.name,
+            spec.motor,
+            spec.drag,
+            spec.wind_speed,
+            spec.wind_from.to_degrees(),
+            spec.launch_angle.to_degrees(),
+            spec.rail_length,
+            spec.site.as_ref().map_or("custom", |s| s.name.as_str()),
+            spec.site_altitude,
+            spec.temperature
+        );
         // Unique across the whole process, so a result from a document that was since reloaded (flights rebuilt with ticket 0)
         // can never match a new run.
         flight.ticket = NEXT_TICKET.fetch_add(1, Ordering::Relaxed);

@@ -245,7 +245,7 @@ mod tests {
     fn catalogue_decodes_and_is_well_formed() {
         let start = std::time::Instant::now();
         let file = MotorFile::from_bytes(CATALOGUE_BYTES).unwrap();
-        eprintln!("catalogue: {} motors, {} bytes, decoded in {:?}", file.motors.len(), CATALOGUE_BYTES.len(), start.elapsed());
+        log::info!("catalogue: {} motors, {} bytes, decoded in {:?}", file.motors.len(), CATALOGUE_BYTES.len(), start.elapsed());
         assert_eq!(file.source, "ThrustCurve.org");
         assert!(file.attribution.contains("ThrustCurve.org"));
         assert_eq!(file.snapshot.len(), 10);

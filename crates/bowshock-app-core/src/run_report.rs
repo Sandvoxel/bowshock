@@ -68,6 +68,13 @@ impl Ctx {
     /// Replaces the report with a new run of `lines`.
     pub fn start_run(&mut self, lines: Vec<RunLine>) {
         let pending = lines.iter().filter(|l| l.outcome.is_none()).count();
+        let names: Vec<&str> = lines.iter().map(|l| l.name.as_str()).collect();
+        log::info!("run started: {} flight(s) [{}], {pending} flying", lines.len(), names.join(", "));
+        for l in lines.iter().filter(|l| l.ticket.is_none()) {
+            if let Some(Err(why)) = &l.outcome {
+                log::warn!("flight {} could not fly: {why}", l.name);
+            }
+        }
         let until = (pending == 0).then(|| Instant::now() + REPORT_TIME);
         self.run = Some(RunReport { lines, pending, until, dismissed: false });
     }
@@ -76,6 +83,12 @@ impl Ctx {
     pub fn finish_run_line(&mut self, ticket: u64, outcome: Result<RunSummary, String>) {
         let Some(report) = self.run.as_mut() else { return };
         let Some(line) = report.lines.iter_mut().find(|l| l.ticket == Some(ticket) && l.outcome.is_none()) else { return };
+        match &outcome {
+            Ok(s) => {
+                log::info!("flight {} finished: apogee {:.0} m, max speed {:.1} m/s, flight time {:.1} s", line.name, s.apogee, s.max_speed, s.flight_time)
+            }
+            Err(why) => log::warn!("flight {} could not fly: {why}", line.name),
+        }
         line.outcome = Some(outcome);
         report.pending -= 1;
         if report.pending == 0 {

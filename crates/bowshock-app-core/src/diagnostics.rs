@@ -13,8 +13,8 @@ use crate::update::{ISSUES_URL, STAGE, VERSION};
 
 /// Maximum size of `bowshock.log` before rotating to `.1` and `.2` (2 MB).
 pub const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
-/// Maximum lines kept in the in-memory ring buffer.
-pub const RING_CAPACITY: usize = 500;
+/// Maximum lines kept in the in-memory ring buffer: the action trail of the last several minutes of work.
+pub const RING_CAPACITY: usize = 2000;
 /// Number of recent log lines written into a crash log.
 pub const CRASH_TAIL_LINES: usize = 200;
 /// Maximum byte length of a generated GitHub new-issue URL.
@@ -67,11 +67,46 @@ impl LoggerState {
 static LOGGER: Mutex<LoggerState> = Mutex::new(LoggerState::new());
 static PANIC_HOOK_INSTALLED: AtomicBool = AtomicBool::new(false);
 
-/// Initializes the rotating file logger in `dir` (creating it if needed).
+/// Initializes the rotating file logger in `dir` (creating it if needed) and makes it the `log` crate's backend.
 pub fn init(dir: PathBuf) {
     let _ = fs::create_dir_all(&dir);
-    let mut state = LOGGER.lock().unwrap_or_else(|e| e.into_inner());
-    state.dir = Some(dir);
+    LOGGER.lock().unwrap_or_else(|e| e.into_inner()).dir = Some(dir);
+    install_facade();
+}
+
+/// Routes the `log` crate's macros (`log::info!` from any crate) into [`log`]: Bowshock's crates from Info (Debug in debug builds),
+/// everything else (wgpu, iced, ureq) only its errors. A second call is a no-op.
+pub fn install_facade() {
+    if ::log::set_logger(&FACADE).is_ok() {
+        ::log::set_max_level(if cfg!(debug_assertions) { ::log::LevelFilter::Debug } else { ::log::LevelFilter::Info });
+    }
+}
+
+struct Facade;
+static FACADE: Facade = Facade;
+
+impl ::log::Log for Facade {
+    fn enabled(&self, meta: &::log::Metadata) -> bool {
+        meta.target().starts_with("bowshock") || meta.level() <= ::log::Level::Error
+    }
+
+    fn log(&self, record: &::log::Record) {
+        if !self.enabled(record.metadata()) {
+            return;
+        }
+        let level = match record.level() {
+            ::log::Level::Error => Level::Error,
+            ::log::Level::Warn => Level::Warn,
+            ::log::Level::Info => Level::Info,
+            ::log::Level::Debug | ::log::Level::Trace => Level::Debug,
+        };
+        // `bowshock_app_core::physics` reads `physics`: the crate prefix says nothing the module does not.
+        let target = record.target();
+        let short = target.rsplit("::").next().unwrap_or(target);
+        log(level, short, record.args());
+    }
+
+    fn flush(&self) {}
 }
 
 /// Returns the active log directory, if [`init`] has been called.

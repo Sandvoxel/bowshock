@@ -488,6 +488,16 @@ impl State {
                     if let Some(left) = self.pending.take() {
                         match out {
                             Some(out) => {
+                                log::info!(
+                                    "analysis {} ({}) finished: {} configuration(s) in {:.2} s",
+                                    out.analysis.name(),
+                                    out.method.name(),
+                                    out.runs.len(),
+                                    out.elapsed.as_secs_f64()
+                                );
+                                if out.analysis == Analysis::Dispersion {
+                                    log::info!("dispersion: {} runs per configuration, wind {:.1} m/s", out.conditions.runs, out.conditions.wind);
+                                }
                                 self.done = Some(Completed { key, out });
                                 self.generation += 1;
                                 self.omitted = left.over_limit;
@@ -495,7 +505,10 @@ impl State {
                                 self.computed_at = Some(Instant::now());
                                 self.error = None;
                             }
-                            None => self.error = Some("the analysis stopped unexpectedly".to_string()),
+                            None => {
+                                log::warn!("analysis {} returned no result", key.analysis.name());
+                                self.error = Some("the analysis stopped unexpectedly".to_string());
+                            }
                         }
                     }
                 }
@@ -538,6 +551,9 @@ impl State {
             },
             Message::CompareDone(key, out) => {
                 if self.wanted_cmp.as_ref() == Some(&key) {
+                    if out.is_none() {
+                        log::warn!("comparison for {} returned no result", key.analysis.name());
+                    }
                     self.compare_out = out.map(|out| Completed { key, out });
                     self.compare_rev += 1;
                 }

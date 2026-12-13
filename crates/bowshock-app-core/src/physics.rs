@@ -116,7 +116,7 @@ fn keep_as_eng(dir: &Path, motor: &Motor) -> Result<(), String> {
 fn load_dir(db: &mut MotorDb, dir: &Path) -> HashSet<String> {
     let (cached, failed) = bowshock_motors::load_cached(dir);
     for (path, e) in failed {
-        eprintln!("cached motor {}: {e}", path.display());
+        log::warn!("cached motor {} skipped: {e}", path.display());
     }
     let downloaded = cached.iter().map(|m| m.id.clone()).collect();
     for motor in cached {
@@ -135,7 +135,7 @@ fn load_dir(db: &mut MotorDb, dir: &Path) -> HashSet<String> {
         let name = file.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let result = std::fs::read_to_string(&file).map_err(|e| format!("{name}: {e}")).and_then(|text| import_text(db, &name, &text));
         if let Err(e) = result {
-            eprintln!("motor file {e}");
+            log::warn!("motor file skipped: {e}");
         }
     }
     downloaded
@@ -290,6 +290,7 @@ impl Physics {
     /// Loads the user's `.eng` and `.rse` files (from the file dialog), keeps copies in [`user_motors_dir`], and returns the notice.
     pub fn load_user_motors(&mut self, paths: &[PathBuf]) -> String {
         let (notice, changed) = import_files(&mut self.motors, self.motors_dir.as_deref(), paths);
+        log::info!("motor database: imported {} file(s): {notice}", paths.len());
         if changed {
             self.motor_catalog_changed();
         }
@@ -304,6 +305,7 @@ impl Physics {
             Some(Err(e)) => Some(format!("{}: downloaded, but not kept for next time ({e})", motor.designation)),
             _ => None,
         };
+        log::info!("motor database: added downloaded motor {} ({})", motor.designation, motor.id);
         self.downloaded.insert(motor.id.clone());
         // A motor that was missing changes the balance and the warnings of the document already computed.
         (self.upsert_motor(motor), note)
@@ -335,6 +337,7 @@ impl Physics {
                 Some(have) if have.content_hash() == motor.content_hash() => continue,
                 Some(_) => {
                     motor.id = motor.file_id();
+                    log::info!("motor {} ({}): document's thrust curve differs from the catalogue's, kept as {}", motor.designation, copy.id, motor.id);
                     rocket.rename_motor_id(&copy.id, &motor.id);
                     notices.push(format!(
                         "{}: this rocket keeps its own thrust curve; pick the catalogue's in the motor picker to use it instead",
@@ -342,6 +345,7 @@ impl Physics {
                     ));
                 }
             }
+            log::info!("motor database: adopted {} ({}) carried by the document", motor.designation, motor.id);
             self.upsert_motor(motor);
         }
         notices

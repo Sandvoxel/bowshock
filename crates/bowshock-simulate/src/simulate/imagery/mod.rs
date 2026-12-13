@@ -270,9 +270,14 @@ pub(super) fn get(source: Source, key: TileKey, cache: Option<&Path>, network: b
     if !network {
         return Got::Failed("not downloaded yet".to_string());
     }
-    let mut response = match AGENT.get(&source.url(key)).call() {
+    let url = source.url(key);
+    log::debug!(target: "bowshock::net", "GET {url} (not cached)");
+    let mut response = match AGENT.get(&url).call() {
         Ok(response) => response,
-        Err(e) => return Got::Failed(e.to_string()),
+        Err(e) => {
+            log::warn!(target: "bowshock::net", "GET {url}: failed: {e}");
+            return Got::Failed(e.to_string());
+        }
     };
     match response.status().as_u16() {
         200 => match response.body_mut().read_to_vec() {
@@ -282,8 +287,14 @@ pub(super) fn get(source: Source, key: TileKey, cache: Option<&Path>, network: b
                 }
                 Got::Bytes(bytes)
             }
-            Ok(_) => Got::Failed("the server sent something other than an image".to_string()),
-            Err(e) => Got::Failed(e.to_string()),
+            Ok(_) => {
+                log::warn!(target: "bowshock::net", "GET {url}: the server sent something other than an image");
+                Got::Failed("the server sent something other than an image".to_string())
+            }
+            Err(e) => {
+                log::warn!(target: "bowshock::net", "GET {url}: body not read: {e}");
+                Got::Failed(e.to_string())
+            }
         },
         // A tile outside the source's coverage.
         204 | 404 => {
@@ -292,7 +303,10 @@ pub(super) fn get(source: Source, key: TileKey, cache: Option<&Path>, network: b
             }
             Got::Absent
         }
-        status => Got::Failed(format!("the tile server answered {status}")),
+        status => {
+            log::warn!(target: "bowshock::net", "GET {url}: HTTP {status}");
+            Got::Failed(format!("the tile server answered {status}"))
+        }
     }
 }
 

@@ -8,6 +8,7 @@ publish = false
 description = "Bowshock desktop app: the state of the open rocket (document, physics, settings, checks) shared by every screen"
 
 [dependencies]
+log = { workspace = true }
 bowshock-ui = { path = "../bowshock-ui" }
 iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }
 bowshock-model = { path = "../bowshock-model" }

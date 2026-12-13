@@ -277,11 +277,19 @@ impl Document {
     /// Applies `f` to the rocket as one undo step called `label` (recorded only if the rocket changed). Ends any
     /// coalescing run first.
     pub fn edit<R>(&mut self, label: &str, f: impl FnOnce(&mut Rocket) -> R) -> R {
+        self.edit_step(label, f, true)
+    }
+
+    /// [`edit`](Self::edit); `log` writes the step to the log now (a merged run logs once, when [`seal`](Self::seal) ends it).
+    fn edit_step<R>(&mut self, label: &str, f: impl FnOnce(&mut Rocket) -> R, log: bool) -> R {
         self.seal();
         let before = Arc::new(self.rocket.clone());
         let out = f(&mut self.rocket);
         self.settle(&before);
         if self.rocket != *before {
+            if log {
+                crate::edit_log::log_edit(label, &before, &self.rocket);
+            }
             self.push_undo(HistoryStep { rocket: before, label: label.to_string(), shift: 0.0 });
             self.changed();
         }
@@ -300,7 +308,7 @@ impl Document {
             }
             return out;
         }
-        let out = self.edit(label, f);
+        let out = self.edit_step(label, f, false);
         if self.undo.last().is_some_and(|s| s.label == label && *s.rocket != self.rocket) {
             self.merging = Some(key.to_string());
         }
@@ -310,8 +318,15 @@ impl Document {
     /// Ends the coalescing run in progress. If the run ended exactly where it began (a drag put back where it started) its
     /// step is dropped.
     pub fn seal(&mut self) {
-        if self.merging.take().is_some() && self.undo.last().is_some_and(|s| *s.rocket == self.rocket) {
-            self.undo.pop();
+        if self.merging.take().is_none() {
+            return;
+        }
+        match self.undo.last() {
+            Some(s) if *s.rocket == self.rocket => {
+                self.undo.pop();
+            }
+            Some(s) => crate::edit_log::log_edit(&s.label, &s.rocket, &self.rocket),
+            None => {}
         }
     }
 
@@ -369,6 +384,7 @@ impl Document {
             return false;
         };
         if commit && self.rocket != *base.rocket {
+            crate::edit_log::log_edit(&base.label, &base.rocket, &self.rocket);
             self.push_undo(base);
             self.changed();
             true
@@ -395,6 +411,7 @@ impl Document {
         let current = std::mem::replace(&mut self.rocket, restored);
         self.redo.push(HistoryStep { rocket: Arc::new(current), label: step.label.clone(), shift: step.shift });
         self.changed();
+        log::info!(target: "bowshock::edit", "Undo \"{}\"", step.label);
         Some(step.label)
     }
 
@@ -410,6 +427,7 @@ impl Document {
         let current = std::mem::replace(&mut self.rocket, restored);
         self.undo.push(HistoryStep { rocket: Arc::new(current), label: step.label.clone(), shift: step.shift });
         self.changed();
+        log::info!(target: "bowshock::edit", "Redo \"{}\"", step.label);
         Some(step.label)
     }
 

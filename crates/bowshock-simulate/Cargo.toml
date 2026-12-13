@@ -9,6 +9,7 @@ description = "Bowshock desktop app: the Simulate screen (flights, results, plot
 build = "build.rs"
 
 [dependencies]
+log = { workspace = true }
 bowshock-ui = { path = "../bowshock-ui" }
 bowshock-app-core = { path = "../bowshock-app-core" }
 iced = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb6289603f8cbbb2387a5242231f509d13", features = ["canvas", "advanced", "svg", "image-without-codecs"] }

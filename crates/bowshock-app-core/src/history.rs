@@ -232,11 +232,12 @@ pub fn apply_saved(doc: &mut Document, dir: &Path) -> bool {
     match decode_file(&bytes) {
         Ok(body) if body.saved_hash == hash => {
             doc.set_history(body.history.into_history());
+            log::info!("restored the undo history of {} from {}", doc.title(), file.display());
             true
         }
         Ok(_) | Err(FormatError::NeedsNewer { .. }) => false,
         Err(e) => {
-            eprintln!("bowshock: discarding the undo history {}: {e}", file.display());
+            log::warn!("discarding the undo history {}: {e}", file.display());
             let _ = std::fs::remove_file(&file);
             false
         }

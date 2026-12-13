@@ -506,6 +506,18 @@ mod client {
 
         /// Sends one request (spaced from the last by [`MIN_REQUEST_INTERVAL`], retried after a `429`) and returns the body.
         fn request(&self, endpoint: &str, body: Option<&serde_json::Value>) -> Result<String, TcError> {
+            let method = if body.is_some() { "POST" } else { "GET" };
+            let started = std::time::Instant::now();
+            let result = self.request_inner(endpoint, body);
+            let ms = started.elapsed().as_millis();
+            match &result {
+                Ok(text) => log::info!(target: "bowshock::net", "{method} {}/{endpoint}: ok, {} bytes, {ms} ms", self.base, text.len()),
+                Err(e) => log::warn!(target: "bowshock::net", "{method} {}/{endpoint}: failed after {ms} ms: {e}", self.base),
+            }
+            result
+        }
+
+        fn request_inner(&self, endpoint: &str, body: Option<&serde_json::Value>) -> Result<String, TcError> {
             let url = format!("{}/{endpoint}", self.base);
             let mut wait = Duration::from_secs(2);
             for attempt in 0..=RATE_LIMIT_RETRIES {
