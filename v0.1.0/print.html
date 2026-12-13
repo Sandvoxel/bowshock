@@ -1,0 +1,2221 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>The bowshock Guide</title>
+        <meta name="robots" content="noindex">
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="theme/versions-b53a0b80.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-82f3b2a1.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-291bd33f.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">The bowshock Guide</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/Sandvoxel/bowshock" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/hero.png" alt="Bowshock’s Build screen with the L2 dual-deploy example in cutaway"><span class="img-wrapper"><img src="images/hero.png" alt="Bowshock’s Build screen with the L2 dual-deploy example in cutaway"></span></label></p>
+<p>Bowshock is a desktop app for designing a rocket, flying it, and checking that it will be stable and come down where you expect. It is for model, high-power and sounding-rocket builders: you assemble the rocket from a parts bin in a live 3D view, fly it in a six-degree-of-freedom simulation, and sweep its aerodynamics, stability, fin flutter and landing scatter.</p>
+<blockquote>
+<p><strong>Pre-alpha.</strong> Bowshock is early software. Its predictions have not been validated for flight safety. Check the stability margin and the apogee with another tool or by hand before you fly. The <strong>PRE-ALPHA</strong> chip in the top bar says the same.</p>
+</blockquote>
+<h2 id="the-three-screens"><a class="header" href="#the-three-screens">The three screens</a></h2>
+<p>The switch in the middle of the top bar moves between them.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Screen</th><th>What you do there</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Build</strong></td><td>Assemble the rocket: parts, fins, motors, recovery, avionics. The CG, CP and stability margin are always on screen.</td></tr>
+<tr><td><strong>Simulate</strong></td><td>Fly it: launch site, rail, wind, motors. Plots, a map of where everything lands, a 3D replay, and a table per flight phase.</td></tr>
+<tr><td><strong>Analyze</strong></td><td>Study it without flying: stability and drag against Mach and angle of attack, a drag breakdown, fin flutter, and a Monte Carlo dispersion study.</td></tr>
+</tbody>
+</table>
+</div>
+<p>A rocket is one file, a <code>.bowshock</code> document. It holds the parts, materials, motor configurations, recovery plan, stored flights and plot layouts. Every edit can be undone.</p>
+<h2 id="how-far-to-trust-it"><a class="header" href="#how-far-to-trust-it">How far to trust it</a></h2>
+<p>Bowshock’s aerodynamics are engineering methods from the published literature (Barrowman, NACA and the Aeroprediction code), checked against wind-tunnel and flight measurements. Its stability errors in the cases checked are on the safe side. Apogee predictions are typically within about 5–10 %, and farther off for supersonic flights. The <a href="#accuracy">Accuracy</a> chapter has the numbers and what they mean for you.</p>
+<h2 id="where-to-go-next"><a class="header" href="#where-to-go-next">Where to go next</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>If you want to</th><th>Read</th></tr>
+</thead>
+<tbody>
+<tr><td>install Bowshock and open an example</td><td><a href="#getting-started">Getting started</a></td></tr>
+<tr><td>build or change a rocket</td><td><a href="#building-a-rocket">Building a rocket</a></td></tr>
+<tr><td>choose motors and set up configurations</td><td><a href="#motors-and-configurations">Motors and configurations</a></td></tr>
+<tr><td>set up parachutes, charges and shear pins</td><td><a href="#recovery">Recovery</a></td></tr>
+<tr><td>reuse an avionics bay or a fin can</td><td><a href="#assemblies-and-the-library">Assemblies and the library</a></td></tr>
+<tr><td>fly it</td><td><a href="#simulating-flights">Simulating flights</a></td></tr>
+<tr><td>study stability, drag, flutter and dispersion</td><td><a href="#analysis">Analysis</a></td></tr>
+<tr><td>open, save, import and export</td><td><a href="#files-import-and-export">Files, import and export</a></td></tr>
+<tr><td>change units, theme, or check for updates</td><td><a href="#preferences">Preferences</a></td></tr>
+<tr><td>know how far to trust a number</td><td><a href="#accuracy">Accuracy</a></td></tr>
+<tr><td>find a key</td><td><a href="#keyboard-shortcuts">Keyboard shortcuts</a></td></tr>
+<tr><td>fix a problem</td><td><a href="#faq">FAQ</a></td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="getting-started"><a class="header" href="#getting-started">Getting started</a></h1>
+<h2 id="install"><a class="header" href="#install">Install</a></h2>
+<p>Download the installer for your computer from the <a href="https://github.com/Sandvoxel/bowshock/releases">releases page</a>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Computer</th><th>File</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>macOS (Apple silicon or Intel)</td><td><code>Bowshock_&lt;version&gt;_universal.dmg</code></td><td>Open it and drag Bowshock to Applications.</td></tr>
+<tr><td>Windows</td><td><code>bowshock_&lt;version&gt;_x64-setup.exe</code></td><td>Installs for you only, with no administrator prompt. An <code>.msi</code> is also provided.</td></tr>
+<tr><td>Linux (Debian, Ubuntu and similar)</td><td><code>bowshock_&lt;version&gt;_amd64.deb</code></td><td><code>sudo apt install ./bowshock_&lt;version&gt;_amd64.deb</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The installers are not signed yet, so the first launch needs one extra step:</p>
+<ul>
+<li><strong>macOS:</strong> open Bowshock once and close the message that Apple could not verify it. Then go to <strong>System Settings › Privacy &amp; Security</strong>, scroll to the message about Bowshock and click <strong>Open Anyway</strong>, then confirm with your password. After that it opens normally. (On macOS 14 and earlier, right-click Bowshock in Applications and choose <strong>Open</strong> instead.)</li>
+<li><strong>Windows:</strong> if SmartScreen says it protected your PC, click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+</ul>
+<p>Bowshock checks for a newer release when it starts and shows an <strong>UPDATE</strong> chip in the top bar when there is one. See <a href="#about-and-updates">Preferences</a>.</p>
+<h3 id="building-from-source"><a class="header" href="#building-from-source">Building from source</a></h3>
+<p>You need a recent stable <a href="https://rustup.rs">Rust</a> toolchain.</p>
+<pre><code class="language-sh">git clone --recurse-submodules https://github.com/Sandvoxel/bowshock
+cd bowshock
+cargo run --release -p bowshock
+</code></pre>
+<p>The motor and parts catalogues come from the <code>data/</code> submodule; in an existing checkout without it, run <code>git submodule update --init</code>.</p>
+<h2 id="the-first-launch"><a class="header" href="#the-first-launch">The first launch</a></h2>
+<p>The first time you start Bowshock, a welcome window asks for the basics: units (a named set, or <strong>Custom</strong> to pick a unit for each quantity), theme, how the Build view opens (2D or 3D, and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket or a file of your own. <strong>Skip</strong> (Esc) keeps the defaults. Everything it asks can be changed later in <a href="#preferences">Preferences</a>.</p>
+<h2 id="your-first-five-minutes"><a class="header" href="#your-first-five-minutes">Your first five minutes</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"><span class="img-wrapper"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"></span></label></p>
+<ol>
+<li><strong>Open an example.</strong> <strong>File &gt; Examples</strong> lists eight rockets, from a low-power Lark to a Mach 2 minimum-diameter rocket. <strong>Cmd/Ctrl+E</strong> opens the L1 certification rocket. The examples use most of what Bowshock can do, so they are a good place to look around.</li>
+<li><strong>Look at the rocket.</strong> The Build screen shows it side-on in 2D; <strong>3D</strong> in the view’s toolbar lets you right-drag to orbit. Scroll to zoom. The CG (blue) and CP (red) markers and the stability margin in the status bar follow every change.</li>
+<li><strong>Change something.</strong> Click a part to select it. Drag a handle in the 3D view or type a number in the inspector on the right; both change the same dimension. Watch the margin move.</li>
+<li><strong>Fly it.</strong> Switch to <strong>Simulate</strong> and press <strong>F5</strong>. Each stored flight is flown and its apogee, speeds and landing appear on the right.</li>
+<li><strong>Save.</strong> <strong>Cmd/Ctrl+S</strong> saves a <code>.bowshock</code> file.</li>
+</ol>
+<p>To start your own rocket, use <strong>File &gt; New</strong> for a blank sheet and drag a body tube from the parts bin on the left; the inspector then offers its starting size and a motor tube in one click. <a href="#building-a-rocket">Building a rocket</a> explains the rest.</p>
+<p>Settings such as units and theme belong to you, not to the rocket file: see <a href="#preferences">Preferences</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="building-a-rocket"><a class="header" href="#building-a-rocket">Building a rocket</a></h1>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/build.png" alt="The Build screen: parts bin, 3D view, Station Lanes and the inspector"><span class="img-wrapper"><img src="images/build.png" alt="The Build screen: parts bin, 3D view, Station Lanes and the inspector"></span></label></p>
+<p>The Build screen has four areas:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Area</th><th>Where</th><th>What it is for</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Parts bin</strong></td><td>left</td><td>every part you can add, by category, with a search box</td></tr>
+<tr><td><strong>3D view</strong></td><td>centre</td><td>the rocket itself; select parts and drag their handles</td></tr>
+<tr><td><strong>Station Lanes</strong></td><td>the column beside the 3D view</td><td>every part lined up by its position along the rocket, grouped by system</td></tr>
+<tr><td><strong>Inspector</strong></td><td>right</td><td>the numbers of the selected part, or of the whole rocket when nothing is selected</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Tab</strong> folds both side columns away for a full-screen view. The status bar along the bottom shows the active motor configuration, the mass and the stability margin at all times.</p>
+<h2 id="adding-parts"><a class="header" href="#adding-parts">Adding parts</a></h2>
+<p>The parts bin has seven categories, picked with the rail on its left edge (or the keys <strong>1</strong> to <strong>7</strong> while the pointer is over the bin). <strong>/</strong> searches all of them.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Category</th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td>Airframe</td><td>nose cones, body tubes, transitions, boattails, couplers, payload and avionics bays, pods</td></tr>
+<tr><td>Fins &amp; guides</td><td>fin sets, launch lugs, rail buttons</td></tr>
+<tr><td>Internal</td><td>inner tubes and motor mounts, centering rings, bulkheads</td></tr>
+<tr><td>Recovery</td><td>parachutes, streamers, shock cord, ejection charges</td></tr>
+<tr><td>Mass</td><td>altimeters, trackers, batteries, payload, ballast</td></tr>
+<tr><td>Motors</td><td>motors that fit the selected mount</td></tr>
+<tr><td>Presets</td><td>parts you saved for reuse</td></tr>
+</tbody>
+</table>
+</div>
+<p>Drag a part onto the rocket and let go where it belongs. If you prefer, <strong>Preferences &gt; Editor &gt; Click to place</strong> lets you click a part, then click where it goes (<strong>Esc</strong> puts it back). While you hold a part, the bin turns into a drop zone: drop on it to delete the part, or on the shelf at its foot to save it as an <a href="#assemblies-and-the-library">assembly</a>.</p>
+<p>New parts take the rocket’s diameter, so a tube dropped behind a nose fits it.</p>
+<p>The first part you place on an empty rocket opens a <strong>Starting size</strong> card at the top of the inspector: click a stock diameter (BT-50, BT-60, BT-80, 3 in, 4 in, or the 38 mm and 54 mm motor sizes for a minimum-diameter build) or type your own, and the part takes that size with its proportions kept. For a body tube it also offers a motor tube: none, a size that fits, or minimum diameter. Parts you add next match the size. <strong>Done</strong>, or selecting anything else, closes the card; one <strong>Undo</strong> goes back to the size you dropped.</p>
+<h2 id="the-3d-view"><a class="header" href="#the-3d-view">The 3D view</a></h2>
+<ul>
+<li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, the <strong>scroll wheel</strong> zooms toward the pointer, <strong>Alt + right-drag</strong> rolls. On a trackpad, two-finger scrolling orbits, <strong>Shift</strong> pans and a pinch zooms.</li>
+<li><strong>F</strong> frames the whole rocket. The cube in the corner turns the view to a side; its home button returns to the three-quarter view.</li>
+<li>The toolbar switches between <strong>3D</strong> and a flat <strong>2D</strong> profile, and between <strong>Solid</strong>, <strong>Cutaway</strong>, <strong>X-ray</strong> and <strong>Exploded</strong> (keys <strong>1</strong> to <strong>4</strong> over the view), so you can see and pick the parts inside the airframe.</li>
+<li>Click a part to select it. <strong>Shift</strong>-click or <strong>Cmd/Ctrl</strong>-click adds or removes parts from the selection. Double-click focuses on a part; <strong>Esc</strong> steps back out. Right-click opens the part menu: rename, duplicate, delete, symmetry, motor mount, scale.</li>
+<li>The selected part shows <strong>handles</strong>. Drag one to change that dimension. A plain drag snaps to the grid step in the toolbar, <strong>Cmd/Ctrl</strong> snaps to a coarser step, and <strong>Shift</strong> snaps to the nearest edge of another part.</li>
+</ul>
+<h2 id="station-lanes"><a class="header" href="#station-lanes">Station Lanes</a></h2>
+<p>Station Lanes shows every part as a bar at its real position along the rocket, nose at the top, with one lane per system: Structure, Aero, Propulsion, Recovery and Avionics. The CG and CP lines run across all of them.</p>
+<ul>
+<li>Drag a bar to move the part; drag its ends to resize it. Right-click a lane for <strong>Add here…</strong>.</li>
+<li>Click a system in the legend to hide it; <strong>Shift</strong>-click to show only that system.</li>
+<li><strong>L</strong> collapses the lanes to just the ruler; <strong>M</strong> pins the mass shading.</li>
+<li><strong>View &gt; Compare configurations in lanes</strong> overlays the CG of every motor configuration.</li>
+</ul>
+<p>Recovery joints that open in flight are drawn as dashed lines with a canopy symbol (see <a href="#recovery">Recovery</a>).</p>
+<h2 id="the-inspector"><a class="header" href="#the-inspector">The inspector</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"><span class="img-wrapper"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"></span></label></p>
+<p>With nothing selected, the inspector shows the <strong>rocket</strong>: its name, designer, description and tags, its reference diameter and length, the stability limits it is judged against, and its health. With a part selected it shows that part in numbered sections: <strong>Geometry</strong>, <strong>Position</strong>, <strong>Material &amp; finish</strong>, <strong>Mass</strong> and <strong>Notes</strong>, and for fins <strong>Flutter</strong>.</p>
+<ul>
+<li>Number fields take a value, a value with a unit (<code>3 in</code>, <code>76.2 mm</code>), or a short expression (<code>3*25.4</code>). Drag the grip on the left of a field to scrub it.</li>
+<li>Every edit is one undo step (<strong>Cmd/Ctrl+Z</strong>); a scrub counts as one.</li>
+<li>With several parts selected, the inspector edits the fields they share.</li>
+</ul>
+<h3 id="fins"><a class="header" href="#fins">Fins</a></h3>
+<p>Fin sets can be trapezoidal, elliptical or freeform; a freeform outline can be traced from a photo or drawing (<strong>Outline from image…</strong>). Each fin set has a <strong>cross-section</strong> (square, rounded, airfoil, double wedge, hexagonal), an optional <strong>fillet</strong> along the root, and optional <strong>through-the-wall tabs</strong>. The cross-section changes drag; fillets and tabs change mass and CG only. A new tab reaches down to the motor mount and runs along the longest stretch of the root that’s clear of the centering rings. While a tab fills the gap Bowshock gave it, it keeps filling it: move a ring, the fins or the mount and the tab grows, shrinks or moves to match. A tab you size yourself stays as you set it, unless a ring is moved onto it; if you put it through a ring, <strong>To mount</strong> in the <strong>Tab</strong> section fits it between them again.</p>
+<p>The <strong>Flutter</strong> section gathers everything that sets the fins’ flutter margin in one place: the margin from the last flight, the thickness and height, the material, its shear modulus (which you can override), and whether the fins are laminated tip to tip.</p>
+<p>Fins, lugs and rail buttons are groups of identical copies around the tube. The fin count edits the group; <strong>Unlink for this fin</strong> and <strong>Detach</strong> take one copy out, <strong>Rejoin group</strong> puts it back.</p>
+<p>Rail buttons and launch lugs go on one at a time, whatever the symmetry count, and snap in line: the first one goes where you drop it, and every one you add or move after that lands at the same angle round the tube, so they all ride the rail. To put the line somewhere else, change a button’s angle in the inspector.</p>
+<h3 id="materials"><a class="header" href="#materials">Materials</a></h3>
+<p>Every part has a material and a surface finish under <strong>Material &amp; finish</strong>. Materials set the mass, and for fins the stiffness that the flutter check uses. The finish sets skin-friction drag.</p>
+<h2 id="health-checks"><a class="header" href="#health-checks">Health checks</a></h2>
+<p>Bowshock checks the rocket as you build and reports problems in the status bar (<strong>errors</strong> in red, <strong>warnings</strong> in amber) and in the rocket inspector’s <strong>Health</strong> section. Click one to jump to the part it concerns. Typical checks:</p>
+<ul>
+<li>a stability margin outside the rocket’s limits (shown in the inspector’s <strong>Stability limits</strong>);</li>
+<li>fins that would flutter below the rocket’s top speed;</li>
+<li>a parachute that is too small for a safe descent, or does not fit its tube;</li>
+<li>a motor that does not fit its mount, or a thrust-to-weight ratio too low to leave the rail safely;</li>
+<li>an ejection charge too weak to break its shear pins.</li>
+</ul>
+<p>Each check can be switched off or given another threshold in <strong>Preferences &gt; Checks</strong>, for all rockets or for this one only.</p>
+<h2 id="scaling-and-grouping"><a class="header" href="#scaling-and-grouping">Scaling and grouping</a></h2>
+<ul>
+<li><strong>Scale rocket…</strong> (in the rocket inspector’s menu) or <strong>Scale…</strong> (part menu) scales everything by a factor or to a target length, as one undo step.</li>
+<li><strong>Edit &gt; Group</strong> (<strong>Cmd/Ctrl+G</strong>) turns the selection into a reusable <a href="#assemblies-and-the-library">assembly</a>.</li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="motors-and-configurations"><a class="header" href="#motors-and-configurations">Motors and configurations</a></h1>
+<p>A <strong>configuration</strong> is one choice of motor (and ejection delay) for every motor mount in the rocket. A rocket can have several, for example the same airframe on a J and on a K motor; the status bar shows the active one, and the stored flights each say which configuration they fly. Motor data comes from <a href="https://www.thrustcurve.org">ThrustCurve.org</a>: the catalogue ships with the app and works offline.</p>
+<h2 id="the-motor-chooser"><a class="header" href="#the-motor-chooser">The motor chooser</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/motor-chooser.png" alt="The motor chooser with the motors that fit the L2 rocket’s mount"><span class="img-wrapper"><img src="images/motor-chooser.png" alt="The motor chooser with the motors that fit the L2 rocket’s mount"></span></label></p>
+<p><strong>Cmd/Ctrl+L</strong>, or <strong>New configuration…</strong> in the configuration menu of the status bar, opens the motor chooser. <strong>Edit</strong> on an existing configuration opens it on that configuration instead.</p>
+<p>The chooser has three columns:</p>
+<ul>
+<li><strong>Filters</strong> (left): a search box, the impulse classes (click one class, then another to choose a range), the size, maker, motor type, adjustable delay, and <em>Show discontinued</em>. The search is forgiving: <code>h128</code>, <code>at j</code>, <code>cti 38</code> and <code>estes c6</code> all work.</li>
+<li><strong>Size</strong>: <em>Fits</em> lists motors of the mount’s diameter; <em>+ Adapter</em> adds the motors one size down that an AeroPack adapter holds (24→29, 29→38, 38→54, 54→75 and 75→98 mm), marked with the adapter on their row; <em>Any</em> lists every size, the ones that do not fit faint with the reason. A rocket already flying a motor in an adapter opens on <em>+ Adapter</em>. A motor may be longer than its tube and stick out of the top into the airframe: it only has to stop short of a bulkhead it cannot pass, an avionics bay or the nose. A capped mount (a bulkhead cup over the tube) stops it at the tube’s top.</li>
+<li><strong>Results</strong> (middle): the motors that fit, best match first. Next to each motor’s own numbers are what <strong>your rocket</strong> does with it: apogee, rail-exit speed and the margin off the rail, flown in the background as you scroll. A chip marks a rail exit under 15 m/s or a margin outside the rocket’s limits. Click a column heading to sort.</li>
+<li><strong>Detail</strong> (right): the highlighted motor’s thrust curve, its specs, and its <strong>ejection delay</strong>: the delay it ships with, how much to drill off, and the optimum delay for this rocket (burnout to apogee), with <strong>Apply</strong> to use the nearest cut. <strong>Plugged</strong> removes the ejection charge (for electronic deployment).</li>
+</ul>
+<p><strong>P</strong> pins up to three motors to compare their curves and numbers side by side. <strong>Enter</strong> or a double click uses the highlighted motor; <strong>Esc</strong> cancels.</p>
+<p>If a motor is not in the catalogue, type its name and choose <strong>Search ThrustCurve.org for “…”</strong>: the curve is downloaded and kept for offline use. <strong>Load .eng / .rse…</strong> adds your own motor files.</p>
+<h2 id="clusters-and-stages"><a class="header" href="#clusters-and-stages">Clusters and stages</a></h2>
+<p>A motor mount can be a <strong>cluster</strong> of identical tubes, set in the mount’s inspector: in a row, a ring, a star (one in the middle, the rest around it) or a grid, with the spacing and rotation you choose. Every tube of the cluster holds the motor you pick for the mount.</p>
+<p>A rocket with motor mounts in more than one stage gets one tab per stage in the chooser. Select a separation marker in the 3D view or the lanes to set when each stage separates and when the next one lights, per configuration.</p>
+<h2 id="when-a-file-names-a-motor-you-dont-have"><a class="header" href="#when-a-file-names-a-motor-you-dont-have">When a file names a motor you don’t have</a></h2>
+<p>A <code>.bowshock</code> file carries a copy of every motor it uses, so it flies the same on any computer. If your catalogue has the same motor with a different curve, the rocket keeps its own copy and says so; pick the catalogue’s version in the chooser if you want it.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="recovery"><a class="header" href="#recovery">Recovery</a></h1>
+<p>Recovery parts live in the <strong>Recovery</strong> category of the parts bin: parachutes, streamers, shock cord and ejection charges. Put them inside a tube like any internal part.</p>
+<h2 id="when-each-device-deploys"><a class="header" href="#when-each-device-deploys">When each device deploys</a></h2>
+<p>Every parachute and streamer has a <strong>deployment event</strong> and an optional delay:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Event</th><th>Deploys</th></tr>
+</thead>
+<tbody>
+<tr><td>Apogee</td><td>at the top of the flight</td></tr>
+<tr><td>Ejection</td><td>when the motor’s ejection charge fires</td></tr>
+<tr><td>Altitude</td><td>at a height on the way down (the usual main-parachute setting)</td></tr>
+<tr><td>Time</td><td>a set time after launch</td></tr>
+<tr><td>Speed</td><td>when the air speed drops below a value</td></tr>
+<tr><td>Tilt</td><td>when the rocket tilts past an angle</td></tr>
+</tbody>
+</table>
+</div>
+<p>A parachute’s drag comes from its diameter and drag coefficient (default 0.8); a streamer’s from its length, width and drag coefficient.</p>
+<h2 id="where-the-rocket-splits"><a class="header" href="#where-the-rocket-splits">Where the rocket splits</a></h2>
+<p>When a device deploys it <strong>opens a joint</strong> in the airframe: by default the end of its tube nearest to it. A joint a coupler runs through stays closed. In the device’s inspector you can pick another joint, let it deploy without separating anything, choose what it <strong>hangs from</strong>, and set whether the opened joint stays <strong>tethered</strong> by a shock cord or lets go. A joint can also be set to open with no canopy at all, for a drogueless descent.</p>
+<p>The rocket then comes down as separate <strong>bodies</strong>: each piece that is no longer tied to the others is flown on its own, under its canopy or tumbling. Station Lanes draws opened joints as dashed lines with the event, and the health checks warn about a device that opens no joint or a piece that would come down loose.</p>
+<h2 id="ejection-charges-and-shear-pins"><a class="header" href="#ejection-charges-and-shear-pins">Ejection charges and shear pins</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/charge.png" alt="An ejection charge selected: the sizing, shear pins, flight load and ground-test plan"><span class="img-wrapper"><img src="images/charge.png" alt="An ejection charge selected: the sizing, shear pins, flight load and ground-test plan"></span></label></p>
+<p>An <strong>ejection charge</strong> is a part you add to the bay whose joint it opens, usually against the bulkhead the gas pushes on. It is a planning tool: the flight does not depend on it (only its few grams count toward mass). Select it to see:</p>
+<ul>
+<li><strong>Charge:</strong> the black powder (FFFFg) needed, sized either for a target pressure in the bay (15 psi by default; 10–20 psi is common practice) or for the force that breaks the shear pins times a margin (1.5 by default). The bay volume is measured from the joint to the nearest bulkhead.</li>
+<li><strong>Shear pins:</strong> count and size (2-56, 4-40, 6-32 nylon, or a custom strength). Bowshock checks both that the pins <strong>hold</strong> in flight and that the charge <strong>breaks</strong> them, using the weakest and strongest plausible strength of each pin.</li>
+<li><strong>Fit:</strong> how snug the joint is (tight, normal, loose), which adds friction that the pins and the charge also have to overcome. You can type a measured pull-apart force instead.</li>
+<li><strong>Flight load:</strong> the largest force the flight puts on the joint before it is meant to open (drag separation, burnout, trapped air, an earlier canopy opening), and the number of <strong>pins needed</strong> to hold it with a factor of two.</li>
+<li><strong>Backup:</strong> a backup charge is sized at 1.2× the primary (at least 0.5 g more), for the second altimeter.</li>
+<li><strong>Ground test:</strong> the shots to fire at 70, 85, 100 and 115 % of the estimate, and a log for your own results. <strong>View &gt; Ground tests…</strong> (<strong>Shift+Cmd/Ctrl+T</strong>), or the button in the rocket’s <strong>Recovery</strong> section, shows the plan and log of every charge in one window, each marked Tested or Untested. Clicking a step logs a shot, <strong>Use</strong> puts a passing charge on the rocket, and <strong>Copy sheet</strong> copies a printable checklist for the field.</li>
+</ul>
+<p><strong>The calculator is a starting point, never a substitute for ground testing.</strong> Test the charge with the parachute packed as it will fly.</p>
+<h3 id="vent-holes"><a class="header" href="#vent-holes">Vent holes</a></h3>
+<p>Body tubes and couplers have a <strong>Vent holes</strong> setting (count and diameter). Bowshock suggests the usual size for an altimeter’s static port and works out whether air trapped in a bay with too few holes could push the joint open on a fast climb.</p>
+<h2 id="in-the-simulation"><a class="header" href="#in-the-simulation">In the simulation</a></h2>
+<p>Simulate’s <strong>Recovery</strong> card lists each joint that opened, with its charge and whether the pins hold the load the flight put on them. Each separated body is flown to the ground and shown on the map with its own landing point. In the 3D replay the charge pushes the two halves apart (for show only).</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="assemblies-and-the-library"><a class="header" href="#assemblies-and-the-library">Assemblies and the library</a></h1>
+<p>An <strong>assembly</strong> is a group of parts you reuse: an avionics bay, a fin can, a booster stage. Select the parts and choose <strong>Edit &gt; Group</strong> (<strong>Cmd/Ctrl+G</strong>); <strong>Shift+Cmd/Ctrl+G</strong> ungroups.</p>
+<ul>
+<li>An assembly placed in a rocket behaves as one piece: clicking any part of it selects the whole, and you move it by dragging. To change its parts, ungroup it, or edit the assembly itself (below).</li>
+<li>The <strong>shelf</strong> at the foot of the parts bin lists the assemblies in this rocket and those in your library. Drag one onto the rocket to place another copy. Drop a part or a selection you are holding onto the shelf to save it as an assembly.</li>
+<li>Right-click an assembly on the shelf for <strong>Update</strong>, <strong>Edit</strong>, <strong>Rename</strong>, <strong>Duplicate as new assembly</strong>, <strong>Add to my library</strong> and <strong>Delete</strong>.</li>
+<li><strong>Edit</strong> opens the assembly in a second window as a document of its own. Its inspector has a <strong>Publisher</strong> section (maker, part number, link, price, licence, what it fits) for assemblies you share.</li>
+</ul>
+<h2 id="the-library"><a class="header" href="#the-library">The library</a></h2>
+<p>Your library is a folder of <code>.bowasm</code> files, one per assembly (see <a href="#where-bowshock-keeps-things">Files</a>). When the library has a newer version of an assembly your rocket uses, its tile is marked <strong>update</strong>; <strong>Update</strong> brings the rocket up to date in one undo step.</p>
+<p><strong>File &gt; Import &gt; Assemblies…</strong> copies <code>.bowasm</code> files into your library, and opening or double-clicking a <code>.bowasm</code> adds it too. A manufacturer can publish an avionics bay or a fin can this way, ready to drop into a design.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="simulating-flights"><a class="header" href="#simulating-flights">Simulating flights</a></h1>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-plots.png" alt="Simulate: the flights on the left, plots in the middle, results on the right"><span class="img-wrapper"><img src="images/simulate-plots.png" alt="Simulate: the flights on the left, plots in the middle, results on the right"></span></label></p>
+<p>The Simulate screen has the <strong>flights</strong> and their <strong>conditions</strong> on the left, a strip of key numbers and one large view in the middle, and the <strong>results</strong> on the right. The view switches between <strong>Plots</strong>, <strong>Map</strong>, <strong>3D</strong> and <strong>Table</strong>.</p>
+<h2 id="flights"><a class="header" href="#flights">Flights</a></h2>
+<p>A <strong>flight</strong> is a saved scenario: a name, a motor configuration, and launch conditions. Flights are stored in the rocket file; a new rocket has one, <em>Nominal</em>. The examples come with several, such as <em>Windy</em> and <em>Hot day</em>.</p>
+<ul>
+<li><strong>F5</strong> (or <strong>Run</strong> in the top bar) flies every flight in the background; results appear as they finish. <strong>Run selected</strong> flies only the selected ones.</li>
+<li>A result whose rocket or conditions changed since it was flown is drawn <strong>faint</strong>: run it again.</li>
+<li>Click a flight to select it; <strong>Cmd/Ctrl</strong>-click and <strong>Shift</strong>-click select several, and the conditions then edit all of them at once.</li>
+<li>Tick up to four flights to <strong>compare</strong> them on every plot and in the results. One button flies every motor configuration and compares them.</li>
+</ul>
+<h2 id="conditions"><a class="header" href="#conditions">Conditions</a></h2>
+<ul>
+<li><strong>Motor:</strong> a configuration of the rocket, or a motor you pick for this flight.</li>
+<li><strong>Launch:</strong> rail length and angle, and the <strong>site</strong>. The site list has launch sites across North America (search by name, club or state); any other place is <em>Custom</em>, and <strong>Save as site…</strong> keeps it under <em>My sites</em>. A site with a latitude and longitude also brings its satellite imagery and terrain.</li>
+<li><strong>Atmosphere:</strong> the standard atmosphere at the site’s altitude, with a temperature offset, and the size of the landing field.</li>
+<li><strong>Wind:</strong> a ground wind (speed and the direction it comes from), a <strong>wind profile</strong> by altitude, and turbulence. <strong>Fetch</strong> fills them from the hourly forecast for a date and hour (Open-Meteo).</li>
+</ul>
+<h2 id="reading-the-results"><a class="header" href="#reading-the-results">Reading the results</a></h2>
+<p>The results column has apogee, time to apogee, maximum speed, Mach and acceleration, rail-exit speed, stability off the rail, descent rates, landing distance and the optimum ejection delay. Pointing at a number moves a crosshair to the moment it happened on every plot.</p>
+<p><strong>90 % ranges.</strong> Under the main numbers a faint line such as <code>874–985 m</code> gives the range that 90 % of 100 slightly different flights fell in: thrust, mass, the aerodynamic model’s own error, wind, rail tilt and parachute drag are varied. It is computed in the background after the result appears. If some of those flights lost stability, a <strong>Lost stability</strong> line says how many: give the rocket more margin at its top speed.</p>
+<p><strong>Outside the tested data.</strong> When a flight goes where the model has little measured data (above Mach 2.5, unusual fins, and so on), a notice says so. The flight still runs; treat its numbers with extra care. See <a href="#accuracy">Accuracy</a>.</p>
+<h3 id="plots"><a class="header" href="#plots">Plots</a></h3>
+<p>Every quantity the flight records can be plotted: position, velocity, acceleration, aerodynamics, forces, mass and balance, atmosphere, recovery. Click a panel’s title to choose what it shows; <strong>+ series</strong> adds another line with the same unit. The layout presets (Flight profile, Aerodynamics, Forces, Stability, Roll) are a starting point; your layout is saved in the rocket file. Drag across a plot and press <strong>Enter</strong> to zoom; <strong>Esc</strong> steps back.</p>
+<h3 id="map"><a class="header" href="#map">Map</a></h3>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-map.png" alt="The map: the flight track, the landing, and the dispersion ellipse"><span class="img-wrapper"><img src="images/simulate-map.png" alt="The map: the flight track, the landing, and the dispersion ellipse"></span></label></p>
+<p>The <strong>Map</strong> shows the ground track of every body that comes down (the rocket, dropped stages, separated sections), the pad, the wind and the landing field. <strong>Run dispersion</strong> flies the flight 100 times with small variations and draws where they land, with a 95 % ellipse. Where the site has a location, the map shows satellite imagery and the flight lands on the real terrain.</p>
+<h3 id="3d-replay"><a class="header" href="#3d-replay">3D replay</a></h3>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-3d.png" alt="The 3D replay of a flight"><span class="img-wrapper"><img src="images/simulate-3d.png" alt="The 3D replay of a flight"></span></label></p>
+<p>The <strong>3D</strong> view replays the flight with the rocket’s attitude, separations and canopies, over the site’s terrain. The scrubber runs the replay forward and back.</p>
+<h3 id="table"><a class="header" href="#table">Table</a></h3>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-table.png" alt="The per-phase table of a flight"><span class="img-wrapper"><img src="images/simulate-table.png" alt="The per-phase table of a flight"></span></label></p>
+<p>The <strong>Table</strong> breaks the flight into phases (boost, coast, each descent) with their times, speeds and drift.</p>
+<h2 id="what-the-flight-model-is"><a class="header" href="#what-the-flight-model-is">What the flight model is</a></h2>
+<p>A six-degree-of-freedom rigid body (pitch, yaw and roll), with the aerodynamics of the <a href="#analysis">Analyze</a> screen and the thrust curve of the motor. Stages that drop off and pieces that separate under recovery are flown on their own to the ground.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="analysis"><a class="header" href="#analysis">Analysis</a></h1>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-aero.png" alt="Analyze: the minimum-diameter rocket’s stability and drag against Mach"><span class="img-wrapper"><img src="images/analyze-aero.png" alt="Analyze: the minimum-diameter rocket’s stability and drag against Mach"></span></label></p>
+<p>The Analyze screen studies the rocket without flying it. Choose an analysis on the left; the plots in the middle share one crosshair, and the values under it are listed on the right. Any change to the rocket or the conditions recomputes in the background.</p>
+<h2 id="the-analyses"><a class="header" href="#the-analyses">The analyses</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Analysis</th><th>Shows</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Aerodynamics</strong></td><td>the stability margin, CP and CG, and drag against Mach number</td></tr>
+<tr><td><strong>Stability</strong></td><td>margin, CP, CG and normal force against angle of attack, at one Mach number</td></tr>
+<tr><td><strong>Drag breakdown</strong></td><td>drag against Mach, split into skin friction, pressure, base, fins and the rest</td></tr>
+<tr><td><strong>Altitude</strong></td><td>the same Mach sweep at several altitudes, to show how thinner air changes drag and stability</td></tr>
+<tr><td><strong>Fin flutter</strong></td><td>the margin against fin flutter along the flight, for each fin set</td></tr>
+<tr><td><strong>Dispersion</strong></td><td>where 50, 100 or 200 slightly different flights land, and the spread of apogee and speed</td></tr>
+<tr><td><strong>Optimize</strong></td><td>searches the rocket’s dimensions, and optionally its motor, for the design that best meets a goal (see below)</td></tr>
+</tbody>
+</table>
+</div>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-flutter.png" alt="Fin flutter along the flight of the minimum-diameter rocket"><span class="img-wrapper"><img src="images/analyze-flutter.png" alt="Fin flutter along the flight of the minimum-diameter rocket"></span></label></p>
+<h2 id="method-and-conditions"><a class="header" href="#method-and-conditions">Method and conditions</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Method</th><th>What it uses</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Extended</strong></td><td>Bowshock’s full model: body lift, induced drag, and the supersonic methods described in <a href="#accuracy">Accuracy</a></td></tr>
+<tr><td><strong>Barrowman</strong></td><td>the classic Barrowman method only, at zero angle of attack, for comparison</td></tr>
+<tr><td><strong>CFD table</strong></td><td>a table solved by the experimental CFD solver (<a href="#cfd-experimental">CFD</a>)</td></tr>
+</tbody>
+</table>
+</div>
+<p>The conditions set the Mach range, the angle of attack, the altitude, whether the CG is taken at lift-off or burnout, and a surface <strong>finish</strong> that overrides every part’s own (from polished to unfinished).</p>
+<h2 id="optimize"><a class="header" href="#optimize">Optimize</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"><span class="img-wrapper"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"></span></label></p>
+<p>Optimize flies many variations of your rocket and finds the one that best meets a goal. Every design it tries is flown in full, as the flight chosen under <strong>Flight</strong> (at first, the one selected in Simulate).</p>
+<ol>
+<li><strong>Goal:</strong> maximize or minimize apogee, a target apogee, maximize or minimize top speed, a target stability margin, the shortest landing distance, or the lowest mass.</li>
+<li><strong>Variables:</strong> the dimensions it may change, each a part, a dimension and a range (up to 12). It starts with the fin height, the fin sweep and the nose length. <strong>Common sizes</strong> keeps tube diameters and lengths, motor diameters and fin thicknesses to stock sizes.</li>
+<li><strong>Motor:</strong> tick <strong>Optimize motor</strong> to also try every motor that fits the mount, filtered by impulse class (A–G, H–J, K–L).</li>
+<li><strong>Constraints:</strong> limits every design must meet: minimum and maximum margin, minimum rail-exit speed, maximum Mach, minimum flutter margin and maximum apogee. A design that breaks one is shown but never picked. The minimum margin starts on, at the rocket’s own stable limit (Inspector, Rocket, Stability limits), and so does the minimum flutter margin.</li>
+<li><strong>Run.</strong> A broad sweep comes first, then a polish around the best designs, up to the number of <strong>Evaluations</strong> you allow.</li>
+</ol>
+<p>The plot shows every design tried, apogee against mass (or landing drift, or the goal’s score), with the best trade-offs marked. The table ranks them; click one to compare it with your rocket on the right. <strong>Apply</strong> changes the rocket to that design in one undo step.</p>
+<h2 id="comparing-with-other-tools"><a class="header" href="#comparing-with-other-tools">Comparing with other tools</a></h2>
+<p><strong>Compare</strong> overlays a CSV exported from OpenRocket (its simulation export or its aerodynamic tables) or from RASAero II (Aero Plots). <strong>Export &gt; RASAero .CDX1</strong> writes the rocket as a RASAero II file, so you can run the same design in both. <strong>Export &gt; CSV</strong> writes the curves on screen.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="files-import-and-export"><a class="header" href="#files-import-and-export">Files, import and export</a></h1>
+<h2 id="bowshock-files"><a class="header" href="#bowshock-files">Bowshock files</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>File</th><th>What it is</th></tr>
+</thead>
+<tbody>
+<tr><td><code>.bowshock</code></td><td>a rocket: parts, materials, motor configurations, recovery plan, stored flights and plot layouts</td></tr>
+<tr><td><code>.bowasm</code></td><td>one <a href="#assemblies-and-the-library">assembly</a>, such as an avionics bay or a fin can</td></tr>
+</tbody>
+</table>
+</div>
+<p>A <code>.bowshock</code> file carries a copy of every motor, material and catalogue product it uses, so it opens and flies the same on any computer, and it stores a small picture of the rocket that file browsers can show. Files from older versions of Bowshock always open. A file saved by a newer version usually opens too; if it uses something this version does not understand, Bowshock says which version you need, and <strong>Save</strong> asks for a new file name so the original is left untouched.</p>
+<p>Double-click a <code>.bowshock</code> or <code>.bowasm</code> file to open it, or drag it onto the window.</p>
+<h2 id="nothing-is-lost-if-bowshock-closes-unexpectedly"><a class="header" href="#nothing-is-lost-if-bowshock-closes-unexpectedly">Nothing is lost if Bowshock closes unexpectedly</a></h2>
+<p>While you work, Bowshock keeps a recovery copy of any unsaved changes. If the app or the computer stops before you save, the next launch brings the rocket back as it was, with its undo history. Quitting normally still asks whether to save.</p>
+<p>Undo history is also kept for saved files, on your computer only: reopen a file you saved and <strong>Undo</strong> still works, as long as the file has not been changed elsewhere in the meantime. The history is never stored in the <code>.bowshock</code> file itself, so files you share don’t carry your deleted work.</p>
+<h2 id="importing-from-openrocket"><a class="header" href="#importing-from-openrocket">Importing from OpenRocket</a></h2>
+<p><strong>File &gt; Import &gt; OpenRocket (.ork)…</strong>, or opening an <code>.ork</code> file, loads an OpenRocket design as a new unsaved rocket. Anything Bowshock cannot represent exactly is listed in a warning, so nothing is dropped silently. Motors stored in the file come with it; others are looked up in the catalogue and on ThrustCurve.org.</p>
+<p>From a terminal: <code>bowshock import design.ork rocket.bowshock</code>.</p>
+<h2 id="exporting"><a class="header" href="#exporting">Exporting</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Menu item</th><th>Writes</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>File &gt; Export &gt; OpenRocket (.ork)…</strong></td><td>the rocket as an OpenRocket design (what OpenRocket cannot hold is listed)</td></tr>
+<tr><td><strong>File &gt; Export &gt; 3D model…</strong></td><td>an OBJ or STL model in millimetres, optionally with the internal parts</td></tr>
+<tr><td><strong>File &gt; Print / export PDF…</strong> (<strong>Cmd/Ctrl+P</strong>)</td><td>a design report and full-size templates</td></tr>
+<tr><td><strong>File &gt; Export &gt; Cutouts of selection (PDF)…</strong></td><td>full-size templates of the selected parts only</td></tr>
+<tr><td>Analyze: <strong>Export</strong></td><td>the curves on screen as CSV, or the rocket as a RASAero II <code>.CDX1</code> file</td></tr>
+</tbody>
+</table>
+</div>
+<p>The PDF has the parts list, a side view with the CG and CP, the configurations and flights, and the health warnings, followed by <strong>templates at 1:1</strong>: fin outlines, centering rings and bulkheads, flat patterns for cones and transitions, and a fin-marking guide for the tube. Large templates are split across pages with a 10 mm overlap. To join two sheets, cut the first along its solid <strong>cut along this line</strong> seam, lay the cut edge on the next sheet’s dashed <strong>lay the cut edge here</strong> line so the numbered ticks meet, and tape. Every page has a 25 mm and a 1 in square so you can check the scale. Print at 100 %.</p>
+<p>The <strong>fin marking guide</strong> is a band you wrap round the tube, left edge on the +Y side and bottom edge on the tube’s aft end (or at the distance it states), with a 10 mm overlap to tape under the start. It has a line at each fin, rail button and lug. Each through-the-wall fin’s slot is drawn to size as a solid outline: cut the slots out of the paper and use the band to mark or cut the tube. Surface-mounted fins’ roots are dashed. The <strong>fin marking table</strong> lists the same marks for a flexible tape measure: measured round the tube from the first fin (fin A is always 0): each one’s angle and distance from it, the distance to the next mark, and where its slot or root lies from the aft end.</p>
+<p>To print only some templates, select those parts (Shift-click to add more) and choose <strong>File &gt; Export &gt; Cutouts of selection (PDF)…</strong>, or <strong>Print cutouts…</strong> in the part’s <strong>⋯</strong> menu in the inspector. Fins, a nose, a tapered transition, a bulkhead or a bay’s closures each have a cutout; selecting fins also prints the marking guide of the tube they’re on. The option is greyed out when nothing selected has a cutout.</p>
+<h2 id="where-bowshock-keeps-things"><a class="header" href="#where-bowshock-keeps-things">Where Bowshock keeps things</a></h2>
+<p>Your files live where you save them. Bowshock’s own files are in <code>~/.config/bowshock/</code> (on Windows, <code>%USERPROFILE%\.config\bowshock</code>):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Folder or file</th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>settings.json</code></td><td>your <a href="#preferences">preferences</a></td></tr>
+<tr><td><code>recent.txt</code></td><td>the recent-files list</td></tr>
+<tr><td><code>motors/</code></td><td>motors downloaded from ThrustCurve.org, and any <code>.eng</code> or <code>.rse</code> files you put there</td></tr>
+<tr><td><code>assemblies/</code></td><td>your assembly library</td></tr>
+<tr><td><code>presets/</code></td><td>parts you saved as presets</td></tr>
+<tr><td><code>sites.toml</code></td><td>your own launch sites</td></tr>
+<tr><td><code>recovery/</code></td><td>recovery copies of unsaved work</td></tr>
+<tr><td><code>history/</code></td><td>undo history of saved files</td></tr>
+</tbody>
+</table>
+</div>
+<p>Downloaded satellite imagery and terrain are kept in your system’s cache folder. <strong>Preferences &gt; Storage</strong> shows each place and its size, opens it, and clears the caches.</p>
+<p>Bowshock works offline. It goes online only to search and download motors, fetch a wind forecast, download imagery and terrain, and check for updates.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="preferences"><a class="header" href="#preferences">Preferences</a></h1>
+<p><strong>Edit &gt; Preferences…</strong> (<strong>Cmd/Ctrl+,</strong>, or the sliders button in the top bar) opens the preferences. Changes apply at once and are kept for you, not in the rocket file. The search box at the top finds any setting.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Section</th><th>What it sets</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Appearance</strong></td><td>dark or light theme; satellite imagery and terrain for launch sites</td></tr>
+<tr><td><strong>Editor</strong></td><td>drag and drop parts, or click to place them; the symmetry count and angle snap Build starts with; how the Build view starts (2D or 3D, and Solid, Cutaway or X-ray)</td></tr>
+<tr><td><strong>Units</strong></td><td>the unit set (mm / g, cm / g, m / kg, in / oz, ft / lb) or a unit per kind of quantity. Files always store SI units; only the display changes</td></tr>
+<tr><td><strong>Checks</strong></td><td>which health checks are on and their thresholds. <strong>This rocket</strong> overrides a check for the open rocket only, and is saved in its file</td></tr>
+<tr><td><strong>Storage</strong></td><td>where Bowshock keeps its files and caches, how large they are, and <strong>Clear</strong> for the caches. Clearing never touches your rockets or settings</td></tr>
+<tr><td><strong>About</strong></td><td>the version, updates, reporting a bug, and credits</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="about-and-updates"><a class="header" href="#about-and-updates">About and updates</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/about.png" alt="Preferences &gt; About"><span class="img-wrapper"><img src="images/about.png" alt="Preferences &gt; About"></span></label></p>
+<ul>
+<li><strong>Version</strong> shows the version you are running and that it is pre-alpha.</li>
+<li><strong>Updates:</strong> Bowshock asks GitHub for the latest release when it starts (switch this off with <strong>Check for updates at start-up</strong>), or when you press <strong>Check now</strong>. When a newer version is out, an <strong>UPDATE</strong> chip appears in the top bar and <strong>Download</strong> opens its release page. Nothing is downloaded or installed without you.</li>
+<li><strong>Report a bug</strong> opens a new issue on GitHub with your version and system filled in. Attach the <code>.bowshock</code> file if you can.</li>
+<li><strong>Credits:</strong> motor data is courtesy of <a href="https://www.thrustcurve.org">ThrustCurve.org</a>. Bowshock is free software under the GNU AGPL v3 or later.</li>
+</ul>
+<p>The <strong>PRE-ALPHA</strong> chip in the top bar opens this page too.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="accuracy"><a class="header" href="#accuracy">Accuracy</a></h1>
+<p>Bowshock’s numbers come from engineering methods, not from a wind tunnel. This chapter says how they compare with measurements, what that means when you design a rocket, and where they are weakest. The full figures, with sources, are in the repository’s <a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md">docs/accuracy.md</a>.</p>
+<h2 id="what-the-model-is"><a class="header" href="#what-the-model-is">What the model is</a></h2>
+<ul>
+<li><strong>Subsonic:</strong> the Barrowman method for lift and centre of pressure, with body lift at angle of attack, and a component drag build-up (skin friction, pressure, base and fin drag).</li>
+<li><strong>Supersonic:</strong> published methods for each part: exact cone solutions and NACA reports for the nose and the lift it carries onto the body, Busemann’s second-order theory for fins, and the method of characteristics for boattail drag. Each was adopted only if it matched wind-tunnel data better than what it replaced.</li>
+<li><strong>Flight:</strong> a six-degree-of-freedom rigid body, flown with the motor’s thrust curve, then each separated piece flown to the ground under its canopy or tumbling.</li>
+</ul>
+<h2 id="how-it-compares"><a class="header" href="#how-it-compares">How it compares</a></h2>
+<p>Bowshock is checked against a registry of published wind-tunnel and free-flight measurements, and against flights with recorded apogees. On data it was not tuned on, its lift slope is within about 8 % and its centre of pressure within about 0.5 calibers of the tunnel data. Where the centre of pressure is off, it is usually too far forward: Bowshock reports <strong>less</strong> stability than the rocket has, the safe direction. On 35 flights it was not tuned on, apogee reads about 11 % high on average (6 % on the 21 it was tuned on), partly because design files are usually lighter than the rocket that flew. <a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md">docs/accuracy.md</a> has the tables.</p>
+<h2 id="what-this-means-for-you"><a class="header" href="#what-this-means-for-you">What this means for you</a></h2>
+<ul>
+<li><strong>Stability:</strong> comparing two designs of your own is where Bowshock is strongest. A margin difference between two fin sets is reliable even where the absolute margin is off by a few tenths of a caliber. Keep a healthy margin (the default limits are 1 to 3 calibers) and check the margin at your top speed, not just on the pad: the <strong>Analyze &gt; Aerodynamics</strong> plot shows it.</li>
+<li><strong>Apogee:</strong> expect the real flight to come in somewhat lower than predicted, typically by around 10 %, and occasionally by a third. Weigh the finished rocket and put the real mass in the design: it is the biggest single improvement. A rough finish, rail guides, and anything not in the design (camera shrouds, tape, decals) add drag the model cannot see. The <strong>90 % range</strong> under each result is the spread to plan with; it held 87 % of the measured apogees Bowshock was not tuned on.</li>
+<li><strong>Descent and drift:</strong> simpler than the ascent. Parachute drag varies from canopy to canopy by about 20 %; the descent-rate ranges show that.</li>
+</ul>
+<h2 id="where-to-be-careful"><a class="header" href="#where-to-be-careful">Where to be careful</a></h2>
+<p>Simulate marks a flight that goes <strong>outside the tested data</strong>: above Mach 2.5, airfoil fins above Mach 1.9, tube fins, fins on pods, a boattail behind fins, or a motor exhaust the data do not cover. Bowshock still flies these, but treat the numbers with extra caution and cross-check them.</p>
+<p>Bowshock is pre-alpha. <strong>Check the stability margin and the apogee with another tool or by hand before you fly</strong>, and follow your club’s and your certification body’s safety code.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="keyboard-shortcuts"><a class="header" href="#keyboard-shortcuts">Keyboard shortcuts</a></h1>
+<p><strong>Cmd</strong> on macOS is <strong>Ctrl</strong> on Windows and Linux. The menus show each shortcut beside its command.</p>
+<h2 id="everywhere"><a class="header" href="#everywhere">Everywhere</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Cmd+N, Cmd+O</td><td>New, Open</td></tr>
+<tr><td>Cmd+S, Shift+Cmd+S</td><td>Save, Save as</td></tr>
+<tr><td>Cmd+E</td><td>Open the example rocket</td></tr>
+<tr><td>Cmd+P</td><td>Print / export PDF</td></tr>
+<tr><td>Cmd+Z; Shift+Cmd+Z or Cmd+Y</td><td>Undo; Redo</td></tr>
+<tr><td>Cmd+G, Shift+Cmd+G</td><td>Group the selection into an assembly, Ungroup</td></tr>
+<tr><td>Cmd+L</td><td>New motor configuration (opens the motor chooser)</td></tr>
+<tr><td>Shift+Cmd+T</td><td>Ground tests</td></tr>
+<tr><td>Cmd+,</td><td>Preferences</td></tr>
+<tr><td>F2</td><td>Rename</td></tr>
+<tr><td>Delete or Backspace</td><td>Delete the selection (on Build, when no text field has focus)</td></tr>
+<tr><td>F5</td><td>Run all flights</td></tr>
+<tr><td>Esc</td><td>Close a menu or window, put back a part you are holding, clear a selection, step out of a focused part or the exploded view</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="build"><a class="header" href="#build">Build</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Tab</td><td>Fold the side columns away for a full-screen view</td></tr>
+<tr><td>1–4 (pointer over the 3D view)</td><td>Solid, Cutaway, X-ray, Exploded</td></tr>
+<tr><td>1–7 (pointer over the parts bin)</td><td>Parts bin categories</td></tr>
+<tr><td>/</td><td>Search the parts bin</td></tr>
+<tr><td>F (pointer over the 3D view)</td><td>Frame the whole rocket</td></tr>
+<tr><td>X, Shift+X</td><td>Change the symmetry count of the part you are holding</td></tr>
+<tr><td>L</td><td>Collapse or expand Station Lanes</td></tr>
+<tr><td>M</td><td>Pin the mass shading in Station Lanes</td></tr>
+<tr><td>Shift-click, Cmd-click</td><td>Add to or toggle the selection</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="motor-chooser"><a class="header" href="#motor-chooser">Motor chooser</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Type</td><td>Search</td></tr>
+<tr><td>↑ ↓, Page Up, Page Down, Home, End</td><td>Move through the motors</td></tr>
+<tr><td>Enter, or double-click</td><td>Use the highlighted motor</td></tr>
+<tr><td>P</td><td>Pin the motor to compare (up to three)</td></tr>
+<tr><td>Esc</td><td>Cancel</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="simulate-and-analyze"><a class="header" href="#simulate-and-analyze">Simulate and Analyze</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Cmd+A</td><td>Select every flight</td></tr>
+<tr><td>Shift-click, Cmd-click</td><td>Select a range of flights, toggle one</td></tr>
+<tr><td>Drag on a plot, then Enter</td><td>Zoom to the dragged band; Esc steps back</td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="faq"><a class="header" href="#faq">FAQ</a></h1>
+<h2 id="what-does-pre-alpha-mean"><a class="header" href="#what-does-pre-alpha-mean">What does PRE-ALPHA mean?</a></h2>
+<p>Bowshock is early software. Its predictions are checked against measured data (<a href="#accuracy">Accuracy</a>) but not validated for flight safety. Check the stability margin and the apogee with another tool or by hand before you fly.</p>
+<h2 id="how-do-i-update"><a class="header" href="#how-do-i-update">How do I update?</a></h2>
+<p>When a newer version is out, an <strong>UPDATE</strong> chip appears in the top bar. Click it, then <strong>Download</strong> to open the release page, and install the new version over the old one. Your settings, library and rockets are kept. <strong>Preferences &gt; About &gt; Check now</strong> checks at any time.</p>
+<h2 id="how-do-i-report-a-bug"><a class="header" href="#how-do-i-report-a-bug">How do I report a bug?</a></h2>
+<p><strong>Help &gt; Found an issue…</strong> opens a short form. Say what happened; you can include the recent log and your rocket. <strong>Send report</strong> sends it to the Bowshock team at errors.bowshock.org; nothing is sent until you press it. <strong>GitHub…</strong> opens a public issue instead, and <strong>Copy</strong> or <strong>Save…</strong> give you the report to pass on yourself. After a crash, Bowshock offers the same form with the crash log attached.</p>
+<h2 id="macos-says-bowshock-cannot-be-opened"><a class="header" href="#macos-says-bowshock-cannot-be-opened">macOS says Bowshock “cannot be opened”</a></h2>
+<p>The installers are not signed with an Apple Developer ID yet. Open Bowshock once and close the message, then go to <strong>System Settings › Privacy &amp; Security</strong> and click <strong>Open Anyway</strong> next to the message about Bowshock. You only need to do this once. (On macOS 14 and earlier, right-click Bowshock in Applications and choose <strong>Open</strong>.)</p>
+<h2 id="windows-says-it-protected-your-pc"><a class="header" href="#windows-says-it-protected-your-pc">Windows says it “protected your PC”</a></h2>
+<p>Click <strong>More info</strong>, then <strong>Run anyway</strong>. This is because the installer is not signed yet.</p>
+<h2 id="bowshock-closed-and-i-had-not-saved"><a class="header" href="#bowshock-closed-and-i-had-not-saved">Bowshock closed and I had not saved</a></h2>
+<p>Start it again: your unsaved rocket comes back as it was, with its undo history.</p>
+<h2 id="a-flight-result-looks-faint"><a class="header" href="#a-flight-result-looks-faint">A flight result looks faint</a></h2>
+<p>The rocket or the flight’s conditions changed since it was flown. Press <strong>F5</strong> to fly it again.</p>
+<h2 id="a-motor-in-my-design-is-not-found"><a class="header" href="#a-motor-in-my-design-is-not-found">A motor in my design is not found</a></h2>
+<p>Bowshock looks up missing motors on ThrustCurve.org when a rocket opens. Offline, or for a motor ThrustCurve.org does not list, put its <code>.eng</code> or <code>.rse</code> file in the <code>motors</code> folder (see <a href="#where-bowshock-keeps-things">Files</a>) or use <strong>Load .eng / .rse…</strong> in the motor chooser.</p>
+<h2 id="where-are-my-settings-and-assemblies"><a class="header" href="#where-are-my-settings-and-assemblies">Where are my settings and assemblies?</a></h2>
+<p>In <code>~/.config/bowshock/</code>. <strong>Preferences &gt; Storage</strong> opens each folder. See <a href="#where-bowshock-keeps-things">Files</a>.</p>
+<h2 id="the-cfd-controls-are-missing"><a class="header" href="#the-cfd-controls-are-missing">The CFD controls are missing</a></h2>
+<p>CFD is experimental and not in the installers. See <a href="#cfd-experimental">CFD</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="cfd-experimental"><a class="header" href="#cfd-experimental">CFD (experimental)</a></h1>
+<p>Bowshock can replace its engineering drag and stability model with tables solved by computational fluid dynamics (CFD). <strong>This is experimental:</strong> it is not in the installers, its results have known limits (<a href="#validation-1">Validation</a>), and it will change as the solver matures. Treat CFD numbers as a cross-check on the engineering model, not a replacement for it.</p>
+<h2 id="switching-it-on"><a class="header" href="#switching-it-on">Switching it on</a></h2>
+<p>CFD needs a build with the <code>cfd</code> feature:</p>
+<pre><code class="language-sh">cargo run --release -p bowshock --features cfd
+</code></pre>
+<p>Then tick <strong>Preferences &gt; Experimental &gt; CFD</strong>. Until then the CFD controls stay hidden.</p>
+<p>Rockets that hold CFD tables open and save the same in any build.</p>
+<h2 id="what-it-does"><a class="header" href="#what-it-does">What it does</a></h2>
+<p>With CFD on, Analyze has a <strong>CFD table</strong> method and Simulate a <strong>CFD table</strong> drag source. A solve computes, one Mach number at a time in the background:</p>
+<ul>
+<li>the drag at zero angle of attack (axisymmetric RANS, fully turbulent), and</li>
+<li>the normal force and centre of pressure at angle of attack (3D Euler).</li>
+</ul>
+<p>Fins are added empirically, not solved. The table is stored in the rocket file. <strong>Quick</strong> solves on a coarse grid, <strong>Refine</strong> on a finer one; <strong>Re-solve</strong> brings a table up to date after you change the rocket. <strong>Flow field</strong> shows the solved flow (Mach number, pressure, schlieren).</p>
+<h2 id="where-it-runs"><a class="header" href="#where-it-runs">Where it runs</a></h2>
+<p><strong>Preferences &gt; Compute</strong> lists the machines that can solve: this computer, and remote GPU machines you add over SSH. Every machine that is switched on takes the next Mach number when it is free. Without a usable GPU the solver falls back to the CPU, which is much slower.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="the-bowshock-cfd-library"><a class="header" href="#the-bowshock-cfd-library">The bowshock-cfd library</a></h1>
+<p><code>bowshock-cfd</code> is the CFD drag library underneath the Bowshock app. The app’s <strong>CFD table</strong> method (experimental, behind the
+<code>cfd</code> cargo feature) calls it; you can also call it from your own Rust code, which is what this part of the guide is for. If you
+want to design and fly rockets, read the <a href="#getting-started">user guide</a> instead.</p>
+<p><code>bowshock-cfd</code> computes the zero-lift drag of an axisymmetric rocket body as a function of Mach number,
+from Mach 0.1 to 3. You describe the body in metres, optionally add fins, flight conditions and a
+motor, and get one drag coefficient per Mach number, split into</p>
+<ul>
+<li><strong>forebody pressure drag</strong>: nose and aft sections, from an axisymmetric Euler or RANS solution,</li>
+<li><strong>skin friction</strong>: from the RANS solution (viscous analyses only),</li>
+<li><strong>base drag</strong>: from the solver’s base wake (viscous analyses), or from an empirical correlation,</li>
+<li><strong>fin drag</strong>: friction plus leading/trailing-edge and wave pressure drag, from an empirical model.</li>
+</ul>
+<p>The flow solver is a finite-volume code on structured grids. It runs on the GPU through
+<a href="https://github.com/flipnoteman/Luma">Luma</a> (wgpu, Vulkan) and falls back to the CPU when no GPU is
+available. All of it is reached through a small Rust API: <a href="#the-body"><code>BodySpec</code></a> describes the body,
+<a href="#mach-sweeps"><code>Analysis</code></a> is a builder that you configure and run, and <a href="#results"><code>Polar</code></a> is the
+result. The library has no command-line tool and no file format of its own (documents, motors and flights are the
+app’s business: see <a href="https://github.com/Sandvoxel/bowshock/tree/main/crates/bowshock-model"><code>bowshock-model</code></a>); this part of the guide is written for Rust
+programmers who call the crate from their own code. The
+<a href="api/bowshock_cfd/index.html">API reference</a> lists every item.</p>
+<h2 id="limits"><a class="header" href="#limits">Limits</a></h2>
+<p>Read these before trusting a number:</p>
+<ul>
+<li><strong>Axisymmetric bodies only.</strong> The body is a nose followed by tubes and conical transitions,
+ending in a flat base.</li>
+<li><strong>Zero lift, or the 3D Euler solver.</strong> <code>run(&amp;[0.5, 0.9])</code> is the zero-lift drag. A <code>Condition::new(mach, alpha_deg)</code> at an angle of attack
+(Mach 0.3 to 3, up to 15 degrees) is the 3D Euler solver: the normal force, the centre of pressure and the axial pressure force in
+<code>PolarPoint::forces</code>, but no drag (the total, the base and the friction are not given), see <a href="#results">Results</a>.</li>
+<li><strong>Fully turbulent, smooth walls.</strong> Viscous analyses solve the Reynolds-averaged Navier-Stokes
+equations with the k-omega SST model; there is no transition model and no wall roughness.</li>
+<li><strong>Mach 0.1 to 3.</strong> Other values are an <code>InvalidInput</code> error.</li>
+<li><strong>Fins are an empirical model.</strong> Fin drag follows Niskanen (2009, M.Sc. thesis).
+Fin-body interference drag is neglected, and the fins do not enter the flow
+solution. On the Arcas wind-tunnel model the fin drag increment is under-predicted by 16-65 %
+(Mach 0.6-3.0); the fins-on total is 16-25 % low at Mach 0.9-1.8 (see
+<a href="#arcas-sounding-rocket-d1">Validation</a>).</li>
+<li><strong>The motor jet is a cold-air model, and motor-on base pressure is not validated.</strong> The jet is
+air with gamma = 1.4 leaving the nozzle exit at a uniform supersonic state; there is no real-gas
+exhaust and no nozzle lip angle. Against strongly under-expanded jets (NASA TP-2005) the base
+pressure is 0.2-1.0 p_inf too low and does not rise with the jet (see
+<a href="#motor-on-base-pressure-nasa-tp-2005-d2">Validation</a>). Treat power-on base drag
+as qualitative.</li>
+<li><strong>Inviscid base drag is a correlation.</strong> The Euler equations give no physical base pressure,
+so Euler analyses add a Mach-only free-flight correlation.</li>
+</ul>
+<p>The 3D Euler solver (angle of attack, resolved fins) exists in <code>bowshock-cfd</code> and is reachable through <code>Condition::new(mach, alpha_deg)</code>; the app uses it for its CFD table.</p>
+<h2 id="where-to-go"><a class="header" href="#where-to-go">Where to go</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>If you want to</th><th>Read</th></tr>
+</thead>
+<tbody>
+<tr><td>add the crate and run a first analysis</td><td><a href="#getting-started-1">Getting started</a></td></tr>
+<tr><td>describe your rocket</td><td><a href="#the-body">The body</a>, <a href="#fins-1">Fins</a></td></tr>
+<tr><td>set altitude or wind-tunnel conditions</td><td><a href="#flight-conditions">Flight conditions</a></td></tr>
+<tr><td>choose resolution, backend, Euler or RANS</td><td><a href="#mach-sweeps">Mach sweeps</a></td></tr>
+<tr><td>compute drag with the motor running</td><td><a href="#motor-on-base-flow">Motor-on base flow</a></td></tr>
+<tr><td>interpret a <code>Polar</code></td><td><a href="#results">Results</a></td></tr>
+<tr><td>see how far to trust the numbers</td><td><a href="#validation-1">Validation</a></td></tr>
+<tr><td>know how long a sweep takes</td><td><a href="#performance">Performance</a></td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="getting-started-1"><a class="header" href="#getting-started-1">Getting started</a></h1>
+<h2 id="add-the-crate"><a class="header" href="#add-the-crate">Add the crate</a></h2>
+<p>bowshock is used from git:</p>
+<pre><code class="language-toml">[dependencies]
+bowshock-cfd = { git = "https://github.com/Sandvoxel/bowshock" }
+</code></pre>
+<p>You need a recent stable Rust toolchain. Cargo features:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Feature</th><th>Default</th><th>Effect</th></tr>
+</thead>
+<tbody>
+<tr><td><code>gpu</code></td><td>on</td><td>the GPU solver, through Luma (wgpu, Vulkan)</td></tr>
+<tr><td><code>serde</code></td><td>off</td><td><code>Serialize</code> / <code>Deserialize</code> for the input and result types (<a href="#serde">Results</a>)</td></tr>
+</tbody>
+</table>
+</div>
+<p>For a CPU-only build, with no Luma or wgpu dependency:</p>
+<pre><code class="language-toml">[dependencies]
+bowshock-cfd = { git = "https://github.com/Sandvoxel/bowshock", default-features = false }
+</code></pre>
+<p>With <code>serde</code>:</p>
+<pre><code class="language-toml">[dependencies]
+bowshock-cfd = { git = "https://github.com/Sandvoxel/bowshock", features = ["serde"] }
+</code></pre>
+<h2 id="gpu-and-cpu"><a class="header" href="#gpu-and-cpu">GPU and CPU</a></h2>
+<p>By default (<code>Backend::Auto</code>) a sweep runs on the GPU when one is available and on the CPU
+otherwise. A software Vulkan driver (Mesa llvmpipe) counts as no GPU, because the CPU solver is
+faster than the software device. When the CPU ran instead of the GPU, <code>Polar::backend</code> is
+<code>BackendUsed::Cpu</code> and <code>Polar::fallback</code> holds the reason as a string. <code>Backend::Cpu</code> forces the
+CPU, <code>Backend::Gpu</code> makes a missing GPU an error. Without the <code>gpu</code> feature only the CPU exists
+and <code>Backend::Gpu</code> returns <code>Error::Unsupported</code>. See <a href="#backend">Mach sweeps</a>.</p>
+<h2 id="a-first-analysis"><a class="header" href="#a-first-analysis">A first analysis</a></h2>
+<p>A 0.10 m tangent-ogive body: 0.30 m nose, 0.60 m tube, then a 0.10 m boattail to 0.08 m diameter,
+in sea-level standard air, with the RANS equations (friction and base drag from the solution):</p>
+<pre><code class="language-rust no_run">use bowshock_cfd::{
+    AftSpec, Analysis, Atmosphere, BodySpec, FlightConditions, NoseShape, NoseSpec, Resolution,
+};
+
+fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
+    let spec = BodySpec {
+        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+        aft: vec![AftSpec::Tube { length: 0.60 }, AftSpec::Transition { length: 0.10, aft_diameter: 0.08 }],
+    };
+    let flight = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 0.0 } };
+
+    let polar = Analysis::new(&amp;spec)?
+        .resolution(Resolution::Coarse)
+        .viscous(flight)
+        .run(&amp;[0.6, 0.9, 1.2])?;
+
+    println!("backend: {:?}", polar.backend);
+    if let Some(why) = &amp;polar.fallback {
+        println!("GPU not used: {why}");
+    }
+    println!("mach, cd_pressure, cd_friction, cd_base, cd_total, quality");
+    for p in &amp;polar.points {
+        println!(
+            "{}, {:.4}, {:.4}, {:.4}, {:.4}, {:?}",
+            p.mach,
+            p.drag.forebody_pressure,
+            p.drag.friction.unwrap_or(0.0),
+            p.drag.base,
+            p.drag.total,
+            p.quality
+        );
+    }
+    Ok(())
+}</code></pre>
+<p>All coefficients refer to the largest cross-section of the body (0.10 m diameter here) and are
+dimensionless. The same example without <code>.viscous(flight)</code> solves the Euler equations: no friction
+(<code>drag.friction</code> is <code>None</code>), and the base drag comes from a correlation (<code>drag.base_modelled</code> is
+<code>true</code>).</p>
+<p>The points come back in the order you gave the Mach numbers. Check <code>quality</code> on every point before
+using <code>drag.total</code>; see <a href="#quality">Results</a>.</p>
+<p>The repository has the same flow as a runnable program: <code>cargo run --release -p bowshock-cfd --example polar</code>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="the-body"><a class="header" href="#the-body">The body</a></h1>
+<p>A <code>BodySpec</code> is a nose followed by one or more aft sections. All lengths are in metres. The body
+ends in a flat base.</p>
+<pre><code class="language-rust">use bowshock_cfd::{AftSpec, BodySpec, NoseShape, NoseSpec};
+
+let spec = BodySpec {
+    nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+    aft: vec![
+        AftSpec::Tube { length: 0.60 },
+        AftSpec::Transition { length: 0.10, aft_diameter: 0.08 },
+    ],
+};
+assert_eq!(spec.reference_diameter(), 0.10);
+assert_eq!(spec.base_diameter(), 0.08);</code></pre>
+<h2 id="nose"><a class="header" href="#nose">Nose</a></h2>
+<p><code>NoseSpec { shape, length, diameter }</code>: <code>length</code> is the axial length of the nose [m], <code>diameter</code>
+the diameter at the nose base [m]. The tip is on the axis (sharp, or a sphere with <code>Blunted</code>). The fineness ratio
+<code>length / diameter</code> must be in [0.5, 12].</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>NoseShape</code></th><th>Profile</th><th>Parameter range</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Cone</code></td><td>straight cone</td><td>half-angle <code>atan(0.5 diameter / length)</code> at most 30 deg</td></tr>
+<tr><td><code>TangentOgive</code></td><td>circular-arc tangent ogive</td><td>none</td></tr>
+<tr><td><code>Power { n }</code></td><td><code>r/R = (x/L)^n</code></td><td><code>n</code> in [0.5, 1]</td></tr>
+<tr><td><code>Parabolic { k }</code></td><td>parabolic series</td><td><code>k</code> in [0, 1] (0 cone, 1 tangent parabola)</td></tr>
+<tr><td><code>Haack { c }</code></td><td>Haack series</td><td><code>c</code> in [0, 1/3] (0 Von Karman, 1/3 LV-Haack)</td></tr>
+<tr><td><code>Blunted { base, tip_radius }</code></td><td>any of the shapes above (<code>SharpShape</code>) with its tip replaced by a sphere of radius <code>tip_radius</code> [m] tangent to the profile</td><td><code>tip_radius</code> at most 0.9 of the base radius, and a sphere that is tangent (a <code>Power</code> of <code>n = 0.5</code> takes none smaller than its tip’s radius of curvature <code>R^2 / (2 L)</code>)</td></tr>
+</tbody>
+</table>
+</div>
+<p>With <code>Blunted</code>, <code>length</code> is the length of the nose as built, from the sphere’s apex to the base: the sharp profile
+the sphere sits on is longer by the cut-off. The fineness limits apply to <code>length</code>, the cone half-angle limit to the
+sharp cone.</p>
+<h2 id="aft-sections"><a class="header" href="#aft-sections">Aft sections</a></h2>
+<p><code>aft</code> lists the sections behind the nose, in order; at least one is required.</p>
+<ul>
+<li><code>AftSpec::Tube { length }</code>: constant diameter, <code>length</code> [m].</li>
+<li><code>AftSpec::Transition { length, aft_diameter }</code>: cone frustum from the current diameter to
+<code>aft_diameter</code> [m], over <code>length</code> [m]. A flare if the diameter grows, a boattail if it shrinks.
+The half-angle is at most 30 deg.</li>
+</ul>
+<h2 id="validation-rules"><a class="header" href="#validation-rules">Validation rules</a></h2>
+<p><code>Analysis::new(&amp;spec)</code> validates the body and returns <code>Error::InvalidInput</code>. The message starts
+with the offending field:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Rule</th><th>Field in the message</th></tr>
+</thead>
+<tbody>
+<tr><td><code>nose.length</code> and <code>nose.diameter</code> finite and &gt; 0</td><td><code>nose.length</code>, <code>nose.diameter</code></td></tr>
+<tr><td>fineness <code>nose.length / nose.diameter</code> in [0.5, 12]</td><td><code>nose.length</code></td></tr>
+<tr><td>cone half-angle &lt;= 30 deg</td><td><code>nose.shape</code></td></tr>
+<tr><td><code>Power::n</code>, <code>Parabolic::k</code>, <code>Haack::c</code> inside their ranges</td><td><code>nose.shape.n</code>, <code>nose.shape.k</code>, <code>nose.shape.c</code></td></tr>
+<tr><td><code>Blunted::tip_radius</code> in (0, 0.9 of the base radius] with a tangent sphere on the profile</td><td><code>nose.shape.tip_radius</code></td></tr>
+<tr><td><code>aft</code> not empty</td><td><code>aft</code></td></tr>
+<tr><td>every section <code>length</code> and <code>aft_diameter</code> finite and &gt; 0</td><td><code>aft[&lt;index&gt;].length</code>, <code>aft[&lt;index&gt;].aft_diameter</code></td></tr>
+<tr><td>transition half-angle &lt;= 30 deg</td><td><code>aft[&lt;index&gt;]</code></td></tr>
+<tr><td>total length (nose + sections) &lt;= 100 nose diameters</td><td><code>aft</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-rust">use bowshock_cfd::{AftSpec, Analysis, BodySpec, Error, NoseShape, NoseSpec};
+
+// fineness 15 is outside [0.5, 12]
+let spec = BodySpec {
+    nose: NoseSpec { shape: NoseShape::TangentOgive, length: 1.5, diameter: 0.1 },
+    aft: vec![AftSpec::Tube { length: 0.5 }],
+};
+let err = Analysis::new(&amp;spec).unwrap_err();
+assert!(matches!(err, Error::InvalidInput(_)));
+assert!(err.to_string().starts_with("nose.length"));
+println!("{err}");</code></pre>
+<p><code>Error</code> implements <code>Display</code> (the message above) and <code>std::error::Error</code>.</p>
+<h2 id="reference-diameter-and-reference-area"><a class="header" href="#reference-diameter-and-reference-area">Reference diameter and reference area</a></h2>
+<p>Drag coefficients are referenced to the area of a circle of the reference diameter. By default
+that is the largest diameter of the body (<code>BodySpec::reference_diameter</code>): the maximum of the
+nose diameter and every <code>aft_diameter</code>. Override it with <code>Analysis::reference_diameter(d_m)</code>
+[m], for example to quote coefficients on the body-tube area when a flare is larger:</p>
+<pre><code class="language-rust no_run"><span class="boring">use bowshock_cfd::{AftSpec, Analysis, BodySpec, NoseShape, NoseSpec};
+</span><span class="boring">fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
+</span><span class="boring">let spec = BodySpec {
+</span><span class="boring">    nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+</span><span class="boring">    aft: vec![AftSpec::Tube { length: 0.60 }],
+</span><span class="boring">};
+</span>let polar = Analysis::new(&amp;spec)?.reference_diameter(0.12).run(&amp;[0.8])?;
+<span class="boring">Ok(())
+</span><span class="boring">}</span></code></pre>
+<p>The reference diameter must be finite and &gt; 0, otherwise <code>run</code> returns <code>InvalidInput</code>. Fin drag
+uses the same reference area.</p>
+<h2 id="base-diameter"><a class="header" href="#base-diameter">Base diameter</a></h2>
+<p><code>BodySpec::base_diameter()</code> is the diameter of the flat base [m]: the <code>aft_diameter</code> of the last
+transition, or the nose diameter when only tubes follow the nose. A <a href="#motor-on-base-flow">motor</a> nozzle exit
+must fit inside it.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="fins-1"><a class="header" href="#fins-1">Fins</a></h1>
+<p>Fin drag is an empirical add-on, not part of the flow solution. The method is that of
+S. Niskanen, <em>Development of an Open Source model rocket simulation software</em> (M.Sc. thesis, 2009,
+eqs. 3.78-3.85, 3.89-3.94, B.1-B.2), plus the Ackeret wave drag of a double-wedge section above
+Mach 1. The fins are not in the grid, so the body’s pressure and base drag are those of the body
+alone. <strong>Fin-body interference drag is neglected</strong>.</p>
+<h2 id="finspec"><a class="header" href="#finspec">FinSpec</a></h2>
+<p>One set of identical trapezoidal fins, equally spaced around the body. <code>roughness</code> is the equivalent sand-grain roughness of the fin
+surface in metres (0 = smooth; <code>60e-6</code> is a typical regular paint): the skin friction is floored at the roughness-limited
+value <code>0.032 (roughness / L)^0.2</code> (Barrowman 1967), with <code>L</code> the length of the body.</p>
+<pre><code class="language-rust">use bowshock_cfd::{FinProfile, FinSpec};
+
+let fins = FinSpec {
+    count: 4,
+    root_chord: 0.12,
+    tip_chord: 0.06,
+    span: 0.08,
+    sweep: 0.06,
+    thickness: 0.003,
+    roughness: 0.0,
+    root_te_to_base: 0.0,
+    profile: FinProfile::Rounded,
+};
+fins.validate().unwrap();</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Unit</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>count</code></td><td>-</td><td>number of fins, 3 to 8</td></tr>
+<tr><td><code>root_chord</code></td><td>m</td><td>chord at the body surface</td></tr>
+<tr><td><code>tip_chord</code></td><td>m</td><td>chord at the tip; 0 for a triangular fin</td></tr>
+<tr><td><code>span</code></td><td>m</td><td>distance from the body surface to the tip</td></tr>
+<tr><td><code>sweep</code></td><td>m</td><td>axial distance from the root leading edge to the tip leading edge, positive aft</td></tr>
+<tr><td><code>thickness</code></td><td>m</td><td>maximum thickness</td></tr>
+<tr><td><code>profile</code></td><td>-</td><td>edge profile</td></tr>
+</tbody>
+</table>
+</div>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>FinProfile</code></th><th>Leading edge</th><th>Trailing edge</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Square</code></td><td>flat</td><td>flat (base drag)</td></tr>
+<tr><td><code>Rounded</code></td><td>rounded</td><td>flat, half the base drag</td></tr>
+<tr><td><code>Airfoil</code></td><td>rounded</td><td>tapered (no pressure drag)</td></tr>
+<tr><td><code>DoubleWedge</code></td><td>sharp (no leading-edge drag), double-wedge section with Ackeret wave drag above Mach 1</td><td>sharp</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="validation"><a class="header" href="#validation">Validation</a></h3>
+<p><code>FinSpec::validate</code> (called by <code>Analysis::run</code>) returns <code>Error::InvalidInput</code> unless:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Rule</th><th>Field in the message</th></tr>
+</thead>
+<tbody>
+<tr><td><code>count</code> in 3..=8</td><td><code>fins.count</code></td></tr>
+<tr><td><code>root_chord</code>, <code>span</code>, <code>thickness</code> finite and &gt; 0</td><td><code>fins.root_chord</code>, <code>fins.span</code>, <code>fins.thickness</code></td></tr>
+<tr><td><code>tip_chord</code> finite and &gt;= 0</td><td><code>fins.tip_chord</code></td></tr>
+<tr><td><code>roughness</code> finite and &gt;= 0</td><td><code>fins.roughness</code></td></tr>
+<tr><td><code>root_te_to_base</code> finite and &gt;= 0</td><td><code>fins.root_te_to_base</code></td></tr>
+<tr><td><code>sweep</code> finite and the leading-edge sweep angle <code>atan(sweep / span)</code> at most 75 deg in magnitude</td><td><code>fins.sweep</code></td></tr>
+<tr><td><code>thickness / mean aerodynamic chord &lt;= 0.2</code></td><td><code>fins.thickness</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-rust">use bowshock_cfd::{FinProfile, FinSpec};
+
+let bad = FinSpec {
+    count: 2,
+    root_chord: 0.12,
+    tip_chord: 0.06,
+    span: 0.08,
+    sweep: 0.06,
+    thickness: 0.003,
+    roughness: 0.0,
+    root_te_to_base: 0.0,
+    profile: FinProfile::Square,
+};
+let err = bad.validate().unwrap_err();
+assert!(err.to_string().starts_with("fins.count"));</code></pre>
+<h2 id="using-fins-in-an-analysis"><a class="header" href="#using-fins-in-an-analysis">Using fins in an analysis</a></h2>
+<pre><code class="language-rust no_run">use bowshock_cfd::{
+    AftSpec, Analysis, Atmosphere, BodySpec, FinProfile, FinSpec, FlightConditions, NoseShape, NoseSpec,
+};
+
+fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
+    let spec = BodySpec {
+        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+        aft: vec![AftSpec::Tube { length: 0.60 }],
+    };
+    let fins = FinSpec {
+        count: 4,
+        root_chord: 0.12,
+        tip_chord: 0.06,
+        span: 0.08,
+        sweep: 0.06,
+        thickness: 0.003,
+        roughness: 0.0,
+        root_te_to_base: 0.0,
+        profile: FinProfile::Rounded,
+    };
+    let flight = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 0.0 } };
+
+    let polar = Analysis::new(&amp;spec)?.viscous(flight).fins(fins).run(&amp;[0.6, 1.5])?;
+    for p in &amp;polar.points {
+        let f = p.drag.fins.expect("fins were given");
+        println!("M {}: fins friction {:.4} pressure {:.4}, total {:.4}", p.mach, f.friction, f.pressure, p.drag.total);
+    }
+    Ok(())
+}</code></pre>
+<p>Fins need the free-stream state (for the fin Reynolds number), so <code>Analysis::viscous</code> is
+required; without it <code>run</code> returns <code>InvalidInput("fins need flight conditions: call Analysis::viscous")</code>.
+Fins also need an analysis built from a dimensional <code>BodySpec</code> (<code>Analysis::new</code>).</p>
+<p><code>Drag::fins</code> is <code>Some(FinDrag { friction, pressure })</code>, both on the reference area, and
+<code>Drag::total</code> includes them:</p>
+<pre><code class="language-text">total = forebody_pressure + friction + base + fins.friction + fins.pressure
+</code></pre>
+<h2 id="method"><a class="header" href="#method">Method</a></h2>
+<p>Notation: <code>N</code> fin count, <code>c_r</code>, <code>c_t</code> root and tip chord, <code>t</code> thickness, <code>b</code> span, <code>M</code> Mach
+number, <code>A_ref = pi d_ref^2 / 4</code> the reference area (<code>d_ref</code> the <a href="#reference-diameter-and-reference-area">reference diameter</a>).</p>
+<pre><code class="language-text">A_fin   = b (c_r + c_t) / 2                      planform area of one fin
+mac     = 2/3 (c_r + c_t - c_r c_t / (c_r + c_t))   mean aerodynamic chord
+Lambda  = atan(sweep / b)                        leading-edge sweep angle
+A_wet   = 2 N A_fin                              wetted area
+A_front = N t b                                  frontal area
+</code></pre>
+<h3 id="friction"><a class="header" href="#friction">Friction</a></h3>
+<p>The Reynolds number uses the mean aerodynamic chord and the free-stream density <code>rho</code>, speed of
+sound <code>a</code> and viscosity <code>mu</code> of the <a href="#flight-conditions">flight conditions</a>:</p>
+<pre><code class="language-text">Re   = rho (M a) mac / mu
+Cf   = 1.48e-2                          for Re &lt; 1e4
+Cf   = 1 / (1.50 ln Re - 5.6)^2         for Re &gt;= 1e4
+
+Cf_c = Cf (1 - 0.1 M^2)                 for M &lt; 1
+Cf_c = Cf / (1 + 0.15 M^2)^0.58         for M &gt;= 1
+
+friction = Cf_c (1 + 2 t / mac) A_wet / A_ref
+</code></pre>
+<p>The factor <code>(1 + 2 t / mac)</code> is the thickness correction.</p>
+<h3 id="pressure"><a class="header" href="#pressure">Pressure</a></h3>
+<p>Stagnation pressure over free-stream dynamic pressure, and the stagnation-point drag:</p>
+<pre><code class="language-text">q_stag/q = 1 + M^2/4 + M^4/40                                      for M &lt; 1
+q_stag/q = 1.84 - 0.76/M^2 + 0.166/M^4 + 0.035/M^6                 for M &gt;= 1
+CD_stag  = 0.85 q_stag/q
+</code></pre>
+<p>Drag of a rounded leading edge, on its frontal area:</p>
+<pre><code class="language-text">LE_round = (1 - M^2)^(-0.417) - 1               for M &lt; 0.9
+LE_round = 1 - 1.785 (M - 0.9)                  for 0.9 &lt;= M &lt; 1
+LE_round = 1.214 - 0.502/M^2 + 0.1095/M^4       for M &gt;= 1
+</code></pre>
+<p><code>CD_base</code> is the base-drag correlation <code>0.12 + 0.13 M^2</code> for <code>M &lt; 1</code> and <code>0.25 / M</code> for <code>M &gt;= 1</code>
+(Niskanen 2009 eq. 3.94). Per profile, the leading-edge term <code>LE_perp</code> (on the plane normal to the
+leading edge) and the trailing-edge term <code>TE</code>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Profile</th><th><code>LE_perp</code></th><th><code>TE</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>Square</code></td><td><code>CD_stag</code></td><td><code>CD_base</code></td></tr>
+<tr><td><code>Rounded</code></td><td><code>LE_round</code></td><td><code>0.5 CD_base</code></td></tr>
+<tr><td><code>Airfoil</code></td><td><code>LE_round</code></td><td>0</td></tr>
+<tr><td><code>DoubleWedge</code></td><td>0</td><td>0</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">pressure = (LE_perp cos^2(Lambda) + TE) A_front / A_ref
+         + 4 (t/mac)^2 / sqrt(max(M^2 - 1, 0.3225)) * N A_fin / A_ref     [DoubleWedge and M &gt;= 1 only]
+</code></pre>
+<p>The second line is the Ackeret double-wedge wave drag; the square root is floored at <code>M = 1.15</code>
+(<code>M^2 - 1 = 0.3225</code>), so the wave drag does not blow up at Mach 1.</p>
+<h3 id="custom-sections"><a class="header" href="#custom-sections">Custom sections</a></h3>
+<p><code>FinProfile::Custom { section }</code> describes your own symmetric section. <code>section</code> lists the <strong>upper-surface</strong> points <code>[x/c, z]</code> from the
+leading edge (<code>x = 0</code>) to the trailing edge (<code>x = 1</code>). Only the <em>shape</em> matters: <code>z</code> is normalised by its maximum,
+<code>zeta(x) = z / z_max</code> (piecewise linear between the points), and the actual maximum thickness is <code>FinSpec::thickness</code>. The scale of <code>z</code>
+is therefore irrelevant, and you can paste the upper surface of a NACA <code>.dat</code> file as it is.</p>
+<p><code>FinSpec::validate</code> rejects a section (error field <code>fins.profile.section</code>) unless it has at least 3 points, all coordinates are finite,
+the first <code>x</code> is 0 and the last is 1 (within 1e-9), <code>x</code> is strictly increasing, <code>z &gt;= 0</code> everywhere and the maximum <code>z</code> is positive.</p>
+<p>Friction is the same as for the other profiles. The pressure drag is derived from the section with <code>t = thickness</code> and <code>mac</code> the mean
+aerodynamic chord:</p>
+<ul>
+<li>blunt leading-edge fraction <code>b = zeta(0)</code> and trailing-edge fraction <code>e = zeta(1)</code>;</li>
+<li>leading-edge class: with <code>s_k = (zeta_k - zeta_{k-1}) / (x_k - x_{k-1})</code> the edge is <em>rounded</em> if <code>s_1 / s_2 &gt;= 1.5</code> (a sqrt-like
+nose; a wedge gives 1), or if <code>s_2 = 0</code> and <code>s_1 &gt; 0</code>; a negative <code>s_2</code> (a double-wedge peak) is sharp. This is a heuristic on the
+first two segments, so give a few points near the leading edge for a rounded nose (NACA tables do);</li>
+<li><code>LE_perp = b * CD_stag + (1 - b) * (LE_round if rounded else 0)</code> and <code>TE = e * CD_base</code>;</li>
+<li><code>pressure = (LE_perp cos^2(sweep) + TE) * N t span / A_ref</code>;</li>
+<li>at <code>M &gt;= 1</code> every custom section also gets the Ackeret linear-theory wave drag
+<code>4 / beta * I * N A_fin / A_ref</code>, with <code>I = integral_0^1 (d tau / d x)^2 dx</code>, <code>tau(x) = zeta(x) (t / mac) / 2</code> (half thickness over
+chord), integrated exactly over the linear segments (a blunt leading-edge step is not part of the integral), and
+<code>beta = sqrt(max(M^2 - 1, 0.3225))</code>.</li>
+</ul>
+<p>A custom double wedge <code>[[0, 0], [0.5, 1], [1, 0]]</code> reproduces <code>FinProfile::DoubleWedge</code>, and a flat plate <code>[[0, 1], [0.5, 1], [1, 1]]</code>
+reproduces <code>FinProfile::Square</code>. The section only enters through <code>b</code>, <code>e</code>, the leading-edge class and the wave-drag integral: the
+subsonic profile drag of a real airfoil beyond that is outside the empirical method.</p>
+<pre><code class="language-rust">use bowshock_cfd::{FinProfile, FinSpec};
+
+// NACA 0012 upper surface, generated from the standard thickness formula (any scale of z works)
+let xs = [0.0, 0.0025, 0.005, 0.0125, 0.025, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+let section: Vec&lt;[f64; 2]&gt; = xs
+    .iter()
+    .map(|&amp;x: &amp;f64| [x, 0.6 * (0.2969 * x.sqrt() - 0.1260 * x - 0.3516 * x * x + 0.2843 * x.powi(3) - 0.1015 * x.powi(4))])
+    .collect();
+
+let fins = FinSpec {
+    count: 4,
+    root_chord: 0.12,
+    tip_chord: 0.06,
+    span: 0.08,
+    sweep: 0.06,
+    thickness: 0.003, // the real maximum thickness in metres
+    roughness: 0.0,
+    root_te_to_base: 0.0,
+    profile: FinProfile::Custom { section },
+};
+fins.validate().unwrap();</code></pre>
+<p><code>FinProfile</code> and <code>FinSpec</code> are <code>Clone</code> but not <code>Copy</code>; clone a spec to reuse it.</p>
+<h3 id="what-is-neglected"><a class="header" href="#what-is-neglected">What is neglected</a></h3>
+<ul>
+<li>Fin-body interference (the body boundary layer on the fin root, the fin’s effect on the
+body flow, the fin-body junction).</li>
+<li>Fin flutter, thickness distribution along the chord beyond the profile table, root-fillet and
+tip-vortex drag.</li>
+<li>Anything dependent on angle of attack: the analysis is zero-lift.</li>
+</ul>
+<h2 id="accuracy-1"><a class="header" href="#accuracy-1">Accuracy</a></h2>
+<p>Measured against the half-scale Arcas sounding rocket (NASA TN D-4013 / D-4014, four double-wedge
+fins, turbulent; full table in <a href="#arcas-sounding-rocket-d1">Validation</a>). The fin drag
+increment, fins-on minus fins-off axial force (base excluded, on the body cross-section):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>M</th><th>data</th><th>bowshock</th><th>bowshock / data</th></tr>
+</thead>
+<tbody>
+<tr><td>0.60</td><td>0.078</td><td>0.058</td><td>0.74</td></tr>
+<tr><td>0.80</td><td>0.099</td><td>0.056</td><td>0.57</td></tr>
+<tr><td>0.90</td><td>0.156</td><td>0.055</td><td>0.35</td></tr>
+<tr><td>1.20</td><td>0.164</td><td>0.121</td><td>0.74</td></tr>
+<tr><td>1.50</td><td>0.165</td><td>0.091</td><td>0.55</td></tr>
+<tr><td>1.80</td><td>0.116</td><td>0.078</td><td>0.67</td></tr>
+<tr><td>2.30</td><td>0.091</td><td>0.064</td><td>0.71</td></tr>
+<tr><td>2.96</td><td>0.063</td><td>0.053</td><td>0.84</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>The model under-predicts fin drag by 16-65 %</strong>, most near Mach 0.9, where the data’s transonic
+drag rise of the fins is not part of the method. Part of the gap belongs to what is not modelled:
+fin-body interference, and the Arcas fin anchors (bumps on the boattail; the report notes they were
+not flush on this model). Fin drag above Mach 1 is under-predicted by 16-45 % on the Arcas.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="flight-conditions"><a class="header" href="#flight-conditions">Flight conditions</a></h1>
+<p>A viscous analysis (and fin drag, and a motor) needs the static state of the air the rocket flies
+through. <code>FlightConditions</code> carries an <code>Atmosphere</code>:</p>
+<pre><code class="language-rust">use bowshock_cfd::{Atmosphere, FlightConditions};
+
+let flight = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 3000.0 } };
+let air = flight.atmosphere.state().unwrap();
+println!("T {:.2} K, p {:.0} Pa, rho {:.4} kg/m^3, a {:.2} m/s, mu {:.3e} Pa s",
+    air.temperature_k, air.pressure_pa, air.density, air.sound_speed, air.viscosity);
+assert!((air.temperature_k - 268.65).abs() &lt; 1e-9);</code></pre>
+<h2 id="atmosphere"><a class="header" href="#atmosphere">Atmosphere</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Variant</th><th>Meaning</th><th>Range</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Atmosphere::Isa { altitude_m }</code></td><td>International Standard Atmosphere at a geometric altitude [m]</td><td>0 to 20 000 m</td></tr>
+<tr><td><code>Atmosphere::Explicit { temperature_k, pressure_pa }</code></td><td>static temperature [K] and pressure [Pa] given directly, for wind tunnels and other non-standard air</td><td>100 to 400 K; pressure finite and &gt; 0</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>Atmosphere::state()</code> returns <code>Error::InvalidInput</code> outside these ranges:</p>
+<pre><code class="language-rust">use bowshock_cfd::Atmosphere;
+
+assert!(Atmosphere::Isa { altitude_m: 25_000.0 }.state().is_err());
+assert!(Atmosphere::Explicit { temperature_k: 300.0, pressure_pa: 0.0 }.state().is_err());</code></pre>
+<h2 id="airstate"><a class="header" href="#airstate">AirState</a></h2>
+<p><code>Atmosphere::state()</code> computes an <code>AirState</code>, all fields in SI:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Unit</th><th>How</th></tr>
+</thead>
+<tbody>
+<tr><td><code>temperature_k</code></td><td>K</td><td>ISA: 288.15 K minus 0.0065 K/m up to 11 km, 216.65 K above; explicit: as given</td></tr>
+<tr><td><code>pressure_pa</code></td><td>Pa</td><td>ISA troposphere power law, stratosphere exponential; explicit: as given</td></tr>
+<tr><td><code>density</code></td><td>kg/m^3</td><td><code>p / (R T)</code>, <code>R = 287.05287 J/(kg K)</code></td></tr>
+<tr><td><code>sound_speed</code></td><td>m/s</td><td><code>sqrt(1.4 R T)</code></td></tr>
+<tr><td><code>viscosity</code></td><td>Pa s</td><td>Sutherland’s law, <code>mu = 1.716e-5 (T / 273.15)^1.5 (273.15 + 110.4) / (T + 110.4)</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="reynolds-number"><a class="header" href="#reynolds-number">Reynolds number</a></h2>
+<p>You do not give a Reynolds number or a velocity; the Mach number of each sweep point does that.
+For a point at Mach <code>M</code>, the free-stream speed is <code>U = M a</code>, and the solver’s Reynolds number is
+based on the speed of sound and the nose diameter <code>d_nose</code>:</p>
+<pre><code class="language-text">Re_c = rho a d_nose / mu          (the flow solver's reference Reynolds number)
+Re_L = rho M a L / mu             (length-based Reynolds number at Mach M, e.g. L = fin mean chord for fins)
+</code></pre>
+<p>so the Reynolds number grows linearly with Mach at fixed altitude. The Sutherland constant and
+the temperature enter the solver’s viscosity law the same way as in <code>AirState</code>.</p>
+<pre><code class="language-rust">use bowshock_cfd::{Atmosphere, FlightConditions};
+
+let air = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 0.0 } }.atmosphere.state().unwrap();
+let (mach, length) = (0.8, 1.0);
+let re = air.density * mach * air.sound_speed * length / air.viscosity;
+println!("Re at Mach {mach} over {length} m: {re:.3e}");
+assert!(re &gt; 1e7 &amp;&amp; re &lt; 2e7);</code></pre>
+<p>To reproduce a wind-tunnel test, give the tunnel’s static temperature and pressure with
+<code>Atmosphere::Explicit</code>; compute them from the stagnation temperature and the Mach number
+(<code>T = T0 / (1 + 0.2 M^2)</code>) and from the unit Reynolds number (<code>p = rho R T</code>,
+<code>rho = Re_per_m mu / (M a)</code>).
+Each Mach number then needs its own <code>Analysis</code>, since the conditions change with Mach.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="mach-sweeps"><a class="header" href="#mach-sweeps">Mach sweeps</a></h1>
+<p><code>Analysis</code> is a builder. <code>Analysis::new(&amp;spec)?</code> starts from defaults, each method returns the
+<code>Analysis</code> (so calls chain), and <code>run(&amp;machs)</code> solves one flow per Mach number and returns a
+<a href="#results"><code>Polar</code></a>. <code>run</code> takes <code>&amp;self</code>; clone an <code>Analysis</code> to run variants.</p>
+<pre><code class="language-rust no_run">use bowshock_cfd::{
+    AftSpec, Analysis, Atmosphere, Backend, BodySpec, FlightConditions, NoseShape, NoseSpec, Resolution,
+};
+
+fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
+    let spec = BodySpec {
+        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+        aft: vec![AftSpec::Tube { length: 0.60 }],
+    };
+    let base = Analysis::new(&amp;spec)?.resolution(Resolution::Medium).backend(Backend::Auto);
+
+    // Euler: forebody pressure drag + modelled base drag
+    let euler = base.clone().run(&amp;[0.5, 0.9, 1.1, 2.0])?;
+
+    // RANS: adds skin friction, base drag from the solved wake
+    let flight = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 0.0 } };
+    let rans = base.viscous(flight).run(&amp;[0.5, 0.9, 1.1, 2.0])?;
+
+    println!("{} {}", euler.points.len(), rans.points.len());
+    Ok(())
+}</code></pre>
+<h2 id="mach-numbers"><a class="header" href="#mach-numbers">Mach numbers</a></h2>
+<p>Every Mach number must be finite and in [0.1, 3.0], the list must not be empty; otherwise <code>run</code>
+returns <code>InvalidInput</code>. Internally the points are solved in ascending Mach order; the result is
+in the order you gave. Duplicates are allowed.</p>
+<h2 id="angle-of-attack"><a class="header" href="#angle-of-attack">Angle of attack</a></h2>
+<p><code>run</code> takes conditions: <code>run(&amp;[0.5, 0.9])</code> is a Mach sweep at zero incidence (a <code>f64</code> is a
+<code>Condition</code> at zero incidence), and <code>Condition::new(mach, alpha_deg)</code> asks for an angle of attack.
+Such a condition (Mach in [0.3, 3.0], angle in (0, 15] degrees; it needs a dimensional body from
+<code>Analysis::new</code>) is solved by the 3D Euler solver on a sting-mounted body with thick fins: its point has
+<a href="#forces"><code>PolarPoint::forces</code></a> (normal force, moment, centre of pressure, axial pressure
+force) and no friction or base drag; <code>viscous</code>, roughness, the motor and the wake are ignored.
+Conditions of both kinds can be mixed in one call. <code>keep_fields(true)</code> keeps the final <code>Field3</code> of
+these points in <code>PolarPoint::field3</code>, and <code>Analysis::on_field3(every, f)</code> hands <code>f</code> a snapshot of
+the run in flight, like <code>on_field</code> for the drag solver.</p>
+<h2 id="builder-methods"><a class="header" href="#builder-methods">Builder methods</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Method</th><th>Default</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>reference_diameter(d_m)</code></td><td>largest diameter</td><td><a href="#reference-diameter-and-reference-area">reference diameter</a> [m] of the coefficients</td></tr>
+<tr><td><code>resolution(r)</code></td><td><code>Medium</code></td><td>grid level</td></tr>
+<tr><td><code>backend(b)</code></td><td><code>Auto</code></td><td>where to run</td></tr>
+<tr><td><code>viscous(flight)</code></td><td>Euler</td><td>RANS instead of Euler, at these <a href="#flight-conditions">flight conditions</a></td></tr>
+<tr><td><code>wake(w)</code></td><td>sting (Euler), base (viscous)</td><td>treatment of the region behind the body</td></tr>
+<tr><td><code>max_iterations(n)</code></td><td>per-Mach default</td><td>cap on the solver iterations of each point</td></tr>
+<tr><td><code>warm_start(on)</code></td><td>off</td><td>start each Mach number from the previous converged field</td></tr>
+<tr><td><code>seed_axisymmetric(on)</code></td><td>on</td><td>start finned zero-incidence points from the axisymmetric solution of the same body</td></tr>
+<tr><td><code>estimate_uncertainty(on)</code></td><td>off</td><td>also run one grid level away</td></tr>
+<tr><td><code>fins(f)</code></td><td>none</td><td>add <a href="#fins-1">fin drag</a></td></tr>
+<tr><td><code>motor(m)</code></td><td>none</td><td><a href="#motor-on-base-flow">motor-on</a> base flow</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="resolution"><a class="header" href="#resolution">Resolution</a></h3>
+<p><code>Resolution::{Coarse, Medium, Fine}</code> are grid levels 0, 1, 2. Each level roughly doubles the
+number of cells along the body; <code>Coarse</code> is for checks and sweeps with many points, <code>Medium</code> is
+the default, <code>Fine</code> for final numbers. The cost grows with the level
+(<a href="#performance">Performance</a>). Grids are checked before the solve: a body whose grid is too stretched returns
+<code>Error::Grid</code>.</p>
+<h3 id="backend"><a class="header" href="#backend">Backend</a></h3>
+<p><code>Backend::Auto</code> runs on the GPU if there is one and otherwise on the CPU (reason in
+<code>Polar::fallback</code>); a GPU that fails during the sweep, or a GPU solver panic, falls back to the CPU
+the same way. <code>Backend::Cpu</code> forces the CPU. <code>Backend::Gpu</code> returns an error when no GPU is
+available. The GPU and CPU solvers solve the same equations; on the validation cases they agree
+to the tolerances the repository tests (<a href="#validation-1">Validation</a>). The backend that ran is in
+<code>Polar::backend</code>.</p>
+<h3 id="euler-or-rans"><a class="header" href="#euler-or-rans">Euler or RANS</a></h3>
+<p>Without <code>viscous</code>, the analysis solves the <strong>Euler equations</strong> (inviscid):</p>
+<ul>
+<li>drag = forebody pressure drag (nose and aft sections) + base drag;</li>
+<li><code>drag.friction</code> is <code>None</code>;</li>
+<li>the base drag is a correlation, <code>0.12 + 0.13 M^2</code> for <code>M &lt; 1</code> and <code>0.25 / M</code> for <code>M &gt;= 1</code>
+(Niskanen 2009, eq. 3.94, after Fleeman), scaled by the base-to-nose
+area ratio; <code>drag.base_modelled</code> is <code>true</code>. The inviscid wake has no viscous mixing layer, so
+its own base pressure is not physical;</li>
+<li>the default wake treatment is a sting: the body’s last tube continues to the outflow, no base.</li>
+</ul>
+<p>With <code>viscous(flight)</code> it solves the <strong>Reynolds-averaged Navier-Stokes equations</strong> with the
+k-omega SST turbulence model, on a wall-resolved grid (first cell below <code>y+</code> = 1 on the validation body), fully
+turbulent, smooth walls:</p>
+<ul>
+<li><code>drag.friction</code> is <code>Some(..)</code> from the wall shear;</li>
+<li>with the base wake (the default), <code>drag.base</code> comes from the solver, <code>base_modelled</code> is <code>false</code>;</li>
+<li><code>Warning::WallResolution</code> flags a point whose first cell reached <code>y+ &gt; 5</code>.</li>
+</ul>
+<p>Viscous analyses need an <code>Analysis</code> built with <code>Analysis::new</code> (dimensional input) and a valid
+atmosphere.</p>
+<h3 id="wake"><a class="header" href="#wake">Wake</a></h3>
+<p><code>Wake::Base</code> solves a finite body with a flat base and a wake region behind it. <code>Wake::Sting</code>
+continues the body as a cylinder to the outflow boundary (the sting-mounted configuration of wind
+tunnel models): there is no base, and the base drag of a sting body is the correlation above. Set
+it only to override the default. A <a href="#motor-on-base-flow">motor</a> needs <code>Wake::Base</code>.</p>
+<h3 id="iteration-cap"><a class="header" href="#iteration-cap">Iteration cap</a></h3>
+<p><code>max_iterations(n)</code> lowers the per-point iteration cap of whichever numerics is chosen for that
+Mach number and level (it never raises it). Use a small cap for smoke tests; capped points that
+do not converge report <code>Quality::Stalled</code>.</p>
+<h3 id="progress-and-cancelling"><a class="header" href="#progress-and-cancelling">Progress and cancelling</a></h3>
+<p>A point takes seconds to minutes. <code>on_progress(f)</code> calls <code>f</code> with a <code>Progress</code> about every 50 solver
+iterations (the sampling interval of the stop rules, <code>progress::SAMPLE_INTERVAL</code>), from the thread
+that runs the analysis: the Mach number (and angle of attack of a 3D run), the iteration and its
+cap, the orders the density residual has dropped, and the quantity the stop rule watches (the total
+drag coefficient of a viscous run, the normal force coefficient of a 3D run) with its range over the
+rule’s window and the tolerance it has to get under. Reporting reads numbers the solver already has:
+it does not change the iteration or the result. Keep the callback short (send the snapshot to a
+channel and throttle there). Returning <code>ControlFlow::Break(())</code> ends the run at once and the
+analysis returns <code>Error::Cancelled</code>; no point of a cancelled analysis is returned.</p>
+<pre><code class="language-rust no_run">use std::ops::ControlFlow;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use bowshock_cfd::{AftSpec, Analysis, BodySpec, Error, NoseShape, NoseSpec};
+
+fn main() -&gt; Result&lt;(), Error&gt; {
+    let spec = BodySpec {
+        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+        aft: vec![AftSpec::Tube { length: 0.60 }],
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let analysis = Analysis::new(&amp;spec)?.on_progress(move |p| {
+        println!("Mach {:.2}: iteration {} of at most {}", p.mach, p.iteration, p.max_iterations);
+        if flag.load(Ordering::Relaxed) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
+    match analysis.run(&amp;[0.9]) {
+        Err(Error::Cancelled) =&gt; println!("cancelled"),
+        other =&gt; {
+            other?;
+        }
+    }
+    // The GPU the solver runs on, if there is one: `Some("Apple M1 Max")`.
+    println!("{:?}", bowshock_cfd::gpu_name());
+    Ok(())
+}</code></pre>
+<h3 id="warm-start"><a class="header" href="#warm-start">Warm start</a></h3>
+<p><code>warm_start(true)</code> starts each Mach number from the converged field of the previous one. It is
+<strong>off by default</strong>: measured on the solver, warm-started points needed 2 to 5 times more
+iterations than cold starts at every Mach spacing from 0.05 to 0.3, and the GPU implicit scheme
+diverges on a warm start to Mach 0.8. A warm-started point that ends <code>Failed</code> or <code>Stalled</code> is
+re-run cold, and the point after a <code>Failed</code> point always starts cold. Turn it on only after
+measuring that it helps your sweep.</p>
+<h3 id="axisymmetric-seed"><a class="header" href="#axisymmetric-seed">Axisymmetric seed</a></h3>
+<p>On the 3D engine every cold run of a finned point at zero incidence (the sector) first solves the axisymmetric wedge of the same body, Mach number and wall tier (a few
+seconds, at most 3000 iterations, single precision on the GPU), carries its field to the 3D grid
+and restarts from it. The point reaches the coefficients of a run from the free stream in a
+fraction of the iterations. <code>seed_axisymmetric(false)</code> (or the environment variable
+<code>BOWSHOCK_NO_SEED</code>) starts from the free stream. A seeded point that ends <code>Failed</code> or <code>Stalled</code> is
+re-run from the free stream, and a wedge that fails gives a plain cold start. Points at an
+angle of attack (the half domain, which took more iterations seeded than cold) and bodies without
+fins are unaffected.</p>
+<h3 id="uncertainty-estimate"><a class="header" href="#uncertainty-estimate">Uncertainty estimate</a></h3>
+<p><code>estimate_uncertainty(true)</code> also runs the sweep one grid level away (level - 1, or level + 1 on
+the coarsest level) and reports the absolute
+difference of the total drag in <code>PolarPoint::cd_uncertainty</code>. It costs a second sweep. It is a
+grid-sensitivity indicator, not a confidence interval: it is <code>None</code> when either point failed or
+the option is off.</p>
+<h2 id="what-run-rejects"><a class="header" href="#what-run-rejects">What <code>run</code> rejects</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Condition</th><th>Error</th></tr>
+</thead>
+<tbody>
+<tr><td>no conditions, a Mach number outside [0.1, 3.0] (outside [0.3, 3.0] at an angle of attack), an angle outside (0, 15] degrees, a NaN</td><td><code>InvalidInput</code></td></tr>
+<tr><td>an angle of attack without a dimensional body (<code>Analysis::new</code>)</td><td><code>InvalidInput</code></td></tr>
+<tr><td>reference diameter not finite and &gt; 0</td><td><code>InvalidInput</code></td></tr>
+<tr><td>fins without <code>viscous</code>, or invalid <code>FinSpec</code></td><td><code>InvalidInput</code></td></tr>
+<tr><td>motor without <code>viscous</code>, with <code>Wake::Sting</code>, or invalid <code>MotorSpec</code></td><td><code>InvalidInput</code></td></tr>
+<tr><td>grid too stretched for the body</td><td><code>Grid</code></td></tr>
+<tr><td><code>Backend::Gpu</code> without a GPU (or without the <code>gpu</code> feature)</td><td><code>Gpu</code> / <code>Unsupported</code></td></tr>
+<tr><td>a solver invariant failed (a bug; panics are caught)</td><td><code>Internal</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>run</code> does not panic on valid or invalid input; solver problems at a Mach number show up as
+<code>Quality::Failed</code> on that point, not as an <code>Err</code>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="motor-on-base-flow"><a class="header" href="#motor-on-base-flow">Motor-on base flow</a></h1>
+<p>With the motor running, the base of the rocket is not a dead-air wake: the exhaust jet leaves the
+nozzle exit in the centre of the base and the annulus around it sees the jet’s influence. bowshock
+models this by solving the jet as part of the base flow. Power-off and power-on drag are two
+analyses of the same body.</p>
+<h2 id="motorspec"><a class="header" href="#motorspec">MotorSpec</a></h2>
+<pre><code class="language-rust">use bowshock_cfd::MotorSpec;
+
+let motor = MotorSpec {
+    exit_diameter: 0.06,
+    exit_mach: 2.5,
+    exit_pressure_pa: 101_325.0,
+    total_temperature_k: 1500.0,
+};
+motor.validate(0.08).unwrap(); // base diameter 0.08 m</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Unit</th><th>Rule</th></tr>
+</thead>
+<tbody>
+<tr><td><code>exit_diameter</code></td><td>m</td><td>finite, &gt; 0, at most 0.95 of the base diameter</td></tr>
+<tr><td><code>exit_mach</code></td><td>-</td><td>in [1, 5] (the jet leaves the nozzle supersonic)</td></tr>
+<tr><td><code>exit_pressure_pa</code></td><td>Pa</td><td>static pressure at the exit; finite and &gt; 0</td></tr>
+<tr><td><code>total_temperature_k</code></td><td>K</td><td>total temperature of the jet, in [200, 4000]</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>MotorSpec::validate(base_diameter)</code> takes the <a href="#base-diameter">base diameter</a> [m] and
+returns <code>InvalidInput</code> with the field named (<code>motor.exit_diameter</code>, <code>motor.exit_mach</code>,
+<code>motor.exit_pressure_pa</code>, <code>motor.total_temperature_k</code>); <code>Analysis::run</code> calls it.</p>
+<pre><code class="language-rust">use bowshock_cfd::MotorSpec;
+
+let motor = MotorSpec { exit_diameter: 0.08, exit_mach: 2.5, exit_pressure_pa: 101_325.0, total_temperature_k: 1500.0 };
+let err = motor.validate(0.08).unwrap_err();
+assert!(err.to_string().starts_with("motor.exit_diameter"));</code></pre>
+<h2 id="the-jet-model"><a class="header" href="#the-jet-model">The jet model</a></h2>
+<p>The jet is <strong>air with gamma = 1.4</strong> (cold-air model), leaving the base through a circular nozzle
+exit of <code>exit_diameter</code>, centred on the axis, at a <strong>uniform supersonic axial state</strong>: no nozzle
+boundary layer, no lip angle, no real-gas exhaust species. From the free-stream air
+(temperature <code>T</code>, pressure <code>p</code>, density <code>rho</code>, speed of sound <code>a</code>) and the motor:</p>
+<pre><code class="language-text">T_e = T_t / (1 + 0.2 M_e^2)          exit static temperature
+p_e = exit_pressure_pa               exit static pressure
+rho_e = p_e / (R T_e)                (the solver uses T_e/T, p_e/p, ratios of the free stream)
+u_e = M_e sqrt(1.4 R T_e)            exit speed
+</code></pre>
+<p>The solver works in free-stream units (<code>rho = 1</code>, <code>a = 1</code>, <code>p = 1/gamma</code>, <code>T = 1</code>); the exit
+state in these units is <code>[p_e/p / (T_e/T), M_e sqrt(T_e/T), 0, p_e/p / gamma]</code> (density, axial
+velocity, radial velocity, pressure).</p>
+<p><strong>Jet turbulence</strong> (RANS): turbulence intensity 1 % of the exit speed, <code>k = 1.5 (0.01 u_e)^2</code>, and
+<code>omega</code> such that the eddy-to-molecular viscosity ratio at the exit is 10,
+<code>omega = rho_e k / (10 mu_e)</code>, with <code>mu_e</code> Sutherland’s viscosity at <code>T_e</code>.</p>
+<p>In the grid, the base face is split: rows within the exit radius are an inflow with the jet state;
+the rest is the wall of the annulus. The jet is part of the solved base wake.</p>
+<h2 id="requirements"><a class="header" href="#requirements">Requirements</a></h2>
+<p>A motor needs</p>
+<ul>
+<li><code>Analysis::viscous(flight)</code> (the jet is a RANS boundary): <code>InvalidInput("motor-on analysis needs Analysis::viscous")</code> otherwise;</li>
+<li>the base wake: <code>Wake::Sting</code> gives <code>InvalidInput("motor-on analysis needs the base wake")</code>, and
+the default of a viscous analysis is the base wake;</li>
+<li>a dimensional body from <code>Analysis::new</code>.</li>
+</ul>
+<h2 id="drag-with-the-motor-on"><a class="header" href="#drag-with-the-motor-on">Drag with the motor on</a></h2>
+<ul>
+<li><code>Drag::base</code> is the drag of the <strong>annulus only</strong> (the base area outside the nozzle exit), from the
+solver; <code>Drag::base_modelled</code> is <code>false</code>. The jet’s momentum and pressure thrust is <strong>not</strong> a drag
+term and is not in <code>total</code>; account for thrust separately.</li>
+<li><code>PointDetail::cp_base</code> is the area-mean base pressure coefficient over the annulus.</li>
+<li><code>Polar::motor_on</code> is <code>true</code>.</li>
+</ul>
+<h2 id="power-off-and-power-on"><a class="header" href="#power-off-and-power-on">Power-off and power-on</a></h2>
+<p>The power-off curve is the same body without <code>.motor(..)</code> and with the viscous base wake. Run both
+and compare:</p>
+<pre><code class="language-rust no_run">use bowshock_cfd::{
+    AftSpec, Analysis, Atmosphere, BodySpec, FlightConditions, MotorSpec, NoseShape, NoseSpec, Resolution,
+};
+
+fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
+    let spec = BodySpec {
+        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+        aft: vec![AftSpec::Tube { length: 0.60 }, AftSpec::Transition { length: 0.10, aft_diameter: 0.08 }],
+    };
+    let flight = FlightConditions { atmosphere: Atmosphere::Isa { altitude_m: 0.0 } };
+    let motor = MotorSpec {
+        exit_diameter: 0.06,
+        exit_mach: 2.5,
+        exit_pressure_pa: 101_325.0,
+        total_temperature_k: 1500.0,
+    };
+    let machs = [0.5, 0.8, 1.5];
+
+    let off = Analysis::new(&amp;spec)?.resolution(Resolution::Coarse).viscous(flight);
+    let on = off.clone().motor(motor);
+
+    let power_off = off.run(&amp;machs)?;
+    let power_on = on.run(&amp;machs)?;
+    assert!(!power_off.motor_on &amp;&amp; power_on.motor_on);
+
+    for (a, b) in power_off.points.iter().zip(&amp;power_on.points) {
+        println!(
+            "M {}: power-off {:.4} (base {:.4}), power-on {:.4} (annulus base {:.4})",
+            a.mach, a.drag.total, a.drag.base, b.drag.total, b.drag.base
+        );
+    }
+    Ok(())
+}</code></pre>
+<p>The exit pressure and total temperature are properties of your motor at the flight condition;
+the exit pressure usually changes with altitude when the nozzle is not ideally expanded. Run one
+analysis per condition.</p>
+<h2 id="in-the-app-the-cfd-tables-power-on-part"><a class="header" href="#in-the-app-the-cfd-tables-power-on-part">In the app: the CFD table’s power-on part</a></h2>
+<p><strong>Off by default.</strong> The solved jet raises the base drag (x2 at subsonic Mach numbers), the opposite sign to the exit-area
+correction the flight simulator applies by default, and it is not validated (see Accuracy below). It is an opt-in:
+set <code>BOWSHOCK_POWER_ON</code> (or build with <code>plan::POWER_ON</code>) and re-solve the table. Without it the table has no power-on nodes
+and the flight keeps the exit-area correction.</p>
+<p>With it, the app’s CFD table (Analyze, the 3D engine) also solves the jet of the stack’s motor, and the
+flight simulator flies it while the motor burns. The motor files carry a case diameter and a thrust
+curve and no nozzle, so the jet is derived (<code>analyze::cfd::plan::jet_of</code>): an air jet at exit Mach 2.5 and
+3000 K total temperature whose thrust is the motor’s average (impulse over burn time),</p>
+<pre><code class="language-text">F = p_e A_e (1 + gamma M_e^2) - p_sl A_e        (static thrust, p_sl = 101 325 Pa)
+A_e = F / (gamma M_e^2 p_sl)                    (the exit matched to sea level), kept between 0.5 and 0.8 of the case diameter
+p_e = (F / A_e + p_sl) / (1 + gamma M_e^2)      (at the kept area)
+</code></pre>
+<p>so it does not depend on the flight altitude (the solver puts it in the free stream’s units: the exit-to-ambient pressure
+ratio rises as the rocket climbs). At the Mach numbers 0.5, 0.9, 1.3 and 2.3 that the table has, the body alone (no fins:
+the axisymmetric wedge) is solved with the jet on and with it off on the table’s grid, and the ratios of friction,
+nose/aft pressure and base drag are stored with the table (<code>CfdTable::power_on</code>). The flight multiplies the table’s parts by
+the ratios, linear between the nodes and held beyond them, and no longer takes the motor’s exit area out of the base drag. A
+table without a power-on part for the motor it flies (solved before the motor changed) keeps that old correction and the
+Simulate screen says so. The fins’ drag is not scaled by the ratios (the finned sector with the jet differs from the body’s by
+at most 5 % in the base-drag ratio, DESIGN3D item 58).</p>
+<h2 id="limits-1"><a class="header" href="#limits-1">Limits</a></h2>
+<ul>
+<li>The jet is a cold-air model with a uniform exit state; real exhaust has a different gamma and
+molecular weight, and a nonuniform exit profile.</li>
+<li>One nozzle, centred on the axis, with <code>exit_diameter</code> at most 0.95 of the base diameter.</li>
+<li>The jet cannot be combined with <code>Wake::Sting</code>.</li>
+</ul>
+<h2 id="accuracy-2"><a class="header" href="#accuracy-2">Accuracy</a></h2>
+<p><strong>Not validated: the comparison with NASA TP-2005 fails.</strong> The test case is a strut-mounted
+ogive-cylinder (6.35 cm, base at 82.55 cm) with cold air jets through a 5.08 cm exit at
+Mach 1.65-2.50, exit pressures 8-13 times the free-stream pressure (full table in
+<a href="#motor-on-base-pressure-nasa-tp-2005-d2">Validation</a>):</p>
+<ul>
+<li>at <code>Resolution::Medium</code> all 11 points converge (<code>Stationary</code>), but the base pressure is
+0.59-1.05 p_inf where the data have 0.95-1.67 p_inf (errors 0.20-0.96 p_inf), and it falls with
+exit Mach where the data rise: the plume-induced separation that lifts the measured base
+pressure above p_inf is not reproduced.</li>
+</ul>
+<p>Use motor-on results only to see the trend of a modestly under-expanded jet, and check <code>quality</code>
+and the base Cp for plausibility.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="results"><a class="header" href="#results">Results</a></h1>
+<p><code>Analysis::run</code> returns a <code>Polar</code>. All drag coefficients are dimensionless and referenced to the
+area of the <a href="#reference-diameter-and-reference-area">reference diameter</a>.</p>
+<pre><code class="language-rust no_run">use bowshock_cfd::{AftSpec, Analysis, BodySpec, NoseShape, NoseSpec, Quality, Resolution};
+
+fn main() -&gt; Result&lt;(), bowshock_cfd::Error&gt; {
+    let spec = BodySpec {
+        nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+        aft: vec![AftSpec::Tube { length: 0.60 }],
+    };
+    let polar = Analysis::new(&amp;spec)?.resolution(Resolution::Coarse).run(&amp;[0.8, 1.2])?;
+    for p in &amp;polar.points {
+        if p.quality == Quality::Failed {
+            eprintln!("M {}: failed ({:?})", p.mach, p.detail.stop_reason);
+            continue;
+        }
+        println!("M {}: CD {:.4} ({:?}, {} iterations)", p.mach, p.drag.total, p.quality, p.detail.iterations);
+        for w in &amp;p.warnings {
+            println!("  warning: {w:?}");
+        }
+    }
+    Ok(())
+}</code></pre>
+<h2 id="polar"><a class="header" href="#polar">Polar</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>points</code></td><td><code>Vec&lt;PolarPoint&gt;</code></td><td>one per requested condition (a Mach number, or a <code>Condition</code> with an angle of attack), in the requested order</td></tr>
+<tr><td><code>backend</code></td><td><code>BackendUsed</code></td><td><code>Cpu</code> or <code>Gpu</code>: what ran the sweep</td></tr>
+<tr><td><code>fallback</code></td><td><code>Option&lt;String&gt;</code></td><td>why the GPU was not used under <code>Backend::Auto</code></td></tr>
+<tr><td><code>motor_on</code></td><td><code>bool</code></td><td>the analysis had a <a href="#motor-on-base-flow">motor</a></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="polarpoint"><a class="header" href="#polarpoint">PolarPoint</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>mach</code></td><td>Mach number</td></tr>
+<tr><td><code>alpha_deg</code></td><td>angle of attack [deg]; 0 for the drag solver’s points</td></tr>
+<tr><td><code>forces</code></td><td><code>Some(</code><a href="#forces"><code>Forces</code></a><code>)</code> at an angle of attack (the 3D Euler solver); <code>None</code> at zero incidence</td></tr>
+<tr><td><code>drag</code></td><td>the <a href="#drag"><code>Drag</code></a> coefficients</td></tr>
+<tr><td><code>detail</code></td><td>the <a href="#pointdetail"><code>PointDetail</code></a> solver summary</td></tr>
+<tr><td><code>quality</code></td><td><a href="#quality"><code>Quality</code></a> of the point</td></tr>
+<tr><td><code>warnings</code></td><td><a href="#warnings"><code>Warning</code></a>s: conditions that make the point less reliable than its quality suggests</td></tr>
+<tr><td><code>cd_uncertainty</code></td><td><code>Some(d)</code>, <code>d</code> the absolute difference of the total drag to the neighbouring grid level, with <code>estimate_uncertainty(true)</code>; else <code>None</code></td></tr>
+<tr><td><code>field</code></td><td><code>Some(</code><a href="#field"><code>Field</code></a><code>)</code>, the final flow field of a zero-incidence point, with <code>keep_fields(true)</code>; else <code>None</code></td></tr>
+<tr><td><code>field3</code></td><td><code>Some(Field3)</code>, the final flow field of a point at an angle of attack (3D, metres), with <code>keep_fields(true)</code>; else <code>None</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A point at an angle of attack has <code>drag.forebody_pressure</code> (the axial pressure force on the body and the fins) and NaN or <code>None</code> for
+the rest of <code>drag</code> (<code>base</code>, <code>total</code>, <code>friction</code>, <code>fins</code>); its <code>detail</code> has the iterations, the residual drop and the stop reason, the
+other numbers are NaN (<code>cd_nose</code>, <code>cd_base_solver</code>, <code>cp_base</code>, <code>y_plus_max</code>), 0 (<code>cd_friction</code>, <code>farfield_dp</code>) or empty (<code>cd_aft</code>, <code>wall</code>).</p>
+<h2 id="forces"><a class="header" href="#forces">Forces</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cn</code></td><td>normal force coefficient on the reference area</td></tr>
+<tr><td><code>cm</code></td><td>pitching moment about the nose tip on the reference area and diameter, <code>-cn x_cp / d</code> (nose-up positive)</td></tr>
+<tr><td><code>x_cp</code></td><td>centre of pressure of the normal force [m from the nose tip]; NaN when the normal force vanishes</td></tr>
+<tr><td><code>ca</code></td><td>axial force coefficient of the surface pressure (no friction, no base)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="drag"><a class="header" href="#drag">Drag</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>forebody_pressure</code></td><td>pressure drag of the nose and the aft sections</td></tr>
+<tr><td><code>friction</code></td><td>skin friction; <code>None</code> for Euler analyses</td></tr>
+<tr><td><code>base</code></td><td>base drag: from the solver for a viscous analysis with a base wake, otherwise a correlation. With a motor: the annulus around the nozzle exit only; thrust is not a drag term</td></tr>
+<tr><td><code>base_modelled</code></td><td><code>true</code> when <code>base</code> is the correlation (Euler analyses, and viscous analyses with <code>Wake::Sting</code>)</td></tr>
+<tr><td><code>fins</code></td><td><code>Some(FinDrag { friction, pressure })</code> when <a href="#fins-1">fins</a> were given</td></tr>
+<tr><td><code>total</code></td><td><code>forebody_pressure + friction + base + fins.friction + fins.pressure</code>; non-finite only for a <code>Failed</code> point</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="pointdetail"><a class="header" href="#pointdetail">PointDetail</a></h2>
+<p><code>PointDetail</code> is the solver summary of one point. Lengths are in metres and coefficients are
+referenced to the reference area, like <code>Drag</code>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>iterations</code></td><td>iterations run</td></tr>
+<tr><td><code>residual_drop_orders</code></td><td>orders of magnitude the residual dropped from its peak to the last iteration</td></tr>
+<tr><td><code>stop_reason</code></td><td>why the iteration stopped (<a href="#stopreason"><code>StopReason</code></a>)</td></tr>
+<tr><td><code>cd_nose</code></td><td>pressure drag of the nose</td></tr>
+<tr><td><code>cd_aft</code></td><td>pressure drag of each aft section, one entry per <code>AftSpec</code>, in order</td></tr>
+<tr><td><code>cd_friction</code></td><td>skin friction; 0 for the Euler equations</td></tr>
+<tr><td><code>cd_base_solver</code></td><td>base drag computed by the solver; NaN without a base wake</td></tr>
+<tr><td><code>cp_base</code></td><td>area-mean base pressure coefficient (the annulus with a motor); NaN without a base wake</td></tr>
+<tr><td><code>wall</code></td><td><code>Vec&lt;WallCp&gt;</code>: body-surface faces in axial order (not the sting extension)</td></tr>
+<tr><td><code>y_plus_max</code></td><td>largest <code>y+</code> of the first wall cell; NaN for the Euler equations</td></tr>
+<tr><td><code>farfield_dp</code></td><td>largest relative pressure deviation from the free stream at the outer boundaries</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>Drag::forebody_pressure</code> equals <code>cd_nose + sum(cd_aft)</code>.</p>
+<h3 id="wallcp"><a class="header" href="#wallcp">WallCp</a></h3>
+<p><code>WallCp { x, r, cp }</code>: axial position <code>x</code> [m] (from the nose tip), radius <code>r</code> [m] and pressure
+coefficient <code>cp</code> (relative to the free-stream static pressure and dynamic pressure) of one face of the
+body surface. <code>x</code> and <code>r</code> are at the face centre. Use it to plot the surface pressure.</p>
+<h2 id="quality"><a class="header" href="#quality">Quality</a></h2>
+<p>Derived from how the iteration stopped:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>Quality</code></th><th>Meaning</th><th>What to do</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Converged</code></td><td>the residual dropped by the requested number of orders</td><td>use it</td></tr>
+<tr><td><code>Stationary</code></td><td>the residual did not drop enough but the monitored quantity (drag or base pressure) is stationary, or (viscous) the drag oscillates in a bounded cycle with a stationary mean and the point is taken at the mean</td><td>usable; typical at transonic Mach where residuals stall 3 to 4 orders down, and for subsonic viscous points (see <code>Warning::OscillatingDrag</code>)</td></tr>
+<tr><td><code>Stalled</code></td><td>the iteration cap was reached without any stop criterion</td><td>do not trust it; raise <code>max_iterations</code>, use <code>Resolution::Coarse</code> to check, or check for a <code>Warning::UnsteadyWake</code></td></tr>
+<tr><td><code>Failed</code></td><td>non-finite or non-physical state (negative density or pressure), or non-finite drag</td><td>discard; try another resolution, or a Mach number nearby</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="warnings"><a class="header" href="#warnings">Warnings</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>Warning</code></th><th>Raised when</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>SharpCornerTransonic</code></td><td>Mach in [0.7, 1.05) and a convex profile corner sharper than 2 deg</td><td>the shoulder suction peak grows with grid refinement, so the drag is grid-sensitive; check with <code>estimate_uncertainty</code></td></tr>
+<tr><td><code>UnsteadyWake { cp_base_range }</code></td><td>base wake, residual did not drop (<code>stop_reason != ResidualDrop</code>), and the base Cp varies by at least 1e-3 over the monitor window</td><td>the wake is unsteady; the steady solution is only a time average</td></tr>
+<tr><td><code>FarFieldDisturbed { dp }</code></td><td>outer-boundary pressure deviates from free stream by more than 2 %</td><td>the domain may be too small for this body/Mach</td></tr>
+<tr><td><code>WallResolution { y_plus_max }</code></td><td><code>y+</code> of the first cell above 5</td><td>the wall-resolved boundary layer is not resolved; friction is suspect</td></tr>
+<tr><td><code>OscillatingDrag { cd_range }</code></td><td>a viscous point stopped by <code>MeanStationary</code></td><td>the total drag oscillated by <code>cd_range</code> (reference area) over the last 12000 iterations; the reported state is the one where the drag crossed the cycle mean (the steady RANS solution does not exist; treat <code>cd_range</code> as the band of the result)</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="stopreason"><a class="header" href="#stopreason">StopReason</a></h2>
+<p><code>PointDetail::stop_reason</code>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>StopReason</code></th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>ResidualDrop</code></td><td>the residual dropped by the requested number of orders</td></tr>
+<tr><td><code>CdStationary</code></td><td>the forebody or total drag is stationary over the monitor window</td></tr>
+<tr><td><code>BasePressureStationary</code></td><td>the base pressure is stationary over the monitor window</td></tr>
+<tr><td><code>MeanStationary</code></td><td>viscous runs: the total drag oscillates in a bounded limit cycle (peak-to-peak at most 5 % of the mean) whose mean over two consecutive 6000-iteration windows agrees to 0.2 %; the run stops where the drag crosses that mean</td></tr>
+<tr><td><code>ResidualPlateau</code></td><td>the residual stopped decreasing</td></tr>
+<tr><td><code>MaxIterations</code></td><td>the iteration cap was reached</td></tr>
+<tr><td><code>NonFinite</code></td><td>the state became non-finite or non-physical</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="field"><a class="header" href="#field">Field</a></h2>
+<p><code>Field</code> is the flow the solver left at the end of a point: the grid, which cells are blocked, and the primitive state in each
+cell. It is the state the reported drag was integrated from, on the grid of the requested resolution and wake treatment (with
+<code>estimate_uncertainty(true)</code> the point is also solved one grid level away; that field is not kept). It is off unless asked for
+(<code>keep_fields(true)</code>): on the 1.1 m example body a field is about 0.5 MB on the coarse viscous grid and 1.1 MB on the medium one.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>mach</code>, <code>iteration</code>, <code>wake</code></td><td>the free-stream Mach number, the iterations done, the grid (<code>Wake::Sting</code> or <code>Wake::Base</code>)</td></tr>
+<tr><td><code>ni</code>, <code>nj</code></td><td>cells along <code>i</code> (downstream) and <code>j</code> (away from the axis)</td></tr>
+<tr><td><code>x</code>, <code>r</code></td><td>node coordinates in metres, <code>(ni + 1) * (nj + 1)</code> each, node <code>(i, j)</code> at <code>j * (ni + 1) + i</code>; <code>x</code> runs from the nose tip, <code>r</code> from the axis</td></tr>
+<tr><td><code>solid</code></td><td>per cell, <code>ni * nj</code>, cell <code>(i, j)</code> at <code>j * ni + i</code>: blocked (inside the body or the sting), not part of the flow</td></tr>
+<tr><td><code>rho</code>, <code>u</code>, <code>v</code>, <code>p</code></td><td>per cell: density over the free-stream density, axial and radial velocity over the free-stream speed of sound, pressure over <code>rho_inf c_inf^2</code></td></tr>
+<tr><td><code>freestream</code></td><td><code>[rho, u, v, p]</code> of the free stream in the same units, <code>[1, Mach, 0, 1 / GAMMA]</code>, which is all that is needed to form coefficients</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>mach_numbers()</code>, <code>pressure_coefficients()</code> and <code>density_gradient()</code> derive the Mach number, the pressure coefficient and the
+magnitude of the density gradient per cell (NaN in blocked cells), <code>wall()</code> the pressure coefficient along the body surface by the
+rule the point’s own <code>detail.wall</code> uses, and <code>surface()</code> the lower edge of the flow, the body’s outline. <code>Analysis::on_field(every, f)</code> hands a snapshot of the run in flight to <code>f</code> every <code>every</code> iterations, see <a href="#progress-and-cancelling">Progress and cancelling</a>.</p>
+<h2 id="serde"><a class="header" href="#serde">serde</a></h2>
+<p>With the <code>serde</code> feature, the inputs (<code>BodySpec</code>, <code>NoseSpec</code>, <code>NoseShape</code>, <code>AftSpec</code>,
+<code>Atmosphere</code>, <code>FlightConditions</code>, <code>FinSpec</code>, <code>FinProfile</code>, <code>MotorSpec</code>) and the results (<code>Polar</code>,
+<code>PolarPoint</code>, <code>PointDetail</code>, <code>WallCp</code>, <code>Field</code>, <code>Field3</code>, <code>Condition</code>, <code>Forces</code>, <code>Drag</code>, <code>FinDrag</code>, <code>Quality</code>, <code>Warning</code>, <code>BackendUsed</code>,
+<code>StopReason</code>) implement <code>Serialize</code> and <code>Deserialize</code>.</p>
+<pre><code class="language-rust"><span class="boring">#[cfg(feature = "serde")]
+</span><span class="boring">fn main() -&gt; Result&lt;(), Box&lt;dyn std::error::Error&gt;&gt; {
+</span>use bowshock_cfd::{AftSpec, BodySpec, NoseShape, NoseSpec};
+
+let spec = BodySpec {
+    nose: NoseSpec { shape: NoseShape::TangentOgive, length: 0.30, diameter: 0.10 },
+    aft: vec![AftSpec::Tube { length: 0.60 }],
+};
+let json = serde_json::to_string(&amp;spec)?;
+let back: BodySpec = serde_json::from_str(&amp;json)?;
+assert_eq!(back, spec);
+<span class="boring">Ok(())
+</span><span class="boring">}
+</span><span class="boring">#[cfg(not(feature = "serde"))]
+</span><span class="boring">fn main() {}</span></code></pre>
+<p>JSON has no NaN: <code>serde_json</code> writes a NaN <code>f64</code> as <code>null</code>. The fields that are documented to
+hold NaN (<code>PointDetail::cd_base_solver</code>, <code>PointDetail::cp_base</code>, <code>PointDetail::y_plus_max</code> and a
+<code>Failed</code> point’s <code>Drag::total</code>) read <code>null</code> back as NaN, so a <code>Polar</code> round-trips through JSON.
+Other <code>f64</code> fields are not NaN-tolerant.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="validation-1"><a class="header" href="#validation-1">Validation</a></h1>
+<p>What has been compared with data and with analytical results, and how far. The numbers below are
+copied from the repository’s READMEs (<code>crates/bowshock-cfd examples/README.md</code>, <code>crates/bowshock-cfd/README.md</code>)
+as of this writing; they come from the validation programs in
+<code>bowshock-cfd examples</code> and the tests of the workspace. Where bowshock and the data differ, the table
+shows the difference.</p>
+<h2 id="flat-plate-and-body-friction-g1-g3"><a class="header" href="#flat-plate-and-body-friction-g1-g3">Flat plate and body friction (G1-G3)</a></h2>
+<p>Three checks of the viscous terms and the k-omega SST model (names G1-G3 as in <code>bowshock-cfd</code>’s
+tests):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Check</th><th>Case</th><th>Result</th></tr>
+</thead>
+<tbody>
+<tr><td>G1</td><td>laminar flat plate</td><td>skin friction +0.64 % (x = 0.5) and +1.63 % (x = 0.9) of Blasius (<code>crates/bowshock-cfd examples/README.md</code>, “Checks of the viscous terms”)</td></tr>
+<tr><td>G2</td><td>SST flat plate, Re_x = 4.8e6, first-cell y+ = 0.36</td><td>skin friction -4.25 % against the turbulent correlation <code>0.37 / log10(Re_x)^2.584</code> (<code>crates/bowshock-cfd examples/README.md</code>)</td></tr>
+<tr><td>G3</td><td>tangent ogive 0.30 x 0.10 m + 0.60 m tube, ISA sea level, Mach 0.5, Coarse</td><td>friction drag 0.0900, 0.964 of the flat-plate estimate over the wetted area; base Cp -0.123; total CD 0.213; y+ max 0.65; about 27 s on the CPU (<code>crates/bowshock-cfd examples/README.md</code>, “Known limits”)</td></tr>
+</tbody>
+</table>
+</div>
+<p>On the GPU, G3 gives total CD 0.21300 in f32 and in double-float (+0.001 % and -0.000 % against
+the CPU), <code>cd_friction</code> 0.09003, <code>cd_base</code> 0.12257, <code>cp_base</code> -0.1226, y+ max 0.648
+(<code>crates/bowshock-cfd/README.md</code>, “Viscous terms and the SST model”).</p>
+<p>G3 is a consistency check of friction against a flat-plate estimate, not a comparison with measured
+total drag. The Arcas comparison <a href="#arcas-sounding-rocket-d1">below</a> is.</p>
+<h2 id="fox-base-pressures"><a class="header" href="#fox-base-pressures">Fox base pressures</a></h2>
+<p>NASA TM X-2439 (Fox, 1971): sting-mounted nose-cylinder-boattail bodies, subsonic. From
+<code>crates/bowshock-cfd/README.md</code>, “Validation: NASA TM X-2439”, level 1, ogive (config 4):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>M</th><th>base Cp CFD (Euler)</th><th>data base Cp</th></tr>
+</thead>
+<tbody>
+<tr><td>0.404</td><td>+0.0564</td><td>+0.0691</td></tr>
+<tr><td>0.608</td><td>+0.0643</td><td>+0.0836</td></tr>
+<tr><td>0.831</td><td>+0.0859</td><td>+0.1317</td></tr>
+</tbody>
+</table>
+</div>
+<p>The Euler base Cp is below the data in all six configurations (by 0.0116 to 0.0458). The viscous
+analysis (RANS) is closer (<code>README.md</code>, “Known limits”; <code>cargo run --release -p bowshock-cfd --example subsonic -- --quick --validate --rans</code>): RANS base Cp +0.049 to +0.072
+against measured +0.069 to +0.132 (Euler: -0.037 to +0.066). The Reynolds numbers per Mach
+number in this comparison were interpolated from the range quoted in the report and not
+verified.</p>
+<p>The wall Cp over the forebody and cylinder agrees with the data to an RMS of 0.017 to 0.091 (ogive
+0.017 / 0.023 / 0.060 at M 0.404 / 0.608 / 0.831).</p>
+<p>With the RANS equations (<code>cargo run --release -p bowshock-cfd --example subsonic -- --quick --validate --rans</code>, quick grids)
+the base Cp of the six configurations is +0.049 to +0.072 against measured +0.069 to +0.132 (Euler:
+-0.037 to +0.066); the Reynolds numbers per Mach number are interpolated from the range quoted in the
+report (<code>crates/bowshock-cfd examples/README.md</code>, “Known limits”).</p>
+<h2 id="stoney-forebody"><a class="header" href="#stoney-forebody">Stoney forebody</a></h2>
+<p>Stoney, NACA RM L53K17 (1954), Fig. 5: nose pressure drag of fineness-3 noses at Mach 0.8 to
+1.25, free flight. The data were digitised from a poor scan (about +-0.01 in CD) and carry a tare
+uncertainty of about +-0.01; the Euler solver at level 1 reproduces the drag rise
+(<code>crates/bowshock-cfd/README.md</code>, “2. Nose pressure drag vs Mach number”). Von Karman nose:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>M</th><th>CD CFD (level 1)</th><th>Stoney</th><th>CFD - Stoney</th></tr>
+</thead>
+<tbody>
+<tr><td>0.95</td><td>0.0079</td><td>0.000</td><td>+0.008</td></tr>
+<tr><td>1.00</td><td>0.0445</td><td>0.030</td><td>+0.015</td></tr>
+<tr><td>1.05</td><td>0.0791</td><td>0.070</td><td>+0.009</td></tr>
+<tr><td>1.10</td><td>0.0857</td><td>0.075</td><td>+0.011</td></tr>
+<tr><td>1.20</td><td>0.0871</td><td>0.080</td><td>+0.007</td></tr>
+</tbody>
+</table>
+</div>
+<p>The CFD lies systematically 0.007 to 0.016 above the digitised data, at 1 to 1.5 sigma of the
+combined uncertainty. For the cone-cylinder (9.46 deg) the CD at Mach below 1.05 does not converge
+with the grid (sharp shoulder corner): M 1.0 gives 0.1215 / 0.1301 / 0.1351 at levels 0 / 1 / 2.
+That is the reason for <code>Warning::SharpCornerTransonic</code>. At supersonic Mach the cone nose converges
+to the Taylor-Maccoll value (M 1.2: -3.9 % / -2.0 % / -1.0 % at levels 0 / 1 / 2).</p>
+<h2 id="arcas-sounding-rocket-d1"><a class="header" href="#arcas-sounding-rocket-d1">Arcas sounding rocket (D1)</a></h2>
+<p>Half-scale Arcas sounding rocket, configuration 1 (l/d = 18.20): NASA TN D-4013 (J. C. Ferris,
+1967, Mach 0.60-1.20, Fig. 11) and TN D-4014 (C. D. Babb &amp; D. E. Fuller, 1967, Mach 1.50-2.96,
+Figs. 4-5). Data are figure readings (+/-0.005 on the flat parts, +/-0.02 at Mach 0.90-1.00,
++/-0.012 for D-4014). Compared quantity: axial force without the base (D-4013 <code>C_A,corr</code>; D-4014
+<code>C_A - C_A,c</code>, the sign of the chamber correction inferred), on the body cross-section; bowshock:
+<code>forebody_pressure + friction + fins</code>. Modelled body: tangent-ogive nose of the same length (the
+real nose is up to 7 % slimmer), cylinder, conical boattail; fins as double wedges with the mean
+thickness; no fin anchors, no sting. <code>Resolution::Medium</code>, viscous at the tunnel conditions
+(Re 9.8e6 / m, T0 322 K transonic; 9.84e6 / m, T0 339 K supersonic), GPU, 99 s for all 20 points.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>config</th><th>M</th><th>data</th><th>bowshock</th><th>delta</th><th>delta / data</th><th>gate</th></tr>
+</thead>
+<tbody>
+<tr><td>fins off</td><td>0.60</td><td>0.222</td><td>0.2334</td><td>+0.0114</td><td>+5.1 %</td><td>pass</td></tr>
+<tr><td>fins off</td><td>0.80</td><td>0.233</td><td>0.2380</td><td>+0.0050</td><td>+2.1 %</td><td>pass</td></tr>
+<tr><td>fins off</td><td>0.90</td><td>0.264</td><td>0.2607</td><td>-0.0033</td><td>-1.3 %</td><td>pass</td></tr>
+<tr><td>fins off</td><td>0.95</td><td>0.298</td><td>0.2793</td><td>-0.0187</td><td>-6.3 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>1.00</td><td>0.425</td><td>0.3874</td><td>-0.0376</td><td>-8.8 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>1.20</td><td>0.436</td><td>0.3751</td><td>-0.0609</td><td>-14.0 %</td><td><strong>fail</strong> (12 %)</td></tr>
+<tr><td>fins off</td><td>1.50</td><td>0.340</td><td>0.3262</td><td>-0.0138</td><td>-4.0 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>1.80</td><td>0.322</td><td>0.2906</td><td>-0.0314</td><td>-9.7 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>2.30</td><td>0.258</td><td>0.2478</td><td>-0.0102</td><td>-4.0 %</td><td>not gated</td></tr>
+<tr><td>fins off</td><td>2.96</td><td>0.210</td><td>0.2090</td><td>-0.0010</td><td>-0.5 %</td><td>not gated</td></tr>
+<tr><td>fins on</td><td>0.60</td><td>0.300</td><td>0.2911</td><td>-0.0089</td><td>-3.0 %</td><td>pass</td></tr>
+<tr><td>fins on</td><td>0.80</td><td>0.332</td><td>0.2941</td><td>-0.0379</td><td>-11.4 %</td><td>pass</td></tr>
+<tr><td>fins on</td><td>0.90</td><td>0.420</td><td>0.3157</td><td>-0.1043</td><td>-24.8 %</td><td><strong>fail</strong> (15 %)</td></tr>
+<tr><td>fins on</td><td>0.95</td><td>0.570</td><td>0.3338</td><td>-0.2362</td><td>-41.4 %</td><td>not gated</td></tr>
+<tr><td>fins on</td><td>1.00</td><td>0.691</td><td>0.5214</td><td>-0.1696</td><td>-24.5 %</td><td>not gated</td></tr>
+<tr><td>fins on</td><td>1.20</td><td>0.600</td><td>0.4960</td><td>-0.1040</td><td>-17.3 %</td><td><strong>fail</strong> (15 %)</td></tr>
+<tr><td>fins on</td><td>1.50</td><td>0.505</td><td>0.4168</td><td>-0.0882</td><td>-17.5 %</td><td><strong>fail</strong> (15 %)</td></tr>
+<tr><td>fins on</td><td>1.80</td><td>0.438</td><td>0.3681</td><td>-0.0699</td><td>-16.0 %</td><td><strong>fail</strong> (15 %)</td></tr>
+<tr><td>fins on</td><td>2.30</td><td>0.349</td><td>0.3121</td><td>-0.0369</td><td>-10.6 %</td><td>pass</td></tr>
+<tr><td>fins on</td><td>2.96</td><td>0.273</td><td>0.2619</td><td>-0.0111</td><td>-4.1 %</td><td>pass</td></tr>
+</tbody>
+</table>
+</div>
+<p>Gates: fins off <code>|delta| &lt;= max(0.12 data, 0.03)</code> at M 0.60, 0.80, 0.90, 1.20; fins on
+<code>|delta| &lt;= 0.15 data</code> at those and the four D-4014 Mach numbers. Every point ended <code>Stationary</code>.
+<strong>5 of 16 gated points fail.</strong> The fins-off body alone is within 5.1 % at M 0.6-0.9, 1.5, 2.3 and
+2.96 (-9.7 % at M 1.8), but 14 % low at M 1.2 (<code>Resolution::Fine</code> gives 0.3765, -13.6 %: not a grid effect; the
+report attributes part of the short model’s higher axial force at M 1.0-1.2 to fin anchors that
+were not flush). With fins the totals are low because the empirical fin drag is low (see
+<a href="#accuracy-1">Fins</a>). The test is <code>crates/bowshock-cfd/tests/validation.rs::arcas_axial_force</code>
+(<code>cargo test --release -p bowshock-cfd --test validation arcas -- --ignored --nocapture</code>); it fails
+on these gates.</p>
+<h2 id="motor-on-base-pressure-nasa-tp-2005-d2"><a class="header" href="#motor-on-base-pressure-nasa-tp-2005-d2">Motor-on base pressure, NASA TP-2005 (D2)</a></h2>
+<p>NASA TP-2005 (1982): strut-mounted ogive-cylinder, D = 6.35 cm, base at 82.55 cm (13 D, flat base),
+cold air jets through a 5.08 cm exit; free stream Re 6.56e6 / m, T0 325 K; jet total temperature
+305 K. The nose length is not given (fineness 3 assumed). Data: measured base pressure
+<code>pb / p_inf = (pt_j / p_inf) / (pt_j / pb)</code> from Table II. bowshock: <code>MotorSpec</code> with the exit Mach
+and the exit pressure from <code>pt_j / p_inf</code> (isentropic), <code>pb / p_inf = 1 + 0.7 M^2 cp_base</code>.
+Gates: <code>|delta| &lt;= 0.15</code> and not <code>Failed</code> at every point; pb rises from Me 1.69 to Me 1.97.</p>
+<p><code>Resolution::Medium</code>, GPU, 178 s for the 11 points; every point ends <code>Stationary</code> (an earlier run with the
+viscous CFL limit of 50 diverged at 8 of 11 points; the limit is now 20 above Mach 1):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>M_inf</th><th>Me</th><th>data pb/p_inf</th><th>bowshock</th><th>delta</th><th>stop</th></tr>
+</thead>
+<tbody>
+<tr><td>1.65</td><td>1.69</td><td>1.562</td><td>1.053</td><td>-0.509</td><td>mean stationary, 14000 it</td></tr>
+<tr><td>1.65</td><td>1.97</td><td>1.625</td><td>0.974</td><td>-0.651</td><td>mean stationary, 14250 it</td></tr>
+<tr><td>1.65</td><td>2.33</td><td>1.665</td><td>0.838</td><td>-0.827</td><td>mean stationary, 14150 it</td></tr>
+<tr><td>1.65</td><td>2.53</td><td>1.664</td><td>0.781</td><td>-0.884</td><td>mean stationary, 14000 it</td></tr>
+<tr><td>2.00</td><td>1.69</td><td>1.342</td><td>0.912</td><td>-0.429</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.00</td><td>1.97</td><td>1.531</td><td>0.825</td><td>-0.706</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.00</td><td>2.33</td><td>1.642</td><td>0.720</td><td>-0.922</td><td>mean stationary, 14000 it</td></tr>
+<tr><td>2.00</td><td>2.53</td><td>1.641</td><td>0.680</td><td>-0.961</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.50</td><td>1.69</td><td>0.952</td><td>0.748</td><td>-0.204</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.50</td><td>1.97</td><td>1.130</td><td>0.684</td><td>-0.446</td><td>CD stationary, 4000 it</td></tr>
+<tr><td>2.50</td><td>2.53</td><td>1.335</td><td>0.588</td><td>-0.748</td><td>CD stationary, 4000 it</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Every gate fails.</strong> The measured base pressures above p_inf come from plume-induced separation
+of the afterbody boundary layer ahead of the strongly under-expanded plumes; the model’s base
+pressure stays near or below p_inf and falls with exit Mach where the data rise. Open issue:
+<code>crates/bowshock-cfd/ISSUES.md</code> row 13. The test is <code>crates/bowshock-cfd/tests/validation.rs::tp2005_base_pressure_with_jet</code>.</p>
+<p>The Arcas table above was re-run with the same change: every value is unchanged to the printed digits
+(largest change 0.0001).</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="performance"><a class="header" href="#performance">Performance</a></h1>
+<h2 id="gpu-or-cpu"><a class="header" href="#gpu-or-cpu">GPU or CPU</a></h2>
+<p>The GPU solver is written in plain Luma array ops and runs the same scheme as the f64 CPU solver
+(f32 or double-float arithmetic on the GPU). Measured per iteration on an RTX 3090 against the
+f64 CPU solver on 32 rayon threads (<code>crates/bowshock-cfd/README.md</code>, “Speed”; microseconds per iteration,
+15 deg cone at Mach 2, 2000 iterations from the free stream, best of 3):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>grid</th><th>CPU f64</th><th>GPU f32</th><th>GPU double-float</th></tr>
+</thead>
+<tbody>
+<tr><td>100x50</td><td>602</td><td>33.2</td><td>190.6</td></tr>
+<tr><td>200x100</td><td>1304</td><td>44.7</td><td>260.2</td></tr>
+</tbody>
+</table>
+</div>
+<p>Viscous implicit step on the G3 body (<code>crates/bowshock-cfd/README.md</code>, “Viscous terms and the SST
+model”; SST, Mach 0.5, flat base and wake, microseconds per iteration, replay):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>level</th><th>grid</th><th>CPU f64</th><th>GPU f32</th><th>GPU double-float</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>156x122</td><td>6724</td><td>319</td><td>447</td></tr>
+<tr><td>1</td><td>312x122</td><td>12454</td><td>487</td><td>645</td></tr>
+</tbody>
+</table>
+</div>
+<p>That is 21 to 26 times faster per iteration than the CPU in f32 (the CPU column moves by a factor
+of 2 between runs on a shared machine). Over the Fox TM X-2439 sweep (16 inviscid runs, level 1) the
+whole sweep took 1555.7 s on the CPU and 60.13 s on the GPU, 25.9 times faster, and 12.2 to 29.2
+times per run (<code>crates/bowshock-cfd/README.md</code>, “Timing”). Double-float costs 1.2 to 1.4 times the f32 time
+in the viscous step.</p>
+<p>The first call of a sweep also compiles and traces the GPU kernels: about 1 s for the default
+inviscid staging on the cone case, and longer for viscous cases (<code>crates/bowshock-cfd/README.md</code>, “Speed”,
+“First call”).</p>
+<h2 id="resolution-1"><a class="header" href="#resolution-1">Resolution</a></h2>
+<p>Each <code>Resolution</code> level roughly doubles the grid along the body (156x122 at level 0, 312x122 at
+level 1 on the G3 body), so the per-iteration cost grows by 1.5 times (GPU f32) to 1.9 times (CPU)
+per level on that body, and finer grids also need more iterations to converge. Use <code>Coarse</code>
+for exploring, <code>Medium</code> for results and <code>Fine</code> for confirmation; see
+<code>Analysis::estimate_uncertainty</code> for a grid-sensitivity number.</p>
+<p>The sweep is sequential over Mach numbers (cold starts by default, see
+<a href="#warm-start">warm start</a>): cost is proportional to the number of points.</p>
+<h2 id="timed-realistic-sweep"><a class="header" href="#timed-realistic-sweep">Timed realistic sweep</a></h2>
+<p><code>cargo run --release -p bowshock-cfd --example sweep_timing</code>: the body of the examples (tangent-ogive nose
+0.30 x 0.10 m, 0.60 m tube, 0.10 m boattail to 0.08 m) with four rounded fins, viscous at ISA 0 m,
+<code>Resolution::Medium</code>, <code>Backend::Auto</code> (here: GPU, RTX 3090, double-float), every Mach number run on
+its own (cold start, including the kernel build of each run):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>M</th><th>seconds</th><th>quality</th><th>CD total</th></tr>
+</thead>
+<tbody>
+<tr><td>0.3</td><td>14.4</td><td>Stationary</td><td>0.20570</td></tr>
+<tr><td>0.4</td><td>17.7</td><td>Stationary</td><td>0.20129</td></tr>
+<tr><td>0.5</td><td>18.9</td><td>Stationary</td><td>0.19953</td></tr>
+<tr><td>0.6</td><td>15.5</td><td>Stationary</td><td>0.20175</td></tr>
+<tr><td>0.7</td><td>6.5</td><td>Stationary</td><td>0.20877</td></tr>
+<tr><td>0.8</td><td>4.0</td><td>Stationary</td><td>0.22362</td></tr>
+<tr><td>0.9</td><td>4.9</td><td>Stationary</td><td>0.26712</td></tr>
+<tr><td>1.0</td><td>7.7</td><td>Stationary</td><td>0.38851</td></tr>
+<tr><td>1.1</td><td>4.3</td><td>Stationary</td><td>0.43594</td></tr>
+<tr><td>1.2</td><td>4.3</td><td>Stationary</td><td>0.43921</td></tr>
+<tr><td>1.3</td><td>4.3</td><td>Stationary</td><td>0.43607</td></tr>
+<tr><td>1.4</td><td>6.4</td><td>Stationary</td><td>0.43138</td></tr>
+<tr><td>1.5</td><td>4.5</td><td>Stationary</td><td>0.42572</td></tr>
+<tr><td>1.6</td><td>4.4</td><td>Stationary</td><td>0.42006</td></tr>
+<tr><td>1.7</td><td>4.4</td><td>Stationary</td><td>0.41451</td></tr>
+<tr><td>1.8</td><td>4.4</td><td>Stationary</td><td>0.40898</td></tr>
+<tr><td>1.9</td><td>4.4</td><td>Stationary</td><td>0.40324</td></tr>
+<tr><td>2.0</td><td>3.9</td><td>Stationary</td><td>0.39705</td></tr>
+<tr><td>2.1</td><td>6.1</td><td>Stationary</td><td>0.39067</td></tr>
+<tr><td>2.2</td><td>4.1</td><td>Stationary</td><td>0.38351</td></tr>
+<tr><td>2.3</td><td>4.1</td><td>Stationary</td><td>0.37714</td></tr>
+<tr><td>2.4</td><td>14.4</td><td>Stationary</td><td>0.37121</td></tr>
+<tr><td>2.5</td><td>14.4</td><td>Stationary</td><td>0.36535</td></tr>
+</tbody>
+</table>
+</div>
+<p>Total 177.9 s for 23 points (7.7 s per point on average). Points that stop by <code>CdStationary</code> take
+about 4000 iterations (4-8 s); points whose drag settles into a limit cycle (subsonic, and here
+M 2.4-2.5) stop by <code>MeanStationary</code> after at least 14000 iterations (14-19 s). Before the
+mean-stationary rule the subsonic points ran to the 160000-iteration cap: 142-154 s each.</p>
+<p><code>Analysis::drag_tolerance(rel)</code> (viscous only, off by default) replaces the default drag rule with a relative one: a point
+stops once its total drag varies by less than <code>rel</code> over the last 500 iterations, after the residual has dropped 2 orders.
+On the example rocket of the app (coarse grid, 10 points) <code>0.002</code> ended within 0.4 % of a 12000-iteration solution with
+about 2.8 times fewer iterations (29000 against 82000 in all); a drag that oscillates by about 1 % stops within 0.5 % of
+the mean of the cycle.</p>
+<p>The same set-up on the CPU (<code>-- --cpu</code>, <code>Backend::Cpu</code>, 32 threads):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>M</th><th>CPU seconds</th><th>GPU seconds</th><th>CPU / GPU</th><th>CD CPU</th><th>CD GPU</th></tr>
+</thead>
+<tbody>
+<tr><td>0.5</td><td>213.4</td><td>18.9</td><td>11.3</td><td>0.19953</td><td>0.19953</td></tr>
+<tr><td>1.0</td><td>116.3</td><td>7.7</td><td>15.1</td><td>0.38851</td><td>0.38851</td></tr>
+<tr><td>2.0</td><td>60.4</td><td>3.9</td><td>15.5</td><td>0.39706</td><td>0.39705</td></tr>
+</tbody>
+</table>
+</div>
+<p>The GPU runner applies the CPU stop rules to the same residual and drag history, and the totals agree
+within 1e-5.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="faq-and-troubleshooting"><a class="header" href="#faq-and-troubleshooting">FAQ and troubleshooting</a></h1>
+<h2 id="the-program-hangs-or-crashes-when-it-exits"><a class="header" href="#the-program-hangs-or-crashes-when-it-exits">The program hangs or crashes when it exits</a></h2>
+<p>On NVIDIA’s Linux driver (seen on 615.71.09) a process that used the GPU can hang at exit (100 %
+CPU in <code>libnvidia-gpucomp</code>) or abort with <code>free(): chunks in smallbin corrupted</code>, while the
+driver’s shader compiler thread is still running at <code>exit()</code>. It is intermittent (1 in 3 runs of one
+benchmark) and a driver bug, not a bowshock or Luma bug (<code>crates/bowshock-cfd/ISSUES.md</code>, row 1). It can
+hit a program that calls <code>Analysis::run</code> on the GPU. The results are already printed by then. If it
+bites you, update the driver, or run on <code>Backend::Cpu</code>.</p>
+<h2 id="polarbackend-is-cpu-but-i-have-a-gpu"><a class="header" href="#polarbackend-is-cpu-but-i-have-a-gpu"><code>Polar::backend</code> is <code>Cpu</code> but I have a GPU</a></h2>
+<p>Under <code>Backend::Auto</code> the reason is in <code>Polar::fallback</code>:</p>
+<ul>
+<li>No Vulkan driver, or a driver that fails to open a device: install your GPU vendor’s Vulkan driver.</li>
+<li>A <strong>software Vulkan device</strong> (Mesa llvmpipe, lavapipe) is deliberately treated as no GPU, so the
+analysis runs on the CPU solver instead.</li>
+<li>The GPU run failed or the GPU solver panicked: the message says which; the CPU re-ran the
+sweep.</li>
+</ul>
+<p><code>Backend::Gpu</code> turns every one of these into an <code>Err</code>. Builds without the <code>gpu</code> feature only
+have the CPU.</p>
+<h2 id="how-long-does-a-run-take"><a class="header" href="#how-long-does-a-run-take">How long does a run take?</a></h2>
+<p>A robustness matrix of inviscid <code>Coarse</code> sweeps (3 bodies, 10 Mach numbers, GPU) took about 20 s
+in total (<code>crates/bowshock-cfd examples/README.md</code>). A viscous (RANS) point at <code>Medium</code> with fins takes 4 to
+19 s on an RTX 3090 and 60 to 213 s on the CPU; a 23-point sweep from Mach 0.3 to 2.5 took 178 s on
+the GPU (the table in <a href="#performance">Performance</a>). Each Mach number is a separate solve, so the cost is proportional
+to the number of points. To iterate on a design: <code>Coarse</code>, a few Mach numbers, <code>max_iterations</code>
+as a cap; confirm at <code>Medium</code>. <code>Analysis::run</code> has no progress callback; split a long sweep
+into several <code>run</code> calls (one per Mach number) to show progress and to keep partial results.
+Subsonic viscous points whose drag oscillates stop at the mean of the cycle after at least 14000
+iterations (<code>StopReason::MeanStationary</code>, <a href="#stopreason">Results</a>).</p>
+<h2 id="what-does-qualitystalled-mean"><a class="header" href="#what-does-qualitystalled-mean">What does <code>Quality::Stalled</code> mean?</a></h2>
+<p>The solver reached its iteration cap without the residual dropping enough and without the
+drag (or base pressure) becoming stationary. The number in <code>drag.total</code> is the last iterate, not a
+converged value. Check <code>detail.stop_reason</code> (<code>MaxIterations</code>), <code>detail.residual_drop_orders</code> and
+<code>Warning::UnsteadyWake</code> (an unsteady base wake does not converge to a steady state). Remedies:
+raise <code>max_iterations</code> if you lowered it, try the neighbouring <code>Resolution</code>, or treat the point as
+unreliable. A cap set with <code>max_iterations</code> for a smoke test produces <code>Stalled</code> points by design.
+See <a href="#quality">Results</a>.</p>
+<h2 id="a-mach-number-near-1-gives-a-wiggly-curve"><a class="header" href="#a-mach-number-near-1-gives-a-wiggly-curve">A Mach number near 1 gives a wiggly curve</a></h2>
+<p>Transonic drag changes quickly with Mach number, and with a sharp shoulder corner it also depends
+on the grid (<a href="#warnings"><code>Warning::SharpCornerTransonic</code></a>). Use a finer Mach spacing near
+the drag rise (for example every 0.02 to 0.05), and compare two resolutions with
+<code>estimate_uncertainty(true)</code>. Residuals at transonic Mach numbers stall 3 to 4 orders down; those
+points end <code>Stationary</code> when the drag is steady.</p>
+<h2 id="invalidinput-for-my-body"><a class="header" href="#invalidinput-for-my-body"><code>InvalidInput</code> for my body</a></h2>
+<p>The message starts with the field that failed (<code>nose.length</code>, <code>aft[1].aft_diameter</code>,
+<code>fins.count</code>, <code>motor.exit_diameter</code>). See <a href="#validation-rules">The body</a>,
+<a href="#validation">Fins</a> and <a href="#motorspec">Motor-on base flow</a> for the rules.</p>
+<h2 id="can-i-get-lift-angle-of-attack-or-3-d-effects"><a class="header" href="#can-i-get-lift-angle-of-attack-or-3-d-effects">Can I get lift, angle of attack or 3-D effects?</a></h2>
+<p>Not from the zero-lift <code>run(&amp;[..])</code> sweeps, which are axisymmetric. For an angle of attack use <code>Condition::new(mach, alpha_deg)</code>,
+which runs the 3D Euler solver (normal force and centre of pressure, no drag; see <a href="#results">Results</a>). The 3D solver can
+resolve fins as solid boxes in the grid (see the “3D Euler solver” part of <code>crates/bowshock-cfd/README.md</code>); the Bowshock app’s
+Analyze screen drives it through the experimental <strong>CFD table</strong> method. For the engineering models (Barrowman, extended, flights) use <code>bowshock-sim</code>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="theme/versions-415f1d1a.js"></script>
+
+        <script>
+        window.addEventListener('load', function() {
+            window.setTimeout(window.print, 100);
+        });
+        </script>
+
+
+    </div>
+    </body>
+</html>

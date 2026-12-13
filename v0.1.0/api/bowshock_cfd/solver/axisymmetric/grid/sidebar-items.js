@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["cone_grid","geometric_offsets","plate_grid"],"struct":["Block","ConeGridParams","Face","Grid","PlateGridParams"]};

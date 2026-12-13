@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["REL_CP_FLOOR"],"fn":["compare","postprocess","run_cpu","run_gpu"],"struct":["Compare","OgiveRun","Post"]};

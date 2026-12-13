@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["cd_band","cn_alpha_band","x_cp_band_cal"],"mod":["terms"],"struct":["Band","BodyFeatures"]};
