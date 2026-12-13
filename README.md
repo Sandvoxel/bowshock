@@ -51,6 +51,7 @@ Bug reports and pull requests are welcome.
 - Checks: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`; CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full set, including the feature builds and UI smoke drives.
 - Every change a user would notice gets a changelog fragment: `cargo xtask changelog new` (see [changelog.d/README.md](changelog.d/README.md)). Released changes are in [CHANGELOG.md](CHANGELOG.md).
 - The guide's screenshots are made by scripts: `cargo xtask docs-shots` regenerates them.
+- Markdown is not hard-wrapped: write each paragraph and list item on one line.
 - The architecture of the app is described in [crates/bowshock/src/ARCHITECTURE.md](crates/bowshock/src/ARCHITECTURE.md); the [roadmap](ROADMAP.md) lists what is next.
 
 | Crate | What it is |
