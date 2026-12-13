@@ -12,9 +12,11 @@ click "New configuration…"
 screenshot picker.png
 click #motor-search
 type "I284"
-click (351, 163)
+screenshot picker-search.png
+click (450, 160)
 screenshot picker-selected.png
 click "Use motor"
+expect "I284W-4"
 screenshot config-added.png
 
 # Undo and redo (top bar icon buttons) take the new configuration away and bring it back.

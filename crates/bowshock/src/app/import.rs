@@ -1,13 +1,13 @@
 //! File > Import assemblies…: copies assemblies out of another `.bowshock` (or a `.bowasm`) into this rocket or the library via a modal list.
-//! Each row says `already here`, `newer here` or `older here`; adding an older version over a newer one is refused.
+//! Each destination compares versions independently; an older version never replaces a newer one.
 
 use std::path::{Path, PathBuf};
 
 use bowshock_model::{AssemblyDef, Rocket};
 use iced::widget::{column, container, row, scrollable, text, Space};
-use iced::{Element, Fill, Task, Widget};
+use iced::{Element, Fill, Length, Task, Widget};
 
-use super::overlay::{ImportDialog, ImportRow};
+use super::overlay::{ImportDialog, ImportFeedback, ImportRow};
 use crate::app::{dialogs, library, Ctx, Message as AppMessage};
 use bowshock_build::build::parts_bin::shelf::detail;
 use bowshock_ui::theme::{self, MONO};
@@ -32,38 +32,88 @@ pub enum Message {
     Close,
 }
 
-/// How the file's copy of an assembly compares with the one this computer has (the newer of this rocket's and the library's).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Here {
-    /// The same version.
-    Already,
-    /// The copy here is newer: adding the file's over it is refused.
-    Newer,
-    /// The copy here is older: adding the file's updates it.
-    Older,
+#[derive(Debug, Clone, Copy)]
+enum Destination {
+    Rocket,
+    Library,
 }
 
-impl Here {
-    /// The words of the row's tag.
-    pub fn label(self) -> &'static str {
+impl Destination {
+    const ALL: [Self; 2] = [Self::Rocket, Self::Library];
+
+    fn title(self) -> &'static str {
         match self {
-            Here::Already => "already here",
-            Here::Newer => "newer here",
-            Here::Older => "older here",
+            Self::Rocket => "Rocket",
+            Self::Library => "Library",
         }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Rocket => "this rocket",
+            Self::Library => "your library",
+        }
+    }
+
+    fn unavailable(self, ctx: &Ctx) -> Option<&'static str> {
+        match self {
+            Self::Rocket if ctx.assembly_doc.is_some() => Some("An assembly cannot hold another assembly."),
+            Self::Library if !ctx.library.available() => Some("There is no library folder on this computer."),
+            _ => None,
+        }
+    }
+
+    fn status(self, ctx: &Ctx, row: &ImportRow) -> Status {
+        if self.completed(row) {
+            return Status::Imported;
+        }
+        let id = &row.def.identity;
+        let current = match self {
+            Self::Rocket => ctx.doc.rocket().assembly(id),
+            Self::Library => ctx.library.def(id),
+        };
+        match current.map(|d| d.version.cmp(&row.def.version)) {
+            None => Status::New,
+            Some(std::cmp::Ordering::Less) => Status::Update,
+            Some(std::cmp::Ordering::Equal) => Status::Same,
+            Some(std::cmp::Ordering::Greater) => Status::Newer,
+        }
+    }
+
+    fn completed(self, row: &ImportRow) -> bool {
+        match self {
+            Self::Rocket => row.to_rocket,
+            Self::Library => row.to_library,
+        }
+    }
+
+    fn complete(self, row: &mut ImportRow) {
+        match self {
+            Self::Rocket => row.to_rocket = true,
+            Self::Library => row.to_library = true,
+        }
+        row.checked = false;
     }
 }
 
-/// How `def` compares with the copy this computer has: `None` when it has none.
-pub fn here(ctx: &Ctx, def: &AssemblyDef) -> Option<Here> {
-    let rocket = ctx.doc.rocket().assembly(&def.identity).map(|d| d.version);
-    let library = ctx.library.def(&def.identity).map(|d| d.version);
-    let have = rocket.into_iter().chain(library).max()?;
-    Some(match have.cmp(&def.version) {
-        std::cmp::Ordering::Equal => Here::Already,
-        std::cmp::Ordering::Greater => Here::Newer,
-        std::cmp::Ordering::Less => Here::Older,
-    })
+enum Status {
+    New,
+    Update,
+    Same,
+    Newer,
+    Imported,
+}
+
+impl Status {
+    fn label(self) -> &'static str {
+        match self {
+            Self::New => "New",
+            Self::Update => "Update available",
+            Self::Same => "Already here",
+            Self::Newer => "Newer version here",
+            Self::Imported => "Imported",
+        }
+    }
 }
 
 /// The assemblies in the file at `path`: those of a rocket, or the one of an assembly file.
@@ -82,9 +132,16 @@ pub(super) fn open(ctx: &mut Ctx, path: &Path) {
         Ok(defs) if defs.is_empty() => ctx.notify(format!("{file} holds no assemblies")),
         Ok(defs) => {
             ctx.library.refresh();
-            // What is new, or newer than the copy here, is ticked to begin with; what is already here is not.
-            let rows = defs.into_iter().map(|def| ImportRow { checked: matches!(here(ctx, &def), None | Some(Here::Older)), def }).collect();
-            ctx.import = Some(ImportDialog { file, rows });
+            let rows = defs
+                .into_iter()
+                .map(|def| {
+                    let mut row = ImportRow { def, checked: false, to_rocket: false, to_library: false };
+                    row.checked =
+                        Destination::ALL.into_iter().any(|to| to.unavailable(ctx).is_none() && matches!(to.status(ctx, &row), Status::New | Status::Update));
+                    row
+                })
+                .collect();
+            ctx.import = Some(ImportDialog { file, rows, feedback: None });
         }
         Err(e) => ctx.notify(format!("Could not read {}: {e}", path.display())),
     }
@@ -108,130 +165,102 @@ pub(super) fn update(ctx: &mut Ctx, message: Message) -> Task<AppMessage> {
                 row.checked = on;
             }
         }
-        Message::AddToRocket => add_to_rocket(ctx),
-        Message::AddToLibrary => add_to_library(ctx),
+        Message::AddToRocket => add(ctx, Destination::Rocket),
+        Message::AddToLibrary => add(ctx, Destination::Library),
         Message::Close => ctx.import = None,
     }
     Task::none()
 }
 
-/// What carrying out the ticked rows did.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Default)]
 struct Outcome {
+    succeeded: Vec<usize>,
     added: usize,
     updated: usize,
-    /// Names of the ones that were already here at that version.
-    same: Vec<String>,
-    /// Names of the ones refused because the copy here is newer.
-    newer: Vec<String>,
-    /// Names and reasons of the ones the model or the disk refused.
-    failed: Vec<(String, String)>,
+    refusals: Vec<String>,
+}
+
+struct Work<'a> {
+    row: usize,
+    def: &'a AssemblyDef,
+    update: bool,
 }
 
 impl Outcome {
-    fn changed(&self) -> bool {
-        self.added + self.updated > 0
+    fn record(&mut self, work: Work<'_>, result: Result<(), impl std::fmt::Display>) {
+        match result {
+            Ok(()) => {
+                self.succeeded.push(work.row);
+                if work.update {
+                    self.updated += 1;
+                } else {
+                    self.added += 1;
+                }
+            }
+            Err(reason) => self.refusals.push(format!("{}: {reason}", work.def.name)),
+        }
     }
 
-    /// `Added 2 to this rocket · updated 1 · Booster: a newer version is already here, not replaced`.
     fn summary(&self, to: &str) -> String {
-        let mut parts: Vec<String> = Vec::new();
-        if self.added > 0 {
-            parts.push(format!("Added {} to {to}", self.added));
-        }
-        if self.updated > 0 {
-            parts.push(if self.added > 0 { format!("updated {}", self.updated) } else { format!("Updated {} in {to}", self.updated) });
-        }
-        if !self.same.is_empty() {
-            parts.push(format!("{} already here", self.same.join(", ")));
-        }
-        for name in &self.newer {
-            parts.push(format!("{name}: a newer version is already here, not replaced"));
-        }
-        for (name, why) in &self.failed {
-            parts.push(format!("{name}: {why}"));
-        }
-        if parts.is_empty() {
-            "Nothing was added".to_string()
+        let result = match (self.added, self.updated) {
+            (0, 0) => return format!("Nothing was imported to {to}"),
+            (0, n) => format!("Updated {n} in {to}"),
+            (n, 0) => format!("Added {n} to {to}"),
+            (n, m) => format!("Added {n} to {to} · updated {m}"),
+        };
+        if self.refusals.is_empty() {
+            result
         } else {
-            parts.join(" · ")
+            format!("{result} · {} not imported", self.refusals.len())
         }
     }
 }
 
-/// The ticked rows' definitions.
-fn chosen(ctx: &Ctx) -> Vec<AssemblyDef> {
-    ctx.import.as_ref().map(|d| d.rows.iter().filter(|r| r.checked).map(|r| r.def.clone()).collect()).unwrap_or_default()
-}
-
-/// `Add to this rocket`: each ticked assembly the rocket lacks is added to its shelf; one it has at an older version is updated (the
-/// rocket's own Update, instances re-made); one it has at the same or a newer version is left alone and said so. One undo step.
-pub(super) fn add_to_rocket(ctx: &mut Ctx) {
-    if ctx.assembly_doc.is_some() {
-        ctx.notify("An assembly cannot hold another assembly");
+fn add(ctx: &mut Ctx, to: Destination) {
+    if ctx.import.is_none() || to.unavailable(ctx).is_some() {
         return;
     }
-    let defs = chosen(ctx);
-    if defs.is_empty() {
-        ctx.notify("Tick the assemblies to add");
-        return;
+    if matches!(to, Destination::Library) {
+        ctx.library.refresh();
     }
-    let outcome = ctx.doc.edit("Import assemblies", |rocket| {
-        let mut out = Outcome::default();
-        for def in defs {
-            let name = def.name.clone();
-            match rocket.assembly(&def.identity).map(|d| d.version) {
-                None => match rocket.add_assembly(def) {
-                    Ok(()) => out.added += 1,
-                    Err(e) => out.failed.push((name, e.to_string())),
-                },
-                Some(have) if have == def.version => out.same.push(name),
-                Some(have) if have > def.version => out.newer.push(name),
-                Some(_) => match rocket.update_assembly(def) {
-                    Ok(_) => out.updated += 1,
-                    Err(e) => out.failed.push((name, e.to_string())),
-                },
+    let dialog = ctx.import.as_ref().unwrap();
+    let mut outcome = Outcome::default();
+    let mut work = Vec::new();
+    for (n, row) in dialog.rows.iter().enumerate().filter(|(_, r)| r.checked) {
+        match to.status(ctx, row) {
+            status @ (Status::New | Status::Update) => work.push(Work { row: n, def: &row.def, update: matches!(status, Status::Update) }),
+            Status::Same => outcome.refusals.push(format!("{}: this version is already in {}.", row.def.name, to.name())),
+            Status::Newer => outcome.refusals.push(format!("{}: a newer version is already in {}.", row.def.name, to.name())),
+            Status::Imported => {}
+        }
+    }
+    if !work.is_empty() {
+        match to {
+            Destination::Rocket => ctx.doc.edit("Import assemblies", |rocket| {
+                for item in work {
+                    let result = if item.update { rocket.update_assembly(item.def.clone()).map(|_| ()) } else { rocket.add_assembly(item.def.clone()) };
+                    outcome.record(item, result);
+                }
+            }),
+            Destination::Library => {
+                for item in work {
+                    let result = ctx.library.save(item.def).map(|_| ());
+                    outcome.record(item, result);
+                }
             }
         }
-        out
-    });
-    finish(ctx, &outcome, "this rocket");
-}
+    }
 
-/// `Add to my library`: each ticked assembly the library lacks, or has at an older version, is written to it; one it has at the same or
-/// a newer version is left alone and said so.
-pub(super) fn add_to_library(ctx: &mut Ctx) {
-    if !ctx.library.available() {
-        ctx.notify("There is no library folder on this computer");
-        return;
-    }
-    let defs = chosen(ctx);
-    if defs.is_empty() {
-        ctx.notify("Tick the assemblies to add");
-        return;
-    }
-    ctx.library.refresh();
-    let mut out = Outcome::default();
-    for def in defs {
-        let name = def.name.clone();
-        match ctx.library.def(&def.identity).map(|d| d.version) {
-            Some(have) if have == def.version => out.same.push(name),
-            Some(have) if have > def.version => out.newer.push(name),
-            have => match ctx.library.save(&def) {
-                Ok(_) if have.is_none() => out.added += 1,
-                Ok(_) => out.updated += 1,
-                Err(e) => out.failed.push((name, e)),
-            },
+    if !outcome.refusals.is_empty() {
+        let summary = outcome.summary(to.name());
+        let dialog = ctx.import.as_mut().unwrap();
+        for n in outcome.succeeded {
+            to.complete(&mut dialog.rows[n]);
         }
-    }
-    finish(ctx, &out, "your library");
-}
-
-/// Says what happened and closes the window if anything was added; a window whose rows were all refused stays, for another try.
-fn finish(ctx: &mut Ctx, outcome: &Outcome, to: &str) {
-    ctx.notify(outcome.summary(to));
-    if outcome.changed() {
+        dialog.feedback = Some(ImportFeedback { summary, refusals: outcome.refusals });
+    } else if !outcome.succeeded.is_empty() {
         ctx.import = None;
+        ctx.notify(outcome.summary(to.name()));
     }
 }
 
@@ -239,43 +268,61 @@ fn finish(ctx: &mut Ctx, outcome: &Outcome, to: &str) {
 pub(super) fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
     let dialog = ctx.import.as_ref()?;
     let nothing = || AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing);
-    let mut list = column![].spacing(SPACE_1);
-    for (n, row_) in dialog.rows.iter().enumerate() {
-        let name = checkbox(row_.def.name.as_str(), row_.checked, move |on| Message::Toggle(n, on)).map(AppMessage::Import);
-        let line = text(detail(row_.def.kind(), row_.def.fragment.ids().len())).font(MONO).size(TEXT_LABEL).style(theme::muted);
-        let mut cells: Vec<Element<'_, AppMessage>> = vec![container(name).width(Fill).clip(true).boxed(), line.boxed()];
-        if let Some(state) = here(ctx, &row_.def) {
-            cells.push(tag(state.label()));
+    let mut body = column![text(format!("In {}", dialog.file)).size(TEXT_BODY).style(theme::muted)].spacing(SPACE_2 + 2.0);
+    for to in Destination::ALL {
+        if let Some(reason) = to.unavailable(ctx) {
+            body = body.push(text(reason).size(TEXT_BODY).style(theme::colored(|t| t.err)).boxed());
         }
-        list = list.push(container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([SPACE_1 + 1.0, 0.0]).width(Fill));
     }
-    // The list is as tall as its rows (about 36 px each), up to six of them, then it scrolls; a gutter keeps the scrollbar off the tags.
-    let list_h = (dialog.rows.len() as f32 * 36.0).min(216.0);
-    let list = container(list).padding(iced::Padding { right: SPACE_2 + 4.0, ..iced::Padding::ZERO });
-    let body = column![text(format!("In {}", dialog.file)).size(TEXT_BODY).style(theme::muted), scrollable(list).height(list_h).style(theme::scroll),]
-        .spacing(SPACE_2 + 2.0);
-    let any = dialog.rows.iter().any(|r| r.checked);
-    let close: Element<'_, AppMessage> = button("Cancel", Weight::Ghost).key("Esc").on_press(AppMessage::Import(Message::Close)).into();
-    let library_button: Element<'_, AppMessage> = if !any {
-        button("Add to my library", Weight::Secondary).disabled("Tick an assembly first").into()
-    } else if !ctx.library.available() {
-        button("Add to my library", Weight::Secondary).disabled("There is no library folder on this computer").into()
-    } else {
-        button("Add to my library", Weight::Secondary).on_press(AppMessage::Import(Message::AddToLibrary)).into()
+    if let Some(feedback) = &dialog.feedback {
+        let refusals = column(feedback.refusals.iter().map(|line| text(line.as_str()).size(TEXT_BODY).style(theme::muted).boxed())).spacing(SPACE_1);
+        body = body.push(
+            column![text(feedback.summary.as_str()).size(TEXT_BODY).style(theme::colored(|t| t.err)), bounded_list(refusals.boxed(), 96.0),]
+                .spacing(SPACE_1)
+                .boxed(),
+        );
+    }
+
+    let list = column(dialog.rows.iter().enumerate().map(|(n, row_)| {
+        let name = checkbox(row_.def.name.as_str(), row_.checked, move |on| AppMessage::Import(Message::Toggle(n, on)));
+        let info = text(detail(row_.def.kind(), row_.def.fragment.ids().len())).font(MONO).size(TEXT_LABEL).style(theme::muted);
+        let header = row![container(name).width(Fill), info].spacing(SPACE_2).align_y(iced::Center);
+        let statuses = row(Destination::ALL
+            .into_iter()
+            .filter(|to| to.unavailable(ctx).is_none())
+            .map(|to| tag(format!("{}: {}", to.title(), to.status(ctx, row_).label()))))
+        .spacing(SPACE_2)
+        .wrap()
+        .vertical_spacing(SPACE_1);
+        column![header, statuses].spacing(SPACE_1).boxed()
+    }))
+    .spacing(SPACE_2 + 2.0);
+    let body = body.push(bounded_list(list.boxed(), 216.0));
+    let close: Element<'_, AppMessage> =
+        button(if dialog.feedback.is_some() { "Close" } else { "Cancel" }, Weight::Ghost).key("Esc").on_press(AppMessage::Import(Message::Close)).into();
+    let add_button = |to: Destination, label: &'static str, weight, message| -> Element<'_, AppMessage> {
+        let action = button(label, weight);
+        if let Some(reason) = to.unavailable(ctx) {
+            action.disabled(reason).into()
+        } else if !dialog.rows.iter().any(|r| r.checked && !to.completed(r)) {
+            action.disabled("Tick an assembly not yet imported to this destination").into()
+        } else {
+            action.on_press(AppMessage::Import(message)).into()
+        }
     };
-    let rocket_button: Element<'_, AppMessage> = if !any {
-        button("Add to this rocket", Weight::Primary).disabled("Tick an assembly first").into()
-    } else if ctx.assembly_doc.is_some() {
-        button("Add to this rocket", Weight::Primary).disabled("An assembly cannot hold another assembly").into()
-    } else {
-        button("Add to this rocket", Weight::Primary).on_press(AppMessage::Import(Message::AddToRocket)).into()
-    };
+    let library_button = add_button(Destination::Library, "Add to my library", Weight::Secondary, Message::AddToLibrary);
+    let rocket_button = add_button(Destination::Rocket, "Add to this rocket", Weight::Primary, Message::AddToRocket);
     let buttons = row![close, Space::new().width(Fill), library_button, rocket_button].spacing(SPACE_2).align_y(iced::Center);
     Some(bowshock_ui::widgets::modal::modal("Import assemblies", body.boxed(), buttons.boxed(), 560.0, nothing(), AppMessage::Import(Message::Close)))
 }
 
-/// A word in a 1 px `line-200` frame, in mono: how the assembly stands against the copy here.
-fn tag<'a>(word: &'static str) -> Element<'a, AppMessage> {
+fn bounded_list(content: Element<'_, AppMessage>, max: f32) -> Element<'_, AppMessage> {
+    let gutter = iced::Padding { right: SPACE_2 + 4.0, ..iced::Padding::ZERO };
+    scrollable(container(content).padding(gutter)).width(Fill).height(Length::Fit.max(max)).style(theme::scroll).boxed()
+}
+
+/// A word in a 1 px `line-200` frame, in mono: how the assembly stands at one destination.
+fn tag<'a>(word: String) -> Element<'a, AppMessage> {
     container(text(word).font(MONO).size(11.0).style(theme::muted))
         .padding([2.0, 6.0])
         .style(|t: &iced::Theme| container::Style { border: theme::frame(theme::tokens(t).line_200), ..container::Style::default() })

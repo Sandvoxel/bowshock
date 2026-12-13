@@ -16,6 +16,7 @@ pub mod info;
 pub mod issue_chip;
 pub mod marks;
 pub mod modal;
+pub mod modal_scope;
 pub mod pinch;
 pub mod plot;
 pub mod segmented;

@@ -11,6 +11,16 @@ fn first_start(name: &str, example: bool) -> (App, std::path::PathBuf) {
     (app, file)
 }
 
+fn click_at_minimum_size(app: &mut App, label: &str) {
+    let size = iced::Size::new(1120.0, 640.0);
+    let message = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.welcome.view(app.ctx()).unwrap());
+        ui.click(label).unwrap_or_else(|e| panic!("{label}: {e}"));
+        ui.into_messages().find(|message| !matches!(message, Welcome::Nothing)).unwrap()
+    };
+    let _ = app.update(Message::Welcome(message));
+}
+
 #[test]
 fn a_forced_welcome_shows_on_any_start() {
     let forced = env::Env { welcome: env::Welcome::Forced, ..env::Env::for_tests() };
@@ -23,7 +33,12 @@ fn the_welcome_shows_only_on_a_plain_first_start_and_escape_skips_it_for_good() 
     assert!(app.welcome.is_open());
     let _ = app.update(Message::New);
     assert!(app.welcome.is_open(), "the window behind it takes nothing");
-    let _ = app.update(Message::Cancel);
+    let captured = {
+        let size = iced::Size::new(1120.0, 640.0);
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.welcome.view(app.ctx()).unwrap());
+        ui.tap_key(keyboard::key::Named::Escape) == iced::event::Status::Captured
+    };
+    let _ = app.update(Message::Key(KeyPress { key: keyboard::key::Named::Escape.into(), modifiers: keyboard::Modifiers::empty(), captured }));
     assert!(!app.welcome.is_open());
     assert!(file.exists(), "skipping keeps the defaults, so the next start has a settings file");
     assert_eq!(settings::Settings::load(Some(&file)).units, UnitSystem::default());
@@ -55,12 +70,40 @@ fn the_welcome_s_choices_are_kept_and_apply_at_once() {
 fn the_welcome_takes_a_custom_unit_mix() {
     use bowshock_ui::units::Family;
     let (mut app, file) = first_start("custom-units", false);
-    let _ = app.update(Message::Welcome(Welcome::CustomUnits));
+    click_at_minimum_size(&mut app, "Custom");
     assert_eq!(app.ctx.units, UnitSystem::default(), "choosing Custom changes nothing until a unit is picked");
+    click_at_minimum_size(&mut app, "in");
+    click_at_minimum_size(&mut app, "kg");
     let mix = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg");
-    let _ = app.update(Message::Welcome(Welcome::Units(mix)));
-    let _ = app.update(Message::Welcome(Welcome::Start(Start::Blank)));
+    click_at_minimum_size(&mut app, "Blank rocket");
     assert_eq!(settings::Settings::load(Some(&file)).units, mix);
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn a_welcome_preset_collapses_custom_and_skip_stays_reachable() {
+    use bowshock_ui::units::Family;
+
+    let (mut app, file) = first_start("custom-to-preset", false);
+    let custom_visible = |app: &App| {
+        let size = iced::Size::new(1120.0, 640.0);
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.welcome.view(app.ctx()).unwrap());
+        ui.find(Family::Length.label()).ok().and_then(|text| text.visible_bounds()).is_some()
+    };
+    click_at_minimum_size(&mut app, "Custom");
+    click_at_minimum_size(&mut app, "in");
+    click_at_minimum_size(&mut app, "mm");
+    assert_eq!(app.ctx.units, UnitSystem::MM_G_S);
+    assert!(custom_visible(&app), "a quantity edit can match a preset without leaving the Custom view");
+    click_at_minimum_size(&mut app, "in · oz · s");
+    assert_eq!(app.ctx.units, UnitSystem::IN_OZ_S);
+    assert!(!custom_visible(&app), "an explicit preset selection closes the per-quantity choices");
+
+    click_at_minimum_size(&mut app, "Custom");
+    assert!(custom_visible(&app));
+    click_at_minimum_size(&mut app, "Skip");
+    assert!(!app.welcome.is_open());
+    assert_eq!(settings::Settings::load(Some(&file)).units, UnitSystem::IN_OZ_S);
     let _ = std::fs::remove_file(&file);
 }
 

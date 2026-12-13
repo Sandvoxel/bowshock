@@ -1,5 +1,4 @@
-//! The lower centre: the selected part's candidates as a table, its cards (cut and print notes, a bay's components), and the
-//! action bar for the hovered or picked product.
+//! The lower centre: the selected part's candidates or manufacture controls, and the explicit product action bar.
 
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_input, Space};
 use iced::{mouse, Background, Element, Fill, Length, Theme, Widget};
@@ -7,7 +6,7 @@ use iced::{mouse, Background, Element, Fill, Length, Theme, Widget};
 use bowshock_app_core::Ctx;
 use bowshock_model::{Joint, Pieces};
 use bowshock_ui::theme::{self, MONO};
-use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
@@ -19,7 +18,7 @@ use bowshock_ui::widgets::target;
 use bowshock_ui::widgets::tip;
 use bowshock_ui::widgets::unit_input::{unit_input, State as UnitState};
 
-use super::derive::{mass_delta, CandRow, Cell, Column, Derived, Detail, ListMode, Tone as RowTone, TreeRow, MAX_ROWS};
+use super::derive::{mass_delta, CandRow, Cell, Column, Derived, Detail, ListMode, Tone as RowTone, TreeRow};
 use super::tree::square;
 use super::{Band, Message, PrintEdit, PrintField, State};
 
@@ -34,15 +33,15 @@ const LINK_W: f32 = 24.0;
 /// Width of the picked row's accent edge.
 const EDGE_W: f32 = 2.0;
 /// Width of a stock card.
-const CARD_W: f32 = 460.0;
+const CARD_W: f32 = 560.0;
 /// Width of a card row's label.
 const CARD_LABEL_W: f32 = 120.0;
 /// Width of a component's source column.
 const COMPONENT_SOURCE_W: f32 = 150.0;
 /// Height of a component row.
 const COMPONENT_H: f32 = 40.0;
-/// Height of the action bar.
-pub const BAR_H: f32 = 52.0;
+const CANDIDATE_H: f32 = 38.0;
+const BAR_H: f32 = 66.0;
 
 /// The pane: toolbar and table, a stock card, or the empty state.
 pub fn pane<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Message> {
@@ -58,15 +57,19 @@ pub fn pane<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Element<'a, Mess
             } else {
                 parts.push(header(detail));
                 parts.push(rule());
-                parts.push(rows(state, detail));
+                parts.push(rows(state, ctx, detail));
             }
             column(parts).height(Fill).width(Fill).boxed()
         }
-        ListMode::OwnStock => own_stock_card(detail),
+        ListMode::OwnStock => scroll(own_stock_card(detail)),
         ListMode::Print => print_card(ctx, detail),
-        ListMode::Local => local_card(d, detail),
+        ListMode::Local => scroll(local_card(d, detail)),
         ListMode::Bay => components(d, detail),
     }
+}
+
+fn scroll<'a>(content: impl iced::advanced::Widget<Message, Theme, iced::Renderer> + 'a) -> Element<'a, Message> {
+    scrollable(content).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill).boxed()
 }
 
 /// What a bay's rod or bolt is: not in the catalog, asked for at a hardware store (or taken from the user's own stock); and what a
@@ -233,8 +236,7 @@ fn own_stock_card<'a>(detail: &Detail) -> Element<'a, Message> {
     card(
         "Manufacture \u{b7} Cut, from your own stock".to_string(),
         rows,
-        "Plywood and other wood sheet is not priced: it is cheap and easy to get. G10 and carbon plate are priced. Buy or Send out \
-         are in the head above.",
+        "Cut from your own sheet stock. Export a 1:1 outline for cutting by hand, on a machine or through a service. Choose Buy for a premade part.",
     )
 }
 
@@ -308,19 +310,14 @@ fn print_card<'a>(ctx: &'a Ctx, detail: &Detail) -> Element<'a, Message> {
         rows.push(optional("Print bed", "Split to the bed's height", o.bed, 0.2, PrintField::Bed));
     }
     let note = if detail.body.is_some() {
-        "Nothing to buy. Export writes this part as STL or 3MF, in millimetres, from its own dimensions: a two piece part is a file for the body and one for each shoulder."
+        "Export a model in millimetres to slice and print. A two-piece part exports the body and each shoulder as separate files."
     } else {
-        "Nothing to buy. Export writes this part alone as STL or 3MF, in millimetres, to slice and print: a fin set lays each fin flat on one bed."
+        "Export a model in millimetres to slice and print. For a fin set, each fin lies flat on the print bed."
     };
-    scrollable(card("Manufacture \u{b7} 3D print".to_string(), rows, note))
-        .direction(theme::thin_scrollbar())
-        .style(theme::scroll)
-        .width(Fill)
-        .height(Fill)
-        .boxed()
+    scroll(card("Manufacture \u{b7} 3D print".to_string(), rows, note))
 }
 
-/// The toolbar over the table: the count, the chute's target band, the search, the stock and store filters.
+/// Separate the descent target from the catalog filters so both remain readable.
 fn toolbar<'a>(state: &'a State, ctx: &'a Ctx, detail: &Detail) -> Element<'a, Message> {
     let exact = detail.total - detail.near;
     let mut count = match detail.mode {
@@ -333,26 +330,21 @@ fn toolbar<'a>(state: &'a State, ctx: &'a Ctx, detail: &Detail) -> Element<'a, M
     if detail.rows.len() < detail.total {
         count.push_str(&format!(" \u{b7} BEST {}", detail.rows.len()));
     }
-    let mut cells: Vec<Element<'a, Message>> = vec![ui::label(count)];
+    let search = text_input(if detail.mode == ListMode::Sheets { "Filter sheets" } else { "Filter products" }, &state.search)
+        .id("parts-product-filter")
+        .on_input(Message::Search)
+        .size(TEXT_BODY)
+        .padding([3.0, SPACE_2])
+        .style(theme::input);
+    let filters = row![ui::label(count), Space::new().width(Fill), container(search).width(180), checkbox("In stock only", state.in_stock, Message::InStock)]
+        .spacing(SPACE_3)
+        .align_y(iced::Center);
+    let mut tools = column![filters].spacing(SPACE_2);
     if let Some(target) = detail.target {
-        cells.push(target_fields(ctx, target.band, target.custom));
-        cells.push(tip::hover(icon(Mark::Info, Tone::Faint, 14.0), "Descent rates at sea-level density. ~ means the canopy's Cd is estimated from its shape."));
+        let info = tip::hover(icon(Mark::Info, Tone::Faint, 14.0), "Descent rates at sea-level density. ~ means the canopy's Cd is estimated from its shape.");
+        tools = tools.push(row![ui::label("DESCENT"), target_fields(ctx, target.band, target.custom), info].spacing(SPACE_2).align_y(iced::Center).boxed());
     }
-    cells.push(Space::new().width(Fill).boxed());
-    if detail.total > MAX_ROWS || !state.search.is_empty() {
-        cells.push(
-            text_input("Filter products", &state.search)
-                .on_input(Message::Search)
-                .size(TEXT_BODY)
-                .padding([3.0, SPACE_2])
-                .style(theme::input)
-                .width(160)
-                .boxed(),
-        );
-    }
-    cells.push(checkbox("In stock only", state.in_stock, Message::InStock));
-    cells.push(stores_button(state));
-    container(row(cells).spacing(SPACE_3).align_y(iced::Center)).padding([0.0, SPACE_3]).height(34).center_y(34).width(Fill).boxed()
+    container(tools).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
 }
 
 /// The material filter: a toggle per material the candidates are made of, with how many there are; any number can be on. Shown
@@ -391,11 +383,7 @@ pub fn stores_button<'a>(state: &'a State) -> Element<'a, Message> {
     let total = state.loaded.as_ref().map_or(0, |l| l.vendors.len());
     let shown = total - state.settings.excluded.iter().filter(|v| state.loaded.as_ref().is_some_and(|l| l.vendors.contains(v))).count();
     let label = if shown == total { "All stores".to_string() } else { format!("Stores {shown}/{total}") };
-    button(text(label).size(TEXT_BODY).wrapping(text::Wrapping::None))
-        .padding([SPACE_1, SPACE_2])
-        .style(|theme: &Theme, status| theme::ghost(theme, status))
-        .on_press(Message::OpenStores)
-        .boxed()
+    push(label, Weight::Secondary).small().tooltip("Manage stores, shipping and catalog").on_press(Message::OpenStores).into()
 }
 
 /// The two fields of a chute's target descent band.
@@ -407,6 +395,7 @@ fn target_fields<'a>(ctx: &'a Ctx, band: (f64, f64), custom: bool) -> Element<'a
         .into();
     let high: Element<'a, Message> = unit_input("to", band.1, Quantity::Velocity, &ctx.units)
         .label_width(18.0)
+        .id("parts-descent-high")
         .on_commit(|v| Message::Target(Band::High, v))
         .on_scrub(|v| Message::Target(Band::High, v))
         .into();
@@ -438,20 +427,20 @@ fn header<'a>(detail: &Detail) -> Element<'a, Message> {
 }
 
 /// The rows, exact matches first, then the near misses under their own rule.
-fn rows<'a>(state: &'a State, detail: &Detail) -> Element<'a, Message> {
+fn rows<'a>(state: &'a State, ctx: &Ctx, detail: &Detail) -> Element<'a, Message> {
     let mut out: Vec<Element<'a, Message>> = Vec::new();
     let mut near_ruled = false;
+    let picked = state.picked_row(ctx, detail).map(|r| r.id.as_str());
     for r in &detail.rows {
         if r.near && !near_ruled {
             near_ruled = true;
-            let note = text("Outside the fit tolerance: use one by updating the design to it").size(TEXT_LABEL).style(theme::faint);
+            let note = text("Needs a design update to fit").size(TEXT_LABEL).style(theme::faint);
             out.push(container(row![ui::label("CLOSE, NOT EXACT"), note].spacing(SPACE_3).align_y(iced::Center)).padding([SPACE_2, SPACE_3]).boxed());
         }
-        let picked = state.picked.as_deref() == Some(r.id.as_str());
         let chosen = detail.chosen.as_deref() == Some(r.id.as_str());
-        out.push(cand_row(r, &detail.columns, picked, chosen));
+        out.push(cand_row(r, &detail.columns, picked == Some(r.id.as_str()), chosen));
     }
-    scrollable(column(out)).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill).boxed()
+    scroll(column(out))
 }
 
 fn cell<'a>(c: &Cell, col: &Column) -> Element<'a, Message> {
@@ -481,15 +470,12 @@ fn cand_row<'a>(r: &CandRow, columns: &[Column], picked: bool, chosen: bool) -> 
     } else {
         Space::new().boxed()
     };
-    let mut name: Vec<Element<'a, Message>> = vec![text(r.title.clone()).size(TEXT_BODY).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed()];
+    let title = text(r.title.clone()).size(TEXT_BODY).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).width(Fill);
+    let mut name = column![title].spacing(1).width(Fill);
     if let Some(v) = &r.variant {
-        name.push(text(v.clone()).size(TEXT_LABEL + 1.0).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed());
+        name = name.push(text(v.clone()).size(TEXT_LABEL).style(theme::muted).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).width(Fill).boxed());
     }
-    let full = match &r.variant {
-        Some(v) => format!("{} \u{b7} {v}", r.title),
-        None => r.title.clone(),
-    };
-    let product = tip::hover(row(name).spacing(SPACE_2).align_y(iced::Center).width(Fill).boxed(), full);
+    let product = tip::hover(name.boxed(), candidate_name(r));
     let mut cells: Vec<Element<'a, Message>> = vec![container(mark).width(MARK_W).center_x(MARK_W).boxed(), container(product).width(Fill).boxed()];
     for (c, col) in r.cells.iter().zip(columns) {
         cells.push(cell(c, col));
@@ -508,8 +494,8 @@ fn cand_row<'a>(r: &CandRow, columns: &[Column], picked: bool, chosen: bool) -> 
     };
     cells.push(link);
     let content =
-        container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3 - EDGE_W]).width(Fill).height(CONTROL_H).center_y(CONTROL_H);
-    let edge = container(Space::new()).width(EDGE_W).height(CONTROL_H).style(move |theme: &Theme| container::Style {
+        container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3 - EDGE_W]).width(Fill).height(CANDIDATE_H).center_y(CANDIDATE_H);
+    let edge = container(Space::new()).width(EDGE_W).height(CANDIDATE_H).style(move |theme: &Theme| container::Style {
         background: picked.then(|| Background::Color(theme::tokens(theme).accent)),
         ..container::Style::default()
     });
@@ -523,17 +509,14 @@ fn cand_row<'a>(r: &CandRow, columns: &[Column], picked: bool, chosen: bool) -> 
         let hot = matches!(status, button::Status::Hovered | button::Status::Pressed) && !picked;
         button::Style { background: hot.then_some(Background::Color(t.bg_400)), text_color: t.ink, ..button::Style::default() }
     });
-    mouse_area(hover)
-        .on_enter(Message::Hover(Some(id.clone())))
-        .on_exit(Message::Hover(None))
-        .on_double_click(Message::Commit(id))
-        .interaction(mouse::Interaction::Pointer)
-        .boxed()
+    let row = mouse_area(hover).on_enter(Message::Hover(Some(id))).on_exit(Message::Hover(None)).interaction(mouse::Interaction::Pointer).boxed();
+    use bowshock_ui::widgets::target;
+    target::mark(row, target::id(target::PRODUCT, &r.title))
 }
 
 /// Nothing to list: why, and the one way out.
 fn nothing<'a>(state: &'a State, detail: &Detail) -> Element<'a, Message> {
-    let filtered = state.in_stock || !state.settings.excluded.is_empty() || !state.search.is_empty();
+    let filtered = state.in_stock || !state.settings.excluded.is_empty() || !state.search.is_empty() || detail.materials.iter().any(|m| m.on);
     match detail.mode {
         ListMode::Sheets => {
             let msg = if detail.any_sheet {
@@ -543,7 +526,7 @@ fn nothing<'a>(state: &'a State, detail: &Detail) -> Element<'a, Message> {
             };
             let e = empty(msg).tone(Tone::Warn).mark(Mark::Warning);
             if detail.any_sheet && filtered {
-                e.action("Show out-of-stock and all stores", Message::ClearFilters).into()
+                e.action("Clear filters", Message::ClearFilters).into()
             } else if detail.premade > 0 {
                 e.action("Buy premade", Message::SetMethod(detail.part, super::MethodPick::Premade)).into()
             } else {
@@ -553,7 +536,7 @@ fn nothing<'a>(state: &'a State, detail: &Detail) -> Element<'a, Message> {
         _ => {
             let e = empty(format!("No product matches {}.", detail.requirement)).tone(Tone::Warn).mark(Mark::Warning);
             if filtered {
-                e.action("Show out-of-stock and all stores", Message::ClearFilters).into()
+                e.action("Clear filters", Message::ClearFilters).into()
             } else {
                 e.into()
             }
@@ -561,76 +544,103 @@ fn nothing<'a>(state: &'a State, detail: &Detail) -> Element<'a, Message> {
     }
 }
 
-/// The action bar: the hovered (else picked) product and what it does to the design, and the buttons that use it.
+fn candidate_name(r: &CandRow) -> String {
+    match &r.variant {
+        Some(v) => format!("{} \u{b7} {v}", r.title),
+        None => r.title.clone(),
+    }
+}
+
+/// A hover is only a preview. After a click, both the drawing and these actions refer to the picked product and part.
 pub fn actions<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Option<Element<'a, Message>> {
     let detail = d.detail.as_ref()?;
-    let buttons: Vec<Element<'a, Message>>;
-    let summary: Element<'a, Message>;
-    match detail.mode {
-        ListMode::OwnStock | ListMode::Print | ListMode::Local | ListMode::Bay => return None,
-        _ if detail.rows.is_empty() => return None,
-        mode => {
-            let shown_id = state.hover.as_deref().or(state.picked.as_deref());
-            let shown = shown_id.and_then(|id| detail.rows.iter().find(|r| r.id == id));
-            summary = match shown {
-                Some(r) => {
-                    let mut facts: Vec<String> = vec![r.store.clone(), r.price.map_or_else(|| "owned".to_string(), |p| format!("${p:.2}"))];
-                    let preview = state.shown(ctx).filter(|p| Some(p.product.as_str()) == shown_id);
-                    if let (Some(n), Some(now)) = (preview.and_then(|p| p.numbers), d.design) {
-                        facts.push(mass_delta(n.mass - now.mass, ctx.units));
-                        facts.push(format!("{:.2} cal ({:+.2})", n.margin, n.margin - now.margin));
-                    } else if let (Some(dm), Some(dc)) = (r.dmass, r.dmargin) {
-                        facts.push(mass_delta(dm, ctx.units));
-                        facts.push(format!("{dc:+.2} cal"));
-                    }
-                    if let Some((rate, est)) = r.rate {
-                        facts.push(format!("{}{}", if est { "~" } else { "" }, units::with_unit(rate, Quantity::Velocity, ctx.units)));
-                    }
-                    if let Some(cut) = &r.cut {
-                        facts.push(format!("buy {cut}"));
-                    }
-                    column![
-                        text(r.title.clone()).size(TEXT_BODY).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
-                        text(facts.join(" \u{b7} "))
-                            .font(MONO)
-                            .size(TEXT_LABEL)
-                            .style(theme::muted)
-                            .wrapping(text::Wrapping::None)
-                            .ellipsis(text::Ellipsis::End)
-                    ]
-                    .spacing(2)
-                    .boxed()
-                }
-                None => text("Hover a product to preview it on the drawing. Click to pick it.").size(TEXT_BODY).style(theme::faint).boxed(),
-            };
-            let picked = state.picked.as_deref().and_then(|id| detail.rows.iter().find(|r| r.id == id));
-            let reason = "Click a product in the list first";
-            let mut out: Vec<Element<'a, Message>> = Vec::new();
-            if let Some(url) = picked.map(|r| r.url.clone()).filter(|u| !u.is_empty()) {
-                out.push(push("Product page", Weight::Ghost).on_press(Message::OpenUrl(url)).into());
+    if !matches!(detail.mode, ListMode::Products | ListMode::Sheets) || (detail.rows.is_empty() && detail.source.is_none()) {
+        return None;
+    }
+    let picked = state.picked_row(ctx, detail);
+    let candidate = state.shown(ctx);
+    let shown = picked.or_else(|| candidate.and_then(|p| detail.rows.iter().find(|r| p.product == r.id)));
+    let single_line = |value: String| text(value).size(TEXT_BODY).width(Fill).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End);
+    let summary = match shown {
+        Some(r) => {
+            let caption = if picked.is_some() { format!("Picked for {}", detail.label) } else { "Hover preview \u{b7} click to pick".to_string() };
+            let mut facts = vec![r.store.clone(), r.price.map_or_else(|| "owned".to_string(), |p| format!("${p:.2}"))];
+            let numbers = candidate.and_then(|p| p.preview.as_ref()).and_then(|p| p.numbers);
+            if let (Some(n), Some(now)) = (numbers, d.design) {
+                facts.push(mass_delta(n.mass - now.mass, ctx.units));
+                facts.push(format!("{:.2} cal ({:+.2})", n.margin, n.margin - now.margin));
+            } else if let (Some(dm), Some(dc)) = (r.dmass, r.dmargin) {
+                facts.push(mass_delta(dm, ctx.units));
+                facts.push(format!("{dc:+.2} cal"));
             }
-            if mode == ListMode::Sheets {
-                let mut cut = push("Cut from this sheet", Weight::Primary).key("\u{21b5}").tooltip("Cut this part from the picked sheet stock");
-                cut = if picked.is_some() { cut.on_press(Message::UseKeep) } else { cut.disabled(reason) };
-                out.push(cut.into());
-            } else if picked.is_some_and(|r| r.exact) {
-                out.push(push("Use", Weight::Primary).key("\u{21b5}").tooltip("Record this product for the part").on_press(Message::UseKeep).into());
-            } else {
-                let near = picked.is_some_and(|r| r.near);
-                let mut keep = push("Use as drawn", Weight::Secondary).tooltip("Record this product. The design keeps its own numbers.");
-                keep = match picked {
-                    None => keep.disabled(reason),
-                    Some(_) if near => keep.disabled("A near miss only fits once the design moves to it"),
-                    Some(_) => keep.on_press(Message::UseKeep),
-                };
-                let mut apply = push("Use and update design", Weight::Primary)
+            if let Some((rate, est)) = r.rate {
+                facts.push(format!("{}{}", if est { "~" } else { "" }, units::with_unit(rate, Quantity::Velocity, ctx.units)));
+            }
+            if let Some(cut) = &r.cut {
+                facts.push(format!("buy {cut}"));
+            }
+            let title = candidate_name(r);
+            let info = facts.join(" \u{b7} ");
+            column![
+                text(caption).size(TEXT_LABEL).style(theme::muted),
+                tip::hover(single_line(title.clone()).boxed(), title),
+                tip::hover(single_line(info.clone()).font(MONO).size(TEXT_LABEL).style(theme::muted).boxed(), info)
+            ]
+            .spacing(2)
+            .boxed()
+        }
+        None => {
+            let mut summary = column![].spacing(2);
+            if let Some(source) = &detail.source {
+                summary = summary.push(text("Recorded source").size(TEXT_LABEL).style(theme::muted).boxed());
+                summary = summary.push(tip::hover(single_line(source.clone()).boxed(), source.clone()));
+            }
+            if !detail.rows.is_empty() {
+                let hint =
+                    if detail.source.is_some() { "Pick another product to change the source." } else { "Click a product to pick it. Hover for a preview." };
+                summary = summary.push(text(hint).size(TEXT_BODY).style(theme::faint).boxed());
+            }
+            summary.boxed()
+        }
+    };
+    let mut buttons: Vec<Element<'a, Message>> = Vec::new();
+    if let Some(picked) = picked {
+        if !picked.url.is_empty() {
+            buttons.push(push("Product page", Weight::Ghost).small().on_press(Message::OpenUrl(picked.url.clone())).into());
+        }
+        if detail.mode == ListMode::Sheets {
+            buttons.push(
+                push("Use this sheet", Weight::Primary)
+                    .small()
                     .key("\u{21b5}")
-                    .tooltip("Record this product and write its dimensions into the design. One undo step.");
-                apply = if picked.is_some() { apply.on_press(Message::Apply) } else { apply.disabled(reason) };
-                out.push(keep.into());
-                out.push(apply.into());
-            }
-            buttons = out;
+                    .tooltip("Record this sheet as the cutting stock")
+                    .on_press(Message::UseKeep)
+                    .into(),
+            );
+        } else if picked.exact {
+            buttons.push(
+                push("Record source", Weight::Primary)
+                    .small()
+                    .key("\u{21b5}")
+                    .tooltip("Use this product without changing the design")
+                    .on_press(Message::UseKeep)
+                    .into(),
+            );
+        } else {
+            let keep = push("Record without changes", Weight::Secondary).small().tooltip("Use this product without changing the design");
+            buttons.push(if picked.near {
+                keep.disabled("This product only fits if you update the design").into()
+            } else {
+                keep.on_press(Message::UseKeep).into()
+            });
+            buttons.push(
+                push("Use & update design", Weight::Primary)
+                    .small()
+                    .key("\u{21b5}")
+                    .tooltip("Record this product and write its dimensions into the selected part. One undo step.")
+                    .on_press(Message::Apply)
+                    .into(),
+            );
         }
     }
     let bar = row![container(summary).width(Fill), row(buttons).spacing(SPACE_2).align_y(iced::Center)].spacing(SPACE_3).align_y(iced::Center);

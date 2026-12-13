@@ -849,6 +849,9 @@ fn search_enter_does_not_apply_a_hidden_inherited_pick() {
     assert!(picker.chosen_motor().is_some());
     assert_eq!(picker.update(Message::Confirm, ctx), Outcome::Stay);
     assert_eq!(press(&mut picker, ctx, named(Named::Enter)), Outcome::Stay);
+    assert_eq!(picker.blocked(ctx), Some("Pick a search result or clear the search"));
+    assert_eq!(picker.update(Message::Apply, ctx), Outcome::Stay);
+    assert_eq!(picker.update(Message::SaveCopy, ctx), Outcome::Stay);
     assert_eq!(ctx.doc.rocket(), &before);
 }
 

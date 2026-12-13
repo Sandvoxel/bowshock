@@ -15,72 +15,76 @@ pub(super) fn unit_suffix(panel: &Panel) -> String {
     }
 }
 
-/// Where a tag `w` wide goes for a value drawn at `at`: above-right by default; never over `avoid` (the panel's title), so it
-/// tries below, then the other side of the point, then below that.
-pub(super) fn tag_position(plot: Rectangle, avoid: Rectangle, at: Point, w: f32) -> Point {
+/// Where a value tag goes: above-right by default, on the other side or below to keep the header clear.
+pub(super) fn tag_position(plot: Rectangle, avoid: Option<Rectangle>, at: Point, w: f32) -> Option<Point> {
+    if w > plot.width || TAG_H > plot.height {
+        return None;
+    }
     let right = plot.x + plot.width;
+    let bottom = plot.y + plot.height;
     let near = at.x + 10.0;
     let far = at.x - 10.0 - w;
     let (x_first, x_second) = if near + w > right { (far, near) } else { (near, far) };
     let above = at.y - TAG_H - 8.0;
     let below = at.y + 8.0;
     let (y_first, y_second) = if above < plot.y { (below, above) } else { (above, below) };
-    let place = |x: f32, y: f32| (x, y.min(plot.y + plot.height - TAG_H).max(plot.y));
-    let candidates = [place(x_first, y_first), place(x_first, y_second), place(x_second, y_first), place(x_second, y_second)];
-    let inside = |x: f32| x >= plot.x && x + w <= right;
-    let clear = |x: f32, y: f32| inside(x) && !Rectangle::new(Point::new(x, y), Size::new(w, TAG_H)).intersects(&avoid);
-    // The point itself may sit under the title: then the tag goes just below the title, beside the point.
-    let under = place(x_first.clamp(plot.x, (right - w).max(plot.x)), avoid.y + avoid.height + 2.0);
-    let (x, y) = candidates.iter().copied().find(|&(x, y)| clear(x, y)).unwrap_or(under);
-    Point::new(x.round(), y.round())
+    let place = |x: f32, y: f32| Point::new(x.round().clamp(plot.x, right - w), y.round().clamp(plot.y, bottom - TAG_H));
+    let candidates =
+        [(x_first, y_first), (x_first, y_second), (x_second, y_first), (x_second, y_second)].into_iter().filter(|&(x, _)| x >= plot.x && x + w <= right);
+    let under = avoid.map_or(y_first, |r| r.y + r.height + 2.0);
+    candidates
+        .chain([(x_first, under), (x_second, under)])
+        .map(|(x, y)| place(x, y))
+        .find(|&origin| !avoid.is_some_and(|r| r.intersects(&Rectangle::new(origin, Size::new(w, TAG_H)))))
 }
 
-pub(super) fn draw_tag(f: &mut Frame, t: &Tokens, plot: Rectangle, avoid: Rectangle, at: Point, text: &str) {
+pub(super) fn draw_tag(f: &mut Frame, t: &Tokens, plot: Rectangle, avoid: Option<Rectangle>, at: Point, text: &str) {
+    let text = ellipsize_mono(text, plot.width - 2.0 * TAG_PAD, FONT_TICK);
+    if text.is_empty() {
+        return;
+    }
     let w = mono_width(text.chars().count(), FONT_TICK) + 2.0 * TAG_PAD;
-    let origin = tag_position(plot, avoid, at, w);
+    let Some(origin) = tag_position(plot, avoid, at, w) else { return };
     f.fill_rectangle(origin, Size::new(w, TAG_H), t.bg_200);
     f.stroke_rectangle(Point::new(origin.x + 0.5, origin.y + 0.5), Size::new(w - 1.0, TAG_H - 1.0), Stroke::default().with_color(t.line_200).with_width(1.0));
-    put(f, text, Point::new(origin.x + TAG_PAD, origin.y + TAG_H / 2.0), t.ink, FONT_TICK, Alignment::Left, alignment::Vertical::Center, MONO);
+    put(f, &text, Point::new(origin.x + TAG_PAD, origin.y + TAG_H / 2.0), t.ink, FONT_TICK, Alignment::Left, alignment::Vertical::Center, MONO);
+}
+
+/// Locate a multi-series readout beside the crosshair, below the header and within this plot.
+pub(super) fn readout_position(plot: Rectangle, avoid: Option<Rectangle>, cx: f32, size: Size) -> Option<Point> {
+    let right = plot.x + plot.width;
+    let y = avoid.map_or(plot.y + 6.0, |r| (r.y + r.height + 2.0).max(plot.y + 6.0)).ceil();
+    if size.width > plot.width || y + size.height + 4.0 > plot.y + plot.height {
+        return None;
+    }
+    let x = if cx + 12.0 + size.width > right { cx - 12.0 - size.width } else { cx + 12.0 };
+    Some(Point::new(x.round().clamp(plot.x, right - size.width), y))
 }
 
 /// The compare tooltip: the x on top, then one row per line (stroke sample, name, formatted value) in legend order.
-pub(super) fn draw_tooltip(f: &mut Frame, t: &Tokens, plot: Rectangle, cx: f32, xs: &str, panel: &Panel, rows: &[(&Series, String)]) {
+pub(super) fn draw_tooltip(f: &mut Frame, t: &Tokens, plot: Rectangle, cx: f32, xs: &str, avoid: Option<Rectangle>, rows: &[(&Series, String)]) {
     let name_w = rows.iter().map(|(s, _)| s.name.chars().count()).max().unwrap_or(0);
     let value_w = rows.iter().map(|(_, v)| v.chars().count()).max().unwrap_or(0);
     let row_h = 16.0;
-    let w = 2.0 * TAG_PAD + 14.0 + mono_width(name_w + 2 + value_w, FONT_TICK).max(mono_width(xs.chars().count(), FONT_SMALL));
-    let h = 2.0 * 5.0 + row_h * (rows.len() as f32 + 1.0);
-    // A tooltip taller than its plot would cover the next one: the dots alone say where the lines are.
-    let top = if panel.editor.is_some() { CHIP_H + 4.0 } else { 6.0 };
-    if h + top + 4.0 > plot.height {
+    let padding = 2.0 * TAG_PAD + 14.0;
+    let min_w = padding + mono_width(3 + value_w, FONT_TICK);
+    if min_w > plot.width {
         return;
     }
-    let right = plot.x + plot.width;
-    let mut x = if cx + 12.0 + w > right { cx - 12.0 - w } else { cx + 12.0 };
-    let mut y = plot.y + top;
-    // Never over the panel's title: try the other side of the crosshair, else go below the title.
-    let avoid = title_rect(panel, plot);
-    if Rectangle::new(Point::new(x, y), Size::new(w, h)).intersects(&avoid) {
-        let flipped = if x > cx { cx - 12.0 - w } else { cx + 12.0 };
-        if flipped >= plot.x && flipped + w <= right && !Rectangle::new(Point::new(flipped, y), Size::new(w, h)).intersects(&avoid) {
-            x = flipped;
-        } else {
-            y = avoid.y + avoid.height + 2.0;
-            if y + h + 4.0 > plot.y + plot.height {
-                return;
-            }
-        }
-    }
-    let origin = Point::new(x.round(), y.round());
+    let w = (padding + mono_width(name_w + 2 + value_w, FONT_TICK).max(mono_width(xs.chars().count(), FONT_SMALL))).min(plot.width);
+    let h = 2.0 * 5.0 + row_h * (rows.len() as f32 + 1.0);
+    let Some(origin) = readout_position(plot, avoid, cx, Size::new(w, h)) else { return };
     f.fill_rectangle(origin, Size::new(w, h), t.bg_200);
     f.stroke_rectangle(Point::new(origin.x + 0.5, origin.y + 0.5), Size::new(w - 1.0, h - 1.0), Stroke::default().with_color(t.line_200).with_width(1.0));
     let left = Alignment::Left;
     let mid = alignment::Vertical::Center;
-    put(f, xs, Point::new(origin.x + TAG_PAD, origin.y + 5.0 + row_h / 2.0), t.ink_faint, FONT_SMALL, left, mid, MONO);
+    let xs = ellipsize_mono(xs, w - 2.0 * TAG_PAD, FONT_SMALL);
+    put(f, &xs, Point::new(origin.x + TAG_PAD, origin.y + 5.0 + row_h / 2.0), t.ink_faint, FONT_SMALL, left, mid, MONO);
     for (k, (s, value)) in rows.iter().enumerate() {
         let y = origin.y + 5.0 + row_h * (k as f32 + 1.5);
         line(f, Point::new(origin.x + TAG_PAD, y), Point::new(origin.x + TAG_PAD + 10.0, y), s.color.resolve(t), 2.0, s.style);
-        put(f, &s.name, Point::new(origin.x + TAG_PAD + 14.0, y), t.ink, FONT_TICK, left, mid, MONO);
+        let name = ellipsize_mono(&s.name, w - padding - mono_width(2 + value_w, FONT_TICK), FONT_TICK);
+        put(f, &name, Point::new(origin.x + TAG_PAD + 14.0, y), t.ink, FONT_TICK, left, mid, MONO);
         put(f, value, Point::new(origin.x + w - TAG_PAD, y), t.ink, FONT_TICK, Alignment::Right, mid, MONO);
     }
 }

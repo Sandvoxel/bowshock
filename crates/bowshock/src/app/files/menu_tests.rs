@@ -42,6 +42,27 @@ fn the_export_and_print_dialogs_are_modal() {
     assert!(!app.export.is_open(), "nothing to export from an empty rocket");
 }
 
+#[test]
+fn print_enter_only_opens_a_picker_when_save_is_enabled() {
+    use crate::app::{App, KeyPress};
+    use bowshock_chrome::print::{self, Section};
+    use iced::keyboard::{key::Named, Key, Modifiers};
+
+    let mut app = App::with_example();
+    let press = |key, captured| Message::Key(KeyPress { key: Key::Named(key), modifiers: Modifiers::empty(), captured });
+    let _ = app.update(Message::Print(print::Message::Open));
+    for section in [Section::Report, Section::Parts, Section::Fins, Section::Rings, Section::Wraps, Section::Marking, Section::Table] {
+        let _ = app.update(Message::Print(print::Message::Toggle(section, false)));
+    }
+    assert_eq!(app.update(press(Named::Enter, false)).units(), 0, "the disabled Save button must not have an active default key");
+    let _ = app.update(Message::Print(print::Message::Toggle(Section::Parts, true)));
+    assert_eq!(app.update(press(Named::Enter, true)).units(), 0, "Enter handled by a widget must not reach the default action");
+    assert_eq!(app.update(press(Named::Enter, false)).units(), 1, "Enter must start one picker once there is something to print");
+    assert_eq!(app.update(press(Named::Enter, false)).units(), 0, "repeating Enter must not start a second picker");
+    let _ = app.update(press(Named::Escape, false));
+    assert!(app.print.is_open(), "Escape must not close the dialog while its picker is pending");
+}
+
 /// A ZIP of stored entries (the importer does not check CRCs).
 fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let (mut zip, mut central) = (Vec::new(), Vec::new());

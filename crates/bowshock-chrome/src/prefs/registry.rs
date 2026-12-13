@@ -117,3 +117,7 @@ impl Entry {
 pub(super) fn find(query: &str, ctx: &Ctx) -> Vec<Entry> {
     all().into_iter().filter(|e| e.section.shown(ctx) && e.matches(query)).collect()
 }
+
+pub(super) fn matches_storage(query: &str) -> bool {
+    FIXED.iter().any(|e| e.body == Body::Storage && e.matches(query))
+}

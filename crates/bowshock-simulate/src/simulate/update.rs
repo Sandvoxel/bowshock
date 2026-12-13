@@ -285,8 +285,12 @@ impl State {
             }
             Message::FlightsOpen(open) => self.flights_open = open,
             Message::CompactFlights(flights) => {
-                self.flights_open = flights;
-                self.summary_open = !flights;
+                self.compact_summary = !flights;
+                if flights {
+                    self.flights_open = true;
+                } else {
+                    self.summary_open = true;
+                }
             }
             Message::ConditionsOpen(open) => self.conditions_open = open,
             Message::SummaryOpen(open) => self.summary_open = open,

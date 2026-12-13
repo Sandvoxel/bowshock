@@ -398,16 +398,6 @@ impl PlotView<'_> {
             put(f, &name, Point::new(right - 6.0, bottom - 4.0), t.ink_faint, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
         }
 
-        // Title, top left inside the plot, on a clear inset (drawn over the curves) so no line or grid strikes through it. An
-        // editable panel draws its title as a button after the lines (`draw_chrome`).
-        if panel.editor.is_none() {
-            let title = panel_title(panel);
-            let inset = Size::new(mono_width(title.chars().count(), FONT_TICK) + 8.0 + 2.0, FONT_TICK + 6.0);
-            // From the plot's edge, so no sliver of a line (a dashed reference line at the title's height) shows left of it.
-            f.fill_rectangle(Point::new(plot.x, plot.y + 1.0), inset, t.bg_200);
-            put(f, &title, Point::new(plot.x + 6.0, plot.y + 3.0), t.ink_faint, FONT_TICK, Alignment::Left, alignment::Vertical::Top, MONO);
-        }
-
         // Direct labels: margin labels (de-overlapped), inside + hline labels (spread together), and end labels.
         let mut margin: Vec<(f32, String, Color)> = Vec::new();
         let mut inside: Vec<(f32, String, Color)> = hline_labels;
@@ -460,59 +450,6 @@ impl PlotView<'_> {
             f.fill_rectangle(Point::new(right + 6.0, y - 4.0), Size::new(8.0, 8.0), *color);
             put(f, &ellipsize(name, room, FONT_TICK), Point::new(right + 18.0, *y), t.ink_muted, FONT_TICK, Alignment::Left, alignment::Vertical::Center, SANS);
         }
-
-        if names {
-            self.draw_header_legend(f, t, panel, plot);
-        }
-
-        // Key of the line styles, in the title row after the title, on a backing so no line strikes through it.
-        if !panel.key.is_empty() {
-            let tr = title_rect(panel, plot);
-            let y = tr.y + tr.height / 2.0;
-            let total: f32 = panel.key.iter().map(|(_, w)| 16.0 + 4.0 + mono_width(w.chars().count(), FONT_SMALL) + 12.0).sum();
-            let mut kx = tr.x + tr.width + 14.0;
-            if kx + total <= right {
-                f.fill_rectangle(Point::new(kx - 4.0, y - 8.0), Size::new(total, 16.0), t.bg_200);
-                for (style, word) in &panel.key {
-                    line(f, Point::new(kx, y), Point::new(kx + 16.0, y), t.ink_muted, 1.5, *style);
-                    put(f, word, Point::new(kx + 20.0, y), t.ink_muted, FONT_SMALL, Alignment::Left, alignment::Vertical::Center, MONO);
-                    kx += 16.0 + 4.0 + mono_width(word.chars().count(), FONT_SMALL) + 12.0;
-                }
-            }
-        }
-    }
-
-    /// The panel's legend, right-aligned in the title row on a backing: a colour square per series (a stroke for a dashed one)
-    /// and its name; what does not fit the room after the title folds into `+N`.
-    pub(super) fn draw_header_legend(&self, f: &mut Frame, t: &Tokens, panel: &Panel, plot: Rectangle) {
-        if panel.legend.is_empty() {
-            return;
-        }
-        let tr = title_rect(panel, plot);
-        let y = tr.y + tr.height / 2.0;
-        let right = plot.x + plot.width - 6.0;
-        let widths: Vec<f32> = panel.legend.iter().map(|i| legend_head_w(&i.text)).collect();
-        let more = mono_width(4, LEGEND_FONT);
-        let shown = legend_fit(&widths, (right - (tr.x + tr.width + 12.0)).max(0.0), more);
-        let hidden = panel.legend.len() - shown;
-        let used: f32 = widths.iter().take(shown).map(|w| w + LEGEND_GAP).sum::<f32>() + if hidden > 0 { more } else { 0.0 };
-        let total = (used - if hidden > 0 { 0.0 } else { LEGEND_GAP }).max(0.0);
-        let mut x = right - total;
-        f.fill_rectangle(Point::new(x - 4.0, y - 8.0), Size::new(total + 8.0, 16.0), t.bg_200);
-        let mid = alignment::Vertical::Center;
-        for (item, &w) in panel.legend.iter().zip(&widths).take(shown) {
-            let color = item.color.resolve(t);
-            if item.style == LineStyle::Solid {
-                f.fill_rectangle(Point::new(x, y - 4.0), Size::new(8.0, 8.0), color);
-            } else {
-                line(f, Point::new(x, y), Point::new(x + 8.0, y), color, 2.0, item.style);
-            }
-            put(f, &item.text, Point::new(x + 12.0, y), t.ink_muted, LEGEND_FONT, Alignment::Left, mid, MONO);
-            x += w + LEGEND_GAP;
-        }
-        if hidden > 0 {
-            put(f, &format!("+{hidden}"), Point::new(x, y), t.ink_muted, LEGEND_FONT, Alignment::Left, mid, MONO);
-        }
     }
 
     pub(super) fn draw_band(&self, f: &mut Frame, t: &Tokens, layout: &Layout, (a, b): (f64, f64)) {
@@ -548,13 +485,21 @@ impl PlotView<'_> {
         hot: Option<Point>,
     ) {
         let cx = crisp(layout.px(hx));
+        let names = !self.names_on_hover || hot.is_some_and(|p| layout.in_plots(p));
         for (((panel, plot), &(ylo, yhi)), &rrange) in self.group.panels.iter().zip(&layout.plots).zip(ranges).zip(rights) {
             let bottom = plot.y + plot.height;
             let ymap = |y: f64| bottom - ((y - ylo) / (yhi - ylo)) as f32 * plot.height;
-            // The crosshair stops short of the panel title when it passes through it.
-            let tr = title_rect(panel, *plot);
-            let top = if cx >= tr.x && cx <= tr.x + tr.width { tr.y + tr.height } else { plot.y };
+            let header = self.header(panel, *plot, hot, names);
+            let avoid = header.as_ref().map(PanelHeader::occupied);
+            let top = avoid.filter(|r| cx >= r.x && cx < r.x + r.width).map_or(plot.y, |r| r.y + r.height);
             line(f, Point::new(cx, top), Point::new(cx, bottom), Color { a: 0.75, ..t.ink_muted }, 1.0, LineStyle::Solid);
+            let dot = |f: &mut Frame, at: Point, color: Color| {
+                let bounds = Rectangle::new(Point::new(at.x - 5.0, at.y - 5.0), Size::new(10.0, 10.0));
+                if !avoid.is_some_and(|r| r.intersects(&bounds)) {
+                    f.fill(&Path::circle(at, 5.0), t.bg_200);
+                    f.fill(&Path::circle(at, 3.5), color);
+                }
+            };
 
             // Value precision follows the plot's own scale.
             let dec = hover_decimals(ylo, yhi);
@@ -568,14 +513,10 @@ impl PlotView<'_> {
             }
             let total = panel.stack_total_at(hx);
             for &(i, y) in &rows {
-                let at = Point::new(cx, ymap(y));
-                f.fill(&Path::circle(at, 5.0), t.bg_200);
-                f.fill(&Path::circle(at, 3.5), panel.series[i].color.resolve(t));
+                dot(f, Point::new(cx, ymap(y)), panel.series[i].color.resolve(t));
             }
             if let Some(y) = total {
-                let at = Point::new(cx, ymap(y));
-                f.fill(&Path::circle(at, 5.0), t.bg_200);
-                f.fill(&Path::circle(at, 3.5), t.ink);
+                dot(f, Point::new(cx, ymap(y)), t.ink);
             }
 
             // Right-axis lines: dots at their own y, values with the right unit.
@@ -587,8 +528,7 @@ impl PlotView<'_> {
                 for s in &axis.series {
                     if let Some(y) = s.value_at(hx) {
                         let at = Point::new(cx, rmap(y));
-                        f.fill(&Path::circle(at, 5.0), t.bg_200);
-                        f.fill(&Path::circle(at, 3.5), s.color.resolve(t));
+                        dot(f, at, s.color.resolve(t));
                         right_rows.push((s, format!("{}{suffix}", fmt_fixed(y, rdec)), at.y));
                     }
                 }
@@ -601,33 +541,34 @@ impl PlotView<'_> {
                 Readout::Off => false,
                 Readout::Hovered => hot.is_some_and(|p| p.x >= plot.x && p.x <= plot.x + plot.width && p.y >= plot.y - PANEL_TOP && p.y <= bottom + TICK_H),
             };
-            match if shown { panel.tag } else { Tag::Off } {
+            let popup = hot.is_some_and(|p| header.as_ref().is_some_and(|h| h.has_popup_at(p)));
+            match if shown && !popup { panel.tag } else { Tag::Off } {
                 Tag::Off => {}
                 Tag::Only(i) => {
                     if let Some(&(_, y)) = rows.iter().find(|(k, _)| *k == i) {
                         let text = format!("{} {}{}", panel.series[i].name, fmt_fixed(y, dec), unit_suffix(panel));
-                        draw_tag(f, t, *plot, title_rect(panel, *plot), Point::new(cx, ymap(y)), &text);
+                        draw_tag(f, t, *plot, avoid, Point::new(cx, ymap(y)), &text);
                     }
                 }
                 Tag::Auto => match (rows.len(), total, right_rows.len()) {
                     (1, None, 0) => {
                         let y = rows[0].1;
                         let text = format!("{}{} @ {xs}", fmt_fixed(y, dec), unit_suffix(panel));
-                        draw_tag(f, t, *plot, title_rect(panel, *plot), Point::new(cx, ymap(y)), &text);
+                        draw_tag(f, t, *plot, avoid, Point::new(cx, ymap(y)), &text);
                     }
                     (0, Some(y), 0) => {
                         let text = format!("{}{} @ {xs}", fmt_fixed(y, dec), unit_suffix(panel));
-                        draw_tag(f, t, *plot, title_rect(panel, *plot), Point::new(cx, ymap(y)), &text);
+                        draw_tag(f, t, *plot, avoid, Point::new(cx, ymap(y)), &text);
                     }
                     (0, None, 1) => {
                         let (_, value, y) = &right_rows[0];
-                        draw_tag(f, t, *plot, title_rect(panel, *plot), Point::new(cx, *y), &format!("{value} @ {xs}"));
+                        draw_tag(f, t, *plot, avoid, Point::new(cx, *y), &format!("{value} @ {xs}"));
                     }
                     (n, _, m) if n + m > 1 => {
                         let mut all: Vec<(&Series, String)> =
                             rows.iter().map(|&(i, y)| (&panel.series[i], format!("{}{}", fmt_fixed(y, dec), unit_suffix(panel)))).collect();
                         all.extend(right_rows.into_iter().map(|(s, v, _)| (s, v)));
-                        draw_tooltip(f, t, *plot, cx, &xs, panel, &all);
+                        draw_tooltip(f, t, *plot, cx, &xs, avoid, &all);
                     }
                     _ => {}
                 },

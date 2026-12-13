@@ -233,6 +233,24 @@ impl Document {
         self.rocket.set_carried(carried);
     }
 
+    /// The identity a pre-id file will get at its first save. Derive it from the opened file and its version so external
+    /// records still match if the original file is reopened before saving its metadata.
+    pub fn legacy_id(&self) -> Option<AssemblyId> {
+        let path = self.path.as_deref()?;
+        let hash = self.file_hash?;
+        let path_hash = fnv1a(path.as_os_str().as_encoded_bytes());
+        AssemblyId::parse(&format!("{path_hash:016x}{hash:016x}"))
+    }
+
+    /// Commits an id reserved for an external record, even before the document's first save. Like the id assigned by Save,
+    /// this identity is not undone with the design. Mark the document dirty so the id travels with it.
+    pub fn assign_id_if_missing(&mut self, id: AssemblyId) {
+        if self.rocket.info.id.is_empty() {
+            self.rocket.info.id = id.into();
+            self.changed();
+        }
+    }
+
     fn push_undo(&mut self, step: HistoryStep) {
         self.undo.push(step);
         if self.undo.len() > MAX_UNDO {
@@ -451,10 +469,10 @@ impl Document {
     /// the document its permanent id and its creation date and version (not edits: no undo step, the document is not made unsaved).
     pub fn save_as(&mut self, path: &Path, save: &SaveInfo) -> Result<(), DocError> {
         let path = if path.extension().is_none() { path.with_extension(EXTENSION) } else { path.to_path_buf() };
-        let info = &mut self.rocket.info;
-        if info.id.is_empty() {
-            info.id = AssemblyId::random().to_string();
+        if self.rocket.info.id.is_empty() {
+            self.rocket.info.id = self.legacy_id().unwrap_or_else(AssemblyId::random).into();
         }
+        let info = &mut self.rocket.info;
         if info.created.is_empty() {
             info.created = save.now.to_string();
         }

@@ -3,7 +3,7 @@
 use super::*;
 
 pub(super) fn chosen_id(choice: &Choice) -> Option<String> {
-    choice.product.clone().or(choice.inventory.map(owned_id))
+    choice.inventory.map(owned_id).or_else(|| choice.product.clone())
 }
 
 /// A length in the display unit, without the unit.

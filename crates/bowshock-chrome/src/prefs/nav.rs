@@ -3,7 +3,7 @@
 use std::f32::consts::FRAC_PI_2;
 
 use iced::widget::canvas::path::Arc;
-use iced::widget::{button, canvas, column, container, row, stack, text, text_input, Space};
+use iced::widget::{button, canvas, column, container, row, scrollable, stack, text, text_input, Space};
 use iced::{Background, Center, Element, Fill, Point, Radians, Size, Theme, Widget};
 
 use super::{Message, PrefsSection};
@@ -23,12 +23,13 @@ const GLYPH: f32 = 16.0;
 pub(super) fn list<'a>(current: PrefsSection, ctx: &Ctx, query: &'a str, hits: &[PrefsSection]) -> Element<'a, Message> {
     let searching = !query.trim().is_empty();
     let search = text_input("Search settings", query).id(SEARCH_ID).on_input(Message::Search).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input);
-    let mut items = column![search, Space::new().height(SPACE_1)].spacing(SPACE_1).width(Fill);
+    let mut items = column![].spacing(SPACE_1).width(Fill);
     for section in PrefsSection::listed(ctx) {
         items = items.push(item(section, !searching && section == current, searching && !hits.contains(&section)));
     }
     let version = container(text(concat!("Bowshock ", env!("CARGO_PKG_VERSION"))).font(MONO).size(11).style(theme::faint)).padding([0.0, SPACE_2]);
-    let panel = container(column![items, Space::new().height(Fill), version].height(Fill)).width(NAV_W - 1.0).height(Fill).padding(SPACE_2).style(recessed);
+    let items = scrollable(items).height(Fill).direction(theme::thin_scrollbar()).style(theme::scroll);
+    let panel = container(column![search, items, version].spacing(SPACE_1).height(Fill)).width(NAV_W - 1.0).height(Fill).padding(SPACE_2).style(recessed);
     let edge = container(Space::new()).width(1).height(Fill).style(theme::hairline);
     row![panel, edge].height(Fill).boxed()
 }

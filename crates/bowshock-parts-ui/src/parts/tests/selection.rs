@@ -15,9 +15,22 @@ fn every_part_of_the_example_is_in_the_tree_and_the_first_unsourced_one_is_selec
     let wanted = needs(ctx.doc.rocket());
     assert!(!wanted.is_empty());
     assert_eq!(d.rows.iter().map(|r| r.part).collect::<Vec<_>>(), wanted.iter().map(|n| n.part).collect::<Vec<_>>());
-    let first_open = d.rows.iter().find(|r| r.status.dot() != profile::Dot::Chosen).map(|r| r.part);
+    let first_open = tree::visible(&d, &state.open_bays).into_iter().find(|p| d.order.missing.contains(p));
     assert_eq!(ctx.selection.part(), first_open, "entering with nothing selected selects the first part without a source");
     assert_eq!(d.selected, first_open);
+}
+
+#[test]
+fn next_unsourced_advances_in_tree_order_past_the_current_part_and_wraps() {
+    let (mut ctx, mut state) = example();
+    let d = derived(&state, &ctx);
+    let wanted = |label: &str| d.rows.iter().find(|r| r.label == label).expect(label).part;
+    let order = ["Nose cone", "Body tube", "Motor mount", "Shock cord", "Parachute", "Nose cone"];
+    assert_eq!(state.selected(&ctx), Some(wanted(order[0])));
+    for label in &order[1..] {
+        let _ = state.update(Message::NextUnsourced, &mut ctx);
+        assert_eq!(state.selected(&ctx), Some(wanted(label)), "queue must advance to {label}");
+    }
 }
 
 #[test]
@@ -56,12 +69,22 @@ fn the_chute_has_candidates_and_a_target_band() {
 fn apply_changes_the_design_and_records_the_choice_in_one_undo_step() {
     let (mut ctx, mut state, part) = chute();
     let d = derived(&state, &ctx);
-    let id = d.detail.as_ref().expect("detail").rows[0].id.clone();
+    let rows = &d.detail.as_ref().expect("detail").rows;
+    let id = rows[0].id.clone();
     let product = state.product(&id).expect("product");
+    let other = rows
+        .iter()
+        .find(|r| state.product(&r.id).is_some_and(|p| p.dims.chute_diameter_m != product.dims.chute_diameter_m))
+        .expect("another candidate changes the canopy size differently");
     let before = ctx.doc.rocket().clone();
 
     let _ = state.update(Message::Pick(id.clone()), &mut ctx);
-    let _ = state.update(Message::Apply, &mut ctx);
+    let _ = state.update(Message::Hover(Some(other.id.clone())), &mut ctx);
+    assert_eq!(*ctx.doc.rocket(), before, "pick and hover do not edit geometry");
+    assert_eq!(state.shown(&ctx).expect("picked preview stays visible").product, id);
+    let enter = keyboard::Key::Named(keyboard::key::Named::Enter);
+    let commit = state.on_key(&enter, keyboard::Modifiers::default(), &ctx).expect("the primary action key");
+    let _ = state.update(commit, &mut ctx);
 
     let choice = choice(&ctx, part).expect("choice recorded");
     assert_eq!(choice.product.as_deref(), Some(id.as_str()));
@@ -97,7 +120,7 @@ fn hovering_a_candidate_previews_it_without_touching_the_document() {
     let _ = state.update(Message::Hover(Some(id.clone())), &mut ctx);
     let shown = state.shown(&ctx).expect("a preview is shown");
     assert_eq!(shown.product, id);
-    assert!(shown.numbers.is_some());
+    assert!(shown.preview.as_ref().is_some_and(|preview| preview.numbers.is_some()));
     assert_eq!(*ctx.doc.rocket(), before);
     let _ = state.update(Message::Hover(None), &mut ctx);
     assert!(state.shown(&ctx).is_none());
@@ -126,6 +149,23 @@ fn suggest_cheapest_chooses_in_one_undo_step_and_keeps_flat_parts_on_sheet() {
     }
     assert!(ctx.doc.undo().is_some());
     assert!(ctx.doc.rocket().sourcing().is_empty());
+}
+
+#[test]
+fn suggest_reports_unresolved_parts_without_overwriting_an_unavailable_choice() {
+    let (mut ctx, mut state, part) = chute();
+    ctx.doc.edit("Record a product that is no longer in the catalog", |r| {
+        r.set_sourcing(part, Some(Choice { product: Some("absent:product:0".to_string()), ..Choice::default() }));
+    });
+    let _ = state.update(Message::IncludeAll(false), &mut ctx);
+    let count = derived(&state, &ctx).order.missing.len();
+    assert!(count > 0 && derived(&state, &ctx).order.missing.contains(&part));
+    let before = ctx.doc.rocket().clone();
+    let _ = state.update(Message::Suggest, &mut ctx);
+    assert_eq!(*ctx.doc.rocket(), before);
+    let notice = &ctx.notice.as_ref().expect("suggestion result").0;
+    let noun = if count == 1 { "part" } else { "parts" };
+    assert_eq!(notice, &format!("No new sources found \u{b7} {count} {noun} still unsourced"));
 }
 
 #[test]
@@ -198,4 +238,8 @@ fn the_example_body_tube_lists_near_misses_instead_of_nothing() {
     assert!(detail.near > 0, "real 3 in tubes are close to the example's tube");
     let first_near = detail.rows.iter().position(|r| r.near).expect("a near row");
     assert!(detail.rows[first_near..].iter().all(|r| r.near), "near misses come after every exact match");
+    let before = ctx.doc.rocket().clone();
+    let _ = state.update(Message::Pick(detail.rows[first_near].id.clone()), &mut ctx);
+    let _ = state.update(Message::UseKeep, &mut ctx);
+    assert_eq!(*ctx.doc.rocket(), before, "the only valid commit for a near match is a design update");
 }

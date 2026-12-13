@@ -95,6 +95,17 @@ jobs:
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/unsaved-modal.drive target/drive-smoke/unsaved
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/qa-warning.drive target/drive-smoke/warnings
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate-compact.drive target/drive-smoke/simulate-compact
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/bug-report.drive target/drive-smoke/bug-report
+      - run: cargo run -q -p bowshock -- drive --example --welcome crates/bowshock/scripts/welcome-compact.drive target/drive-smoke/welcome
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/export-failures.drive target/drive-smoke/export-failures
+        env:
+          BOWSHOCK_EXPORT_FILE: .
+      - name: Drive compact Preferences
+        run: |
+          mkdir -p target/drive-smoke/preferences-motors
+          printf fixture > target/drive-smoke/preferences-motors/cache.motor
+          BOWSHOCK_MOTORS_DIR=target/drive-smoke/preferences-motors LUMA_CACHE=off cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/preferences-compact.drive target/drive-smoke/preferences
       - run: cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts.drive target/drive-smoke/parts
         env:
           BOWSHOCK_PARTS_CATALOG: crates/bowshock-parts/tests/fixtures/mini_catalog.bin
+      - run: cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts-compact.drive target/drive-smoke/parts-compact

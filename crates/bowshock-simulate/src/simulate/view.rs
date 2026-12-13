@@ -59,13 +59,16 @@ impl State {
     }
 
     fn panes<'a>(&'a self, ctx: &'a Ctx, compact: bool) -> Element<'a, Message> {
-        let summary_open = self.summary_open && !(compact && self.flights_open);
-        let left: Element<'a, Message> = if self.flights_open {
-            container(left::view(self, ctx)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel).boxed()
+        let summary_open = self.summary_open && (!compact || !self.flights_open || self.compact_summary);
+        let flights_open = self.flights_open && (!compact || !summary_open);
+        let left: Option<Element<'_, Message>> = if flights_open {
+            Some(container(left::view(self, ctx)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel).boxed())
+        } else if !compact {
+            let show: Element<'_, Message> =
+                icon_button(Mark::ChevronRight, "Show flights and conditions").on_press(Message::FlightsOpen(true)).width(24).into();
+            Some(container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed())
         } else {
-            let open = if compact { Message::CompactFlights(true) } else { Message::FlightsOpen(true) };
-            let show: Element<'a, Message> = icon_button(Mark::ChevronRight, "Show flights and conditions").on_press(open).width(24).into();
-            container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed()
+            None
         };
         let mut over: Vec<Element<'a, Message>> = Vec::new();
         if !summary_open {
@@ -82,15 +85,16 @@ impl State {
             over.push(container(row![hint, restore].spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3]).boxed());
         }
         over.push(self.centre_view(ctx));
-        let centre = container(column(over).height(Fill)).width(Fill).height(Fill).style(bowshock_ui::widgets::plot::surface);
-        let right: Element<'a, Message> = if summary_open {
-            container(results::view(self, ctx)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed()
+        let centre = container(column(over).height(Fill)).width(Fill).height(Fill).style(bowshock_ui::widgets::plot::surface).boxed();
+        let right: Option<Element<'_, Message>> = if summary_open {
+            Some(container(results::view(self, ctx)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed())
+        } else if !compact {
+            let show: Element<'_, Message> = icon_button(Mark::ChevronLeft, "Show summary").on_press(Message::SummaryOpen(true)).width(24).into();
+            Some(container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed())
         } else {
-            let open = if compact { Message::CompactFlights(false) } else { Message::SummaryOpen(true) };
-            let show: Element<'a, Message> = icon_button(Mark::ChevronLeft, "Show summary").on_press(open).width(24).into();
-            container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed()
+            None
         };
-        let screen = row![left, centre, right].height(Fill);
+        let screen = row(left.into_iter().chain([centre]).chain(right)).height(Fill);
         screen.boxed()
     }
 
@@ -180,7 +184,7 @@ impl State {
             Dense { height: 24.0, pad: 6.0, size: 12.0 },
             false,
         );
-        let mut add = icon_button(Mark::Plus, "Add a plot below the others");
+        let mut add = push("Add plot", Weight::Secondary).small().tooltip("Add a plot below the others");
         if self.layout.panels.len() >= bowshock_model::MAX_PLOT_PANELS {
             add = add.disabled("The plots hold at most 8 panels");
         } else {
@@ -216,7 +220,7 @@ impl State {
         items
     }
 
-    /// The saved views: a menu of them (the one showing lit), `+` to save the current plots as one (a name field while naming)
+    /// The saved views: a menu of them (the one showing lit), a button to save the current plots as one (a name field while naming)
     /// and `×` to delete the one showing.
     fn saved_views<'a>(&'a self, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         let views = ctx.doc.rocket().plot_views();
@@ -247,7 +251,7 @@ impl State {
                     .style(theme::input)
                     .boxed(),
             ),
-            None => items.push(icon_button(Mark::Plus, "Save these plots as a view").on_press(Message::StartSaveView).into()),
+            None => items.push(push("Save view", Weight::Secondary).small().tooltip("Save these plots as a view").on_press(Message::StartSaveView).into()),
         }
         if let Some((i, view)) = current {
             items.push(icon_button(Mark::Close, format!("Delete view {}", view.name)).on_press(Message::DeleteView(i)).into());

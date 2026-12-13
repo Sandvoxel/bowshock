@@ -5,7 +5,7 @@ use bowshock_model::{AssemblyDef, PartId, ScaleScope};
 use iced::Point;
 
 use crate::ctx::Ctx;
-use bowshock_ui::units::Quantity;
+use bowshock_ui::units::{self, Quantity, Unit};
 
 /// The factor range [`bowshock_model::Rocket::scale`] accepts.
 pub const SCALE_RANGE: (f64, f64) = (0.01, 100.0);
@@ -28,6 +28,8 @@ pub struct ScaleDialog {
     pub factor: String,
     /// The target-length field's text (whole rocket only), in the length unit.
     pub target: String,
+    /// The target, rather than its derived factor, is the last field the user edited.
+    target_is_source: bool,
     /// Also scale mass overrides (by the cube) and CG overrides.
     pub masses: bool,
 }
@@ -36,24 +38,68 @@ impl ScaleDialog {
     /// The overlay for the whole rocket, at factor 1.
     pub fn whole(ctx: &Ctx) -> ScaleDialog {
         let unit = Quantity::Length.unit_for(ctx.units);
-        ScaleDialog { parts: None, factor: "1".into(), target: bowshock_ui::units::format_in(ctx.doc.rocket().length(), unit), masses: true }
+        ScaleDialog { parts: None, factor: "1".into(), target: units::format_in(ctx.doc.rocket().length(), unit), target_is_source: false, masses: true }
     }
 
     /// The overlay for the given parts, at factor 1.
     pub fn parts(parts: Vec<PartId>) -> ScaleDialog {
-        ScaleDialog { parts: Some(parts), factor: "1".into(), target: String::new(), masses: true }
+        ScaleDialog { parts: Some(parts), factor: "1".into(), target: String::new(), target_is_source: false, masses: true }
     }
 
-    /// The factor typed, if it is a number in range.
-    pub fn value(&self) -> Option<f64> {
-        let v: f64 = self.factor.trim().parse().ok()?;
-        (v.is_finite() && (SCALE_RANGE.0..=SCALE_RANGE.1).contains(&v)).then_some(v)
+    pub fn set_factor(&mut self, text: String, length: f64, unit: &Unit) {
+        self.factor = text;
+        self.target_is_source = false;
+        if self.parts.is_none() {
+            self.target = self.value(length, unit).map(|f| units::format_in(length * f, unit)).unwrap_or_default();
+        }
+    }
+
+    pub fn set_target(&mut self, text: String, length: f64, unit: &Unit) {
+        self.target = text;
+        self.target_is_source = true;
+        self.factor = self.value(length, unit).map(|f| f.to_string()).unwrap_or_default();
+    }
+
+    /// Validate the last edited field, not its rounded display counterpart.
+    pub fn value(&self, length: f64, unit: &Unit) -> Result<f64, ScaleError> {
+        let range = SCALE_RANGE.0..=SCALE_RANGE.1;
+        if !self.target_is_source {
+            return self.factor.trim().parse().ok().filter(|f| range.contains(f)).ok_or(ScaleError::Factor);
+        }
+        if length <= 0.0 {
+            return Err(ScaleError::NoCurrentLength);
+        }
+        let target = self.target.trim().parse::<f64>().ok().filter(|t| t.is_finite() && *t > 0.0).ok_or(ScaleError::TargetLength)?;
+        let factor = unit.to_si(target) / length;
+        if !range.contains(&factor) {
+            return Err(ScaleError::TargetRange);
+        }
+        Ok(factor)
     }
 
     pub fn scope(&self) -> ScaleScope {
         match &self.parts {
             None => ScaleScope::Whole,
             Some(ids) => ScaleScope::Parts(ids.clone()),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum ScaleError {
+    Factor,
+    NoCurrentLength,
+    TargetLength,
+    TargetRange,
+}
+
+impl std::fmt::Display for ScaleError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Factor => write!(f, "Enter a factor from {} to {}.", SCALE_RANGE.0, SCALE_RANGE.1),
+            Self::NoCurrentLength => f.write_str("The rocket has no current length to scale."),
+            Self::TargetLength => f.write_str("Enter a target length greater than zero."),
+            Self::TargetRange => write!(f, "Target length must be {}× to {}× the current length.", SCALE_RANGE.0, SCALE_RANGE.1),
         }
     }
 }
@@ -65,6 +111,9 @@ pub struct ImportRow {
     pub def: AssemblyDef,
     /// Ticked: the buttons carry it out.
     pub checked: bool,
+    /// Already imported to each destination in this dialog session.
+    pub to_rocket: bool,
+    pub to_library: bool,
 }
 
 /// The open Import window: the file's name and its assemblies.
@@ -74,4 +123,12 @@ pub struct ImportDialog {
     pub file: String,
     /// What it holds.
     pub rows: Vec<ImportRow>,
+    /// The outcome of the last attempt that did not import every selected row.
+    pub feedback: Option<ImportFeedback>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportFeedback {
+    pub summary: String,
+    pub refusals: Vec<String>,
 }

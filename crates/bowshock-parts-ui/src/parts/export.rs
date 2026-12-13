@@ -131,33 +131,31 @@ mod tests {
 
     #[test]
     fn the_csv_has_a_row_per_order_line() {
-        let order = Order {
-            lines: vec![
-                OrderLine {
-                    vendor: "a".into(),
-                    title: "Tube, 3\"".into(),
-                    variant: None,
-                    sku: None,
-                    qty: 2,
-                    unit_price: Some(10.0),
-                    url: "u".into(),
-                    product: Some("a:1".into()),
-                    for_parts: vec![],
-                },
-                OrderLine {
-                    vendor: "b".into(),
-                    title: "Ring".into(),
-                    variant: Some("v".into()),
-                    sku: Some("s".into()),
-                    qty: 1,
-                    unit_price: None,
-                    url: String::new(),
-                    product: None,
-                    for_parts: vec![],
-                },
-            ],
-            ..Order::default()
-        };
+        let mut order = Order::default();
+        order.lines.extend([
+            OrderLine {
+                vendor: "a".into(),
+                title: "Tube, 3\"".into(),
+                variant: None,
+                sku: None,
+                qty: 2,
+                unit_price: Some(10.0),
+                url: "u".into(),
+                product: Some("a:1".into()),
+                for_parts: vec![],
+            },
+            OrderLine {
+                vendor: "b".into(),
+                title: "Ring".into(),
+                variant: Some("v".into()),
+                sku: Some("s".into()),
+                qty: 1,
+                unit_price: None,
+                url: String::new(),
+                product: None,
+                for_parts: vec![],
+            },
+        ]);
         let path = std::env::temp_dir().join(format!("bowshock-parts-ui-order-{}.csv", std::process::id()));
         assert_eq!(write_csv(&order, &path), Ok(2));
         let text = std::fs::read_to_string(&path).expect("written");

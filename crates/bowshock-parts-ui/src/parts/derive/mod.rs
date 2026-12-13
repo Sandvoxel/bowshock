@@ -316,6 +316,8 @@ pub struct Detail {
     pub shares: Vec<(PartId, String, usize)>,
     /// The product (or owned item) now chosen for the part.
     pub chosen: Option<String>,
+    /// The recorded source's product identity even when the candidate list is filtered.
+    pub source: Option<String>,
     /// The descent rate of the design's own device in the flight, m/s.
     pub design_rate: Option<f64>,
     /// The packing of the design's recovery device, when it does not pack.
@@ -449,7 +451,9 @@ pub fn derive(inputs: &Inputs) -> Derived {
     let flats = flat::flats(rocket);
     let owned = inputs.inventory.to_parts();
     let src = Sources { catalog: inputs.catalog, inventory: inputs.inventory, settings: inputs.settings, flats: &flats };
-    let order = plan::order(&needs, &choices, &src);
+    let legacy_id = rocket.info.id.is_empty().then(|| ctx.doc.legacy_id()).flatten();
+    let document = if rocket.info.id.is_empty() { legacy_id.as_ref().map(bowshock_model::AssemblyId::as_str) } else { Some(rocket.info.id.as_str()) };
+    let order = plan::order_for_document(&needs, &choices, &src, document);
     let (fctx, targets) = descent_context(inputs, &needs);
 
     let mut rows = Vec::with_capacity(needs.len());
@@ -472,7 +476,8 @@ pub fn derive(inputs: &Inputs) -> Derived {
                 Some(Method::Cut) => Status::Sheet,
                 _ => match choice {
                     Some(c) if missing && (c.product.is_some() || c.inventory.is_some()) => Status::Gone,
-                    Some(c) if c.inventory.is_some() || c.product.as_deref().and_then(parse_owned_id).is_some() => Status::Owned,
+                    Some(c) if order.received.contains(&need.part) || (c.product.is_none() && c.inventory.is_some()) => Status::Owned,
+                    Some(c) if c.product.as_deref().and_then(parse_owned_id).is_some() => Status::Owned,
                     Some(Choice { product: Some(id), .. }) => {
                         Status::Vendor(inputs.catalog.get(id).cloned().or_else(|| carried_product(rocket, id)).map_or_else(|| "?".to_string(), |p| p.vendor))
                     }
@@ -624,6 +629,7 @@ fn bay_detail(bay: &BayRow, rows: &[TreeRow]) -> Detail {
         pieces: 0,
         shares: Vec::new(),
         chosen: None,
+        source: None,
         design_rate: None,
         packing: None,
         any_sheet: false,

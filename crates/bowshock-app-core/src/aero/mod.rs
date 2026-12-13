@@ -279,22 +279,23 @@ impl Left {
 /// The error is why nothing could be built (an empty rocket).
 pub fn jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(Vec<ConfigJob>, Left), String> {
     let active = rocket.active_config_id();
-    let mut ids: Vec<ConfigId> = rocket.configurations().iter().map(|c| c.id).collect();
-    let mut left = Left { over_limit: ids.len().saturating_sub(MAX_CONFIGS), skipped: Vec::new() };
-    if ids.len() > MAX_CONFIGS {
-        if let Some(at) = ids.iter().position(|&i| i == active).filter(|&at| at >= MAX_CONFIGS) {
-            ids.swap(MAX_CONFIGS - 1, at);
+    let mut configs: Vec<(usize, ConfigId)> = rocket.configurations().iter().enumerate().map(|(i, c)| (i + 1, c.id)).collect();
+    let mut left = Left { over_limit: configs.len().saturating_sub(MAX_CONFIGS), skipped: Vec::new() };
+    if configs.len() > MAX_CONFIGS {
+        if let Some(at) = configs.iter().position(|&(_, id)| id == active).filter(|&at| at >= MAX_CONFIGS) {
+            configs.swap(MAX_CONFIGS - 1, at);
         }
-        ids.truncate(MAX_CONFIGS);
+        configs.truncate(MAX_CONFIGS);
     }
     let mut out = Vec::new();
     let mut first_error = None;
     // The configuration's name says which one failed only when there are several to tell apart.
-    let several = ids.len() > 1;
-    for id in ids {
+    let several = configs.len() > 1;
+    let names: Vec<_> = configs.iter().map(|&(_, id)| rocket.configuration_name(id).unwrap_or_default()).collect();
+    for ((number, id), name) in configs.into_iter().zip(&names) {
         let mut copy = rocket.clone();
         copy.select_configuration(id);
-        let name = rocket.configuration_name(id).unwrap_or_default();
+        let name = if names.iter().filter(|n| *n == name).count() > 1 { format!("{name} · Config {number}") } else { name.clone() };
         let built = from_model::vehicle(&copy, motors, phase).and_then(|vehicle| {
             let cg = |with_motor| from_model::balance(&copy, motors, phase, BALANCE_MACH, 0.0, with_motor).map(|b| b.cg);
             Ok((vehicle, cg(true)?, cg(false)?))

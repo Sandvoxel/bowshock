@@ -174,8 +174,9 @@ impl Message {
             self,
             Message::MotorsFetched(..)
                 | Message::ExportedOrk(..)
-                | Message::Export(export::Message::Written(..))
-                | Message::Print(print::Message::Built(..))
+                | Message::Export(export::Message::Path(..) | export::Message::Written(..))
+                | Message::Print(print::Message::Path(..) | print::Message::Built(..))
+                | Message::BugReport(bug_report::Message::SendFinished { .. } | bug_report::Message::CopyFinished { .. })
                 | Message::Analyze(
                     Analyze::OptEvent(..)
                         | Analyze::Done(..)

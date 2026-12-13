@@ -33,18 +33,89 @@ fn group() -> PlotGroup {
 fn hover_tags_keep_clear_of_the_panel_title() {
     let plot = Rectangle::new(Point::new(54.0, 100.0), Size::new(600.0, 160.0));
     let panel = Panel::new("Static margin", "cal");
-    let avoid = title_rect(&panel, plot);
+    let avoid = PanelHeader::new(&panel, plot, false, true).unwrap().occupied();
     let w = 120.0;
     // A point high in the panel near the left edge: above-right would sit on the title.
     for at in [Point::new(70.0, 125.0), Point::new(100.0, 118.0), Point::new(200.0, 110.0), Point::new(60.0, 101.0)] {
-        let o = tag_position(plot, avoid, at, w);
+        let o = tag_position(plot, Some(avoid), at, w).unwrap();
         let tag = Rectangle::new(o, Size::new(w, TAG_H));
         assert!(!tag.intersects(&avoid), "tag {tag:?} over title {avoid:?} for {at:?}");
         assert!(o.y >= plot.y && o.y + TAG_H <= plot.y + plot.height && o.x >= plot.x && o.x + w <= plot.x + plot.width);
     }
     // Away from the title the tag is above-right of the point, as before.
-    let o = tag_position(plot, avoid, Point::new(300.0, 200.0), w);
+    let o = tag_position(plot, Some(avoid), Point::new(300.0, 200.0), w).unwrap();
     assert_eq!((o.x, o.y), (310.0, 172.0));
+}
+
+#[test]
+fn panel_titles_reclaim_idle_space_and_only_visible_controls_accept_presses() {
+    use crate::widgets::plot::{LegendItem, SeriesColor};
+    let panel = Panel::new("Dynamic pressure during the first phase", "Pa").editable(PanelEditor {
+        can_add_right: true,
+        can_add: true,
+        can_remove: true,
+        legend: ["Dynamic pressure during the first phase", "A second pressure source"]
+            .map(|name| LegendItem { text: name.into(), style: LineStyle::Solid, color: SeriesColor::Ink })
+            .to_vec(),
+        ..PanelEditor::default()
+    });
+    let g = PlotGroup::new(Axis::time()).panel(panel);
+    let s = PlotState::new((0.0, 100.0));
+    let v = PlotView::new(&g, &s);
+    let panel = &g.panels[0];
+    let layout = v.layout(Size::new(425.0, 260.0));
+    let plot = layout.plots[0];
+    let idle = v.header(panel, plot, None, true).unwrap();
+    let hovered = v.header(panel, plot, Some(plot.center()), true).unwrap();
+    assert!(idle.chips().all(|c| c.action == PanelAction::Pick));
+    assert!(idle.title.width > hovered.title.width, "idle controls must not shorten the title");
+    let title = panel_title(panel);
+    assert_eq!(idle.title_text(&title), title.as_str());
+    assert!(hovered.title_text(&title).ends_with('…'));
+    let chip = hovered.chips().find(|c| c.action == PanelAction::AddRight).unwrap();
+    let at = chip.rect.center();
+    let mut interaction = Interaction::default();
+    let (message, _, status) = v.press(&mut interaction, &layout, at).unwrap().into_inner();
+    assert!(matches!(message, Some(PlotMessage::Panel(0, PanelAction::AddRight, rect)) if rect == chip.rect));
+    assert_eq!(status, iced::event::Status::Captured);
+    assert!(interaction.drag.is_none(), "pressing a visible control must not start a band");
+
+    let narrow = v.layout(Size::new(261.0, 260.0));
+    let plot = narrow.plots[0];
+    let header = v.header(panel, plot, Some(plot.center()), true).unwrap();
+    assert!(header.chips().all(|c| c.action != PanelAction::AddRight && c.rect.is_within(&plot)));
+    // The old right-axis hit box extended into the gutter at this width.
+    let gutter = Point::new(plot.x - 8.0, header.title.center().y);
+    assert!(v.press(&mut interaction, &narrow, gutter).is_none());
+    let free = Point::new(header.title.x + header.title.width + 1.0, header.title.center().y);
+    assert!(v.press(&mut interaction, &narrow, free).is_some());
+    assert!(matches!(interaction.drag, Some(Drag::Band { .. })), "blank header space must still start a band");
+}
+
+#[test]
+fn compact_readouts_keep_clear_of_the_folded_legend_and_editor_controls() {
+    use crate::widgets::plot::{LegendItem, SeriesColor};
+    let panel = Panel::new("Speed", "m/s").editable(PanelEditor {
+        legend: ["Very long primary source", "Very long secondary source"]
+            .map(|name| LegendItem { text: name.into(), style: LineStyle::Solid, color: SeriesColor::Ink })
+            .to_vec(),
+        ..PanelEditor::default()
+    });
+    let plot = Rectangle::new(Point::new(54.0, 36.0), Size::new(200.0, 86.0));
+    let header = PanelHeader::new(&panel, plot, true, true).unwrap();
+    let badge = Point::new(header.title.x + header.title.width + 16.0, header.title.center().y);
+    assert!(header.has_popup_at(badge), "the folded sources must remain discoverable next to the title");
+    assert!(header.chips().all(|chip| !chip.rect.contains(badge)), "the legend must not overlap an editing control");
+    let avoid = header.occupied();
+    let at = Point::new(plot.x + 4.0, plot.y + 3.0);
+    let tag_w = 180.0;
+    let tag = Rectangle::new(tag_position(plot, Some(avoid), at, tag_w).unwrap(), Size::new(tag_w, TAG_H));
+    assert!(tag.is_within(&plot) && !tag.intersects(&avoid));
+    let size = Size::new(plot.width, 54.0);
+    let readout = Rectangle::new(readout_position(plot, Some(avoid), at.x, size).unwrap(), size);
+    assert!(readout.is_within(&plot) && !readout.intersects(&avoid));
+    let short = Rectangle { height: TAG_H + 1.0, ..plot };
+    assert!(tag_position(short, Some(avoid), at, tag_w).is_none());
 }
 
 #[test]
@@ -68,10 +139,10 @@ fn stacked_labels_never_overlap_and_stay_inside() {
 #[test]
 fn legend_folds_what_does_not_fit_into_a_count_and_headroom_clears_the_header() {
     let widths = [60.0, 60.0, 60.0];
-    assert_eq!(legend_fit(&widths, 500.0, 30.0), 3);
-    // Two fit with room for `+N`; all three do not.
-    assert_eq!(legend_fit(&widths, 180.0, 30.0), 2);
-    assert_eq!(legend_fit(&widths, 20.0, 30.0), 0);
+    assert_eq!(legend_fit(widths.into_iter(), 500.0, 30.0), Some((3, 204.0)));
+    // Two fit with room for `+N`; all three do not. At 20px not even the count fits.
+    assert_eq!(legend_fit(widths.into_iter(), 180.0, 30.0), Some((2, 174.0)));
+    assert_eq!(legend_fit(widths.into_iter(), 20.0, 30.0), None);
     // A tall plot is widened so its top data value falls below the header strip; a short one is left alone.
     let (lo, hi) = below_header((0.0, 100.0), 200.0, true);
     let head_frac = f64::from(CHIP_H + 4.0) / 200.0;

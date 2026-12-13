@@ -43,6 +43,8 @@ pub enum Request {
     InspectorRevealMotor,
     /// Open the Ground tests window.
     GroundTestsShow,
+    /// Open Ground tests and reveal the originating charge.
+    GroundTestsReveal(PartId),
 
     // Viewport.
     /// Move the viewport's camera along the axis to a station.

@@ -133,6 +133,7 @@ pub struct State {
     pub conditions_open: bool,
     /// Whether the summary panel on the right is shown (else a thin strip with a button to show it).
     pub summary_open: bool,
+    compact_summary: bool,
     /// Which section of the results panel is open (one at a time, remembered).
     pub results: Accordion,
     /// Which disclosure rows of the Conditions are open.
@@ -198,6 +199,7 @@ impl State {
             solo_run: false,
             conditions_open: true,
             summary_open: true,
+            compact_summary: false,
             results: Accordion::default(),
             disclosed: Disclosed::default(),
             naming_view: None,
@@ -224,6 +226,7 @@ impl State {
             let view = self.view;
             let flights_open = self.flights_open;
             let (conditions_open, summary_open) = (self.conditions_open, self.summary_open);
+            let compact_summary = self.compact_summary;
             let (results, disclosed) = (std::mem::take(&mut self.results), std::mem::take(&mut self.disclosed));
             // Tiles of the same site are kept; a new site drops them at the next refresh.
             let imagery = std::mem::take(&mut self.imagery);
@@ -236,6 +239,7 @@ impl State {
             self.flights_open = flights_open;
             self.conditions_open = conditions_open;
             self.summary_open = summary_open;
+            self.compact_summary = compact_summary;
             self.results = results;
             self.disclosed = disclosed;
             self.units = ctx.units;

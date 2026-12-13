@@ -74,6 +74,20 @@ fn with_bay() -> (Ctx, State, PartId) {
 }
 
 #[test]
+fn next_unsourced_reveals_a_component_in_a_closed_bay() {
+    let (mut ctx, mut state, coupler) = with_bay();
+    let tube = needs(ctx.doc.rocket()).iter().find(|n| matches!(n.kind, NeedKind::Tube { .. })).expect("a tube").part;
+    let _ = state.update(Message::Select(Some(tube)), &mut ctx);
+    let _ = state.update(Message::ShowOrder(true), &mut ctx);
+    assert!(!tree::visible(&derived(&state, &ctx), &state.open_bays).contains(&coupler));
+    let _ = state.update(Message::NextUnsourced, &mut ctx);
+    let d = derived(&state, &ctx);
+    assert_eq!(d.selected, Some(coupler));
+    assert!(tree::visible(&d, &state.open_bays).contains(&coupler));
+    assert!(!state.show_order, "the queue opens the compact side of the workspace that contains its destination");
+}
+
+#[test]
 fn a_bay_is_one_row_with_its_components_under_it() {
     use bowshock_model::{bay_closure_id, bay_fitting_id, bay_group_id, BayFitting, Face};
     let (mut ctx, mut state, coupler) = with_bay();

@@ -16,7 +16,7 @@ mod units;
 pub mod welcome;
 
 use iced::widget::{column, container, row, scrollable, text, Space};
-use iced::{Background, Element, Fill, Task, Theme, Widget};
+use iced::{Background, Element, Fill, Length, Task, Theme, Widget};
 
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::menu::PrefsSection;
@@ -35,8 +35,9 @@ use bowshock_ui::widgets::segmented::segmented;
 
 /// Width of the window's card.
 const CARD_W: f32 = 780.0;
-/// Height of the card's body (the section list and the section).
+/// Maximum height of the scrolling panes between the header and footer.
 const BODY_H: f32 = 520.0;
+const CONTENT_ID: &str = "prefs-content";
 
 /// The line under a page's title.
 fn blurb(section: PrefsSection) -> &'static str {
@@ -143,14 +144,43 @@ impl State {
         self.open
     }
 
-    /// Whether the search box holds a query (Escape then clears it instead of closing the window).
+    /// Whether the search box holds a query.
     pub fn searching(&self) -> bool {
         !self.query.trim().is_empty()
     }
 
-    /// Whether the search results list the Storage page's setting.
-    fn storage_listed(&self, ctx: &Ctx) -> bool {
-        self.searching() && registry::find(&self.query, ctx).iter().any(|e| e.body == registry::Body::Storage)
+    /// Dismiss only the innermost interaction on Escape.
+    pub fn escape_message(&self) -> Message {
+        if self.storage.confirm().is_some() {
+            Message::Storage(storage::Message::Cancel)
+        } else if self.searching() {
+            Message::ClearSearch
+        } else {
+            Message::Close
+        }
+    }
+
+    fn storage_visible(&self) -> bool {
+        if self.searching() {
+            registry::matches_storage(&self.query)
+        } else {
+            self.section == PrefsSection::Storage
+        }
+    }
+
+    fn set_query(&mut self, query: String, ctx: &Ctx) -> Task<Action<Message>> {
+        let was_visible = self.storage_visible();
+        self.query = query;
+        let visible = self.storage_visible();
+        if !visible {
+            self.storage.leave();
+        }
+        let scroll = reset_scroll();
+        if visible && !was_visible {
+            Task::batch([self.storage.refresh(ctx), scroll])
+        } else {
+            scroll
+        }
     }
 
     /// Whether the window draws with the query as it is (tests).
@@ -158,12 +188,6 @@ impl State {
     fn view_for_test(&mut self, ctx: &Ctx) -> bool {
         self.open = true;
         self.view(ctx).is_some()
-    }
-
-    /// The Storage page's unanswered `Clear` question (tests).
-    #[cfg(test)]
-    fn storage_confirm(&self) -> Option<storage::Kind> {
-        self.storage.confirm()
     }
 
     /// The page on show (tests).
@@ -175,14 +199,14 @@ impl State {
     /// Shows `section`: leaving Storage drops an unanswered `Clear` question, entering it measures the places again.
     fn go(&mut self, section: PrefsSection, ctx: &Ctx) -> Task<Action<Message>> {
         self.query.clear();
-        if self.section == PrefsSection::Storage && section != PrefsSection::Storage {
-            self.storage.leave();
-        }
         self.section = section;
+        let scroll = reset_scroll();
         if section == PrefsSection::Storage {
-            return self.storage.refresh(ctx);
+            Task::batch([self.storage.refresh(ctx), scroll])
+        } else {
+            self.storage.leave();
+            scroll
         }
-        Task::none()
     }
 
     /// Handles a message.
@@ -198,22 +222,9 @@ impl State {
                 self.open = true;
                 return Task::batch([self.go(section, ctx), iced::widget::operation::focus(nav::SEARCH_ID)]);
             }
-            Message::Search(query) => {
-                let was = self.storage_listed(ctx);
-                self.query = query;
-                let now = self.storage_listed(ctx);
-                if now && !was {
-                    return self.storage.refresh(ctx);
-                }
-                if was && !now && self.section != PrefsSection::Storage {
-                    self.storage.leave();
-                }
-            }
+            Message::Search(query) => return self.set_query(query, ctx),
             Message::ClearSearch => {
-                self.query.clear();
-                if self.section != PrefsSection::Storage {
-                    self.storage.leave();
-                }
+                return Task::batch([self.set_query(String::new(), ctx), iced::widget::operation::focus(nav::SEARCH_ID)]);
             }
             Message::Close => {
                 self.open = false;
@@ -271,7 +282,11 @@ impl State {
                     self.section = PrefsSection::Experimental;
                 }
             }
-            Message::Storage(m) => return self.storage.update(m, ctx),
+            Message::Storage(m) => {
+                let refocus = matches!(m, storage::Message::Cancel) && self.searching();
+                let task = self.storage.update(m, ctx);
+                return if refocus { Task::batch([task, iced::widget::operation::focus(nav::SEARCH_ID)]) } else { task };
+            }
             Message::CheckUpdates => {
                 if ctx.update == bowshock_app_core::update::UpdateStatus::Checking {
                     return Task::none();
@@ -317,15 +332,20 @@ impl State {
         let head = column![text(title).font(SANS_MEDIUM).size(16), text(blurb).size(TEXT_BODY).style(theme::muted)].spacing(SPACE_1);
         let rule = container(Space::new()).width(Fill).height(1).style(theme::hairline);
         let content = scrollable(column![head, rule, page].spacing(SPACE_3 + 4.0).width(Fill).padding(iced::Padding { right: SPACE_3, ..iced::Padding::ZERO }))
+            .id(CONTENT_ID)
+            .direction(theme::thin_scrollbar())
             .width(Fill)
             .height(Fill)
             .style(theme::scroll);
-        let body = row![list, content].spacing(SPACE_3 + 4.0).height(BODY_H).boxed();
-        let done: Element<'_, Message> = push("Done", Weight::Primary).key("Esc").on_press(Message::Close).into();
+        let body = row![list, content].spacing(SPACE_3 + 4.0).height(Length::Fill.max(BODY_H)).boxed();
+        let mut done = push("Done", Weight::Primary).on_press(Message::Close);
+        if matches!(self.escape_message(), Message::Close) {
+            done = done.key("Esc");
+        }
         let buttons = row![
             text("Settings apply to every rocket at once; \"This rocket\" overrides are saved in the rocket file.").size(TEXT_BODY).style(theme::faint),
             Space::new().width(Fill),
-            done
+            Element::from(done)
         ]
         .align_y(iced::Center)
         .boxed();
@@ -385,7 +405,6 @@ impl State {
     }
 
     #[cfg(feature = "cfd")]
-    #[cfg(feature = "cfd")]
     fn compute_page<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let device = segmented(&[(LocalSolver::Auto, "Auto"), (LocalSolver::Cpu, "CPU only")], ctx.local_solver, Message::Solver);
         let local = card(vec![setting(
@@ -395,6 +414,12 @@ impl State {
         )]);
         column![Element::map(compute::view(&self.compute, ctx), Message::Compute), group("ON THIS COMPUTER", local, None)].spacing(SPACE_3 + 4.0).boxed()
     }
+}
+
+fn reset_scroll() -> Task<Action<Message>> {
+    use iced::advanced::widget::operation::Animation;
+    use iced::widget::operation::scrollable::{scroll_to, AbsoluteOffset};
+    scroll_to(CONTENT_ID, AbsoluteOffset { x: None, y: Some(0.0) }, Animation::Instant)
 }
 
 /// One setting: an uppercase head, the control, and a note under it.

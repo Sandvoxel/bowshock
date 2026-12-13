@@ -1,6 +1,15 @@
 viewport 1120x640
 click "Simulate"
 click "Run"
+expect "Add plot"
+click "Save view"
+type "Compact layout"
+type enter
+expect "Compact layout"
+click "Add plot"
+click "Views"
+click "Compact layout"
+expect "Compact layout"
 click "Map"
 expect "○ Apogee"
 click "Table"

@@ -1,0 +1,14 @@
+# bowshock drive --welcome --example crates/bowshock/scripts/welcome-compact.drive out/welcome-compact
+viewport 1120x640
+scale 1
+
+screenshot welcome-preset.png
+click "Custom"
+click "in"
+expect "Temperature"
+screenshot welcome-custom.png
+click "in · oz · s"
+screenshot welcome-back-to-preset.png
+click "Custom"
+click "Skip"
+screenshot welcome-skipped.png

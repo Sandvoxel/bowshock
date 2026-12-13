@@ -1,0 +1,50 @@
+# The Parts workflow at the minimum window size, with the bundled catalog and the example rocket.
+viewport 1120x640
+click "Parts"
+expect "Part tree"
+click "Next unsourced"
+expect "CLOSE, NOT EXACT"
+
+# Switching the sidebar does not change the working part. Its full-width catalog still has a clickable product name.
+click "Order"
+expect "Purchase order"
+click #parts-product-filter
+type "G12-3.0"
+click product "G12-3.0"
+expect "Picked for Body tube"
+expect "Use & update design"
+screenshot PartsCompact-order.png
+
+# Next reveals the destination in the Tree, even when the Order pane was active.
+click "Next unsourced"
+expect "Part tree"
+click "Clear filters"
+click "In stock only"
+click "Order"
+click "Tree"
+click "Next unsourced"
+click "Next unsourced"
+expect "DESCENT"
+click #parts-descent-high
+type "7.5"
+type enter
+click "Reset"
+click material "Ripstop nylon"
+click #parts-product-filter
+type "Estes"
+click "Estes Lightweight Nylon Parachute"
+expect "Picked for Parachute"
+screenshot PartsCompact-chute.png
+
+# Cut still exposes formats and PDF paper; 3D print and Buy remain separate paths.
+click profile "Centering ring"
+expect "Manufacture · Cut, from your own stock"
+click "PDF"
+click "Letter"
+expect "Export cut outline"
+screenshot PartsCompact-cut-pdf.png
+click "3D print"
+expect "Export 3D model"
+click "3MF"
+click "Buy"
+expect "In stock only"

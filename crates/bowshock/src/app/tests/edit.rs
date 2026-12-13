@@ -147,6 +147,66 @@ fn escape_dismisses_the_inspector_before_the_build_fallback() {
 }
 
 #[test]
+fn redo_feedback_clears_on_the_next_document_edit() {
+    let (mut app, [_, tube, _]) = app();
+    app.ctx.select_one(Some(tube));
+    let _ = app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::Dim(Dim::Length), 0.4, false)));
+    let _ = app.update(Message::Undo);
+    let _ = app.update(Message::Redo);
+    assert!(app.ctx.notice.as_ref().is_some_and(|(text, _)| text.starts_with("Redid ")));
+    let _ = app.update(Message::Inspector(inspector::Message::Edit(inspector::Field::Dim(Dim::Length), 0.42, false)));
+    assert!(!app.ctx.notice.as_ref().is_some_and(|(text, _)| text.starts_with("Redid ")));
+}
+
+#[test]
+fn modal_tab_stays_in_scale_and_background_cannot_capture_escape() {
+    use iced::advanced::widget::operation::{self, focusable, Operation, Outcome};
+    use keyboard::{key::Named, Key, Modifiers};
+
+    let editor = || {
+        let (mut app, [_, tube, _]) = app();
+        app.ctx.select_one(Some(tube));
+        let _ = app.update(Message::Inspector(inspector::Message::StartRename));
+        app
+    };
+    let base = editor();
+    let size = iced::Size::new(1120.0, 640.0);
+    let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), size, base.view());
+    let rename = iced::widget::Id::new("inspector-rename");
+    sim.operate(&mut focusable::focus(rename.clone()));
+    let mut app = editor();
+    let _ = app.update(Message::Scale(scale::Message::OpenWhole));
+    let mut sim = sim.rebuild(app.view());
+    assert!(sim.find(rename.clone()).is_err());
+    let mut count = focusable::count();
+    sim.operate(&mut operation::black_box(&mut count));
+    assert!(matches!(count.finish(), Outcome::Some(count) if count.total == 2));
+    let captured = sim.tap_key(Named::Escape) == iced::event::Status::Captured;
+    assert!(!captured, "a previously focused background editor must not see Escape");
+    let mut sim = sim.rebuild(base.view());
+    let mut focused = focusable::find_focused();
+    sim.operate(&mut operation::black_box(&mut focused));
+    assert!(matches!(focused.finish(), Outcome::Some(id) if id == rename));
+    drop(sim);
+    let _ = app.update(Message::Key(KeyPress { key: Key::Named(Named::Escape), modifiers: Modifiers::empty(), captured }));
+    assert!(app.ctx.scale.is_none());
+    assert!(app.inspector.renaming.is_some(), "Escape closes only the foreground dialog");
+}
+
+#[test]
+fn native_close_dismisses_the_dialog_before_requesting_document_exit() {
+    let (mut app, _) = app();
+    app.ctx.doc.edit("Rename", |r| r.name = "Unsaved".into());
+    let _ = app.update(Message::Export(crate::app::export::Message::Open));
+    assert!(app.export.is_open());
+    let _ = app.update(Message::CloseRequested);
+    assert!(!app.export.is_open());
+    assert!(app.ctx.unsaved.is_none());
+    let _ = app.update(Message::CloseRequested);
+    assert_eq!(app.ctx.unsaved, Some(Pending::Exit));
+}
+
+#[test]
 fn lane_moves_and_resizes_rollback_or_commit_as_one_step() {
     use bowshock_build::build::lanes::{End, Message as Lane};
     use bowshock_model::{InternalKind, MassRole};

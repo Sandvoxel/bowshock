@@ -109,6 +109,26 @@ fn clicking_an_issue_from_another_screen_goes_to_build_on_its_part() {
 }
 
 #[test]
+fn issue_drawer_shrinks_and_scrolls_wrapped_notes() {
+    use iced::{mouse::ScrollDelta, Settings, Size};
+
+    let mut app = App::with_example();
+    app.ctx.import_notes = vec!["First import note".into()];
+    let _ = app.update(Message::Chrome(Chrome::ToggleIssues));
+    let size = Size::new(1120.0, 640.0);
+    let panel = iced::widget::Id::new("issues-panel");
+    let short = iced_test::Simulator::with_size(Settings::default(), size, app.view()).find(panel.clone()).unwrap().visible_bounds().unwrap();
+    assert!(short.height < 180.0, "a short list shouldn't occupy half the window: {short:?}");
+
+    app.ctx.import_notes.extend((0..25).map(|i| format!("Long import note {i}: {}", "A warning with details. ".repeat(10))));
+    let mut ui = iced_test::Simulator::with_size(Settings::default(), size, app.view());
+    let tall = ui.find(panel).unwrap().visible_bounds().unwrap();
+    assert!((350.0..=360.0).contains(&tall.height), "a long list should use its capped height: {tall:?}");
+    ui.point_at(tall.center());
+    assert_eq!(ui.scroll(ScrollDelta::Pixels { x: 0.0, y: -200.0 }), iced::event::Status::Captured);
+}
+
+#[test]
 fn the_run_menu_has_rows_only_where_there_is_a_choice() {
     let mut app = App::with_example();
     let menu_wanted = |app: &App| bowshock_chrome::chrome::run_menu_wanted(app.ctx());

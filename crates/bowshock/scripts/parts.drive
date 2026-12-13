@@ -1,11 +1,16 @@
 # The Parts screen: the profile (the part selector), the parts list, the part head, the candidate table and the order.
 # Needs the `parts` feature. Run with the example rocket loaded:
-#   BOWSHOCK_PARTS_CATALOG=crates/bowshock-parts/tests/fixtures/mini_catalog.bin cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts.drive out/parts
+#   ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts.drive out/parts
 viewport 1400x860
 
 # Parts mode (the top bar's fourth segment): the catalog loads on the first entry and the first unsourced part is selected.
 click "Parts"
+expect "Part tree"
+expect "Purchase order"
+expect "3 of 8 sourced"
 screenshot PartsScreen.png
+click "Next unsourced"
+expect "CLOSE, NOT EXACT"
 
 # The profile selects: a click on the parachute in the drawing selects it (the tree row follows).
 click profile "Parachute"
@@ -28,17 +33,30 @@ screenshot PartsScreen-ring.png
 click "Body tube"
 screenshot PartsScreen-tube.png
 
-# Back to the chute; hover the first candidate (the preview), pick it, use it and update the design, then undo.
+# A double click still only picks. Moving over a different row leaves the commit target pinned.
 click profile "Parachute"
-move (500, 380)
-move (502, 380)
+move "Rip Stop Parachute"
+expect "Hover preview · click to pick"
 screenshot PartsScreen-hover.png
-click (502, 380)
-click "Use and update design"
+click "Rip Stop Parachute"
+click "Rip Stop Parachute"
+expect "3 of 8 sourced"
+move "Estes Lightweight Nylon Parachute"
+expect "Picked for Parachute"
+expect "Rip Stop Parachute · 30 inch"
+click "Use & update design"
+expect "4 of 8 sourced"
+expect "Recorded source"
 screenshot PartsScreen-applied.png
 click "Undo"
+expect "3 of 8 sourced"
 screenshot PartsScreen-undone.png
 
 # The stores and catalog settings.
 click "All stores"
 screenshot PartsScreen-stores.png
+expect "Stores and catalog"
+click "Close"
+click profile "Parachute"
+click "Next unsourced"
+expect "Buy"

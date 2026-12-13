@@ -28,11 +28,7 @@ impl Picker {
                 self.effects.push(Effect::ScrollTo(0.0));
                 relist = true;
             }
-            Message::Confirm => {
-                if self.chosen_motor().is_some_and(|m| self.eligible_visible(m)) {
-                    return self.commit(ctx, false);
-                }
-            }
+            Message::Confirm => return self.commit(ctx, false),
             Message::Class(c) => {
                 self.classes_auto = false;
                 self.click_class(c);
@@ -214,7 +210,7 @@ impl Picker {
         Outcome::Stay
     }
 
-    fn eligible_visible(&self, motor: usize) -> bool {
+    pub(super) fn eligible_visible(&self, motor: usize) -> bool {
         self.problems.get(motor).is_some_and(Option::is_none) && self.listed.iter().take(MAX_ROWS).any(|&m| m == motor)
     }
 

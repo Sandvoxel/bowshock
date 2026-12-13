@@ -28,7 +28,7 @@ click "Wind speed"
 screenshot 07-two-sources.png
 
 # Add a plot: it starts with a source no panel shows yet; the third panel's title picks again.
-click (682, 100)
+click "Add plot"
 screenshot 08-add-panel.png
 
 # Presets.

@@ -11,9 +11,10 @@ click "Prefs"
 click "Units"
 screenshot units-select.png
 
-# Lengths to inches and masses to kilograms: the select now names the mix.
+# Lengths to inches and masses to kilograms: the select now reads Custom, and the sample uses the mixed units.
 click "in"
 click "kg"
+expect "Custom"
 screenshot units-panel-in-kg.png
 click "Done"
 

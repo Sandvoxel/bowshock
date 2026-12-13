@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::{Catalog, CatalogPart, Category};
 use crate::cutting::{self, CutPlan, KERF};
 use crate::fit::{self, Context, Filter};
-use crate::inventory::{self, parse_owned_id, Inventory};
+use crate::inventory::{self, parse_owned_id, Demand, DemandKind, Inventory, Receipt};
 use crate::require::{Need, NeedKind};
 use crate::sheet::{self, Placed, SheetOption, THICKNESS_TOL};
 use crate::{Choice, Choices, Method};
@@ -235,6 +235,69 @@ pub struct Order {
     pub own_stock: Vec<FlatGroup>,
     /// Parts with no choice, no product or no sheet to cut from.
     pub missing: Vec<PartId>,
+    /// Parts whose buy demand is entirely covered by receipts for this document.
+    pub received: BTreeSet<PartId>,
+    demands: BTreeMap<PartId, Demand>,
+    allocations: BTreeMap<String, Allocation>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Allocation {
+    stock: u32,
+    parts: BTreeMap<PartId, u32>,
+}
+
+impl Order {
+    fn allocate(&mut self, row: &CatalogPart, qty: u32, stock: u32, parts: BTreeMap<PartId, u32>) {
+        push_line(&mut self.lines, row, qty, parts.keys().copied());
+        let allocation = self.allocations.entry(row.id.clone()).or_default();
+        allocation.stock += stock;
+        for (part, count) in parts {
+            *allocation.parts.entry(part).or_default() += count;
+        }
+    }
+
+    /// Credits the purchasable lines into inventory and records which demand their actual stock fills.
+    /// Returns the number of received lines and a representative inventory item for each allocated part.
+    pub fn receive(&self, catalog: &Catalog, inventory: &mut Inventory, document: &str) -> (usize, BTreeMap<PartId, u64>) {
+        let mut lines = 0;
+        let mut assigned = BTreeMap::new();
+        for line in &self.lines {
+            let Some(row) = line.product.as_deref().and_then(|id| catalog.get(id)) else { continue };
+            let allocation = &self.allocations[&row.id];
+            let allocations = allocation.parts.iter().map(|(part, count)| (self.demands[part].clone(), *count)).collect();
+            let receipt = Receipt { document: document.to_string(), allocated_stock: allocation.stock, allocations };
+            let item = inventory.record_receipt(row, line.qty * row.pack_qty.max(1), receipt, &line.for_parts);
+            lines += 1;
+            for &part in &line.for_parts {
+                assigned.entry(part).or_insert(item);
+            }
+        }
+        (lines, assigned)
+    }
+}
+
+fn buy_demand(need: &Need, product: Option<&str>) -> (Demand, u32) {
+    let mut kind = need.kind.clone();
+    // A cluster changing its count can still use the individual tubes it already received.
+    let count = if let NeedKind::InnerTube { count, .. } = &mut kind { std::mem::replace(count, 1).max(1) } else { 1 };
+    (Demand { part: need.part, product: product.map(str::to_string), kind: DemandKind::Buy(kind) }, count)
+}
+
+type Coverage<'a> = BTreeMap<PartId, Vec<(u64, &'a Demand, u32)>>;
+
+fn coverage<'a>(inventory: &'a Inventory, document: Option<&str>) -> Coverage<'a> {
+    let mut out = Coverage::new();
+    if let Some(document) = document {
+        for item in &inventory.items {
+            for receipt in item.receipts(document) {
+                for (demand, units) in &receipt.allocations {
+                    out.entry(demand.part).or_default().push((item.id, demand, *units));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// The method a choice means for a need: a method the part cannot use means buying.
@@ -328,21 +391,11 @@ fn merge_auto(groups: Vec<Group<'_>>) -> Vec<Group<'_>> {
     explicit
 }
 
-fn push_line(lines: &mut Vec<OrderLine>, row: &CatalogPart, qty: u32, parts: &[PartId]) {
+fn push_line(lines: &mut Vec<OrderLine>, row: &CatalogPart, qty: u32, parts: impl Iterator<Item = PartId>) {
     if let Some(l) = lines.iter_mut().find(|l| l.product.as_deref() == Some(row.id.as_str())) {
         l.qty += qty;
-        for p in parts {
-            if !l.for_parts.contains(p) {
-                l.for_parts.push(*p);
-            }
-        }
+        l.for_parts.extend(parts);
         return;
-    }
-    let mut for_parts: Vec<PartId> = Vec::new();
-    for p in parts {
-        if !for_parts.contains(p) {
-            for_parts.push(*p);
-        }
     }
     lines.push(OrderLine {
         vendor: row.vendor.clone(),
@@ -353,7 +406,7 @@ fn push_line(lines: &mut Vec<OrderLine>, row: &CatalogPart, qty: u32, parts: &[P
         unit_price: row.price_usd,
         url: row.url.clone(),
         product: Some(row.id.clone()),
-        for_parts,
+        for_parts: parts.collect(),
     });
 }
 
@@ -372,11 +425,18 @@ fn tube_stock<'c>(catalog: &'c Catalog, key: &str, chosen: &BTreeSet<&str>) -> V
 /// What to buy for `needs` given the `choices`: a line per chosen product (tubes on one product cut together), shared
 /// composite sheet, unpriced local lines. A need with nothing to buy from is `missing`; shipping is once per vendor.
 pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
+    order_for_document(needs, choices, src, None)
+}
+
+/// Builds the current order taking account of a document's durable stock allocations.
+pub fn order_for_document(needs: &[Need], choices: &Choices, src: &Sources, document: Option<&str>) -> Order {
+    let received = coverage(src.inventory, document);
     let owned = src.inventory.to_parts();
     let mut out = Order::default();
     let mut tubes: BTreeMap<String, (Vec<(PartId, f64)>, BTreeSet<&str>)> = BTreeMap::new();
-    let mut buys: BTreeMap<String, (&CatalogPart, u32, Vec<PartId>)> = BTreeMap::new();
+    let mut buys: BTreeMap<&str, (&CatalogPart, BTreeMap<PartId, u32>)> = BTreeMap::new();
     let mut cut_groups: Vec<Group> = Vec::new();
+    let mut received_cut_groups: Vec<Group> = Vec::new();
     let mut own_groups: Vec<Group> = Vec::new();
 
     for need in needs {
@@ -408,47 +468,84 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
         match method_of(need, choice) {
             Method::Buy => {
                 let owned_id = choice.inventory.or_else(|| choice.product.as_deref().and_then(parse_owned_id));
-                if owned_id.is_some_and(|n| src.inventory.get(n).is_some()) {
+                let product = choice.product.as_deref().filter(|id| parse_owned_id(id).is_none());
+                // An explicit owned choice has no catalog fallback. A receipt-backed choice retains its original purchase intent.
+                if product.is_none() && owned_id.is_some_and(|n| src.inventory.get(n).is_some_and(|item| item.qty > 0)) {
                     continue;
                 }
-                let Some(row) = choice.product.as_deref().and_then(|id| src.catalog.get(id)) else {
+                let (demand, count) = buy_demand(need, product);
+                let count = received
+                    .get(&need.part)
+                    .into_iter()
+                    .flatten()
+                    .filter(|(_, have, _)| *have == &demand)
+                    .fold(count, |left, (_, _, units)| left.saturating_sub(*units));
+                if count == 0 {
+                    out.received.insert(need.part);
+                    continue;
+                }
+                let Some(row) = product.and_then(|id| src.catalog.get(id)) else {
                     out.missing.push(need.part);
                     continue;
                 };
+                out.demands.insert(need.part, demand);
                 match need.kind {
                     NeedKind::Tube { length, .. } | NeedKind::InnerTube { length, .. } if row.dims.length_m.is_some() => {
                         let entry = tubes.entry(row.product_key().to_string()).or_default();
-                        // Every tube of a motor cluster is a piece of its own.
-                        let count = if let NeedKind::InnerTube { count, .. } = need.kind { count.max(1) } else { 1 };
+                        // Every unmet tube of a motor cluster is a piece of its own.
                         for _ in 0..count {
                             entry.0.push((need.part, length));
                         }
                         entry.1.insert(row.id.as_str());
                     }
                     _ => {
-                        let entry = buys.entry(row.id.clone()).or_insert((row, 0, Vec::new()));
-                        entry.1 += if let NeedKind::InnerTube { count, .. } = need.kind { count.max(1) } else { 1 };
-                        entry.2.push(need.part);
+                        let entry = buys.entry(row.id.as_str()).or_insert_with(|| (row, BTreeMap::new()));
+                        *entry.1.entry(need.part).or_default() += count;
                     }
                 }
             }
             // Printed at home: nothing to buy and nothing missing.
             Method::Print => {}
             Method::Cut => {
-                let pin = pinned_sheet(choice, src.catalog, &owned);
+                let boxes = boxes_of(need, src.flats);
+                let demand = Demand {
+                    part: need.part,
+                    product: choice.product.clone(),
+                    kind: DemandKind::Cut {
+                        material: flat_material(&need.kind).map(str::to_string),
+                        thickness: flat_thickness(&need.kind).unwrap_or_default(),
+                        boxes: boxes.clone(),
+                    },
+                };
+                let receipt_pin = received
+                    .get(&need.part)
+                    .into_iter()
+                    .flatten()
+                    .find_map(|(item, have, _)| (*have == &demand).then(|| inventory::owned_id(*item)).and_then(|id| owned.iter().find(|p| p.id == id)));
+                if let Some(row) = receipt_pin {
+                    add_to_group(&mut received_cut_groups, need, row.material.clone(), Some(row), boxes);
+                    continue;
+                }
+                // If the allocated shape changes, a receipt-backed pin falls back to its catalog selection.
+                let pin = match &choice.product {
+                    Some(id) if choice.inventory.is_some() => src.catalog.get(id).filter(|p| p.category == Category::SheetStock),
+                    _ => pinned_sheet(choice, src.catalog, &owned),
+                };
                 let material = pin.and_then(|p| p.material.clone()).or(flat_material(&need.kind).map(str::to_string));
                 // Wood and other cheap sheet is the user's own stock: nothing to price unless a sheet was pinned.
                 if pin.is_none() && !sheet::priced(material.as_deref()) {
-                    add_to_group(&mut own_groups, need, material, None, boxes_of(need, src.flats));
+                    add_to_group(&mut own_groups, need, material, None, boxes);
                     continue;
                 }
-                add_to_group(&mut cut_groups, need, material, pin, boxes_of(need, src.flats));
+                out.demands.insert(need.part, demand);
+                add_to_group(&mut cut_groups, need, material, pin, boxes);
             }
         }
     }
 
-    for (row, count, parts) in buys.into_values() {
-        push_line(&mut out.lines, row, count.div_ceil(row.pack_qty.max(1)), &parts);
+    for (row, parts) in buys.into_values() {
+        let count: u32 = parts.values().sum();
+        out.allocate(row, count.div_ceil(row.pack_qty.max(1)), count, parts);
     }
 
     for (key, (pieces, chosen)) in tubes {
@@ -460,16 +557,27 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
             out.missing.extend(parts);
             continue;
         };
-        for (length, price, _) in &plan.bought {
+        // A cut plan stores lengths, not design ids. Identical cuts are interchangeable within this stock family.
+        let mut by_length: BTreeMap<u64, Vec<PartId>> = BTreeMap::new();
+        for (part, length) in pieces.into_iter().rev() {
+            by_length.entry(length.to_bits()).or_default().push(part);
+        }
+        for (length, price, cuts) in &plan.bought {
             if let Some(row) = stock.iter().find(|p| p.dims.length_m == Some(*length) && p.price_usd == Some(*price)) {
-                push_line(&mut out.lines, row, 1, &parts);
+                let mut allocated = BTreeMap::new();
+                for cut in cuts {
+                    let part = by_length.get_mut(&cut.to_bits()).and_then(Vec::pop).expect("cut from input piece");
+                    *allocated.entry(part).or_default() += 1;
+                }
+                out.allocate(row, 1, 1, allocated);
             }
         }
         let title = stock.first().map(|p| p.title.clone()).unwrap_or_default();
         out.cut_plans.push(OrderCut { family: key, title, parts, plan });
     }
 
-    for g in merge_auto(cut_groups) {
+    let free_sheets = if cut_groups.iter().any(|g| g.pin.is_none()) { src.inventory.unallocated_sheets() } else { Vec::new() };
+    for g in received_cut_groups.into_iter().chain(merge_auto(cut_groups)) {
         let Group { mut group, pin, unboxed } = g;
         let owners: BTreeSet<PartId> = group.owners.iter().copied().collect();
         out.missing.extend(unboxed);
@@ -478,7 +586,7 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
         } else if let Some(row) = pin {
             sheet::best_of(&[row], &group.boxes)
         } else {
-            let rows = sheet::options(group.material.as_deref(), group.thickness, src.catalog, &owned);
+            let rows = sheet::options(group.material.as_deref(), group.thickness, src.catalog, &free_sheets);
             sheet::best_of(&rows, &group.boxes)
         };
         let Some((option, sheets, cost)) = found else {
@@ -488,7 +596,11 @@ pub fn order(needs: &[Need], choices: &Choices, src: &Sources) -> Order {
         let row = option.part.as_deref().and_then(|id| src.catalog.get(id));
         if let Some(row) = row {
             group.material = row.material.clone().or(group.material);
-            push_line(&mut out.lines, row, option.packs, &owners.iter().copied().collect::<Vec<_>>());
+            let mut allocated = BTreeMap::new();
+            for placed in sheets.iter().flatten() {
+                *allocated.entry(group.owners[placed.index]).or_default() += 1;
+            }
+            out.allocate(row, option.packs, sheets.len() as u32, allocated);
         } else if let Some(row) = option.part.as_deref().and_then(|id| owned.iter().find(|p| p.id == id)) {
             group.material = row.material.clone().or(group.material);
         }

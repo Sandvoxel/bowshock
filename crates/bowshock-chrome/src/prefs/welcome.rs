@@ -19,11 +19,13 @@ use bowshock_ui::widgets::segmented::{segmented, segmented_dense_tips, Dense};
 pub const GETTING_STARTED: &str = "https://sandvoxel.github.io/bowshock/getting-started.html";
 
 const CARD_W: f32 = 660.0;
+const BODY_H: f32 = 396.0;
+const CUSTOM_BODY_H: f32 = 580.0;
 
 /// The per-quantity unit choices in two columns, so the welcome stays short.
 fn per_quantity<'a>(units: UnitSystem) -> Element<'a, Message> {
     const ROW_H: f32 = 26.0;
-    let strips = super::units::unit_strips(units, Message::Units);
+    let strips = super::units::unit_strips(units, Message::QuantityUnits);
     let half = strips.len().div_ceil(2);
     // Labels in a column as wide as the longest of them, beside a column of the selectors, row for row.
     let block = |cells: Vec<(&'static str, Element<'a, Message>)>| -> Element<'a, Message> {
@@ -70,7 +72,10 @@ impl Start {
 /// The welcome's messages.
 #[derive(Debug, Clone)]
 pub enum Message {
+    /// Select a named unit set and collapse the per-quantity choices.
     Units(UnitSystem),
+    /// Change one quantity without leaving the Custom view.
+    QuantityUnits(UnitSystem),
     /// Show the per-quantity unit choices.
     CustomUnits,
     /// Dark (`true`) or light.
@@ -106,7 +111,14 @@ impl State {
     /// Applies a choice; [`Message::Start`] closes the welcome and saves the settings, so it never shows again.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
-            Message::Units(units) => ctx.set_units(units),
+            Message::Units(units) => {
+                self.custom = false;
+                ctx.set_units(units);
+            }
+            Message::QuantityUnits(units) => {
+                self.custom = true;
+                ctx.set_units(units);
+            }
             Message::CustomUnits => self.custom = true,
             Message::Theme(dark) => ctx.set_dark(dark),
             Message::StartView(start) => ctx.set_start_view(start),
@@ -167,15 +179,13 @@ impl State {
         let skip: Element<'a, Message> = push("Skip", Weight::Ghost).key("Esc").on_press(Message::Start(Start::Skip)).into();
         let guide = button("Getting started guide", Weight::Ghost, Message::Guide);
         let buttons = row![guide, Space::new().width(Fill), skip].align_y(Center);
-        let body = column![
-            intro,
-            group("THE BASICS", basics, None),
-            group("START WITH", starts.boxed(), Some("More example rockets are in File > Examples.")),
-            buttons
-        ]
-        .spacing(SPACE_3 + 4.0);
-        // Everything below the title scrolls in a window too short for it (Esc still skips).
-        let body = scrollable(container(body).padding(iced::Padding::ZERO.right(SPACE_3))).direction(theme::thin_scrollbar()).style(theme::scroll).boxed();
-        Some(modal("Welcome to Bowshock", body, Space::new().boxed(), CARD_W, Message::Nothing, Message::Nothing))
+        let body = column![intro, group("THE BASICS", basics, None)].spacing(SPACE_3 + 4.0);
+        let body = scrollable(container(body).padding(iced::Padding::ZERO.right(SPACE_3)))
+            .height(Fill.max(if custom { CUSTOM_BODY_H } else { BODY_H }))
+            .direction(theme::thin_scrollbar())
+            .style(theme::scroll)
+            .boxed();
+        let footer = column![group("START WITH", starts.boxed(), Some("More example rockets are in File > Examples.")), buttons].spacing(SPACE_2).boxed();
+        Some(modal("Welcome to Bowshock", body, footer, CARD_W, Message::Nothing, Message::Nothing))
     }
 }

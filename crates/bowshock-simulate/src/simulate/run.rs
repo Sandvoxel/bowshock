@@ -106,6 +106,7 @@ impl State {
         self.solo_run = comparing && flight.slot.is_none();
         self.select_only(id);
         self.summary_open = true;
+        self.compact_summary = true;
         self.rebuild();
     }
 

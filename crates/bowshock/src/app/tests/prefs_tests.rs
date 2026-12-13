@@ -173,14 +173,69 @@ fn placing_parts_is_set_in_the_editor_section_and_kept() {
 }
 
 #[test]
-fn escape_clears_the_search_before_it_closes_the_window() {
-    let (mut app, file) = open_app("search_escape");
+fn escape_dismisses_storage_confirmation_then_search_then_preferences() {
+    use bowshock_chrome::prefs::storage::{Kind, Message as Storage};
+    use iced::keyboard::key::Named;
+    use iced_test::futures::futures::{executor, StreamExt};
+    use iced_test::runtime::{task, Action};
+
+    let deliver = |app: &mut App, message: Message| {
+        if let Some(mut actions) = task::into_stream(app.update(message)) {
+            while let Some(action) = executor::block_on(actions.next()) {
+                if let Action::Output(message) = action {
+                    let _ = app.update(message);
+                }
+            }
+        }
+    };
+
+    let cache_dir = scratch("escape_cache").with_extension("");
+    std::fs::create_dir_all(&cache_dir).unwrap();
+    let cache = cache_dir.join("fixture.motor");
+    std::fs::write(&cache, b"intact").unwrap();
+    let mut app = App::new();
+    app.ctx_mut().env.motors_dir = Some(cache_dir.clone());
+    app.ctx_mut().experimental_cfd = false;
     let _ = app.update(Message::Prefs(Prefs::Show));
-    let _ = app.update(Message::Prefs(Prefs::Search("theme".into())));
-    let esc = |app: &mut App| key(app, keyboard::Key::Named(keyboard::key::Named::Escape), keyboard::Modifiers::empty());
-    esc(&mut app);
-    assert!(app.prefs().is_open() && !app.prefs().searching(), "the first Escape empties the box");
-    esc(&mut app);
-    assert!(!app.prefs().is_open(), "the second closes the window");
-    let _ = std::fs::remove_file(&file);
+    let size = iced::Size::new(1120.0, 640.0);
+    let search_id = || iced::widget::Id::new("prefs-search");
+    let search = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.prefs().view(app.ctx()).unwrap());
+        ui.click(search_id()).unwrap();
+        ui.typewrite("storage");
+        ui.into_messages().filter(|message| matches!(message, Prefs::Search(_))).last().expect("typing in the focused search box finds Storage")
+    };
+    deliver(&mut app, Message::Prefs(search));
+    let ask = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.prefs().view(app.ctx()).unwrap());
+        ui.click("Clear…").expect("the cache action is available at the minimum window size");
+        ui.into_messages().find(|message| matches!(message, Prefs::Storage(Storage::Ask(Kind::Motors)))).unwrap()
+    };
+    let _ = app.update(Message::Prefs(ask));
+
+    let escape = |app: &mut App| {
+        let status = {
+            let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.prefs().view(app.ctx()).unwrap());
+            ui.click(search_id()).unwrap();
+            ui.tap_key(Named::Escape)
+        };
+        deliver(
+            app,
+            Message::Key(KeyPress { key: Named::Escape.into(), modifiers: keyboard::Modifiers::empty(), captured: status == iced::event::Status::Captured }),
+        );
+    };
+    let question = |app: &App| {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.prefs().view(app.ctx()).unwrap());
+        ui.find("Clear downloaded motors?").ok().and_then(|text| text.visible_bounds()).is_some()
+    };
+    assert!(question(&app));
+    escape(&mut app);
+    assert!(app.prefs().searching() && !question(&app), "Escape cancels the question but keeps the search and the window");
+    escape(&mut app);
+    assert!(app.prefs().is_open() && !app.prefs().searching(), "the next Escape empties the search");
+    escape(&mut app);
+    assert!(!app.prefs().is_open(), "the final Escape closes Preferences");
+    assert_eq!(std::fs::read(&cache).unwrap(), b"intact");
+    std::fs::remove_file(&cache).unwrap();
+    std::fs::remove_dir(&cache_dir).unwrap();
 }

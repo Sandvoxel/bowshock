@@ -2,6 +2,7 @@
 //! `Clear` (confirmed) for the caches. Sizes are measured on a worker thread.
 
 use std::ffi::OsString;
+use std::fs::{DirEntry, Metadata};
 use std::path::{Path, PathBuf};
 
 use iced::widget::{column, container, row, text, Space};
@@ -113,8 +114,8 @@ impl State {
     pub fn leave(&mut self) {
         self.confirm = None;
     }
-    /// The entry whose `Clear` awaits its answer (tests).
-    #[cfg(test)]
+
+    /// The entry whose `Clear` awaits its answer.
     pub(super) fn confirm(&self) -> Option<Kind> {
         self.confirm
     }
@@ -131,9 +132,13 @@ impl State {
                     return worker::perform(move || open_folder(&folder), |_| Action::Own(PrefsMessage::Nothing));
                 }
             }
-            Message::Ask(kind) => self.confirm = Some(kind),
+            Message::Ask(kind) if kind.clearable() => self.confirm = Some(kind),
+            Message::Ask(_) => {}
             Message::Cancel => self.confirm = None,
             Message::Clear(kind) => {
+                if self.confirm != Some(kind) {
+                    return Task::none();
+                }
                 self.confirm = None;
                 let Some(path) = self.entries.iter().find(|e| e.kind == kind).and_then(|e| e.path.clone()) else { return Task::none() };
                 return worker::perform(
@@ -182,7 +187,7 @@ impl State {
         if kind.clearable() {
             if self.confirm == Some(kind) {
                 actions = actions.push(text(format!("Clear {}?", kind.title().to_lowercase())).size(12.0).style(theme::muted).boxed());
-                actions = actions.push(Element::from(button("Cancel", Weight::Ghost).small().on_press(Message::Cancel)));
+                actions = actions.push(Element::from(button("Cancel", Weight::Ghost).key("Esc").small().on_press(Message::Cancel)));
                 actions = actions.push(Element::from(button("Clear", Weight::Destructive).small().on_press(Message::Clear(kind))));
             } else if matches!(entry.size, Size::Bytes(b) if b > 0) {
                 actions = actions.push(Element::from(button("Clear…", Weight::Secondary).small().on_press(Message::Ask(kind))));
@@ -213,7 +218,7 @@ fn tag<'a>(size: String) -> Element<'a, Message> {
 
 fn measure(kind: Kind, path: Option<PathBuf>) -> Task<Action<PrefsMessage>> {
     let Some(path) = path else { return Task::done(Action::Own(PrefsMessage::Storage(Message::Sized(kind, None)))) };
-    worker::perform(move || size_of(&path), move |bytes| Action::Own(PrefsMessage::Storage(Message::Sized(kind, bytes.flatten()))))
+    worker::perform(move || entry_size(kind, &path), move |bytes| Action::Own(PrefsMessage::Storage(Message::Sized(kind, bytes.flatten()))))
 }
 
 /// Where `kind` is kept for this session.
@@ -271,6 +276,20 @@ pub fn size_of(path: &Path) -> Option<u64> {
     Some(total)
 }
 
+fn cached_motor(entry: &DirEntry) -> Option<Metadata> {
+    if !Path::new(&entry.file_name()).extension().is_some_and(|e| e.eq_ignore_ascii_case(bowshock_motors::CACHE_EXTENSION)) {
+        return None;
+    }
+    entry.metadata().ok().filter(Metadata::is_file)
+}
+
+fn entry_size(kind: Kind, path: &Path) -> Option<u64> {
+    if kind != Kind::Motors {
+        return size_of(path);
+    }
+    Some(std::fs::read_dir(path).ok()?.flatten().filter_map(|entry| cached_motor(&entry)).map(|meta| meta.len()).sum())
+}
+
 /// Removes what a cache holds: the `.motor` files of the motors directory (and nothing else in it), or everything inside the GPU
 /// cache directory. The directory itself stays.
 fn clear(kind: Kind, dir: &Path) -> Result<(), String> {
@@ -281,10 +300,10 @@ fn clear(kind: Kind, dir: &Path) -> Result<(), String> {
         Err(e) => return Err(e.to_string()),
     };
     for entry in entries.flatten() {
-        let path = entry.path();
-        if only_motors && path.extension().is_none_or(|e| e != bowshock_motors::CACHE_EXTENSION) {
+        if only_motors && cached_motor(&entry).is_none() {
             continue;
         }
+        let path = entry.path();
         let removed = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
         removed.map_err(|e| format!("{}: {e}", path.display()))?;
     }
@@ -340,11 +359,16 @@ mod tests {
     fn clearing_motors_keeps_other_files_and_clearing_the_gpu_cache_empties_it() {
         let dir = scratch("clear");
         std::fs::write(dir.join("1.motor"), b"x").unwrap();
-        std::fs::write(dir.join("2.motor"), b"x").unwrap();
-        std::fs::write(dir.join("mine.eng"), b"x").unwrap();
+        std::fs::write(dir.join("2.MOTOR"), b"xyz").unwrap();
+        std::fs::write(dir.join("mine.eng"), b"imported motor").unwrap();
+        let other = dir.join("project.motor");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("design.txt"), b"my design").unwrap();
+        assert_eq!(entry_size(Kind::Motors, &dir), Some(4), "only downloaded motors count against the cache");
         clear(Kind::Motors, &dir).unwrap();
-        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name()).collect();
-        assert_eq!(left, [OsString::from("mine.eng")]);
+        assert_eq!(entry_size(Kind::Motors, &dir), Some(0));
+        assert_eq!(std::fs::read(dir.join("mine.eng")).unwrap(), b"imported motor");
+        assert_eq!(std::fs::read(other.join("design.txt")).unwrap(), b"my design");
         clear(Kind::Gpu, &dir).unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         assert!(dir.is_dir(), "the directory stays");
@@ -371,10 +395,9 @@ mod tests {
         assert_eq!(state.entries.len(), if ctx.cfd_enabled() { 4 } else { 3 });
         assert_eq!(state.confirm, None);
         let _ = state.update(Message::Ask(Kind::Settings), &mut ctx);
-        assert_eq!(state.confirm, Some(Kind::Settings));
-        let _ = state.update(Message::Cancel, &mut ctx);
-        assert_eq!(state.confirm, None);
+        assert_eq!(state.confirm, None, "settings cannot be cleared");
         let _ = state.update(Message::Ask(Kind::Motors), &mut ctx);
+        assert_eq!(state.confirm, Some(Kind::Motors));
         state.leave();
         assert_eq!(state.confirm, None, "leaving the page drops an unanswered question");
     }

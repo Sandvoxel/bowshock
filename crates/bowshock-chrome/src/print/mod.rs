@@ -13,6 +13,7 @@ use iced::{Element, Fill, Task, Widget};
 
 use bowshock_app_core::files_name::file_name;
 use bowshock_app_core::{Action, Ctx};
+use bowshock_ui::theme;
 use bowshock_ui::tokens::{SPACE_2, TEXT_BODY};
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button, Weight};
@@ -124,10 +125,16 @@ pub enum Message {
     Size(PageSize),
     /// *Save PDF…*.
     Save,
-    /// The file dialog answered.
-    Path(Option<PathBuf>),
-    /// The worker finished: the text for the status strip, or why not.
-    Built(Result<String, String>),
+    /// The file dialog answered for this save attempt.
+    Path(u64, Option<PathBuf>),
+    /// The worker finished for this save attempt.
+    Built(u64, Result<String, String>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pending {
+    Picking(u64),
+    Writing(u64),
 }
 
 /// The dialog's state.
@@ -139,7 +146,9 @@ pub struct State {
     shown: Options,
     options: Options,
     size: PageSize,
-    working: bool,
+    pending: Option<Pending>,
+    ticket: u64,
+    error: Option<String>,
     infos: bowshock_ui::widgets::info::Infos,
 }
 
@@ -158,7 +167,9 @@ impl State {
             shown: Options::default(),
             options: Options::default(),
             size: PageSize::Letter,
-            working: false,
+            pending: None,
+            ticket: 0,
+            error: None,
             infos: Default::default(),
         }
     }
@@ -170,20 +181,26 @@ impl State {
 
     /// Whether a PDF is being built (the spinner needs frames).
     pub fn animating(&self) -> bool {
-        self.working
+        matches!(self.pending, Some(Pending::Writing(_)))
+    }
+
+    fn editable(&self) -> bool {
+        self.open && self.pending.is_none()
+    }
+
+    fn can_save(&self) -> bool {
+        self.editable() && self.options.and(self.shown).any()
     }
 
     /// Handles a message.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
-            Message::Open | Message::OpenSelection => {
+            Message::Open | Message::OpenSelection if !self.open => {
                 let only = matches!(message, Message::OpenSelection).then(|| ctx.selected_parts());
                 if ctx.doc.rocket().parts().is_empty() {
                     ctx.notify("Nothing to print: the rocket has no parts");
                 } else if only.as_ref().is_some_and(|ids| !bowshock_app_core::cutouts::any_cutout(ctx.doc.rocket(), ids)) {
                     ctx.notify("The selection has no cutouts: select fins, a nose, a transition, a bulkhead or a bay");
-                } else if self.working {
-                    ctx.notify("A PDF is still being built");
                 } else {
                     // Letter where the length unit is imperial, A4 elsewhere.
                     let imperial = matches!(Quantity::Length.unit_for(ctx.units).symbol, "in" | "ft");
@@ -193,13 +210,13 @@ impl State {
                     self.open = true;
                 }
             }
-            Message::Close => {
+            Message::Close if self.editable() => {
                 self.open = false;
+                self.error = None;
                 self.infos.update(bowshock_ui::widgets::info::Message::Close);
             }
-            Message::Info(m) => self.infos.update(m),
-            Message::Nothing => {}
-            Message::Toggle(section, on) => match section {
+            Message::Info(m) if self.editable() => self.infos.update(m),
+            Message::Toggle(section, on) if self.editable() => match section {
                 Section::Report => self.options.report = on,
                 Section::Parts => self.options.parts = on,
                 Section::Fins => self.options.fins = on,
@@ -208,24 +225,28 @@ impl State {
                 Section::Marking => self.options.marking = on,
                 Section::Table => self.options.table = on,
             },
-            Message::Size(size) => self.size = size,
-            Message::Save => {
-                if !self.options.and(self.shown).any() {
-                    return Task::none();
-                }
+            Message::Size(size) if self.editable() => self.size = size,
+            Message::Save if self.can_save() => {
+                self.ticket = self.ticket.wrapping_add(1);
+                let ticket = self.ticket;
+                self.pending = Some(Pending::Picking(ticket));
+                self.infos.update(bowshock_ui::widgets::info::Message::Close);
                 let name = if self.only.is_some() { format!("{} cutouts.pdf", ctx.doc.title()) } else { format!("{}.pdf", ctx.doc.title()) };
-                return bowshock_app_core::dialogs::save_file(ctx.env.export_file.clone(), "Print / export PDF", name, ("PDF", &["pdf"]), |path| {
-                    Action::Own(Message::Path(path))
+                return bowshock_app_core::dialogs::save_file(ctx.env.export_file.clone(), "Print / export PDF", name, ("PDF", &["pdf"]), move |path| {
+                    Action::Own(Message::Path(ticket, path))
                 });
             }
-            Message::Path(None) => {}
-            Message::Path(Some(path)) => {
-                self.working = true;
+            Message::Path(ticket, path) if self.pending == Some(Pending::Picking(ticket)) => {
+                let Some(path) = path else {
+                    self.pending = None;
+                    return Task::none();
+                };
+                self.pending = Some(Pending::Writing(ticket));
+                self.error = None;
                 let (rocket, size, only) = (ctx.doc.rocket().clone(), self.size, self.only.clone());
                 let options = self.options.and(self.shown);
                 let inputs = report::gather(ctx, options.report);
                 let title = ctx.doc.title();
-                ctx.notify("Building the PDF…");
                 return bowshock_app_core::worker::perform(
                     move || {
                         let flown = options.report.then(|| report::Flown::fly(&rocket, &inputs));
@@ -236,22 +257,22 @@ impl State {
                         }
                         std::fs::write(&path, pdf.to_bytes())
                             .map(|()| format!("Saved {} ({pages} {})", file_name(&path), if pages == 1 { "page" } else { "pages" }))
-                            .map_err(|e| format!("Could not save {}: {e}", path.display()))
+                            .map_err(|e| format!("Could not save the PDF: {e}"))
                     },
-                    |result| Action::Own(Message::Built(result.unwrap_or_else(|| Err("The PDF build stopped".to_string())))),
+                    move |result| Action::Own(Message::Built(ticket, result.unwrap_or_else(|| Err("The PDF build stopped".to_string())))),
                 );
             }
-            Message::Built(result) => {
-                self.working = false;
-                self.open = false;
+            Message::Built(ticket, result) if self.pending == Some(Pending::Writing(ticket)) => {
+                self.pending = None;
                 match result {
                     Ok(message) => {
-                        ctx.file_error = None;
+                        self.open = false;
                         ctx.notify(message);
                     }
-                    Err(error) => ctx.file_error = Some(error),
+                    Err(error) => self.error = Some(error),
                 }
             }
+            _ => {}
         }
         Task::none()
     }
@@ -292,23 +313,30 @@ impl State {
             .align_y(iced::Center)
             .boxed(),
         )]);
+        if let Some(error) = &self.error {
+            items.push(text(error.as_str()).size(TEXT_BODY).width(Fill).style(theme::colored(|t| t.err)).boxed());
+        }
         let body = column(items).spacing(SPACE_2 + 2.0).boxed();
-        let none = !o.and(shown).any();
-        let save = button("Save PDF…", Weight::Primary).key("↵");
-        let save: Element<'_, Message> = if none {
-            save.disabled("Choose something to print").into()
-        } else if self.working {
-            save.disabled("A PDF is being built").into()
-        } else {
-            save.on_press(Message::Save).into()
+        let busy_reason = match self.pending {
+            Some(Pending::Picking(_)) => Some("The save location is being chosen"),
+            Some(Pending::Writing(_)) => Some("The PDF is being built"),
+            None => None,
         };
-        let working: Element<'_, Message> = if self.working {
-            row![spinner(14.0), text("Building…").size(TEXT_BODY)].spacing(SPACE_2).align_y(iced::Center).boxed()
+        let save = button(if self.error.is_some() { "Retry…" } else { "Save PDF…" }, Weight::Primary);
+        let save: Element<'_, Message> = if self.can_save() {
+            save.key("↵").on_press(Message::Save).into()
         } else {
-            Space::new().boxed()
+            save.disabled(busy_reason.unwrap_or("Choose something to print")).into()
         };
-        let cancel: Element<'_, Message> = button("Cancel", Weight::Secondary).key("Esc").on_press(Message::Close).into();
-        let buttons = row![working, Space::new().width(Fill), cancel, save].spacing(SPACE_2).align_y(iced::Center).boxed();
+        let cancel = button("Cancel", Weight::Secondary);
+        let cancel: Element<'_, Message> =
+            if let Some(reason) = busy_reason { cancel.disabled(reason).into() } else { cancel.key("Esc").on_press(Message::Close).into() };
+        let status = match self.pending {
+            Some(Pending::Picking(_)) => text("Choosing location…").size(TEXT_BODY).boxed(),
+            Some(Pending::Writing(_)) => row![spinner(14.0), text("Building PDF…").size(TEXT_BODY)].spacing(SPACE_2).align_y(iced::Center).boxed(),
+            None => Space::new().boxed(),
+        };
+        let buttons = row![status, Space::new().width(Fill), cancel, save].spacing(SPACE_2).align_y(iced::Center).boxed();
         let title = if self.only.is_some() { "Print cutouts" } else { "Print / export PDF" };
         Some(modal(title, body, buttons, 440.0, Message::Nothing, Message::Nothing))
     }
@@ -352,6 +380,48 @@ mod tests {
 
     fn example() -> Rocket {
         Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
+    }
+
+    #[test]
+    fn pdf_save_rejects_empty_selection_and_duplicate_or_stale_responses() {
+        let mut ctx = Ctx::new();
+        ctx.doc.replace(example(), None);
+        let mut state = State::new();
+        let send = |state: &mut State, ctx: &mut Ctx, message| state.update(message, ctx).units();
+        assert_eq!(send(&mut state, &mut ctx, Message::Save), 0);
+        send(&mut state, &mut ctx, Message::Open);
+        for section in [Section::Report, Section::Parts, Section::Fins, Section::Rings, Section::Wraps, Section::Marking, Section::Table] {
+            send(&mut state, &mut ctx, Message::Toggle(section, false));
+        }
+        assert_eq!(send(&mut state, &mut ctx, Message::Save), 0, "Enter must not open a picker with no sections selected");
+        send(&mut state, &mut ctx, Message::Toggle(Section::Parts, true));
+        send(&mut state, &mut ctx, Message::Size(PageSize::A4));
+
+        assert_eq!(send(&mut state, &mut ctx, Message::Save), 1);
+        let first = state.ticket;
+        assert_eq!(send(&mut state, &mut ctx, Message::Save), 0, "a second Save must not launch a second picker");
+        send(&mut state, &mut ctx, Message::Close);
+        assert!(state.is_open(), "Close must not hide an active picker");
+        send(&mut state, &mut ctx, Message::Size(PageSize::Letter));
+        let path = PathBuf::from(".");
+        assert_eq!(send(&mut state, &mut ctx, Message::Path(first, Some(path.clone()))), 1);
+        assert_eq!(send(&mut state, &mut ctx, Message::Path(first, Some(path.clone()))), 0, "a duplicate path must not start a second PDF build");
+        assert_eq!(send(&mut state, &mut ctx, Message::Save), 0, "a PDF build must block further saves");
+        send(&mut state, &mut ctx, Message::Close);
+        assert!(state.is_open(), "Close must not hide an active PDF build");
+        send(&mut state, &mut ctx, Message::Toggle(Section::Parts, false));
+        send(&mut state, &mut ctx, Message::Built(first, Err("destination unavailable".into())));
+        assert!(state.is_open() && state.options.parts && state.size == PageSize::A4);
+        assert_eq!(state.error.as_deref(), Some("destination unavailable"));
+
+        assert_eq!(send(&mut state, &mut ctx, Message::Save), 1);
+        let retry = state.ticket;
+        assert_eq!(send(&mut state, &mut ctx, Message::Path(first, None)), 0);
+        assert_eq!(send(&mut state, &mut ctx, Message::Path(retry, Some(path))), 1, "a stale picker cancellation must not cancel the retry");
+        send(&mut state, &mut ctx, Message::Built(first, Ok("stale success".into())));
+        assert!(state.is_open() && state.animating(), "a stale outcome must not close the retry");
+        send(&mut state, &mut ctx, Message::Built(retry, Ok("Saved report.pdf (1 page)".into())));
+        assert!(!state.is_open());
     }
 
     #[test]

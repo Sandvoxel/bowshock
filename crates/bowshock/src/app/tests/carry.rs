@@ -285,6 +285,79 @@ fn the_scale_overlay_applies_one_undo_step() {
 }
 
 #[test]
+fn the_scale_target_blocks_stale_submissions_and_uses_the_corrected_ratio() {
+    use bowshock_ui::units::Quantity;
+    use iced::keyboard::key::Named;
+
+    let (mut app, _) = app();
+    app.ctx.units = UnitSystem::MM_G_S;
+    let before = app.ctx.doc.rocket().clone();
+    let revision = app.ctx.doc.revision();
+    let _ = app.update(Message::Scale(scale::Message::OpenWhole));
+    let _ = app.update(Message::Scale(scale::Message::Factor("2".into())));
+
+    let id = iced::widget::Id::new(scale::TARGET_ID);
+    let size = iced::Size::new(440.0, 330.0);
+    let target = "1234.56789";
+    for (input, error) in [
+        ("", Some("Enter a target length greater than zero.")),
+        ("-", Some("Enter a target length greater than zero.")),
+        ("1e30", Some("Target length must be 0.01× to 100× the current length.")),
+        (target, None),
+    ] {
+        let messages = {
+            let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx).unwrap());
+            ui.click(id.clone()).expect("the target fits in the compact dialog");
+            ui.operate(&mut iced::advanced::widget::operation::text_input::select_all(id.clone()));
+            if input.is_empty() {
+                ui.tap_key(Named::Backspace);
+            } else {
+                ui.typewrite(input);
+            }
+            ui.into_messages()
+        };
+        for message in messages {
+            let _ = app.update(message);
+        }
+
+        let Some(error) = error else { break };
+        let (messages, captured) = {
+            let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx).unwrap());
+            assert!(ui.find(error).unwrap().visible_bounds().is_some(), "the validation reason is inline");
+            ui.click("Apply").expect("the disabled action is visible");
+            assert!(!ui.drain().any(|m| matches!(m, Message::Scale(scale::Message::Apply))), "click cannot submit invalid input");
+            ui.click(id.clone()).unwrap();
+            let captured = ui.tap_key(Named::Enter) == iced::event::Status::Captured;
+            (ui.into_messages(), captured)
+        };
+        for message in messages {
+            let _ = app.update(message);
+        }
+        for captured in [captured, false] {
+            let _ = app.update(Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers: keyboard::Modifiers::empty(), captured }));
+        }
+        assert!(app.ctx.scale.is_some(), "Enter leaves invalid input open for correction");
+        assert_eq!(app.ctx.doc.rocket(), &before);
+        assert_eq!(app.ctx.doc.revision(), revision);
+    }
+
+    let messages = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx).unwrap());
+        ui.click(id).unwrap();
+        ui.tap_key(Named::Enter);
+        ui.into_messages()
+    };
+    for message in messages {
+        let _ = app.update(message);
+    }
+    assert!(app.ctx.scale.is_none());
+    let expected = Quantity::Length.unit_for(app.ctx.units).to_si(target.parse().unwrap());
+    assert!((app.ctx.doc.rocket().length() - expected).abs() < 1e-12, "the result uses the full target ratio, not its four-decimal preview");
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+}
+
+#[test]
 fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
     use bowshock_ui::units::{Family, Quantity};
     let file = std::env::temp_dir().join(format!("bowshock_app_units_{}.json", std::process::id()));

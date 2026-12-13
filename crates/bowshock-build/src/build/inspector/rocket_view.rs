@@ -189,9 +189,7 @@ fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Me
 fn recovery_rows<'a>(rocket: &Rocket) -> (String, Tone, Vec<Element<'a, Message>>) {
     let charges = rocket.charge_parts();
     let total = charges.len();
-    let tested = charges.iter().filter(|&&id| rocket.charge_setup(id).is_some_and(|s| s.tests.iter().any(|t| t.passed))).count();
-    let all_tested = tested == total;
-    let summary = format!("{tested}/{total} tested");
+    let (all_tested, summary) = super::ground_tests::coverage(rocket, &charges);
     let tone = if all_tested { Tone::Ok } else { Tone::Warn };
     let status = chip(if all_tested { Severity::Ok } else { Severity::Warn }, summary.clone());
     let open = button("Ground tests\u{2026}", Weight::Secondary)

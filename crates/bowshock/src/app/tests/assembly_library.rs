@@ -567,7 +567,6 @@ fn import_lists_the_assemblies_of_a_file_and_adds_the_ticked_ones_to_the_rocket_
     let rows = app.ctx.import.as_ref().expect("the window is open").rows.clone();
     assert_eq!(rows.iter().map(|r| r.def.identity.clone()).collect::<Vec<_>>(), [first.clone(), second.clone()]);
     assert!(rows.iter().all(|r| r.checked), "new ones are ticked to begin with");
-    assert!(rows.iter().all(|r| import::here(&app.ctx, &r.def).is_none()));
     // Untick the second; Add to this rocket adds the first only, as one undo step.
     let _ = app.update(Message::Import(import::Message::Toggle(1, false)));
     let _ = app.update(Message::Import(import::Message::AddToRocket));
@@ -585,16 +584,105 @@ fn import_lists_the_assemblies_of_a_file_and_adds_the_ticked_ones_to_the_rocket_
     assert_eq!(app.ctx.library.entries().len(), 2);
     assert_eq!(notice(&app), "Added 2 to your library");
 
-    // Opened again, both are `already here` (the library has them): not ticked, and adding them again says so and keeps the window.
+    // Neither library copy needs replacing, but both are new to the rocket. Refusing both stays local to the dialog.
     let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    let dialog = app.ctx.import.clone().unwrap();
-    assert!(dialog.rows.iter().all(|r| !r.checked && import::here(&app.ctx, &r.def) == Some(import::Here::Already)));
-    let _ = app.update(Message::Import(import::Message::Toggle(0, true)));
-    let _ = app.update(Message::Import(import::Message::AddToLibrary));
-    assert!(app.ctx.import.is_some());
-    assert!(notice(&app).contains("already here"), "{}", notice(&app));
+    assert!(app.ctx.import.as_ref().unwrap().rows.iter().all(|r| r.checked));
+    let prior_notice = notice(&app);
+    click_import(&mut app, "Add to my library");
+    let feedback = app.ctx.import.as_ref().unwrap().feedback.as_ref().unwrap();
+    assert_eq!(feedback.refusals.len(), 2);
+    assert_eq!(notice(&app), prior_notice);
+    let mut ui = import_ui(&app);
+    for label in
+        ["Nothing was imported to your library", "Assembly 1: this version is already in your library.", "Rocket: New", "Library: Already here", "Close"]
+    {
+        assert!(ui.find(label).unwrap().visible_bounds().is_some(), "{label}");
+    }
+    drop(ui);
     let _ = app.update(Message::Cancel);
     assert!(app.ctx.import.is_none(), "Esc closes the window");
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&source);
+}
+
+fn import_ui(app: &App) -> iced_test::Simulator<'_, Message> {
+    iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(560.0, 420.0), import::view(&app.ctx).unwrap())
+}
+
+fn click_import(app: &mut App, label: &str) {
+    let messages = {
+        let mut ui = import_ui(app);
+        ui.click(label).unwrap();
+        ui.into_messages()
+    };
+    for message in messages {
+        let _ = app.update(message);
+    }
+}
+
+#[test]
+fn a_partial_rocket_import_keeps_the_refusal_visible_and_records_one_undo() {
+    let (source, file, [_, second]) = two_assemblies("import_partial_rocket");
+    let mut app = App::new();
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
+    let _ = app.update(Message::Import(import::Message::Toggle(1, false)));
+    click_import(&mut app, "Add to this rocket");
+    let before = rocket(&app);
+    let revision = app.ctx.doc.revision();
+
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file))));
+    let _ = app.update(Message::Import(import::Message::Toggle(0, true)));
+    click_import(&mut app, "Add to this rocket");
+    assert!(app.ctx.doc.rocket().assembly(&second).is_some());
+    assert_eq!(app.ctx.doc.revision(), revision + 1);
+    let mut ui = import_ui(&app);
+    for label in ["Added 1 to this rocket · 1 not imported", "Assembly 1: this version is already in this rocket.", "Rocket: Imported"] {
+        assert!(ui.find(label).unwrap().visible_bounds().is_some(), "{label}");
+    }
+    drop(ui);
+
+    click_import(&mut app, "Add to this rocket");
+    assert_eq!(app.ctx.doc.revision(), revision + 1, "an all-refused retry never touches the document");
+    click_import(&mut app, "Close");
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+    let _ = std::fs::remove_dir_all(&source);
+}
+
+#[test]
+fn a_partial_library_import_reports_the_failure_and_retries_only_the_remaining_row() {
+    let (source, file, [first, second]) = two_assemblies("import_partial");
+    let dir = scratch("import_partial_lib");
+    let mut app = App::with_library(dir.clone());
+    let _ = app.update(Message::Import(import::Message::Picked(Some(file))));
+    let dialog = app.ctx.import.as_ref().unwrap();
+    let first_path = dir.join(library::file_name(&dialog.rows[0].def));
+    let blocked = dir.join(library::file_name(&dialog.rows[1].def));
+    std::fs::create_dir(&blocked).unwrap();
+
+    click_import(&mut app, "Add to my library");
+    assert!(app.ctx.library.def(&first).is_some());
+    assert!(app.ctx.library.def(&second).is_none());
+    assert!(notice(&app).is_empty());
+    let dialog = app.ctx.import.as_ref().unwrap();
+    assert!(!dialog.rows[0].checked && dialog.rows[1].checked);
+    let feedback = dialog.feedback.as_ref().unwrap();
+    assert!(feedback.refusals[0].contains(&blocked.display().to_string()));
+    let mut ui = import_ui(&app);
+    for label in ["Added 1 to your library · 1 not imported", "Library: Imported", "Rocket: New", "Close", "Add to my library"] {
+        assert!(ui.find(label).unwrap().visible_bounds().is_some(), "{label}");
+    }
+    drop(ui);
+
+    // Reticking the first row is useful for the rocket, but must never repeat a completed library write.
+    let _ = app.update(Message::Import(import::Message::Toggle(0, true)));
+    std::fs::remove_file(&first_path).unwrap();
+    std::fs::remove_dir(&blocked).unwrap();
+    click_import(&mut app, "Add to my library");
+    assert!(app.ctx.import.is_none());
+    assert!(app.ctx.library.def(&second).is_some());
+    assert!(!first_path.exists(), "the completed row was not written again");
+    assert_eq!(notice(&app), "Added 1 to your library");
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&source);
 }
@@ -613,20 +701,18 @@ fn import_refuses_an_older_version_over_a_newer_one_and_updates_an_older_copy() 
     assert_eq!(app.ctx.library.def(&first).unwrap().version, 2);
 
     let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    let dialog = app.ctx.import.clone().unwrap();
-    assert_eq!(import::here(&app.ctx, &dialog.rows[0].def), Some(import::Here::Newer));
-    assert_eq!(import::Here::Newer.label(), "newer here");
-    assert!(!dialog.rows[0].checked);
-    let _ = app.update(Message::Import(import::Message::Toggle(0, true)));
+    let mut ui = import_ui(&app);
+    assert!(ui.find("Library: Newer version here").unwrap().visible_bounds().is_some());
+    drop(ui);
+    assert!(app.ctx.import.as_ref().unwrap().rows[0].checked, "the older source is still eligible for the rocket");
     let _ = app.update(Message::Import(import::Message::AddToLibrary));
     assert_eq!(app.ctx.library.def(&first).unwrap().name, "Booster", "refused: the newer copy stays");
     assert_eq!(app.ctx.library.def(&first).unwrap().version, 2);
-    assert!(notice(&app).contains("Assembly 1: a newer version is already here, not replaced"), "{}", notice(&app));
-    assert!(app.ctx.import.is_some(), "a refused import leaves the window open");
+    let feedback = app.ctx.import.as_ref().expect("a refusal keeps the dialog open").feedback.as_ref().unwrap();
+    assert_eq!(feedback.refusals, ["Assembly 1: a newer version is already in your library.", "Assembly 2: this version is already in your library."]);
     // The rocket has none: adding is fine whatever the library holds (the library's newer copy then shows as an update).
     let _ = app.update(Message::Import(import::Message::Close));
     let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    let _ = app.update(Message::Import(import::Message::Toggle(0, true)));
     let _ = app.update(Message::Import(import::Message::AddToRocket));
     assert_eq!(app.ctx.doc.rocket().assembly(&first).unwrap().version, 1);
     assert!(assembly::update_for(&app.ctx, &first).is_some());
@@ -637,9 +723,9 @@ fn import_refuses_an_older_version_over_a_newer_one_and_updates_an_older_copy() 
     let newer_file = source.join("newer.bowshock");
     std::fs::write(&newer_file, newer_rocket.to_bytes()).unwrap();
     let _ = app.update(Message::Import(import::Message::Picked(Some(newer_file))));
-    let rows = app.ctx.import.clone().unwrap().rows;
-    assert_eq!(import::here(&app.ctx, &rows[0].def), Some(import::Here::Older), "the copy here (version 2 in the library) is older than the file's 3");
-    assert!(rows[0].checked);
+    let mut ui = import_ui(&app);
+    assert!(ui.find("Rocket: Update available").unwrap().visible_bounds().is_some());
+    drop(ui);
     let _ = app.update(Message::Import(import::Message::AddToRocket));
     assert_eq!(app.ctx.doc.rocket().assembly(&first).unwrap().version, 3);
     assert_eq!(app.ctx.doc.rocket().assembly(&first).unwrap().name, "Booster v3b");
@@ -655,11 +741,24 @@ fn import_reads_a_single_assembly_file_and_says_so_when_a_file_has_none() {
     let (app, _, id) = grouped_in(&dir);
     let mut other = App::new();
     let file = dir.join(library::file_name(app.ctx.library.def(&id).unwrap()));
-    let _ = other.update(Message::Import(import::Message::Picked(Some(file))));
+    let _ = other.update(Message::Import(import::Message::Picked(Some(file.clone()))));
     assert_eq!(other.ctx.import.as_ref().map(|d| d.rows.len()), Some(1));
-    // Without a library folder `Add to my library` says why it cannot.
-    let _ = other.update(Message::Import(import::Message::AddToLibrary));
-    assert_eq!(notice(&other), "There is no library folder on this computer");
+    let mut ui = import_ui(&other);
+    assert!(ui.find("There is no library folder on this computer.").unwrap().visible_bounds().is_some());
+    ui.click("Add to my library").expect("the unavailable destination is visible");
+    assert!(!ui.drain().any(|m| matches!(m, Message::Import(import::Message::AddToLibrary))));
+    drop(ui);
+    let _ = other.update(Message::Import(import::Message::Close));
+
+    // A destination that cannot store assemblies explains why without asking the user to hover.
+    let _ = other.update(Message::OpenPath(Some(file.clone())));
+    assert!(other.ctx.assembly_doc.is_some());
+    let _ = other.update(Message::Import(import::Message::Picked(Some(file))));
+    let mut ui = import_ui(&other);
+    assert!(ui.find("An assembly cannot hold another assembly.").unwrap().visible_bounds().is_some());
+    ui.click("Add to this rocket").expect("the unavailable destination is visible");
+    assert!(!ui.drain().any(|m| matches!(m, Message::Import(import::Message::AddToRocket))));
+    drop(ui);
     let _ = other.update(Message::Import(import::Message::Close));
     // A rocket with no assemblies: said in the status strip, no window.
     let empty = dir.join("empty.bowshock");

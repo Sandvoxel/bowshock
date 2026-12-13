@@ -48,11 +48,29 @@ fn leaving_storage_drops_an_unanswered_clear() {
     let mut ctx = Ctx::new();
     let mut state = State::new();
     state.update(Message::Open(PrefsSection::Storage), &mut ctx);
-    state.update(Message::Storage(storage::Message::Ask(storage::Kind::Gpu)), &mut ctx);
-    assert!(state.view(&ctx).is_some());
+    state.update(Message::Storage(storage::Message::Ask(storage::Kind::Motors)), &mut ctx);
     state.update(Message::Select(PrefsSection::Units), &mut ctx);
-    state.update(Message::Select(PrefsSection::Storage), &mut ctx);
-    assert!(state.storage_confirm().is_none(), "the question does not wait on the page");
+    assert!(state.storage.confirm().is_none(), "the question does not wait on the page");
+}
+
+#[test]
+fn a_hidden_storage_question_does_not_intercept_escape() {
+    use storage::{Kind, Message as Storage};
+
+    let mut ctx = Ctx::new();
+    let mut state = State::new();
+    state.update(Message::Open(PrefsSection::Storage), &mut ctx);
+    state.update(Message::Storage(Storage::Ask(Kind::Motors)), &mut ctx);
+    state.update(Message::Search("theme".into()), &mut ctx);
+    assert!(matches!(state.escape_message(), Message::ClearSearch));
+    state.update(state.escape_message(), &mut ctx);
+    assert!(state.storage.confirm().is_none(), "returning to Storage doesn't resurrect the question");
+
+    state.update(Message::Select(PrefsSection::Appearance), &mut ctx);
+    state.update(Message::Search("storage".into()), &mut ctx);
+    state.update(Message::Storage(Storage::Ask(Kind::Motors)), &mut ctx);
+    state.update(Message::Select(PrefsSection::Units), &mut ctx);
+    assert!(matches!(state.escape_message(), Message::Close), "navigating away from a search result cancels the question");
 }
 
 #[test]

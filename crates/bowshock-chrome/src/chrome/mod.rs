@@ -436,7 +436,7 @@ fn run_menu_choices(ctx: &Ctx) -> (bool, bool) {
 /// Whether the Run menu has a row (the top bar draws the caret only then).
 pub fn run_menu_wanted(ctx: &Ctx) -> bool {
     let (selected, configurations) = run_menu_choices(ctx);
-    ctx.mode != app::Mode::Analyze && ctx.run_blocked().is_none() && (selected || configurations)
+    matches!(ctx.mode, app::Mode::Build | app::Mode::Simulate) && ctx.run_blocked().is_none() && (selected || configurations)
 }
 
 /// Where an overlay panel sits: above the status strip, or below the top bar.
@@ -501,8 +501,12 @@ fn issues_list<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
         notes = notes.push(container(line).width(Fill).padding([SPACE_1 + 2.0, SPACE_3]).boxed());
     }
     let notes = iced::widget::scrollable(notes).direction(theme::thin_scrollbar()).style(theme::scroll);
-    let panel = container(mouse_area(column![header, notes]).on_press(Message::Nothing)).width(ISSUES_W).style(theme::overlay);
-    floating(container(panel).height(360).align_bottom(360).boxed(), Anchor::BottomRight)
+    let panel = container(mouse_area(column![header, notes]).on_press(Message::Nothing))
+        .id(iced::widget::Id::new("issues-panel"))
+        .width(ISSUES_W)
+        .height(iced::Length::Fit.max(360))
+        .style(theme::overlay);
+    floating(panel.boxed(), Anchor::BottomRight)
 }
 
 /// The "Load .eng / .rse…" dialog (multi-select); the answer arrives as [`Message::MotorFiles`].

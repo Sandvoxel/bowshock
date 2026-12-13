@@ -295,15 +295,12 @@ fn the_test_log_adds_edits_and_deletes_shots() {
 #[test]
 fn the_ground_tests_window_logs_a_shot_on_its_charge_and_undoes_it() {
     use bowshock_build::build::inspector::ejection::ChargeEdit;
-    use bowshock_build::build::inspector::ground_tests::{self, Message as Window};
+    use bowshock_build::build::inspector::ground_tests::Message as Window;
     let mut fx = Fx::new();
     // Without charges, opening Ground tests is ignored.
     let _ = fx.app.update(AppMessage::GroundTests(Window::Show));
     assert!(!fx.app.ground_tests().is_open());
     let id = add_charge(&mut fx);
-    let setup = fx.rocket().charge_setup(id).unwrap().clone();
-    assert_eq!(ground_tests::summary(&setup, fx.app.ctx().units), "none logged");
-    // The inspector's Open… and the menu's entry send the same message.
     let _ = fx.app.update(AppMessage::GroundTests(Window::Show));
     assert!(fx.app.ground_tests().is_open());
     let step = fx.rocket().charge(id).unwrap().ladder()[0];
@@ -312,8 +309,6 @@ fn the_ground_tests_window_logs_a_shot_on_its_charge_and_undoes_it() {
     let tests = &fx.rocket().charge_setup(id).unwrap().tests;
     assert_eq!(tests.len(), 1);
     assert!((tests[0].charge - step).abs() < 1e-12 && tests[0].passed);
-    let line = ground_tests::summary(fx.rocket().charge_setup(id).unwrap(), fx.app.ctx().units);
-    assert!(line.starts_with("1 · last pass "), "{line}");
     // Other edits stay out while it is open; Undo works and Escape closes it.
     let _ = fx.app.update(AppMessage::Mode(crate::app::Mode::Simulate));
     assert_eq!(fx.app.ctx().mode, crate::app::Mode::Build, "the window takes the screen");
@@ -324,6 +319,86 @@ fn the_ground_tests_window_logs_a_shot_on_its_charge_and_undoes_it() {
     // Undoing away the last charge while open auto-closes the window.
     fx.undo();
     assert!(fx.rocket().charge_parts().is_empty());
+    assert!(!fx.app.ground_tests().is_open());
+}
+
+#[test]
+fn the_charge_inspector_reveals_its_log_and_the_ground_test_footer_stays_clickable() {
+    use bowshock_build::build::inspector::ground_tests::Message as Window;
+    use bowshock_model::{ChargeRole, ChargeSetup, TestShot};
+    use bowshock_ui::widgets::target;
+    use iced::advanced::widget::operation::Outcome;
+    use iced::Widget;
+    use iced_test::futures::futures::{FutureExt, StreamExt};
+    use iced_test::runtime::{task, Action};
+
+    let mut fx = Fx::new();
+    let primary = add_charge(&mut fx);
+    let tube = fx.rocket().parts()[1].id;
+    let shot = TestShot { date: "2026-12-10".into(), charge: 0.002, passed: true, note: String::new() };
+    let backup = fx.app.ctx_mut().doc.edit("Set up ground test logs", |r| {
+        let mut setup = r.charge_setup(primary).unwrap().clone();
+        setup.tests = vec![shot.clone(); 20];
+        r.set_charge_setup(primary, setup);
+        let setup = ChargeSetup { role: ChargeRole::Backup, tests: vec![TestShot { passed: false, ..shot }], ..ChargeSetup::default() };
+        let backup = r.attach_internal(tube, 0.3, InternalKind::EjectionCharge { setup }).unwrap();
+        r.set_name(backup, Some("Backup test charge".into()));
+        backup
+    });
+    let size = iced::Size::new(bowshock_chrome::chrome::MIN_WIDTH, 640.0);
+    let _ = fx.app.update(AppMessage::GroundTests(Window::Show));
+    {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, fx.app.ground_tests().view(fx.app.ctx()).unwrap());
+        assert!(ui.find("1/2 tested").unwrap().visible_bounds().is_some(), "only one charge on this joint has a pass");
+        assert!(ui.find("Tested").unwrap().visible_bounds().is_some());
+        assert!(ui.find("Backup test charge").unwrap().visible_bounds().is_none(), "the backup starts below the long primary log");
+    }
+    let _ = fx.app.update(AppMessage::GroundTests(Window::Close));
+    fx.select(backup);
+    let section = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(size.width, 900.0), fx.app.view());
+        ui.click(target::id(target::SECTION, "Ground tests")).unwrap();
+        let message = ui.into_messages().find(|m| matches!(m, AppMessage::Inspector(Message::Section(_)))).unwrap();
+        assert!(
+            matches!(message, AppMessage::Inspector(Message::Section(bowshock_ui::widgets::accordion::Message::Set { open: Some("ground_tests"), .. }))),
+            "{message:?}"
+        );
+        message
+    };
+    let _ = fx.app.update(section);
+    assert_eq!(fx.app.ctx().selection, Selection::Part(backup));
+    assert_eq!(fx.app.inspector.accordion.open(part::accordion_key(fx.rocket(), backup), Some("geometry")), Some("ground_tests"));
+    let open = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(size.width, 900.0), fx.app.view());
+        ui.click(iced::widget::Id::new("ground-test-reveal")).unwrap();
+        ui.into_messages().find(|m| matches!(m, AppMessage::Inspector(_))).unwrap()
+    };
+    let mut request = task::into_stream(fx.app.update(open)).unwrap();
+    let Some(Some(Action::Output(message))) = request.next().now_or_never() else { panic!("expected a ground tests request") };
+    let scroll = fx.app.update(message);
+    let close = {
+        let view = fx.app.ground_tests().view(fx.app.ctx()).unwrap().map(AppMessage::GroundTests);
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, view);
+        if let Some(mut stream) = task::into_stream(scroll) {
+            while let Some(Some(Action::Widget(mut operation))) = stream.next().now_or_never() {
+                loop {
+                    ui.operate(operation.as_mut());
+                    match operation.finish() {
+                        Outcome::Chain(next) => operation = next,
+                        _ => break,
+                    }
+                }
+            }
+        }
+        let _ = ui.simulate([iced::Event::Window(iced::window::Event::RedrawRequested(iced::time::Instant::now()))]);
+        assert!(ui.find("Backup test charge").unwrap().visible_bounds().is_some(), "opening from the inspector brings the backup into view");
+        assert!(ui.find("Untested").unwrap().visible_bounds().is_some(), "a failed shot does not mark a charge tested");
+        ui.click("Copy sheet").unwrap();
+        assert!(ui.drain().any(|m| matches!(m, AppMessage::GroundTests(Window::CopySheet))));
+        ui.click("Done").unwrap();
+        ui.into_messages().find(|m| matches!(m, AppMessage::GroundTests(Window::Close))).unwrap()
+    };
+    let _ = fx.app.update(close);
     assert!(!fx.app.ground_tests().is_open());
 }
 

@@ -114,9 +114,10 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     }
     // An ejection charge's ground-test plan and log.
     if let Some(setup) = p.rocket.charge_setup(p.id) {
-        let summary = super::ground_tests::summary(setup, units);
-        let tone = if setup.tests.iter().any(|t| t.passed) { Tone::Ok } else { Tone::Warn };
-        let body = rows("ground_tests", &|| super::ground_tests::part_rows(setup, units));
+        let tested = super::ground_tests::tested(setup);
+        let (_, summary) = super::ground_tests::status(tested);
+        let tone = if tested { Tone::Ok } else { Tone::Warn };
+        let body = rows("ground_tests", &|| super::ground_tests::part_rows(p.id, setup, units));
         sections.insert(1, Section::new("ground_tests", "Ground tests", summary, move || body).tone(tone));
     }
     if let Some(summary) = material_summary(p) {

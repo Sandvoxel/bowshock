@@ -29,6 +29,24 @@ pub(super) fn detail(
     };
     let label_of = |part: PartId| name_of(rocket, part);
     let design_rate = ctx.physics.flight().and_then(|f| f.descent_rates.iter().find(|(name, _)| *name == need.label).map(|r| r.1));
+    let chosen = choice.and_then(chosen_id);
+    let source = chosen.as_deref().map(|id| {
+        let name = |row: &CatalogPart| {
+            let (title, variant) = title_of(row);
+            let store = vendor_name(&row.vendor);
+            match variant {
+                Some(v) => format!("{title} \u{b7} {v} \u{b7} {store}"),
+                None => format!("{title} \u{b7} {store}"),
+            }
+        };
+        inputs
+            .catalog
+            .get(id)
+            .or_else(|| owned.iter().find(|p| p.id == id))
+            .map(name)
+            .or_else(|| carried_product(rocket, id).as_ref().map(name))
+            .unwrap_or_else(|| format!("Unavailable product ({id})"))
+    });
     let mut detail = Detail {
         part: need.part,
         label: need.label.clone(),
@@ -54,7 +72,8 @@ pub(super) fn detail(
         material: plan::flat_material(&need.kind).map_or_else(String::new, material_name),
         pieces: flats.get(&need.part).map_or(0, Vec::len),
         shares: Vec::new(),
-        chosen: choice.and_then(chosen_id),
+        chosen,
+        source,
         design_rate,
         packing: packing(rocket, need.part).filter(|p| p.wide > 1e-6 || p.past_end > 1e-6),
         any_sheet: false,

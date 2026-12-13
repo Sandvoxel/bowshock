@@ -19,7 +19,9 @@ use self::chrome::*;
 use self::draw::*;
 use self::tooltip::*;
 use super::ticks::{decimals_for, even_range, even_ticks, fmt_fixed, nice_step, nice_ticks};
-use super::{window_points, EventMark, LabelAt, LineStyle, Panel, PanelAction, PanelEditor, PlotGroup, PlotMessage, PlotState, Readout, Series, Tag, YTicks};
+#[cfg(test)]
+use super::PanelEditor;
+use super::{window_points, EventMark, LabelAt, LineStyle, Panel, PanelAction, PlotGroup, PlotMessage, PlotState, Readout, Series, Tag, YTicks};
 use crate::theme::{self, MONO, SANS};
 use crate::tokens::{Tokens, TEXT_LABEL};
 
@@ -622,7 +624,7 @@ impl canvas::Program<PlotMessage> for PlotView<'_> {
             self.draw_panel(&mut frame, t, &layout, panel, *plot, *range, *rrange, &lit, names);
         }
         for (panel, plot) in self.group.panels.iter().zip(&layout.plots) {
-            self.draw_chrome(&mut frame, t, panel, *plot, hot);
+            self.draw_chrome(&mut frame, t, panel, *plot, hot, names);
         }
         draw_axis_title(&mut frame, t, self.group, &layout);
         self.draw_event_tags(&mut frame, t, &layout, &lit);

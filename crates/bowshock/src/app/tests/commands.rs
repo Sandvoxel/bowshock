@@ -378,6 +378,13 @@ fn opening_a_run_outside_the_comparison_preserves_manual_ticks() {
     assert_eq!(app.simulate.shown.ids, [focused]);
     assert!(!app.simulate.shown.compare);
     assert_eq!(slots(&app), manual_slots);
+    {
+        let mut compact = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());
+        assert!(compact.find("Show flights").unwrap().visible_bounds().is_some());
+        assert!(compact.find("Add flight").is_err());
+        let mut wide = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1280.0, 800.0), app.view());
+        assert!(wide.find("Add flight").unwrap().visible_bounds().is_some());
+    }
     let _ = app.update(Message::Simulate(Simulate::RestoreComparison));
     assert!(app.simulate.shown.compare);
     assert_eq!(slots(&app), manual_slots);

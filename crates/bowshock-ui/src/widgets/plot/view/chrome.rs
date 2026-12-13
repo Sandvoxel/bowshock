@@ -7,29 +7,22 @@ pub(super) const ICON_W: f32 = 20.0;
 /// Width of the chevron after an editable panel's title.
 pub(super) const CHEVRON_W: f32 = 14.0;
 
-/// Where `panel`'s title sits in `plot` (the inset behind the text, or an editable panel's title chip): the rectangle hover tags
-/// keep clear of.
-pub(super) fn title_rect(panel: &Panel, plot: Rectangle) -> Rectangle {
-    if panel.editor.is_some() {
-        let w = chips(plot, panel).first().map_or(0.0, |c| c.rect.width);
-        Rectangle::new(Point::new(plot.x + 2.0, plot.y), Size::new(w, CHIP_H))
-    } else {
-        let text_w = mono_width(panel_title(panel).chars().count(), FONT_TICK);
-        Rectangle::new(Point::new(plot.x, plot.y + 1.0), Size::new(text_w + 10.0, FONT_TICK + 6.0))
-    }
-}
+const TITLE_PAD: f32 = 8.0;
+const HEADER_GAP: f32 = 12.0;
 
-fn ellipsize_mono(text: &str, room: f32, size: f32) -> String {
+pub(super) fn ellipsize_mono(text: &str, room: f32, size: f32) -> std::borrow::Cow<'_, str> {
+    // Adding and then subtracting the chip padding can lose a fraction of a pixel. An exact-fit title must not lose its last glyph.
+    let room = room + 0.001;
+    if mono_width(text.chars().count(), size) <= room {
+        return text.into();
+    }
     let fit = (room / (size * GLYPH_EM)).floor().max(0.0) as usize;
     if fit == 0 {
-        return String::new();
+        return "".into();
     }
-    if text.chars().count() <= fit {
-        return text.to_string();
-    }
-    let mut cut: String = text.chars().take(fit.saturating_sub(1)).collect();
+    let mut cut: String = text.chars().take(fit - 1).collect();
     cut.push('…');
-    cut
+    cut.into()
 }
 
 /// `ALTITUDE · m`: a panel's title with its unit.
@@ -49,55 +42,129 @@ pub(super) struct Chip {
     pub(super) enabled: bool,
 }
 
-/// The chips of an editable panel drawn in `plot`: the title (left) and `+ right axis`, `+ series`, up, down, remove (right, in
-/// that order).
-pub(super) fn chips(plot: Rectangle, panel: &Panel) -> Vec<Chip> {
-    let Some(editor) = &panel.editor else { return Vec::new() };
-    let chip = |action, x: f32, w: f32, enabled| Chip { action, rect: Rectangle::new(Point::new(x, plot.y + 1.0), Size::new(w, CHIP_H)), enabled };
-    let add_w = mono_width("+ series".len(), FONT_TICK) + 14.0;
-    let right_w = mono_width("+ right axis".len(), FONT_TICK) + 14.0;
-    let right = plot.x + plot.width - 4.0;
-    let remove = right - ICON_W;
-    let down = remove - 2.0 - ICON_W;
-    let up = down - 2.0 - ICON_W;
-    let add = up - 6.0 - add_w;
-    let add_right = add - 2.0 - right_w;
-    let max_title_w = (add_right - 4.0 - (plot.x + 2.0)).max(0.0);
-    let title_w = (mono_width(panel_title(panel).chars().count(), FONT_TICK) + 8.0 + CHEVRON_W).min(max_title_w);
-    vec![
-        chip(PanelAction::Pick, plot.x + 2.0, title_w, true),
-        chip(PanelAction::AddRight, add_right, right_w, editor.can_add_right),
-        chip(PanelAction::AddSeries, add, add_w, editor.can_add),
-        chip(PanelAction::MoveUp, up, ICON_W, editor.can_up),
-        chip(PanelAction::MoveDown, down, ICON_W, editor.can_down),
-        chip(PanelAction::Remove, remove, ICON_W, editor.can_remove),
-    ]
+/// The same header geometry drives drawing, hover and clicks. Only controls that are visible and fit get a rectangle.
+pub(super) struct PanelHeader<'a> {
+    pub(super) title: Rectangle,
+    controls: [Option<Chip>; 5],
+    legend: Option<HeaderLegend<'a>>,
+    key: Option<Rectangle>,
+    editable: bool,
+}
+
+impl<'a> PanelHeader<'a> {
+    pub(super) fn new(panel: &'a Panel, plot: Rectangle, controls_visible: bool, names: bool) -> Option<Self> {
+        let editor = panel.editor.as_ref();
+        let editable = editor.is_some();
+        let left = plot.x + if editable { 2.0 } else { 0.0 };
+        let height = if editable { CHIP_H } else { FONT_TICK + 6.0 };
+        let y = plot.y + 1.0;
+        let inset = if editable { TITLE_PAD + CHEVRON_W } else { 10.0 };
+        let title_chars = panel.title.chars().flat_map(char::to_uppercase).count() + if panel.unit.is_empty() { 0 } else { 3 + panel.unit.chars().count() };
+        let wanted = mono_width(title_chars, FONT_TICK) + inset;
+        let min_title = wanted.min(mono_width(6, FONT_TICK) + inset);
+        let mut limit = plot.x + plot.width - 4.0;
+        if plot.height < height + 1.0 || limit - left < inset {
+            return None;
+        }
+
+        let source_legend = editor.filter(|e| e.legend.len() > 1).map(|e| e.legend.as_slice());
+        let items = source_legend.or_else(|| (names && !panel.legend.is_empty()).then_some(panel.legend.as_slice()));
+        let font = if source_legend.is_some() { FONT_SMALL } else { LEGEND_FONT };
+        let badge_room = items.map_or(0.0, |items| HEADER_GAP + 4.0 + count_width(items.len(), font));
+        let reserve = if limit - left >= min_title + badge_room { badge_room } else { 0.0 };
+        let mut controls = [None; 5];
+        if let Some(editor) = editor.filter(|_| controls_visible) {
+            let actions = [
+                (PanelAction::Remove, ICON_W, editor.can_remove, 2.0),
+                (PanelAction::MoveDown, ICON_W, editor.can_down, 2.0),
+                (PanelAction::MoveUp, ICON_W, editor.can_up, 6.0),
+                (PanelAction::AddSeries, mono_width("+ series".len(), FONT_TICK) + 14.0, editor.can_add, 2.0),
+                (PanelAction::AddRight, mono_width("+ right axis".len(), FONT_TICK) + 14.0, editor.can_add_right, 4.0),
+            ];
+            for (slot, (action, w, enabled, gap)) in controls.iter_mut().zip(actions) {
+                let x = limit - w;
+                if x - gap < left + min_title + reserve {
+                    break;
+                }
+                *slot = Some(Chip { action, rect: Rectangle::new(Point::new(x, y), Size::new(w, height)), enabled });
+                limit = x - gap;
+            }
+        }
+
+        let title = Rectangle::new(Point::new(left, y), Size::new(wanted.min(limit - left - reserve), height));
+        let after_title = left + title.width + HEADER_GAP;
+        let legend = items.and_then(|items| HeaderLegend::new(items, title, after_title, limit - 4.0, source_legend.is_some()));
+        let key = (items.is_none() && !panel.key.is_empty())
+            .then(|| {
+                let w = panel.key.iter().map(|(_, word)| legend_item_w(word) + LEGEND_GAP).sum::<f32>() - LEGEND_GAP;
+                Rectangle::new(Point::new(after_title - 4.0, y), Size::new(w + 8.0, height))
+            })
+            .filter(|r| r.x + r.width <= limit);
+        Some(Self { title, controls, legend, key, editable })
+    }
+
+    pub(super) fn chips(&self) -> impl Iterator<Item = Chip> + '_ {
+        self.editable
+            .then_some(Chip { action: PanelAction::Pick, rect: self.title, enabled: true })
+            .into_iter()
+            .chain(self.controls.iter().rev().flatten().copied())
+    }
+
+    pub(super) fn title_text<'t>(&self, text: &'t str) -> std::borrow::Cow<'t, str> {
+        let inset = if self.editable { TITLE_PAD + CHEVRON_W } else { 10.0 };
+        ellipsize_mono(text, self.title.width - inset, FONT_TICK)
+    }
+
+    pub(super) fn occupied(&self) -> Rectangle {
+        self.controls
+            .iter()
+            .flatten()
+            .map(|c| c.rect)
+            .chain(self.legend.as_ref().map(|l| l.rect))
+            .chain(self.key)
+            .fold(self.title, |area, rect| area.union(&rect))
+    }
+
+    pub(super) fn blocks_event_hover(&self, p: Point) -> bool {
+        self.has_popup_at(p) || self.chips().any(|c| c.rect.contains(p))
+    }
+
+    pub(super) fn has_popup_at(&self, p: Point) -> bool {
+        (self.editable && self.title.contains(p)) || self.legend.as_ref().is_some_and(|l| l.inline && l.hidden() > 0 && l.rect.contains(p))
+    }
 }
 
 impl PlotView<'_> {
-    /// The editable panel chip under `p`, with its panel's index.
-    pub(super) fn chip_at(&self, layout: &Layout, p: Point) -> Option<(usize, Chip)> {
-        self.group
-            .panels
-            .iter()
-            .zip(&layout.plots)
-            .enumerate()
-            .find_map(|(i, (panel, plot))| chips(*plot, panel).into_iter().find(|c| c.rect.contains(p)).map(|c| (i, c)))
+    pub(super) fn header<'a>(&self, panel: &'a Panel, plot: Rectangle, hot: Option<Point>, names: bool) -> Option<PanelHeader<'a>> {
+        PanelHeader::new(panel, plot, self.pinned || hot.is_some_and(|p| plot.contains(p)), names)
     }
 
-    /// An editable panel's title button, legend and controls, over the lines. Its popups are drawn over everything else, by
-    /// [`PlotView::draw_chrome_tips`].
-    pub(super) fn draw_chrome(&self, f: &mut Frame, t: &Tokens, panel: &Panel, plot: Rectangle, hot: Option<Point>) {
-        let Some(editor) = &panel.editor else { return };
-        let all = chips(plot, panel);
+    pub(super) fn header_at(&self, layout: &Layout, p: Point) -> Option<(usize, PanelHeader<'_>)> {
+        let (i, (panel, plot)) = self.group.panels.iter().zip(&layout.plots).enumerate().find(|(_, (_, plot))| plot.contains(p))?;
+        let names = !self.names_on_hover || layout.in_plots(p);
+        self.header(panel, *plot, Some(p), names).map(|header| (i, header))
+    }
+
+    /// The editable panel chip under `p`, with its panel's index.
+    pub(super) fn chip_at(&self, layout: &Layout, p: Point) -> Option<(usize, Chip)> {
+        let (i, header) = self.header_at(layout, p)?;
+        let chip = header.chips().find(|c| c.rect.contains(p))?;
+        Some((i, chip))
+    }
+
+    /// A panel's title, legend and any editing controls, over the lines.
+    pub(super) fn draw_chrome(&self, f: &mut Frame, t: &Tokens, panel: &Panel, plot: Rectangle, hot: Option<Point>, names: bool) {
+        let Some(header) = self.header(panel, plot, hot, names) else { return };
+        let title = panel_title(panel);
         let mid = alignment::Vertical::Center;
-        // The title is always a button; `+ series`, up, down and remove show only while the pointer is over this panel (or a
-        // picker is open).
-        let controls = self.pinned || hot.is_some_and(|p| plot.contains(p));
-        for chip in &all {
-            if chip.action != PanelAction::Pick && !controls {
-                continue;
-            }
+        if !header.editable {
+            let r = header.title;
+            // From the plot's edge, so no sliver of a line shows left of the title.
+            f.fill_rectangle(r.position(), r.size(), t.bg_200);
+            let shown = header.title_text(&title);
+            put(f, &shown, Point::new(r.x + 6.0, r.y + 2.0), t.ink_faint, FONT_TICK, Alignment::Left, alignment::Vertical::Top, MONO);
+        }
+        for chip in header.chips() {
             let over = chip.enabled && hot.is_some_and(|p| chip.rect.contains(p));
             let r = chip.rect;
             let color = match (chip.enabled, over) {
@@ -130,8 +197,7 @@ impl PlotView<'_> {
             };
             match chip.action {
                 PanelAction::Pick => {
-                    let text_room = (r.width - 8.0 - CHEVRON_W).max(0.0);
-                    let shown = ellipsize_mono(&panel_title(panel), text_room, FONT_TICK);
+                    let shown = header.title_text(&title);
                     if !shown.is_empty() {
                         put(f, &shown, Point::new(r.x + 4.0, cy), color, FONT_TICK, Alignment::Left, mid, MONO);
                     }
@@ -162,23 +228,17 @@ impl PlotView<'_> {
             }
         }
 
-        // The legend: the line style of each source and its name, inline after the title on the header line. What does not fit is
-        // folded into `+N`; hovering the legend lists every source.
-        if editor.legend.len() > 1 {
-            let (first, shown, _) = legend_strip(&all, editor, plot);
-            let top = plot.y + 1.0;
-            let y = top + CHIP_H / 2.0;
-            let mut x = first;
-            for item in editor.legend.iter().take(shown) {
-                let w = legend_item_w(&item.text);
-                f.fill_rectangle(Point::new(x - 3.0, top), Size::new(w + 6.0, CHIP_H), t.bg_200);
-                line(f, Point::new(x, y), Point::new(x + 16.0, y), item.color.resolve(t), 2.0, item.style);
-                put(f, &item.text, Point::new(x + 20.0, y), t.ink_muted, FONT_SMALL, Alignment::Left, mid, MONO);
-                x += w + 12.0;
-            }
-            let hidden = editor.legend.len() - shown;
-            if hidden > 0 {
-                put(f, &format!("+{hidden}"), Point::new(x, y), t.ink_muted, FONT_SMALL, Alignment::Left, mid, MONO);
+        if let Some(legend) = header.legend {
+            legend.draw(f, t);
+        }
+        if let Some(r) = header.key {
+            let y = r.y + r.height / 2.0;
+            f.fill_rectangle(r.position(), r.size(), t.bg_200);
+            let mut x = r.x + 4.0;
+            for (style, word) in &panel.key {
+                line(f, Point::new(x, y), Point::new(x + 16.0, y), t.ink_muted, 1.5, *style);
+                put(f, word, Point::new(x + 20.0, y), t.ink_muted, FONT_SMALL, Alignment::Left, mid, MONO);
+                x += legend_item_w(word) + LEGEND_GAP;
             }
         }
     }
@@ -186,8 +246,8 @@ impl PlotView<'_> {
     /// An editable panel's popups, drawn in the layer over the plots and their hover tooltips: the title button's tooltip under
     /// the pointer, and every source listed while the pointer is over a header legend that folded some into `+N`.
     pub(super) fn draw_chrome_tips(&self, f: &mut Frame, t: &Tokens, panel: &Panel, plot: Rectangle, hot: Option<Point>) {
-        let (Some(editor), Some(p)) = (&panel.editor, hot) else { return };
-        let all = chips(plot, panel);
+        let (Some(p), true) = (hot, panel.editor.is_some()) else { return };
+        let Some(header) = self.header(panel, plot, hot, true) else { return };
         let mid = alignment::Vertical::Center;
         let frame_box = |f: &mut Frame, origin: Point, size: Size| {
             f.fill_rectangle(origin, size, t.bg_200);
@@ -197,41 +257,76 @@ impl PlotView<'_> {
                 Stroke::default().with_color(t.line_200).with_width(1.0),
             );
         };
-        if let Some(r) = all.iter().find(|c| c.action == PanelAction::Pick && c.enabled && c.rect.contains(p)).map(|c| c.rect) {
-            let tip = "Choose what this plot shows";
-            let w = mono_width(tip.chars().count(), FONT_SMALL) + 2.0 * TAG_PAD;
-            let origin = Point::new(r.x.round(), (r.y + r.height + 4.0).round());
+        let right = plot.x + plot.width;
+        let origin = |r: Rectangle, w: f32| Point::new(r.x.min(right - w), r.y + r.height + 4.0);
+        if header.title.contains(p) {
+            let title = panel_title(panel);
+            let tip = if header.title_text(&title) == title.as_str() { "Choose what this plot shows" } else { &title };
+            let w = (mono_width(tip.chars().count(), FONT_SMALL) + 2.0 * TAG_PAD).min(plot.width);
+            let tip = ellipsize_mono(tip, w - 2.0 * TAG_PAD, FONT_SMALL);
+            let origin = origin(header.title, w);
             frame_box(f, origin, Size::new(w, 20.0));
-            put(f, tip, Point::new(origin.x + TAG_PAD, origin.y + 10.0), t.ink, FONT_SMALL, Alignment::Left, mid, MONO);
+            put(f, &tip, Point::new(origin.x + TAG_PAD, origin.y + 10.0), t.ink, FONT_SMALL, Alignment::Left, mid, MONO);
         }
-        if editor.legend.len() < 2 {
-            return;
-        }
-        let (first, shown, strip) = legend_strip(&all, editor, plot);
-        if shown < editor.legend.len() && strip.contains(p) {
-            let w = 12.0 + editor.legend.iter().map(|i| 24.0 + mono_width(i.text.chars().count(), FONT_SMALL)).fold(0.0, f32::max);
-            let h = 8.0 + 16.0 * editor.legend.len() as f32;
-            let origin = Point::new(first.round(), (plot.y + 1.0 + CHIP_H + 2.0).round());
+        if let Some(legend) = header.legend.filter(|l| l.inline && l.hidden() > 0 && l.rect.contains(p)) {
+            let w = (12.0 + legend.items.iter().map(|i| legend_item_w(&i.text)).fold(0.0, f32::max)).min(plot.width);
+            let h = 8.0 + 16.0 * legend.items.len() as f32;
+            let origin = origin(legend.rect, w);
             frame_box(f, origin, Size::new(w, h));
-            for (k, item) in editor.legend.iter().enumerate() {
+            for (k, item) in legend.items.iter().enumerate() {
                 let ly = origin.y + 4.0 + 16.0 * (k as f32 + 0.5);
+                let name = ellipsize_mono(&item.text, w - 32.0, FONT_SMALL);
                 line(f, Point::new(origin.x + 6.0, ly), Point::new(origin.x + 22.0, ly), item.color.resolve(t), 2.0, item.style);
-                put(f, &item.text, Point::new(origin.x + 26.0, ly), t.ink, FONT_SMALL, Alignment::Left, mid, MONO);
+                put(f, &name, Point::new(origin.x + 26.0, ly), t.ink, FONT_SMALL, Alignment::Left, mid, MONO);
             }
         }
     }
 }
 
-/// Where an editable panel's header legend sits after its title chip (the first of `all`): the x of its first item, how many
-/// items fit before the `+ right axis` chip (or the plot's end), and the strip they and the `+N` of the rest take.
-pub(super) fn legend_strip(all: &[Chip], editor: &PanelEditor, plot: Rectangle) -> (f32, usize, Rectangle) {
-    let limit = all.iter().find(|c| c.action == PanelAction::AddRight).map_or(plot.x + plot.width, |c| c.rect.x);
-    let first = all[0].rect.x + all[0].rect.width + 12.0;
-    let widths: Vec<f32> = editor.legend.iter().map(|i| legend_item_w(&i.text)).collect();
-    let shown = legend_fit(&widths, limit - 8.0 - first, mono_width(4, FONT_SMALL));
-    let end = first + widths.iter().take(shown).map(|w| w + 12.0).sum::<f32>();
-    let more = if shown < widths.len() { mono_width(4, FONT_SMALL) } else { 0.0 };
-    (first, shown, Rectangle::new(Point::new(first - 3.0, plot.y + 1.0), Size::new((end - first + 6.0 + more).max(1.0), CHIP_H)))
+struct HeaderLegend<'a> {
+    items: &'a [super::super::LegendItem],
+    rect: Rectangle,
+    shown: usize,
+    inline: bool,
+}
+
+impl<'a> HeaderLegend<'a> {
+    fn new(items: &'a [super::super::LegendItem], title: Rectangle, left: f32, right: f32, inline: bool) -> Option<Self> {
+        let font = if inline { FONT_SMALL } else { LEGEND_FONT };
+        let width = if inline { legend_item_w } else { legend_head_w };
+        let (shown, used) = legend_fit(items.iter().map(|item| width(&item.text)), right - left, count_width(items.len(), font))?;
+        let x = if inline { left } else { right - used };
+        let rect = Rectangle::new(Point::new(x - 4.0, title.y), Size::new(used + 8.0, title.height));
+        Some(Self { items, rect, shown, inline })
+    }
+
+    fn hidden(&self) -> usize {
+        self.items.len() - self.shown
+    }
+
+    fn draw(&self, f: &mut Frame, t: &Tokens) {
+        let r = self.rect;
+        let y = r.y + r.height / 2.0;
+        let mut x = r.x + 4.0;
+        let font = if self.inline { FONT_SMALL } else { LEGEND_FONT };
+        let swatch = if self.inline { 16.0 } else { 8.0 };
+        let width = if self.inline { legend_item_w } else { legend_head_w };
+        let mid = alignment::Vertical::Center;
+        f.fill_rectangle(r.position(), r.size(), t.bg_200);
+        for item in self.items.iter().take(self.shown) {
+            let color = item.color.resolve(t);
+            if !self.inline && item.style == LineStyle::Solid {
+                f.fill_rectangle(Point::new(x, y - 4.0), Size::new(swatch, 8.0), color);
+            } else {
+                line(f, Point::new(x, y), Point::new(x + swatch, y), color, 2.0, item.style);
+            }
+            put(f, &item.text, Point::new(x + swatch + 4.0, y), t.ink_muted, font, Alignment::Left, mid, MONO);
+            x += width(&item.text) + LEGEND_GAP;
+        }
+        if self.hidden() > 0 {
+            put(f, &format!("+{}", self.hidden()), Point::new(x, y), t.ink_muted, font, Alignment::Left, mid, MONO);
+        }
+    }
 }
 
 /// Text size of a header legend.
@@ -249,13 +344,36 @@ pub(super) fn legend_item_w(text: &str) -> f32 {
     20.0 + mono_width(text.chars().count(), FONT_SMALL)
 }
 
-/// How many legend entries of `widths` (12 px apart) fit in `room`; when not all do, room for a `+N` of `more` px is kept.
-pub(super) fn legend_fit(widths: &[f32], room: f32, more: f32) -> usize {
-    let used = |n: usize| widths.iter().take(n).map(|w| w + 12.0).sum::<f32>();
-    if used(widths.len()) <= room + 12.0 {
-        return widths.len();
+fn count_width(mut count: usize, font: f32) -> f32 {
+    let mut chars = 2;
+    while count >= 10 {
+        count /= 10;
+        chars += 1;
     }
-    (0..widths.len()).rev().find(|&n| used(n) + more <= room).unwrap_or(0)
+    mono_width(chars, font)
+}
+
+/// How many entries fit, and their used width (including `+N` for any remainder). Not even `+N` may fit.
+pub(super) fn legend_fit(widths: impl Iterator<Item = f32>, room: f32, more: f32) -> Option<(usize, f32)> {
+    let mut folded = (more <= room).then_some((0, more));
+    let mut used = 0.0;
+    let mut widths = widths.peekable();
+    let mut count = 0;
+    while let Some(w) = widths.next() {
+        used += w;
+        count += 1;
+        if used > room {
+            break;
+        }
+        if widths.peek().is_none() {
+            return Some((count, used));
+        }
+        used += LEGEND_GAP;
+        if used + more <= room {
+            folded = Some((count, used + more));
+        }
+    }
+    folded
 }
 
 /// Headroom: `range` widened at the top so a panel's data never reaches its header strip (title, legend and controls).

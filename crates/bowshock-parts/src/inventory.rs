@@ -32,6 +32,72 @@ pub struct Owned {
     /// Which parts of which documents (path or name) it is set aside for.
     #[serde(default)]
     pub reserved: BTreeMap<String, Vec<PartId>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) receipts: Vec<Receipt>,
+}
+
+/// The design demand a purchased item was allocated to, before any owned-choice rewrite.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Demand {
+    pub part: PartId,
+    pub product: Option<String>,
+    pub kind: DemandKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum DemandKind {
+    Buy(crate::require::NeedKind),
+    Cut { material: Option<String>, thickness: f64, boxes: Vec<(f64, f64)> },
+}
+
+/// One received order line. Use physical stock and the allocated demand, not the SKU that happened to be on the order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Receipt {
+    pub document: String,
+    /// Whole stock consumed by the allocation, without surplus units from a pack.
+    pub allocated_stock: u32,
+    pub allocations: Vec<(Demand, u32)>,
+}
+
+impl Owned {
+    pub(crate) fn receipts<'a, 'doc>(&'a self, document: &'doc str) -> impl Iterator<Item = &'a Receipt> + use<'a, 'doc> {
+        let mut remaining = self.qty;
+        self.receipts
+            .iter()
+            .take_while(move |r| match remaining.checked_sub(r.allocated_stock) {
+                Some(left) => {
+                    remaining = left;
+                    true
+                }
+                None => false,
+            })
+            .filter(move |r| r.document == document)
+    }
+
+    pub(crate) fn unallocated_qty(&self) -> u32 {
+        self.receipts.iter().fold(self.qty, |left, r| left.saturating_sub(r.allocated_stock))
+    }
+
+    fn catalog_part(&self, qty: u32) -> CatalogPart {
+        CatalogPart {
+            id: owned_id(self.id),
+            vendor: "owned".to_string(),
+            url: String::new(),
+            title: self.label.clone(),
+            variant: None,
+            sku: None,
+            price_usd: Some(0.0),
+            available: Some(true),
+            fetched: String::new(),
+            pack_qty: qty,
+            category: self.category,
+            material: self.material.clone(),
+            series: None,
+            dims: self.dims.clone(),
+            confidence: Confidence::High,
+            notes: None,
+        }
+    }
 }
 
 /// The synthetic catalog id of owned item `id`.
@@ -48,26 +114,16 @@ impl Inventory {
     /// Every item in stock as a synthetic catalog row (vendor `owned`, id [`owned_id`], price 0, in stock). The row's
     /// `pack_qty` is the quantity owned, so a layout can tell whether there are enough sheets.
     pub fn to_parts(&self) -> Vec<CatalogPart> {
+        self.items.iter().filter(|o| o.qty > 0).map(|o| o.catalog_part(o.qty)).collect()
+    }
+
+    pub(crate) fn unallocated_sheets(&self) -> Vec<CatalogPart> {
         self.items
             .iter()
-            .filter(|o| o.qty > 0)
-            .map(|o| CatalogPart {
-                id: owned_id(o.id),
-                vendor: "owned".to_string(),
-                url: String::new(),
-                title: o.label.clone(),
-                variant: None,
-                sku: None,
-                price_usd: Some(0.0),
-                available: Some(true),
-                fetched: String::new(),
-                pack_qty: o.qty,
-                category: o.category,
-                material: o.material.clone(),
-                series: None,
-                dims: o.dims.clone(),
-                confidence: Confidence::High,
-                notes: None,
+            .filter(|o| o.category == Category::SheetStock)
+            .filter_map(|o| {
+                let qty = o.unallocated_qty();
+                (qty > 0).then(|| o.catalog_part(qty))
             })
             .collect()
     }
@@ -99,7 +155,7 @@ impl Inventory {
 
     /// Adds an item and returns its id.
     pub fn add(&mut self, label: &str, category: Category, material: Option<String>, dims: Dims, qty: u32) -> u64 {
-        self.insert(Owned { id: 0, catalog_id: None, label: label.to_string(), category, material, dims, qty, reserved: BTreeMap::new() })
+        self.insert(Owned { id: 0, catalog_id: None, label: label.to_string(), category, material, dims, qty, reserved: BTreeMap::new(), receipts: Vec::new() })
     }
 
     /// Adds `qty` of a catalog product and returns the item's id. A product already owned (same catalog id) gains the quantity.
@@ -160,6 +216,12 @@ impl Inventory {
         if !for_parts.is_empty() {
             self.reserve(id, document, for_parts);
         }
+        id
+    }
+
+    pub(crate) fn record_receipt(&mut self, part: &CatalogPart, qty: u32, receipt: Receipt, for_parts: &[PartId]) -> u64 {
+        let id = self.receive(part, qty, &receipt.document, for_parts);
+        self.items.iter_mut().find(|item| item.id == id).expect("received item").receipts.push(receipt);
         id
     }
 }

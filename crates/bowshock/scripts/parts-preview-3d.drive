@@ -3,7 +3,7 @@
 # Each option is toggled and the preview screenshotted after it. The 3D view needs the GPU renderer, so this is not in the tiny-skia
 # suite (the name keeps it out). The fixture is the example with a 50 mm shoulder on the nose cone.
 #   ICED_TEST_BACKEND=wgpu BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/print-shoulder.bowshock cargo run -q -p bowshock --features parts -- drive crates/bowshock/scripts/parts-preview-3d.drive out/parts-preview
-viewport 1400x860
+viewport 1400x940
 click "Parts"
 
 # The rocket drawing is there until a part is manufactured.

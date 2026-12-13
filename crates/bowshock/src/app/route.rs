@@ -16,155 +16,106 @@ use bowshock_build::{assembly, drag};
 use bowshock_chrome::{chrome, prefs, print};
 use bowshock_simulate::simulate;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Modal {
+    Welcome,
+    Unsaved,
+    Export,
+    Print,
+    Preferences,
+    GroundTests,
+    MotorPicker,
+    Import,
+    Scale,
+    BugReport,
+    #[cfg(feature = "parts")]
+    Parts,
+}
+
 impl App {
+    pub(super) fn active_modal(&self) -> Option<Modal> {
+        let visible = [
+            (self.ctx.unsaved.is_some(), Modal::Unsaved),
+            (self.welcome.is_open(), Modal::Welcome),
+            (self.export.is_open(), Modal::Export),
+            (self.print.is_open(), Modal::Print),
+            (self.prefs.is_open(), Modal::Preferences),
+            (self.ground_tests.is_open(), Modal::GroundTests),
+            (self.chrome.picker_open(), Modal::MotorPicker),
+            (self.ctx.import.is_some(), Modal::Import),
+            (self.ctx.scale.is_some(), Modal::Scale),
+            (self.bug_report.is_open(), Modal::BugReport),
+            #[cfg(feature = "parts")]
+            (self.ctx.mode == Mode::Parts && self.parts.modal_open(), Modal::Parts),
+        ];
+        visible.into_iter().find_map(|(open, modal)| open.then_some(modal))
+    }
+
     /// Lets worker results through, blocks input behind the active modal, and maps the modal's keyboard actions.
     pub(super) fn intercept_modals(&self, message: &mut Message) -> bool {
         if message.background() {
             return false;
         }
+        let Some(modal) = self.active_modal() else { return false };
+        let close = matches!(message, Message::CloseRequested);
+        if close || matches!(message, Message::Cancel) {
+            *message = match modal {
+                Modal::Welcome => Message::Welcome(prefs::welcome::Message::Start(prefs::welcome::Start::Skip)),
+                Modal::Unsaved => Message::UnsavedCancel,
+                Modal::Export => Message::Export(export::Message::Close),
+                Modal::Print => Message::Print(print::Message::Close),
+                Modal::Preferences if close => Message::Prefs(prefs::Message::Close),
+                Modal::Preferences => Message::Prefs(self.prefs.escape_message()),
+                Modal::GroundTests => Message::GroundTests(ground_tests::Message::Close),
+                Modal::MotorPicker => Message::Chrome(chrome::Message::Picker(chrome::config_picker::Message::Cancel)),
+                Modal::Import => Message::Import(import::Message::Close),
+                Modal::Scale => Message::Scale(scale::Message::Close),
+                Modal::BugReport => Message::BugReport(bug_report::Message::Close),
+                #[cfg(feature = "parts")]
+                Modal::Parts => Message::Parts(bowshock_parts_ui::parts::Message::CloseModal),
+            };
+            return false;
+        }
         use keyboard::key::Named;
-        let enter = matches!(message, Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers, .. }) if modifiers.is_empty());
-        if self.welcome.is_open() {
-            match message {
-                Message::Cancel => *message = Message::Welcome(prefs::welcome::Message::Start(prefs::welcome::Start::Skip)),
-                Message::Frame(_)
+        if matches!(message, Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers, captured: false }) if modifiers.is_empty()) {
+            *message = match modal {
+                Modal::Unsaved => Message::UnsavedSave,
+                Modal::Export => Message::Export(export::Message::Save),
+                Modal::Print => Message::Print(print::Message::Save),
+                Modal::Scale => Message::Scale(scale::Message::Apply),
+                _ => return false,
+            };
+            return false;
+        }
+        if matches!(
+            message,
+            Message::Frame(_)
                 | Message::Cursor(_)
                 | Message::Resized(_)
                 | Message::Released
                 | Message::Key(_)
-                | Message::Welcome(_)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
-            }
+                | Message::Chrome(chrome::Message::Nothing)
+        ) {
+            return false;
         }
-        if self.ctx.unsaved.is_some() {
-            match message {
-                Message::Cancel => *message = Message::UnsavedCancel,
-                _ if enter => *message = Message::UnsavedSave,
-                Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::UnsavedSave
-                | Message::UnsavedDiscard
-                | Message::UnsavedCancel
-                | Message::SavePath(_)
-                | Message::OpenPath(_)
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
+        !match modal {
+            Modal::Welcome => matches!(message, Message::Welcome(_)),
+            Modal::Unsaved => {
+                matches!(message, Message::UnsavedSave | Message::UnsavedDiscard | Message::UnsavedCancel | Message::SavePath(_) | Message::OpenPath(_))
             }
+            Modal::Export => matches!(message, Message::Export(_)),
+            Modal::Print => matches!(message, Message::Print(_)),
+            Modal::Preferences => matches!(message, Message::Prefs(_)),
+            // Undo and Redo work with the window open: the log is the document's.
+            Modal::GroundTests => matches!(message, Message::GroundTests(_) | Message::Undo | Message::Redo),
+            Modal::MotorPicker => matches!(message, Message::Chrome(chrome::Message::Picker(_) | chrome::Message::MotorFiles(_)) | Message::Focused),
+            Modal::Import => matches!(message, Message::Import(_) | Message::Focused),
+            Modal::Scale => matches!(message, Message::Scale(_)),
+            Modal::BugReport => matches!(message, Message::BugReport(_)),
+            #[cfg(feature = "parts")]
+            Modal::Parts => matches!(message, Message::Parts(_)),
         }
-        if self.export.is_open() || self.print.is_open() {
-            let printing = self.print.is_open();
-            match message {
-                Message::Cancel => *message = if printing { Message::Print(print::Message::Close) } else { Message::Export(export::Message::Close) },
-                _ if enter => *message = if printing { Message::Print(print::Message::Save) } else { Message::Export(export::Message::Save) },
-                Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::Export(_)
-                | Message::Print(_)
-                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
-            }
-        }
-        if self.prefs.is_open() {
-            match message {
-                Message::Cancel => *message = Message::Prefs(if self.prefs.searching() { prefs::Message::ClearSearch } else { prefs::Message::Close }),
-                Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::Prefs(_)
-                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
-            }
-        }
-        if self.ground_tests.is_open() {
-            match message {
-                Message::Cancel => *message = Message::GroundTests(ground_tests::Message::Close),
-                // Undo and Redo work with the window open: the log is the document's.
-                Message::Undo
-                | Message::Redo
-                | Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::GroundTests(_)
-                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
-            }
-        }
-        if self.chrome.picker_open() {
-            // The motor chooser takes the screen: Escape cancels it, the keys are its own, and only the clock, the cursor, news from
-            // work already running and the chooser's own messages get through.
-            match message {
-                Message::Cancel => *message = Message::Chrome(chrome::Message::Picker(chrome::config_picker::Message::Cancel)),
-                Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::Focused
-                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing | chrome::Message::Picker(_) | chrome::Message::MotorFiles(_)) => {}
-                _ => return true,
-            }
-        }
-        if self.ctx.import.is_some() {
-            match message {
-                Message::Cancel => *message = Message::Import(import::Message::Close),
-                Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::Import(_)
-                | Message::Focused
-                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
-            }
-        }
-        if self.ctx.scale.is_some() {
-            match message {
-                Message::Cancel => *message = Message::Scale(scale::Message::Close),
-                _ if enter => *message = Message::Scale(scale::Message::Apply),
-                Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::Scale(_)
-                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
-            }
-        }
-        if self.bug_report.is_open() {
-            match message {
-                Message::Cancel => *message = Message::BugReport(bug_report::Message::Close),
-                Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::BugReport(_)
-                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
-            }
-        }
-        false
     }
 
     pub(super) fn route(&mut self, mut message: Message) -> Task<Message> {
@@ -304,6 +255,12 @@ impl App {
                         return self.route(Message::Simulate(message));
                     }
                 }
+                #[cfg(feature = "parts")]
+                if ctx.mode == Mode::Parts {
+                    if let Some(message) = self.parts.on_key(&keyboard::Key::Named(keyboard::key::Named::Escape), keyboard::Modifiers::empty(), ctx) {
+                        return self.route(Message::Parts(message));
+                    }
+                }
                 ctx.scale = None;
                 if !carry.active() {
                     ctx.clear_multi();
@@ -335,7 +292,7 @@ impl App {
                 let shift = ctx.doc.undo_shift();
                 if let Some(label) = ctx.doc.undo() {
                     self.viewport.shift_axis(-shift);
-                    ctx.notify(format!("Undid {}", label.to_lowercase()));
+                    ctx.notify_edit(format!("Undid {}", label.to_lowercase()));
                     self.ground_tests.sync(ctx.doc.rocket());
                 }
             }
@@ -343,7 +300,7 @@ impl App {
                 let shift = ctx.doc.redo_shift();
                 if let Some(label) = ctx.doc.redo() {
                     self.viewport.shift_axis(shift);
-                    ctx.notify(format!("Redid {}", label.to_lowercase()));
+                    ctx.notify_edit(format!("Redid {}", label.to_lowercase()));
                     self.ground_tests.sync(ctx.doc.rocket());
                 }
             }
@@ -513,7 +470,7 @@ impl App {
                 return task;
             }
             Message::GroundTests(m) => {
-                if matches!(m, ground_tests::Message::Show) {
+                if matches!(m, ground_tests::Message::Show | ground_tests::Message::Reveal(_)) {
                     if ctx.doc.rocket().charge_parts().is_empty() {
                         return Task::none();
                     }
@@ -536,28 +493,24 @@ impl App {
         if let Some(message) = shortcut(&press) {
             return self.route(message);
         }
-        // The motor chooser's keys: typing is its search, the arrows move its highlight, Enter uses it, P pins it.
-        if self.chrome.picker_open() {
-            let key = chrome::config_picker::Message::Key(press.key.clone(), press.modifiers, press.captured);
-            return self.route(Message::Chrome(chrome::Message::Picker(key)));
-        }
-        // Typing in Preferences is not a shortcut of the screen behind it.
-        if self.prefs.is_open() || self.ground_tests.is_open() || self.welcome.is_open() || self.bug_report.is_open() {
-            return Task::none();
-        }
-        if press.captured {
-            return Task::none();
-        }
-        if press.key == keyboard::Key::Named(keyboard::key::Named::Tab) {
-            // These scrims do not scope Iced's focus operations to their own widgets.
-            if self.ctx.unsaved.is_some() || self.ctx.import.is_some() || self.ctx.scale.is_some() || self.export.is_open() || self.print.is_open() {
-                return Task::none();
-            }
+        if !press.captured && press.key == keyboard::Key::Named(keyboard::key::Named::Tab) {
             return match press.modifiers {
                 modifiers if modifiers.is_empty() => iced::widget::operation::focus_next(),
                 keyboard::Modifiers::SHIFT => iced::widget::operation::focus_previous(),
                 _ => Task::none(),
             };
+        }
+        // The motor chooser's keys: typing is its search, the arrows move its highlight, Enter uses it, P pins it.
+        if self.chrome.picker_open() {
+            let key = chrome::config_picker::Message::Key(press.key.clone(), press.modifiers, press.captured);
+            return self.route(Message::Chrome(chrome::Message::Picker(key)));
+        }
+        // Non-global keys belong to the foreground dialog, not to the screen behind it.
+        if self.active_modal().is_some() {
+            return Task::none();
+        }
+        if press.captured {
+            return Task::none();
         }
         let (key, modifiers) = (&press.key, press.modifiers);
         let ctx = &self.ctx;
@@ -619,6 +572,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::InspectorFocus(dim) => Message::Inspector(inspector::Message::Focus(dim)),
         Request::InspectorRevealMotor => Message::Inspector(inspector::Message::RevealMotor),
         Request::GroundTestsShow => Message::GroundTests(ground_tests::Message::Show),
+        Request::GroundTestsReveal(id) => Message::GroundTests(ground_tests::Message::Reveal(id)),
         Request::ViewportTravel(along) => Message::Viewport(viewport::Message::Travel(along)),
         Request::ViewportFocus(id) => Message::Viewport(viewport::Message::Focus(id)),
         Request::ChromeEditConfig(id, mount) => Message::Chrome(chrome::Message::EditMount(id, mount)),

@@ -204,15 +204,21 @@ fn file_name(ctx: &Ctx) -> Element<'_, Message> {
     text(label).font(MONO).size(TEXT_BODY).style(theme::faint).wrapping(iced::widget::text::Wrapping::None).boxed()
 }
 
-/// The one Run control (see the module's notes): `Run` and its caret in Build and Simulate, `Run flights` in Analyze.
+/// Run is primary in Build and Simulate; other modes identify the operation as running saved flights.
 fn run_control<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
-    let weight = if ctx.mode == Mode::Analyze { Weight::Secondary } else { Weight::Primary };
-    let label = if ctx.mode == Mode::Analyze { "Run flights" } else { "Run" };
+    let primary = matches!(ctx.mode, Mode::Build | Mode::Simulate);
+    let weight = if primary { Weight::Primary } else { Weight::Secondary };
+    let label = if primary { "Run" } else { "Run flights" };
     let run: Element<'a, Message> = if let Some(why) = ctx.run_blocked() {
         let label = if ctx.run_pending() { "Running…" } else { label };
         button(label, weight).icon(Mark::Play).key("F5").disabled(why).into()
     } else {
-        button(label, weight).icon(Mark::Play).key("F5").tooltip("Fly every flight").on_press(Message::Request(Request::Run)).into()
+        button(label, weight)
+            .icon(Mark::Play)
+            .key("F5")
+            .tooltip("Run every saved flight using the current design")
+            .on_press(Message::Request(Request::Run))
+            .into()
     };
     if !super::run_menu_wanted(ctx) {
         return run;

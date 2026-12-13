@@ -270,6 +270,7 @@ impl App {
         let before = self.ctx.physics.balance().copied();
         let pinned = self.pin();
         let task = self.route(message);
+        self.ctx.clear_stale_notice();
         self.hold_still(pinned);
         let task = Task::batch([task, motor_fetch::start(&mut self.ctx)]);
         self.track_drop();
@@ -398,6 +399,7 @@ impl App {
             || self.simulate.animating()
             || self.analyze.animating()
             || self.chrome.animating()
+            || self.export.animating()
             || self.print.animating();
         let frames = animating.then(|| iced::window::frames().map(Message::Frame));
         let closes = iced::window::close_requests().map(|_| Message::CloseRequested);
@@ -426,24 +428,35 @@ impl App {
         let page = page.push(screen).push(chrome::status_strip(&self.chrome, ctx).map(from_chrome).boxed());
         // The page is always the first layer of one stack, so its widgets (a field being edited, say) keep their state while
         // a menu or the part menu of a pick comes and goes above it.
+        use route::Modal;
+        let active = self.active_modal();
         let mut layers: Vec<Element<'_, Message>> = vec![page.boxed()];
-        layers.extend(self.chrome.overlay(ctx).map(|e| e.map(from_chrome).boxed()));
+        if active != Some(Modal::MotorPicker) {
+            layers.extend(self.chrome.overlay(ctx).map(|e| e.map(from_chrome).boxed()));
+        }
         layers.extend(chrome::menu_overlay(ctx).map(|e| e.map(from_chrome).boxed()));
         layers.extend(chrome::run_toast(ctx).map(|e| e.map(from_chrome).boxed()));
         layers.extend(self.parts_bin.shelf().menu_layer(BuildRef { core: ctx, drag: &self.drag }).map(|e| e.map(Message::PartsBin).boxed()));
-        layers.extend(import::view(ctx));
-        layers.extend(files::unsaved_modal(ctx));
-        layers.extend(self.export.view().map(|e| e.map(Message::Export).boxed()));
-        layers.extend(self.print.view().map(|e| e.map(Message::Print).boxed()));
-        layers.extend(self.prefs.view(ctx).map(|e| e.map(Message::Prefs).boxed()));
-        layers.extend(self.welcome.view(ctx).map(|e| e.map(Message::Welcome).boxed()));
         layers.extend(self.bug_report.banner_view());
-        layers.extend(self.bug_report.view());
-        layers.extend(self.ground_tests.view(ctx).map(|e| e.map(Message::GroundTests).boxed()));
         layers.extend(build::inspector::refs_menu::menu_view(ctx).map(|e| e.map(Message::Inspector).boxed()));
         layers.extend(part_menu::view(ctx));
-        layers.extend(scale::view(ctx));
-        let root: Element<'_, Message> = iced::widget::Stack::with_children(layers).boxed();
+        let background = bowshock_ui::widgets::modal_scope::background(iced::widget::Stack::with_children(layers).boxed(), active.is_some());
+        let foreground = match active {
+            None => None,
+            Some(Modal::MotorPicker) => self.chrome.overlay(ctx).map(|e| e.map(from_chrome).boxed()),
+            Some(Modal::Import) => import::view(ctx),
+            Some(Modal::Unsaved) => files::unsaved_modal(ctx),
+            Some(Modal::Export) => self.export.view().map(|e| e.map(Message::Export).boxed()),
+            Some(Modal::Print) => self.print.view().map(|e| e.map(Message::Print).boxed()),
+            Some(Modal::Preferences) => self.prefs.view(ctx).map(|e| e.map(Message::Prefs).boxed()),
+            Some(Modal::Welcome) => self.welcome.view(ctx).map(|e| e.map(Message::Welcome).boxed()),
+            Some(Modal::BugReport) => self.bug_report.view(),
+            Some(Modal::GroundTests) => self.ground_tests.view(ctx).map(|e| e.map(Message::GroundTests).boxed()),
+            Some(Modal::Scale) => scale::view(ctx),
+            #[cfg(feature = "parts")]
+            Some(Modal::Parts) => self.parts.overlay(ctx).map(|e| e.map(Message::Parts).boxed()),
+        };
+        let root = iced::widget::Stack::with_children(std::iter::once(background).chain(foreground)).boxed();
         // The root sees every cursor move and any release the widgets below leave alone: that is what lets a drag begun in the
         // parts bin follow the cursor anywhere, and end (or be cancelled) wherever it is released.
         mouse_area(root).on_move(Message::Cursor).on_release(Message::Released).boxed()

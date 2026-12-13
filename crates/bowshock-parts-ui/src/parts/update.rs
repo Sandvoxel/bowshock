@@ -27,10 +27,11 @@ impl State {
                 }
                 self.set_active(boot.active);
                 self.stamp += 1;
-                self.default_selection(ctx);
+                let select = self.default_selection(ctx);
                 if !self.server_checked {
-                    return self.check_updates(ctx, false);
+                    return Task::batch([select, self.check_updates(ctx, false)]);
                 }
+                return select;
             }
             Message::CheckUpdates => return self.check_updates(ctx, true),
             Message::Fetched(result, manual) => {
@@ -66,8 +67,28 @@ impl State {
                 None => ctx.notify("Could not load the catalog: the worker stopped"),
             },
             Message::Select(part) => {
+                let changed = self.selected(ctx) != part;
                 self.select(ctx, part);
                 self.clear_picks();
+                if let Some(part) = part.filter(|_| changed) {
+                    return tree::reveal(part);
+                }
+            }
+            Message::NextUnsourced => {
+                if let Some(part) = self.derived(ctx).and_then(|d| tree::next_unsourced(&d)) {
+                    self.show_order = false;
+                    self.export_open = false;
+                    self.hover_part = None;
+                    return self.handle(Message::Select(Some(part)), ctx);
+                }
+            }
+            Message::ShowOrder(on) => {
+                self.show_order = on;
+                self.export_open = false;
+                self.hover_part = None;
+                if !on {
+                    return self.selected(ctx).map_or_else(Task::none, tree::reveal);
+                }
             }
             Message::ToggleBay(id) => {
                 let Some(d) = self.derived(ctx) else { return Task::none() };
@@ -147,35 +168,27 @@ impl State {
                 self.clear_picks();
             }
             Message::Hover(id) => {
-                let part = self.selected(ctx);
-                self.hover_preview = match (&id, part, self.derived(ctx)) {
-                    (Some(id), Some(part), Some(d)) if d.detail.as_ref().is_some_and(|x| x.mode == ListMode::Products) => self.preview(ctx, part, id),
-                    _ => None,
-                };
-                self.hover = id;
+                if self.current(ctx, self.picked.as_ref()).is_none() {
+                    self.hover = id.and_then(|id| {
+                        let d = self.derived(ctx)?;
+                        let detail = d.detail.as_ref()?;
+                        detail.rows.iter().any(|r| r.id == id).then(|| self.candidate(ctx, detail, id))
+                    });
+                }
             }
             Message::Pick(id) => {
-                let part = self.selected(ctx);
-                self.picked_preview = match (part, self.derived(ctx)) {
-                    (Some(part), Some(d)) if d.detail.as_ref().is_some_and(|x| x.mode == ListMode::Products) => self.preview(ctx, part, &id),
-                    _ => None,
-                };
-                self.picked = Some(id);
-            }
-            Message::Commit(id) => {
-                let _ = self.handle(Message::Pick(id.clone()), ctx);
-                let row = self.derived(ctx).and_then(|d| d.detail.as_ref().and_then(|x| x.rows.iter().find(|r| r.id == id).map(|r| (x.mode, r.exact))));
-                return match row {
-                    Some((ListMode::Sheets, _)) | Some((_, true)) => self.handle(Message::UseKeep, ctx),
-                    Some(_) => self.handle(Message::Apply, ctx),
-                    None => Task::none(),
-                };
+                let Some(d) = self.derived(ctx) else { return Task::none() };
+                let Some(detail) = d.detail.as_ref().filter(|d| d.rows.iter().any(|r| r.id == id)) else { return Task::none() };
+                if self.current(ctx, self.picked.as_ref()).is_some_and(|p| p.product == id) {
+                    return Task::none();
+                }
+                let hover = self.hover.take();
+                self.picked = if self.current(ctx, hover.as_ref()).is_some_and(|p| p.product == id) { hover } else { Some(self.candidate(ctx, detail, id)) };
             }
             Message::Apply => {
-                let (Some(d), Some(id)) = (self.derived(ctx), self.picked.clone()) else { return Task::none() };
-                let (Some(detail), Some(product)) = (d.detail.as_ref().filter(|x| x.mode == ListMode::Products), self.product(&id)) else {
-                    return Task::none();
-                };
+                let Some(d) = self.derived(ctx) else { return Task::none() };
+                let Some(detail) = d.detail.as_ref().filter(|x| x.mode == ListMode::Products) else { return Task::none() };
+                let Some(product) = self.picked_row(ctx, detail).and_then(|r| self.product(&r.id)) else { return Task::none() };
                 let part = detail.part;
                 let lock = ctx.doc.rocket().sourcing().get(&part).and_then(|c| c.lock_vendor.clone());
                 let choice = choice_for(&product, Method::Buy, lock);
@@ -188,8 +201,9 @@ impl State {
                 self.clear_picks();
             }
             Message::UseKeep => {
-                let (Some(d), Some(id)) = (self.derived(ctx), self.picked.clone()) else { return Task::none() };
-                let (Some(detail), Some(product)) = (d.detail.as_ref(), self.product(&id)) else { return Task::none() };
+                let Some(d) = self.derived(ctx) else { return Task::none() };
+                let Some(detail) = &d.detail else { return Task::none() };
+                let Some(product) = self.picked_row(ctx, detail).filter(|r| !r.near).and_then(|r| self.product(&r.id)) else { return Task::none() };
                 let part = detail.part;
                 let method = if detail.mode == ListMode::Sheets { Method::Cut } else { Method::Buy };
                 let lock = ctx.doc.rocket().sourcing().get(&part).and_then(|c| c.lock_vendor.clone());
@@ -221,11 +235,13 @@ impl State {
                         }
                     }
                     self.targets.insert(part, band);
+                    self.clear_picks();
                 }
             }
             Message::ResetTarget => {
                 if let Some(part) = self.derived(ctx).and_then(|d| d.selected) {
                     self.targets.remove(&part);
+                    self.clear_picks();
                 }
             }
             Message::Suggest => {
@@ -234,21 +250,25 @@ impl State {
                 // The flat parts' shown method (manufactured, cut, until the user says otherwise) is kept, not replaced by a premade part.
                 let before = effective_choices(ctx.doc.rocket(), &d.needs);
                 let chosen = plan::suggest(&d.needs, &before, &src, &self.filter(), &d.fctx);
-                let changed: Vec<(PartId, bowshock_parts::Choice)> =
-                    chosen.iter().filter(|(id, c)| ctx.doc.rocket().sourcing().get(id) != Some(*c)).map(|(id, c)| (*id, c.clone())).collect();
-                if !changed.is_empty() {
-                    ctx.doc.edit("Suggest cheapest parts", |r| {
-                        for (id, choice) in &changed {
-                            r.set_sourcing(*id, Some(choice.clone()));
+                let mut changed = chosen.into_iter().filter(|(id, c)| before.get(id) != Some(c)).peekable();
+                if changed.peek().is_some() {
+                    ctx.doc.edit("Suggest sources", |r| {
+                        for (id, choice) in changed {
+                            r.set_sourcing(id, Some(choice));
                         }
                     });
                 }
                 self.clear_picks();
-                let n = changed.len();
-                ctx.notify(if n == 0 {
-                    "Every part already has a source".to_string()
-                } else {
-                    format!("Chose products for {n} {}", if n == 1 { "part" } else { "parts" })
+                let after = self.derived(ctx).expect("the catalog is still loaded");
+                let missing = &after.order.missing;
+                let new = d.order.missing.iter().filter(|part| missing.binary_search(part).is_err()).count();
+                let left = missing.len();
+                let parts = |n| if n == 1 { "part" } else { "parts" };
+                ctx.notify(match (new, left) {
+                    (0, 0) => "All parts already have a source".to_string(),
+                    (0, _) => format!("No new sources found \u{b7} {left} {} still unsourced", parts(left)),
+                    (_, 0) => format!("Sourced {new} {} \u{b7} all parts have a source", parts(new)),
+                    _ => format!("Sourced {new} {} \u{b7} {left} {} still unsourced", parts(new), parts(left)),
                 });
             }
             Message::ExportMenu(open) => self.export_open = open,
@@ -351,43 +371,41 @@ impl State {
         Task::none()
     }
 
-    /// Moves the order's purchased lines into the inventory and points the choices at the owned items.
+    /// Saves the physical receipt first. Undo may restore the sourcing choices, but not unreceive stock.
     fn mark_ordered(&mut self, ctx: &mut Ctx) {
         if let Some(why) = &self.inventory_error {
             ctx.notify(format!("The inventory is unreadable, not changing it: {why}"));
             return;
         }
         let (Some(d), Some(loaded)) = (self.derived(ctx), &self.loaded) else { return };
-        let document = ctx.doc.path().map_or_else(|| ctx.doc.title(), |p| p.display().to_string());
-        let backup = self.inventory.clone();
-        let mut moved: Vec<(String, u64, Vec<PartId>)> = Vec::new();
-        for line in &d.order.lines {
-            let Some(product) = line.product.as_deref().and_then(|id| loaded.active.catalog().get(id)) else { continue };
-            let pieces = line.qty * product.pack_qty.max(1);
-            let item = self.inventory.receive(product, pieces, &document, &line.for_parts);
-            moved.push((product.id.clone(), item, line.for_parts.clone()));
-        }
-        if moved.is_empty() {
+        if !d.order.lines.iter().any(|line| line.product.is_some()) {
             ctx.notify("Nothing to mark as ordered");
             return;
         }
+
+        let saved_id = &ctx.doc.rocket().info.id;
+        let new_id = saved_id.is_empty().then(|| ctx.doc.legacy_id().unwrap_or_else(bowshock_model::AssemblyId::random));
+        let document = new_id.as_ref().map_or(saved_id.as_str(), bowshock_model::AssemblyId::as_str);
+        let mut inventory = self.inventory.clone();
+        let (lines, assigned) = d.order.receive(loaded.active.catalog(), &mut inventory, document);
         if let Some(path) = &self.paths.inventory {
-            if let Err(e) = self.inventory.save(path) {
-                self.inventory = backup;
+            if let Err(e) = inventory.save(path) {
                 ctx.notify(format!("Could not save the inventory: {e}"));
                 return;
             }
         }
+        self.inventory = inventory;
+        if let Some(id) = new_id {
+            ctx.doc.assign_id_if_missing(id);
+        }
         ctx.doc.edit("Mark parts ordered", |r| {
-            for (product, item, parts) in &moved {
-                for part in parts {
-                    let Some(mut choice) = r.sourcing().get(part).cloned().filter(|c| c.product.as_deref() == Some(product.as_str())) else { continue };
-                    choice.product = None;
-                    choice.inventory = Some(*item);
-                    r.set_sourcing(*part, Some(choice));
-                }
+            for (part, item) in assigned {
+                let Some(mut choice) = r.sourcing().get(&part).cloned().filter(|c| c.product.is_some()) else { continue };
+                // Retain the planned source for any future unmet quantity. The received SKU can be a different variant.
+                choice.inventory = Some(item);
+                r.set_sourcing(part, Some(choice));
             }
         });
-        ctx.notify(format!("Marked {} lines as ordered; they are in your inventory", moved.len()));
+        ctx.notify(format!("Received {lines} order lines into inventory. Undo does not remove received stock."));
     }
 }

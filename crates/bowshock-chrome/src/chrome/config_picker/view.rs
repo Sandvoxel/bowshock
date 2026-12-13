@@ -135,7 +135,7 @@ impl Picker {
     fn footer<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let load: Element<'a, Message> =
             action("Load .eng / .rse…", Weight::Ghost).tooltip("Add motor files of your own to the list").on_press(Message::LoadFiles).into();
-        let hint = text("↑ ↓ move   Enter use   P pin   Esc close")
+        let hint = text(self.search_blocked().unwrap_or("↑ ↓ move   Enter use   P pin   Esc close"))
             .font(MONO)
             .size(TEXT_LABEL)
             .style(theme::faint)

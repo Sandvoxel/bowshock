@@ -1,0 +1,22 @@
+# Help > Found an issue… at the minimum window size, with diagnostic logs on.
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/bug-report.drive out/bug-report
+viewport 1120x640
+click "Help"
+click "Found an issue…"
+click #bug-report-description
+type "Open the fin editor"
+click (10, 10)
+click "Help"
+click "Found an issue…"
+expect "Open the fin editor"
+click #bug-report-description
+type enter
+type "Change the fin span"
+screenshot bug-report-multiline.png
+click "Close"
+click "Help"
+click "Found an issue…"
+click "Discard draft"
+click "Help"
+click "Found an issue…"
+screenshot bug-report-fresh.png

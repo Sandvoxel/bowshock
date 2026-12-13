@@ -7,6 +7,11 @@ fn motor_changed(slot: Option<&MotorSlot>, choice: Choice, db: &MotorDb) -> bool
 }
 
 impl Picker {
+    pub(super) fn search_blocked(&self) -> Option<&'static str> {
+        (!self.search.trim().is_empty() && !self.chosen_motor().is_some_and(|motor| self.eligible_visible(motor)))
+            .then_some("Pick a search result or clear the search")
+    }
+
     /// An existing slot is left alone, even if its imported motor would not qualify as a new assignment.
     pub fn blocked(&self, ctx: &Ctx) -> Option<&'static str> {
         if self.editing.is_none() && self.choices.is_empty() {
@@ -29,7 +34,7 @@ impl Picker {
                 dirty = true;
             }
         }
-        (!dirty).then_some("Nothing changed")
+        self.search_blocked().or_else(|| (!dirty).then_some("Nothing changed"))
     }
 
     /// Uses the draft: adds a configuration, applies it to the edited one, or saves it as a copy.

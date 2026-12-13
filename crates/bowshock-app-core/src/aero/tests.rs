@@ -309,6 +309,18 @@ fn jobs_are_named_like_the_status_strip() {
 }
 
 #[test]
+fn otherwise_identical_configurations_get_distinct_analysis_labels() {
+    let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let original = rocket.active_config_id();
+    let copy = rocket.duplicate_configuration(original).unwrap();
+    assert!(rocket.rename_configuration(original, "Same motor"));
+    assert!(rocket.rename_configuration(copy, "Same motor"));
+    let (runs, _) = jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap();
+    let labels: Vec<_> = runs.iter().filter(|run| [original, copy].contains(&run.id)).map(|run| run.name.as_str()).collect();
+    assert_eq!(labels, ["Same motor · Config 1", "Same motor · Config 2"]);
+}
+
+#[test]
 fn an_empty_rocket_has_no_jobs() {
     assert!(jobs(&Rocket::default(), &MotorDb::bundled(), Phase::Full).is_err());
 }

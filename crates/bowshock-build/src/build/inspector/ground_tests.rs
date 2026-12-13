@@ -4,8 +4,11 @@
 use std::fmt::Write as _;
 
 use bowshock_model::{ChargeRole, ChargeSetup, PartId, Rocket, MAX_TESTS, TEST_LADDER};
+use iced::advanced::widget::operation::{Animation, Operation, Outcome};
+use iced::advanced::widget::{operate, Id};
+use iced::widget::operation::scrollable::{scroll_to, AbsoluteOffset};
 use iced::widget::{column, container, row, scrollable, text, text_input, Space};
-use iced::{Background, Element, Fill, Length, Task, Theme, Widget};
+use iced::{Background, Element, Fill, Length, Rectangle, Task, Theme, Widget};
 
 use super::ejection::{self, ChargeEdit};
 use super::form::text_row;
@@ -21,8 +24,9 @@ use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the window's card.
 const CARD_W: f32 = 820.0;
-/// Height of the card's body (the scrolling list of charges).
+/// Maximum height of the scrolling list, after reserving room for the title and footer.
 const BODY_H: f32 = 520.0;
+const SCROLL_ID: &str = "ground-tests-scroll";
 
 const COL_DATE: f32 = 96.0;
 const COL_CHARGE: f32 = 108.0;
@@ -32,8 +36,10 @@ const COL_ACTIONS: f32 = 82.0;
 /// The window's messages.
 #[derive(Debug, Clone)]
 pub enum Message {
-    /// Open the window (the View menu, the shortcut, the inspector's Open…).
+    /// Open the full log from the View menu, shortcut or recovery inspector.
     Show,
+    /// Open the log at a specific ejection charge.
+    Reveal(PartId),
     /// Close it (Escape, Done, a click outside).
     Close,
     /// A click inside the card.
@@ -80,9 +86,13 @@ impl State {
             return Task::none();
         }
         match message {
-            Message::Show => {
+            Message::Reveal(id) if ctx.doc.rocket().charge_setup(id).is_none() => {}
+            Message::Show | Message::Reveal(_) => {
                 self.open = true;
                 self.notice = None;
+                if let Message::Reveal(id) = message {
+                    return reveal(id);
+                }
             }
             Message::Close => {
                 self.open = false;
@@ -120,37 +130,80 @@ impl State {
             return None;
         }
         let list = scrollable(column(groups(ctx)).spacing(SPACE_3).width(Fill).padding(iced::Padding { right: SPACE_3, ..iced::Padding::ZERO }))
+            .id(SCROLL_ID)
             .width(Fill)
-            .height(BODY_H)
+            .height(Length::Fill.max(BODY_H))
             .style(theme::scroll);
-        let footer_note: Element<'a, Message> = match &self.notice {
-            Some((Severity::Ok, msg)) => text(msg).size(TEXT_BODY).style(theme::colored(|t| t.ok)).boxed(),
-            Some((Severity::Err, msg)) => text(msg).size(TEXT_BODY).style(theme::colored(|t| t.err)).boxed(),
-            _ => text("Plans and logs are kept on the charges; every change can be undone.").size(TEXT_BODY).style(theme::faint).boxed(),
-        };
+        let footer_note = match &self.notice {
+            Some((Severity::Ok, msg)) => text(msg).style(theme::colored(|t| t.ok)),
+            Some((Severity::Err, msg)) => text(msg).style(theme::colored(|t| t.err)),
+            _ => text("Plans and logs are kept on the charges; every change can be undone.").style(theme::faint),
+        }
+        .size(TEXT_BODY)
+        .width(Fill);
         let copy = button("Copy sheet", Weight::Secondary).tooltip("Copy a printable field checklist to the clipboard").on_press(Message::CopySheet);
         let done = button("Done", Weight::Primary).key("Esc").on_press(Message::Close);
-        let buttons = row![footer_note, Space::new().width(Fill), Element::from(copy), Element::from(done)].spacing(SPACE_2).align_y(iced::Center).boxed();
+        let buttons = row![footer_note, Element::from(copy), Element::from(done)].spacing(SPACE_2).align_y(iced::Center).boxed();
         Some(modal("Ground tests", list.boxed(), buttons, CARD_W, Message::Nothing, Message::Close))
     }
 }
 
-/// The one-line summary of a charge's log: `2 · last pass 2.6 g`, or that none is logged yet.
-pub fn summary(setup: &ChargeSetup, system: UnitSystem) -> String {
-    let shots = setup.tests.len();
-    if shots == 0 {
-        return "none logged".to_string();
+fn charge_id(id: PartId) -> Id {
+    Id::from(format!("ground-tests-charge:{id}"))
+}
+
+fn reveal(id: PartId) -> Task<Action<Message>> {
+    struct Locate {
+        target: Id,
+        content_top: f32,
+        offset: Option<f32>,
     }
-    match setup.tests.iter().rev().find(|t| t.passed) {
-        Some(t) => format!("{shots} · last pass {}", ejection::grams(t.charge, system)),
-        None => format!("{shots} · none passed"),
+
+    impl Operation<f32> for Locate {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<f32>)) {
+            operate(self);
+        }
+
+        fn container(&mut self, id: Option<&Id>, bounds: Rectangle, _viewport: &Rectangle) {
+            if id.is_some_and(|id| *id == Id::new(SCROLL_ID)) {
+                self.content_top = bounds.y;
+            } else if id == Some(&self.target) {
+                self.offset = Some((bounds.y - self.content_top - SPACE_2).max(0.0));
+            }
+        }
+
+        fn finish(&self) -> Outcome<f32> {
+            self.offset.map_or(Outcome::None, Outcome::Some)
+        }
+    }
+
+    operate(Locate { target: charge_id(id), content_top: 0.0, offset: None })
+        .then(|y| scroll_to(SCROLL_ID, AbsoluteOffset { x: None, y: Some(y) }, Animation::Instant))
+}
+
+pub(super) fn tested(setup: &ChargeSetup) -> bool {
+    setup.tests.iter().any(|t| t.passed)
+}
+
+pub(super) fn status(tested: bool) -> (Severity, &'static str) {
+    if tested {
+        (Severity::Ok, "Tested")
+    } else {
+        (Severity::Warn, "Untested")
     }
 }
 
+/// How many of the charges have at least one passing shot, not how many shots passed.
+pub(super) fn coverage(rocket: &Rocket, ids: &[PartId]) -> (bool, String) {
+    let count = ids.iter().filter(|&&id| rocket.charge_setup(id).is_some_and(tested)).count();
+    let total = ids.len();
+    (count == total, format!("{count}/{total} tested"))
+}
+
 /// Quick summary rows and open button for an ejection charge part's dedicated inspector section.
-pub fn part_rows<'a>(setup: &ChargeSetup, system: UnitSystem) -> Vec<Element<'a, super::Message>> {
+pub(super) fn part_rows<'a>(id: PartId, setup: &ChargeSetup, system: UnitSystem) -> Vec<Element<'a, super::Message>> {
     let passed = setup.tests.iter().filter(|t| t.passed).count();
-    let (sev, label) = if passed > 0 { (Severity::Ok, "Tested") } else { (Severity::Warn, "Untested") };
+    let (sev, label) = status(passed > 0);
     let mut rows: Vec<Element<'a, super::Message>> = vec![labeled("Status", chip(sev, label).into())];
     if setup.tests.is_empty() {
         rows.push(text("No shots logged yet.").size(TEXT_LABEL).style(theme::muted).boxed());
@@ -162,11 +215,9 @@ pub fn part_rows<'a>(setup: &ChargeSetup, system: UnitSystem) -> Vec<Element<'a,
             rows.push(text_row("Last pass", detail));
         }
     }
-    let open = button("Open ground tests\u{2026}", Weight::Secondary)
-        .small()
-        .tooltip("Open the ground-test plan and log for all charges")
-        .on_press(super::Message::OpenGroundTests);
-    rows.push(open.into());
+    let open =
+        button("Show this charge", Weight::Secondary).small().tooltip("Open Ground tests at this charge").on_press(super::Message::RevealGroundTests(id));
+    rows.push(bowshock_ui::widgets::target::mark(Element::from(open), iced::widget::Id::new("ground-test-reveal")));
     rows
 }
 
@@ -237,17 +288,13 @@ fn grouped(rocket: &Rocket) -> Vec<(Option<(PartId, PartId)>, Vec<PartId>)> {
 fn groups(ctx: &Ctx) -> Vec<Element<'_, Message>> {
     let rocket = ctx.doc.rocket();
     let groups = grouped(rocket);
-    if groups.is_empty() {
-        let note = "No ejection charges. Open a parachute in the inspector and place one at the joint it opens.";
-        return vec![text(note).size(TEXT_BODY).style(theme::muted).boxed()];
-    }
     let mut out = Vec::new();
     for (joint, ids) in groups {
         let title = joint_title(rocket, joint);
-        let tested = ids.iter().any(|&id| rocket.charge_setup(id).is_some_and(|s| s.tests.iter().any(|t| t.passed)));
-        let (sev, status) = if tested { (Severity::Ok, "Tested") } else { (Severity::Warn, "Untested") };
+        let (complete, label) = coverage(rocket, &ids);
+        let sev = status(complete).0;
         let header = container(
-            row![bowshock_ui::ui::label(title.to_uppercase()), Space::new().width(Fill), Element::from(chip(sev, status))]
+            row![bowshock_ui::ui::label(title.to_uppercase()), Space::new().width(Fill), Element::from(chip(sev, label))]
                 .spacing(SPACE_2)
                 .align_y(iced::Center),
         )
@@ -276,15 +323,17 @@ fn charge_block<'a>(ctx: &'a Ctx, id: PartId) -> Element<'a, Message> {
     let system = ctx.units;
     let Some(setup) = rocket.charge_setup(id) else { return Space::new().boxed() };
     let edit = move |change: ChargeEdit| Message::Edit(id, change, false);
-    let mut head: Vec<Element<'a, Message>> = vec![
+    let (severity, label) = status(tested(setup));
+    let head: Vec<Element<'a, Message>> = vec![
         text(ejection::name(rocket, id)).font(SANS_MEDIUM).size(TEXT_BODY).style(theme::ink).boxed(),
         faint(setup.role.name(), Length::Shrink),
         Space::new().width(Fill).boxed(),
+        chip(severity, label).into(),
     ];
     let mut body: Vec<Element<'a, Message>> = Vec::new();
     if let Some(e) = rocket.charge(id) {
         let used = format!("{} in use \u{00B7} {} recommended", ejection::grams(e.charge, system), ejection::grams(e.recommended, system));
-        head.push(text(used).font(MONO).size(TEXT_LABEL).style(theme::ink).boxed());
+        body.push(text(used).font(MONO).size(TEXT_LABEL).style(theme::ink).boxed());
         let mut ladder: Vec<Element<'a, Message>> = vec![faint("Ladder", Length::Shrink)];
         for (kg, share) in e.ladder().into_iter().zip(TEST_LADDER) {
             let (n, unit) = units::num_scaled(kg, Quantity::Mass, system, 1);
@@ -353,6 +402,7 @@ fn charge_block<'a>(ctx: &'a Ctx, id: PartId) -> Element<'a, Message> {
         body.push(row![Space::new().width(Fill).boxed(), Element::from(add)].boxed());
     }
     let head = row(head).spacing(SPACE_2).align_y(iced::Center).boxed();
+    let head = container(head).id(charge_id(id)).width(Fill);
     container(column![head, column(body).spacing(SPACE_2).boxed()].spacing(SPACE_1 + SPACE_2)).padding(SPACE_3).width(Fill).boxed()
 }
 

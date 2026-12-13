@@ -123,6 +123,7 @@ pub struct Ctx {
     pub compare_configs: bool,
     /// A transient status message and when it expires.
     pub notice: Option<(String, Instant)>,
+    notice_revision: Option<u64>,
     /// The current file-operation failure, visible until dismissed or resolved.
     pub file_error: Option<String>,
     /// What an OpenRocket import could not carry over exactly, one line each (the warnings chip lists them); cleared on every load.
@@ -240,6 +241,7 @@ impl Ctx {
             dark: true,
             compare_configs: false,
             notice: None,
+            notice_revision: None,
             file_error: None,
             import_notes: Vec::new(),
             recent: Recent::default(),
@@ -298,6 +300,20 @@ impl Ctx {
     /// Shows `message` in the status strip for a few seconds.
     pub fn notify(&mut self, message: impl Into<String>) {
         self.notice = Some((message.into(), Instant::now() + NOTICE_TIME));
+        self.notice_revision = None;
+    }
+
+    /// Shows feedback that applies only to the current revision.
+    pub fn notify_edit(&mut self, message: impl Into<String>) {
+        self.notify(message);
+        self.notice_revision = Some(self.doc.revision());
+    }
+
+    /// Removes revision-specific feedback after a subsequent edit.
+    pub fn clear_stale_notice(&mut self) {
+        if self.notice_revision.take_if(|revision| *revision != self.doc.revision()).is_some() {
+            self.notice = None;
+        }
     }
 
     /// Whether anything needs frame ticks because of the context itself.

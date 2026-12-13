@@ -26,8 +26,11 @@ pub const PROFILE: &str = "profile";
 /// A material chip of the Parts screen's material filter (its name as shown, without the count: `material "Fiberglass"`).
 pub const MATERIAL: &str = "material";
 
+/// A Parts product row, by title.
+pub const PRODUCT: &str = "product";
+
 /// The kinds `drive.rs` accepts in `click <kind> "<name>"`.
-pub const KINDS: [&str; 8] = [TILE, RAIL, LANE, SECTION, SHELF, LIBRARY, PROFILE, MATERIAL];
+pub const KINDS: [&str; 9] = [TILE, RAIL, LANE, SECTION, SHELF, LIBRARY, PROFILE, MATERIAL, PRODUCT];
 
 /// The id of the `name` of a family `kind`.
 pub fn id(kind: &str, name: &str) -> Id {

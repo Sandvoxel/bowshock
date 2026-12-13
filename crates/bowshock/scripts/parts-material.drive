@@ -25,7 +25,7 @@ click material "Cardboard"
 click "Parachute"
 screenshot MaterialFilter-chutes.png
 click material "Ripstop nylon"
-click "Filter products"
+click #parts-product-filter
 type "Estes"
 screenshot MaterialFilter-chutes-search.png
 

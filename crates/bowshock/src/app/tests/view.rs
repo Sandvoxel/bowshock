@@ -152,3 +152,27 @@ fn the_parts_screen_opens_and_draws() {
     assert_eq!(app.ctx().mode, crate::app::Mode::Parts);
     drop(app.view());
 }
+
+#[cfg(feature = "parts")]
+#[test]
+fn parts_stores_blocks_chrome_until_escape() {
+    use bowshock_parts_ui::parts::Message as Parts;
+    use keyboard::{key::Named, Key, Modifiers};
+
+    let mut app = App::with_example();
+    let _ = app.update(Message::Mode(crate::app::Mode::Parts));
+    let _ = app.update(Message::Parts(Parts::OpenStores));
+    assert!(app.parts.modal_open());
+    {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());
+        assert!(ui.find("Stores and catalog").unwrap().visible_bounds().is_some());
+        assert!(ui.find("Run flights").is_err());
+    }
+    let key = |named| Message::Key(KeyPress { key: Key::Named(named), modifiers: Modifiers::empty(), captured: false });
+    let _ = app.update(key(Named::F5));
+    assert!(!app.ctx.run_pending());
+    let _ = app.update(key(Named::Escape));
+    assert!(!app.parts.modal_open());
+    let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());
+    assert!(ui.find("Run flights").unwrap().visible_bounds().is_some());
+}

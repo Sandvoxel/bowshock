@@ -4,7 +4,7 @@
 # overwrites the file (a part of several files writes `<stem>-<piece>.<ext>` next to it). The `# export` lines say what each Export is.
 #   ICED_TEST_BACKEND=tiny-skia BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/print-shoulder.bowshock BOWSHOCK_EXPORT_FILE=/tmp/part.out cargo run -q -p bowshock --features parts -- drive crates/bowshock/scripts/parts-manufacture.drive out/parts-manufacture
 # env: BOWSHOCK_OPEN=crates/bowshock/scripts/fixtures/print-shoulder.bowshock BOWSHOCK_EXPORT_FILE=target/drive-all/parts-manufacture/part.out
-viewport 1400x860
+viewport 1400x940
 click "Parts"
 
 # A centering ring: the Manufacture source, then 3D print. The list says "Manufacture · 3D print" and the order lists nothing for it.
@@ -13,45 +13,45 @@ click "Manufacture"
 click "3D print"
 screenshot ring-3d-print.png
 # export ring stl
-click "Export"
+click "Export 3D model"
 click "3MF"
 # export ring 3mf
-click "Export"
+click "Export 3D model"
 
 # The fin set: Manufacture · Cut (the way it comes), exported as an outline; the PDF on A4, then Letter. (A part is picked in the list: the
 # top strip shows the part being printed or cut, not the rocket.)
 click "Fin set"
 screenshot fins-cut.png
 # export fins dxf
-click "Export"
+click "Export cut outline"
 click "SVG"
 # export fins svg
-click "Export"
+click "Export cut outline"
 click "PDF"
 screenshot fins-cut-pdf.png
 # export fins pdf a4
-click "Export"
+click "Export cut outline"
 click "Letter"
 screenshot fins-cut-pdf-letter.png
 # export fins pdf letter
-click "Export"
+click "Export cut outline"
 
 # The fins 3D printed: each fin lies flat on one bed.
 click "3D print"
 click "STL"
 screenshot fins-3d-print.png
 # export fins stl
-click "Export"
+click "Export 3D model"
 
 # The nose cone: one piece with the 45 degree ring (the defaults), then the options.
 click "Nose cone"
 click "Manufacture"
 screenshot nose-print-one-piece.png
 # export nose one piece cone
-click "Export"
+click "Export 3D model"
 click "Flat"
 # export nose one piece flat
-click "Export"
+click "Export 3D model"
 click "Two pieces"
 # The lip (and the one piece ring) is as thick as the wall unless set.
 click "2.00"
@@ -59,19 +59,19 @@ type "3.5"
 type enter
 screenshot nose-print-two-pieces.png
 # export nose two pieces flat
-click "Export"
+click "Export 3D model"
 click "45° cone"
 # export nose two pieces cone
-click "Export"
+click "Export 3D model"
 click "One piece"
 click "Solid"
 screenshot nose-print-solid.png
 # export nose solid
-click "Export"
+click "Export 3D model"
 click "Hollow"
 click "Open"
 click "Hole in the shoulder base"
 click "Split to the bed's height"
 screenshot nose-print-options.png
 # export nose open eyebolt bed
-click "Export"
+click "Export 3D model"

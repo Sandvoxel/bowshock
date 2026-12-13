@@ -1,12 +1,23 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use super::*;
 use crate::app::bug_report::Message as BugMsg;
 use crate::app::{env, Request};
 use bowshock_app_core::diagnostics;
 use bowshock_app_core::glitchtip::{Dsn, ReportKind};
+use iced::widget::text_editor;
+
+fn edit_note(app: &mut App, note: &str) {
+    let action = text_editor::Action::Edit(text_editor::Edit::Paste(Arc::new(note.into())));
+    let _ = app.update(Message::BugReport(BugMsg::NoteEdited(action)));
+}
+
+fn dialog_at_min_size(app: &App) -> iced_test::Simulator<'_, Message> {
+    iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.bug_report().view().unwrap())
+}
 
 fn temp_log_dir(label: &str) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(0);
@@ -28,8 +39,8 @@ fn bug_report_modal_opens_edits_saves_and_closes_on_escape() {
     assert!(!app.bug_report().has_crash());
     assert!(app.bug_report().view().is_some());
 
-    let _ = app.update(Message::BugReport(BugMsg::NoteChanged("Fin editor glitch".to_string())));
-    assert_eq!(app.bug_report().note(), "Fin editor glitch");
+    edit_note(&mut app, "Fin editor glitch");
+    assert_eq!(app.bug_report().submission().summary, "Fin editor glitch");
     let url = app.bug_report().issue_url();
     assert!(url.starts_with("https://github.com/Sandvoxel/bowshock/issues/new?title=Fin%20editor%20glitch"));
 
@@ -48,6 +59,92 @@ fn bug_report_modal_opens_edits_saves_and_closes_on_escape() {
     let _ = app.update(Message::Cancel);
     assert!(!app.bug_report().is_open());
     assert!(app.bug_report().view().is_none());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn compact_report_preserves_paste_and_crash_draft_until_discarded() {
+    use iced::advanced::clipboard::{self, Content};
+    use iced::event::Status;
+    use iced::mouse::{Button, Event as MouseEvent};
+    use iced_test::futures::futures::{FutureExt, StreamExt};
+    use iced_test::runtime::{self, task, Action};
+
+    let dir = temp_log_dir("compact-crash");
+    let backtrace = "0: bowshock::test\n".repeat(40);
+    diagnostics::write_crash_log(&dir, "modal crash fixture", "src/test.rs:42:1", &backtrace, "Build", &[]).unwrap();
+    let mut app = App::launch_in(env::Env { log_dir: Some(dir.clone()), ..env::Env::for_tests() }, false);
+    let _ = app.update(Message::BugReport(BugMsg::OpenCrash));
+    let _ = app.update(Message::BugReport(BugMsg::KindChanged(ReportKind::Feedback)));
+    let _ = app.update(Message::BugReport(BugMsg::IncludeLogsChanged(true)));
+    let _ = app.update(Message::BugReport(BugMsg::IncludeRocketChanged(true)));
+    let _ = app.update(Message::BugReport(BugMsg::ContactChanged("pilot@example.com".into())));
+
+    let description = "Open the editor\nPick the fin\nChange its span";
+    let messages = {
+        let mut ui = dialog_at_min_size(&app);
+        ui.click(iced::widget::Id::new("bug-report-description")).expect("description is visible");
+        let paste = iced::Event::Clipboard(clipboard::Event::Read(Ok(Arc::new(Content::Text(description.into())))));
+        assert_eq!(ui.simulate([paste]), [Status::Captured]);
+        ui.point_at((10.0, 10.0));
+        ui.simulate([iced::Event::Mouse(MouseEvent::ButtonPressed(Button::Left)), iced::Event::Mouse(MouseEvent::ButtonReleased(Button::Left))]);
+        ui.into_messages()
+    };
+    for message in messages {
+        let _ = app.update(message);
+    }
+    assert!(!app.bug_report().is_open(), "the backdrop hides the dialog");
+    let _ = app.update(Message::Request(Request::ReportBug));
+    let reopened = app.bug_report().submission();
+    assert_eq!(reopened.summary, description);
+    assert_eq!(reopened.contact, "pilot@example.com");
+    assert_eq!(reopened.kind, ReportKind::Feedback);
+    assert!(reopened.is_crash && reopened.rocket_snapshot.is_some());
+    assert!(reopened.report.unwrap().contains("modal crash fixture"));
+    assert!(app.bug_report().issue_url().contains("title=Crash%3A%20Open%20the%20editor&body="));
+
+    let messages = {
+        let mut ui = dialog_at_min_size(&app);
+        ui.click("Copy").expect("Copy is reachable with a long crash log at 1120×640");
+        ui.click("Close").expect("Close is reachable without scrolling the form");
+        ui.into_messages()
+    };
+    let mut clipboard = None;
+    for message in messages {
+        let copy = matches!(message, Message::BugReport(BugMsg::CopyReport));
+        let task = app.update(message);
+        if copy {
+            clipboard = task::into_stream(task);
+        }
+    }
+    assert!(!app.bug_report().is_open(), "the Close button hides the dialog");
+    let mut clipboard = clipboard.expect("Copy queues a clipboard task");
+    let Some(Some(Action::Clipboard(runtime::clipboard::Action::Write { content: Content::Text(markdown), channel }))) = clipboard.next().now_or_never() else {
+        panic!("expected the copied Markdown");
+    };
+    assert!(markdown.contains(description));
+    assert!(markdown.contains("modal crash fixture"));
+    let _ = app.update(Message::Request(Request::ReportBug));
+    channel.send(Ok(())).unwrap();
+    let Some(Some(Action::Output(copy_result))) = clipboard.next().now_or_never() else { panic!("expected the clipboard result") };
+    let _ = app.update(copy_result);
+    assert!(app.bug_report().feedback_text().is_none(), "the previous view's copy result cannot overwrite this view's status");
+    assert_eq!(app.bug_report().submission().summary, description);
+
+    let messages = {
+        let mut ui = dialog_at_min_size(&app);
+        ui.click("Discard draft").expect("Discard is reachable without scrolling");
+        ui.into_messages()
+    };
+    for message in messages {
+        let _ = app.update(message);
+    }
+    assert!(!app.bug_report().is_open());
+    let _ = app.update(Message::Request(Request::ReportBug));
+    let fresh = app.bug_report().submission();
+    assert!(fresh.summary.is_empty() && fresh.contact.is_empty());
+    assert!(!fresh.is_crash && fresh.rocket_snapshot.is_none());
+    assert!(!fresh.report.unwrap().contains("## Crash log"));
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -107,7 +204,7 @@ fn feedback_mode_toggles_logs_contact_and_submission() {
     assert!(app.bug_report().issue_url().contains("title=Feedback"));
     assert!(app.bug_report().view().is_some());
 
-    let _ = app.update(Message::BugReport(BugMsg::NoteChanged("Add keyboard shortcut for cutaway".to_string())));
+    edit_note(&mut app, "Add keyboard shortcut for cutaway");
     let _ = app.update(Message::BugReport(BugMsg::ContactChanged("pilot@example.com".to_string())));
     assert_eq!(app.bug_report().contact(), "pilot@example.com");
     let sub = app.bug_report().submission();
@@ -152,17 +249,59 @@ fn send_state_transitions_and_dsn_gating() {
     assert_eq!(app.bug_report().feedback_text(), Some("Sending\u{2026}"));
     assert!(app.bug_report().view().is_some());
 
-    // Success transitions to Sent (id …).
-    let _ = app.update(Message::BugReport(BugMsg::SendFinished(Ok("0123456789abcdef0123456789abcdef".to_string()))));
+    let request = app.bug_report().send_request().unwrap();
+    let _ = app.update(Message::BugReport(BugMsg::SendFinished { request, outcome: Ok("0123456789abcdef0123456789abcdef".into()) }));
     assert!(!app.bug_report().is_sending());
     assert!(app.bug_report().can_send());
     assert_eq!(app.bug_report().feedback_text(), Some("Sent (id 0123456789abcdef0123456789abcdef)"));
 
-    // Failure displays error text and re-enables Send.
-    let _ = app.update(Message::BugReport(BugMsg::SendFinished(Err("Server returned HTTP 503".to_string()))));
-    assert!(!app.bug_report().is_sending());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn send_completion_only_applies_to_its_unchanged_draft() {
+    let dir = temp_log_dir("send-race");
+    diagnostics::write_crash_log(&dir, "send crash fixture", "src/test.rs:42:1", "bt", "Build", &[]).unwrap();
+    let mut app = App::launch_in(env::Env { log_dir: Some(dir.clone()), ..env::Env::for_tests() }, false);
+    let _ = app.update(Message::BugReport(BugMsg::OpenCrash));
+    let dsn = Dsn::parse("https://abc123@127.0.0.1:1/42").unwrap();
+    app.bug_report.set_dsn(Some(dsn.clone()));
+    edit_note(&mut app, "First description");
+    let _ = app.update(Message::BugReport(BugMsg::ContactChanged("pilot@example.com".into())));
+    let _ = app.update(Message::BugReport(BugMsg::Send));
+    let first = app.bug_report().send_request().unwrap();
+    let _ = app.update(Message::Cancel);
+    let _ = app.update(Message::Request(Request::ReportBug));
+    app.bug_report.set_dsn(Some(dsn));
+    let _ = app.update(Message::BugReport(BugMsg::Send));
+    assert_eq!(app.bug_report().send_request(), Some(first), "reopening the same draft does not start another upload");
+
+    let _ = app.update(Message::BugReport(BugMsg::NoteEdited(text_editor::Action::SelectAll)));
+    edit_note(&mut app, "Updated description");
+    let _ = app.update(Message::BugReport(BugMsg::Send));
+    let second = app.bug_report().send_request().unwrap();
+    let _ = app.update(Message::BugReport(BugMsg::SendFinished { request: first, outcome: Ok("old success".into()) }));
+    assert!(!app.bug_report().can_send(), "the stale completion must not end the newer upload");
+    assert_eq!(app.bug_report().feedback_text(), Some("Sending…"));
+    assert_eq!(app.bug_report().submission().summary, "Updated description");
+
+    let _ = app.update(Message::BugReport(BugMsg::SendFinished { request: second, outcome: Err("Server returned HTTP 503".into()) }));
     assert!(app.bug_report().can_send());
     assert_eq!(app.bug_report().feedback_text(), Some("Server returned HTTP 503"));
+    let failed = app.bug_report().submission();
+    assert_eq!(failed.summary, "Updated description");
+    assert_eq!(failed.contact, "pilot@example.com");
+    assert!(failed.is_crash);
+
+    let _ = app.update(Message::BugReport(BugMsg::Send));
+    let retry = app.bug_report().send_request().unwrap();
+    let _ = app.update(Message::BugReport(BugMsg::Close));
+    let _ = app.update(Message::BugReport(BugMsg::SendFinished { request: retry, outcome: Ok("latest success".into()) }));
+    let _ = app.update(Message::Request(Request::ReportBug));
+    assert_eq!(app.bug_report().feedback_text(), Some("Sent (id latest success)"));
+    let fresh = app.bug_report().submission();
+    assert!(fresh.summary.is_empty() && fresh.contact.is_empty());
+    assert!(!fresh.is_crash);
 
     let _ = fs::remove_dir_all(&dir);
 }

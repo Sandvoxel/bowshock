@@ -1,5 +1,5 @@
-//! The Parts screen: the design's needs (left), profile and candidates (centre), the order (right). The design changes only
-//! on **Use and update design**, as one undo step; [`derive`] computes what is shown.
+//! The Parts screen: the design's needs (left), profile and candidates (centre), the order (right). Updating the design
+//! to match a picked product is an explicit, undoable action; [`derive`] computes what is shown.
 
 pub mod catalog;
 mod derive;
@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use iced::widget::{column, container, row, stack, text, Space};
+use iced::widget::{container, row, text, Space};
 use iced::{keyboard, Element, Fill, Task, Widget};
 
 use bowshock_app_core::render::scene::Nav;
@@ -43,7 +43,7 @@ use bowshock_ui::widgets::modal::modal;
 use bowshock_ui::widgets::spinner::spinner;
 
 use catalog::{active_catalog, Active};
-use derive::{choice_for, derive, effective_choices, numbers_of, Derived, Inputs, ListMode, Numbers};
+use derive::{choice_for, derive, effective_choices, numbers_of, CandRow, Derived, Detail, Inputs, ListMode, Numbers};
 
 /// Height of the strip at the top, taller than the rocket drawing's while a part to print or cut is previewed there, px.
 const PREVIEW_H: f32 = 310.0;
@@ -138,6 +138,10 @@ pub enum Message {
     FileLoaded(Option<Result<(Active, bool), String>>),
     /// Select a part (the profile, the tree, an order line), a bay's component or the bay as a whole, or nothing.
     Select(Option<PartId>),
+    /// Advance to the next unsourced part in tree order.
+    NextUnsourced,
+    /// Show Order rather than Tree at compact widths.
+    ShowOrder(bool),
     /// Open or close the list of a bay's components (the bay is named by [`bowshock_model::bay_group_id`]).
     ToggleBay(PartId),
     /// The cursor is over a part in the profile, the tree or the order (or left them).
@@ -164,8 +168,6 @@ pub enum Message {
     Hover(Option<String>),
     /// A candidate was clicked.
     Pick(String),
-    /// A candidate was double-clicked: pick it and take the primary action.
-    Commit(String),
     /// Apply the picked product to the design and record the choice.
     Apply,
     /// Record the picked product as the choice, leaving the design's numbers.
@@ -176,7 +178,7 @@ pub enum Message {
     Target(Band, f64),
     /// Back to the default target band.
     ResetTarget,
-    /// Choose the cheapest products for every part without a choice.
+    /// Suggest products for parts without a choice, without changing geometry.
     Suggest,
     /// Open or close the export menu.
     ExportMenu(bool),
@@ -243,15 +245,21 @@ struct Loaded {
     counts: BTreeMap<String, usize>,
 }
 
-/// A candidate applied to the design, for the preview (balance only; no simulation).
-#[derive(Debug, Clone)]
-struct Preview {
+/// A candidate belongs to one selection and revision, even if another part lists the same product.
+#[derive(Debug)]
+struct Candidate {
     /// The document revision it was made for.
     revision: u64,
     part: PartId,
+    preview: Option<Preview>,
+    product: String,
+}
+
+/// A candidate applied to the design, for the preview (balance only; no simulation).
+#[derive(Debug)]
+struct Preview {
     rocket: Rocket,
     numbers: Option<Numbers>,
-    product: String,
 }
 
 /// What a cached [`Derived`] was made from.
@@ -296,12 +304,11 @@ pub struct State {
     component: Option<PartId>,
     /// The bays whose components the list shows besides the one selected (see [`tree::is_open`]).
     open_bays: BTreeSet<PartId>,
+    show_order: bool,
     /// The part under the cursor in the profile, the tree or the order: all three outline it.
     hover_part: Option<PartId>,
-    picked: Option<String>,
-    hover: Option<String>,
-    picked_preview: Option<Preview>,
-    hover_preview: Option<Preview>,
+    picked: Option<Candidate>,
+    hover: Option<Candidate>,
     targets: BTreeMap<PartId, (f64, f64)>,
     modal: Option<Modal>,
     export_open: bool,
@@ -348,11 +355,10 @@ impl Default for State {
             server_text: String::new(),
             component: None,
             open_bays: BTreeSet::new(),
+            show_order: false,
             hover_part: None,
             picked: None,
             hover: None,
-            picked_preview: None,
-            hover_preview: None,
             targets: BTreeMap::new(),
             modal: None,
             export_open: false,
@@ -520,9 +526,9 @@ impl State {
     pub fn enter(&mut self, ctx: &mut Ctx) -> Task<Action<Message>> {
         // Coming back with a bay selected (in Build, say) is the bay as a whole, not the component last picked here.
         self.component = None;
+        self.clear_picks();
         if self.started {
-            self.default_selection(ctx);
-            return Task::none();
+            return self.default_selection(ctx);
         }
         self.started = true;
         // A headless run (a drive script) reads and keeps no inventory or settings of the user's, like the other settings files.
@@ -565,16 +571,17 @@ impl State {
         ctx.select_one(coupler.or(part));
     }
 
-    /// With nothing selected, the first part without a source (else the first part); a bay's component selects the bay.
-    fn default_selection(&mut self, ctx: &mut Ctx) {
+    /// With nothing selected, start with the first unsourced part in the tree, else the first row.
+    fn default_selection(&mut self, ctx: &mut Ctx) -> Task<Action<Message>> {
         if ctx.selection != Selection::None {
-            return;
+            return Task::none();
         }
-        let Some(d) = self.derived(ctx) else { return };
-        let first = d.rows.iter().find(|r| r.status.dot() != profile::Dot::Chosen).or(d.rows.first()).map(|r| r.bay.map_or(r.part, bay_group_id));
-        if first.is_some() {
-            self.select(ctx, first);
+        let Some(d) = self.derived(ctx) else { return Task::none() };
+        if let Some(part) = tree::next_unsourced(&d).or_else(|| tree::visible(&d, &self.open_bays).first().copied()) {
+            self.select(ctx, Some(part));
+            return tree::reveal(part);
         }
+        Task::none()
     }
 
     /// The parts server in use: the environment's, else the settings'.
@@ -611,8 +618,6 @@ impl State {
     fn clear_picks(&mut self) {
         self.picked = None;
         self.hover = None;
-        self.picked_preview = None;
-        self.hover_preview = None;
     }
 
     /// The filter the lists use: every store but the left-out ones.
@@ -661,16 +666,31 @@ impl State {
         loaded.active.catalog().get(id).cloned().or_else(|| self.inventory.to_parts().into_iter().find(|p| p.id == id))
     }
 
-    /// The preview of product `id` applied to part `part` (one balance).
-    fn preview(&self, ctx: &Ctx, part: PartId, id: &str) -> Option<Preview> {
-        let product = self.product(id).or_else(|| carried_product(ctx.doc.rocket(), id))?;
-        let rocket = apply(ctx.doc.rocket(), part, &product);
-        Some(Preview { revision: ctx.doc.revision(), part, numbers: numbers_of(ctx, &rocket), rocket, product: id.to_string() })
+    fn candidate(&self, ctx: &Ctx, detail: &Detail, product: String) -> Candidate {
+        let part = detail.part;
+        let preview = if detail.mode == ListMode::Products {
+            self.product(&product).or_else(|| carried_product(ctx.doc.rocket(), &product)).map(|row| {
+                let rocket = apply(ctx.doc.rocket(), part, &row);
+                Preview { numbers: numbers_of(ctx, &rocket), rocket }
+            })
+        } else {
+            None
+        };
+        Candidate { revision: ctx.doc.revision(), part, product, preview }
     }
 
-    /// The preview on show: the hovered product's, else the picked one's, for the selected part of this revision.
-    fn shown(&self, ctx: &Ctx) -> Option<&Preview> {
-        self.hover_preview.as_ref().or(self.picked_preview.as_ref()).filter(|p| p.revision == ctx.doc.revision() && Some(p.part) == self.selected(ctx))
+    fn current<'a>(&self, ctx: &Ctx, candidate: Option<&'a Candidate>) -> Option<&'a Candidate> {
+        candidate.filter(|p| p.revision == ctx.doc.revision() && Some(p.part) == self.selected(ctx))
+    }
+
+    fn picked_row<'d>(&self, ctx: &Ctx, detail: &'d Detail) -> Option<&'d CandRow> {
+        let pick = self.current(ctx, self.picked.as_ref())?;
+        detail.rows.iter().find(|r| r.id == pick.product)
+    }
+
+    /// A picked product owns the preview until the pick is cleared.
+    fn shown(&self, ctx: &Ctx) -> Option<&Candidate> {
+        self.current(ctx, self.picked.as_ref()).or_else(|| self.current(ctx, self.hover.as_ref()))
     }
 
     fn save_settings(&mut self, ctx: &mut Ctx) {
@@ -694,8 +714,13 @@ impl State {
                 | Message::Nothing
                 | Message::HoverPart(_)
                 | Message::Select(_)
+                | Message::NextUnsourced
+                | Message::ShowOrder(_)
                 | Message::ToggleBay(_)
                 | Message::ExportMenu(_)
+                | Message::Suggest
+                | Message::OpenStores
+                | Message::CloseModal
                 | Message::OpenUrl(_)
         );
         let task = self.handle(message, ctx);

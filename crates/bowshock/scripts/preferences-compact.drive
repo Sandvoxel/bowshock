@@ -1,0 +1,35 @@
+# Give the Storage page a hermetic, non-empty cache (only its size is used):
+#   d=$(mktemp -d); mkdir "$d/motors"; printf fixture > "$d/motors/cache.motor"
+#   BOWSHOCK_MOTORS_DIR="$d/motors" LUMA_CACHE=off \
+#     bowshock drive --example crates/bowshock/scripts/preferences-compact.drive out/preferences-compact
+viewport 1120x640
+scale 1
+
+click "Edit"
+click "Preferences…"
+expect "How Bowshock looks."
+screenshot preferences-appearance.png
+click #prefs-search
+type "storage"
+click "Clear…"
+expect "Clear downloaded motors?"
+screenshot preferences-storage-search.png
+click "Cancel"
+click "Done"
+click "Edit"
+click "Preferences…"
+click "Checks"
+# Drag the thin scrollbar down to the end of a page taller than the card.
+press (926, 110)
+move (926, 560)
+release (926, 560)
+expect "Motor not in the database"
+screenshot preferences-checks-scrolled.png
+click #prefs-search
+type "warning"
+screenshot preferences-search-scroll-reset.png
+# This control is only at the top of the results; reaching it checks that search resets the previous scroll offset.
+click "Off"
+expect "Overridden for this rocket"
+click "Follow settings"
+click "Done"

@@ -33,13 +33,14 @@ screenshot SimulateScreen-seek.png
 
 # Plot freedom: a second y axis (`+ right axis` on the hovered altitude plot), saved as a named view, then plotted against any
 # source (`Other…`).
-move (700, 380)
-click (854, 181)
+move (775, 182)
+click (775, 182)
 type "total"
 click "Total velocity"
-click (531, 171)
+click "Save view"
 type "Speed check"
 type enter
+expect "Speed check"
 screenshot SimulatePlots-right-axis.png
 click "Time"
 click "Other…"
@@ -75,11 +76,11 @@ click "Plots"
 
 # Run all four flights, then tick three of them (colours follow the tick order).
 click "Run"
-click (17, 94)
 click (17, 138)
 click (17, 226)
 move (640, 300)
 move (650, 300)
+expect "3 ticked · 3 ready · Reference: Nominal"
 screenshot SimulateCompare-dark.png
 click "Table"
 screenshot SimulateCompare-table.png
@@ -96,7 +97,6 @@ click "Prefs"
 click "Light"
 click "Done"
 screenshot SimulateCompare-light.png
-click (17, 94)
 click (17, 138)
 click (17, 226)
 screenshot SimulateScreen-light.png

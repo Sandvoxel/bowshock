@@ -175,6 +175,29 @@ fn a_pinned_sheet_is_used() {
 }
 
 #[test]
+fn received_sheets_cover_their_original_cut_but_not_a_different_documents_cut() {
+    let catalog = catalog();
+    let sheet = row(&catalog, "nationalbalsa", "1/8 x 12 x 12 Birch", None);
+    let choice = Choice { method: Method::Cut, product: Some(sheet.id.clone()), ..Choice::default() };
+    let choices = [(1, choice)].into();
+    let design = [ring(1, 0.003175)];
+    let (mut inv, settings, mut flats) = (Inventory::default(), Settings::default(), Flats::new());
+    let order = plan::order_for_document(&design, &choices, &sources(&catalog, &inv, &settings, &flats), Some("original"));
+    let (lines, assigned) = order.receive(&catalog, &mut inv, "original");
+    assert_eq!(lines, 1);
+
+    let original = plan::order_for_document(&design, &choices, &sources(&catalog, &inv, &settings, &flats), Some("original"));
+    assert!(original.lines.is_empty());
+    assert_eq!(original.sheet_layouts[0].sheet.owned, Some(assigned[&1]));
+    let other = plan::order_for_document(&design, &choices, &sources(&catalog, &inv, &settings, &flats), Some("other"));
+    assert_eq!(other.lines[0].product.as_deref(), Some(sheet.id.as_str()));
+
+    flats.insert(1, vec![(0.25, 0.25); 2]);
+    let changed = plan::order_for_document(&design, &choices, &sources(&catalog, &inv, &settings, &flats), Some("original"));
+    assert_eq!(changed.lines[0].qty, 2);
+}
+
+#[test]
 fn owned_sheets_cost_nothing() {
     let catalog = catalog();
     let mut inv = Inventory::default();

@@ -4,6 +4,7 @@ use bowshock_model::{
     bay_closure_id, bay_closure_of, bay_fitting_id, bay_fitting_of, hardware_wire, BayFitting, DeployEvent, Deployment, Face, Hardware, InternalKind,
     NoseShape, PartId, PartKind, Piece, PieceKind, RadialKind, Rocket,
 };
+use serde::{Deserialize, Serialize};
 
 /// What one design part needs.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,7 +25,7 @@ pub struct Need {
 }
 
 /// The requirement of one design part (lengths in m).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum NeedKind {
     Tube {
         od: f64,

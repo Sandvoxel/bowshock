@@ -5,7 +5,7 @@ use bowshock_model::Rocket;
 use iced::widget::{column, row, text, text_input, Space};
 use iced::{Element, Fill, Widget};
 
-use crate::app::overlay::{ScaleDialog, SCALE_RANGE};
+use crate::app::overlay::ScaleDialog;
 use crate::app::{Ctx, Message as AppMessage};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY};
@@ -15,6 +15,7 @@ use bowshock_ui::widgets::field::{checkbox, labeled};
 
 /// Text-input id of the factor field, so the overlay can focus it when it opens.
 pub const FACTOR_ID: &str = "scale-factor";
+pub(super) const TARGET_ID: &str = "scale-target";
 
 /// Messages of the overlay.
 #[derive(Debug, Clone, PartialEq)]
@@ -61,23 +62,12 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
         }
         Message::Factor(text) => {
             if let Some(d) = &mut ctx.scale {
-                d.factor = text;
-                if let (None, Some(f)) = (&d.parts, d.value()) {
-                    d.target = bowshock_ui::units::format_in(length * f, unit);
-                }
+                d.set_factor(text, length, unit);
             }
         }
         Message::Target(text) => {
-            if let Some(d) = &mut ctx.scale {
-                d.target = text;
-                if d.parts.is_none() && length > 0.0 {
-                    if let Ok(shown) = d.target.trim().parse::<f64>() {
-                        let f = unit.to_si(shown) / length;
-                        if f.is_finite() && f > 0.0 {
-                            d.factor = format!("{f:.4}").trim_end_matches('0').trim_end_matches('.').to_string();
-                        }
-                    }
-                }
+            if let Some(d) = ctx.scale.as_mut().filter(|d| d.parts.is_none()) {
+                d.set_target(text, length, unit);
             }
         }
         Message::Masses(on) => {
@@ -87,13 +77,11 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
         }
         Message::Close => ctx.scale = None,
         Message::Apply => {
-            let Some(dialog) = ctx.scale.take() else { return iced::Task::none() };
-            let Some(factor) = dialog.value() else {
-                ctx.scale = Some(dialog);
-                return iced::Task::none();
-            };
+            let Some(dialog) = ctx.scale.as_ref() else { return iced::Task::none() };
+            let Ok(factor) = dialog.value(length, unit) else { return iced::Task::none() };
             let whole = dialog.parts.is_none();
             let (scope, masses) = (dialog.scope(), dialog.masses);
+            ctx.scale = None;
             let changed = ctx.doc.edit(&format!("Scale ×{factor:.3}"), |r: &mut Rocket| r.scale(factor, &scope, masses));
             if changed > 0 && whole {
                 ctx.camera_fit = true;
@@ -120,51 +108,46 @@ pub fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
     let wrap = AppMessage::Scale;
     let nothing = || AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing);
     let blurb = text(if dialog.parts.is_none() {
-        "Multiplies every length by the factor: tubes, fins, internal parts and where they sit. Angles, counts, materials and motors stay."
+        "Scales dimensions and positions together. Angles, counts, materials and motors stay unchanged."
     } else {
-        "Multiplies the selected parts' own dimensions by the factor. Where they sit stays; parts behind them move to follow."
+        "Scales the selected parts' dimensions. Their positions stay; parts behind them move to follow."
     })
     .size(TEXT_BODY)
     .style(theme::muted);
-    fn field<'a>(value: &'a str, on_input: fn(String) -> Message, id: Option<&'static str>) -> Element<'a, AppMessage> {
-        let mut input = text_input("", value)
+    fn field<'a>(value: &'a str, on_input: fn(String) -> Message, id: &'static str) -> Element<'a, AppMessage> {
+        text_input("", value)
+            .id(id)
             .on_input(move |s| AppMessage::Scale(on_input(s)))
+            .on_submit(AppMessage::Scale(Message::Apply))
             .size(TEXT_BODY)
             .font(MONO)
             .padding([CONTROL_H / 2.0 - 10.0, SPACE_2])
-            .style(theme::input);
-        if let Some(id) = id {
-            input = input.id(id).on_submit(AppMessage::Scale(Message::Apply));
-        }
-        input.boxed()
+            .style(theme::input)
+            .boxed()
     }
-    let mut fields: Vec<Element<'_, AppMessage>> = vec![labeled("Factor", field(&dialog.factor, Message::Factor, Some(FACTOR_ID)))];
-    let valid = dialog.value();
+    let mut fields: Vec<Element<'_, AppMessage>> = vec![labeled("Factor", field(&dialog.factor, Message::Factor, FACTOR_ID))];
+    let length = ctx.doc.rocket().length();
+    let value = dialog.value(length, unit);
     if dialog.parts.is_none() {
-        let label = format!("Length ({})", unit.symbol);
-        fields.push(
-            row![
-                bowshock_ui::widgets::field::label::<AppMessage>("Target length"),
-                field(&dialog.target, Message::Target, None),
-                text(label).size(TEXT_BODY).style(theme::faint)
-            ]
+        let target = row![field(&dialog.target, Message::Target, TARGET_ID), text(unit.symbol).size(TEXT_BODY).style(theme::muted)]
             .spacing(SPACE_2)
             .align_y(iced::Center)
-            .boxed(),
-        );
-        if let Some(f) = valid {
-            let now = ctx.doc.rocket().length();
-            let (a, b) = (bowshock_ui::units::format_in(now, unit), bowshock_ui::units::format_in(now * f, unit));
+            .boxed();
+        fields.push(labeled("Target length", target));
+    }
+    let valid = value.is_ok();
+    match value {
+        Ok(f) if dialog.parts.is_none() => {
+            let (a, b) = (bowshock_ui::units::format_in(length, unit), bowshock_ui::units::format_in(length * f, unit));
             fields.push(text(format!("{a} → {b} {}", unit.symbol)).size(TEXT_BODY).font(MONO).style(theme::muted).boxed());
         }
+        Err(error) => fields.push(text(error.to_string()).size(TEXT_BODY).style(theme::colored(|t| t.err)).boxed()),
+        Ok(_) => {}
     }
     fields.push(checkbox("Scale mass overrides", dialog.masses, move |on| wrap(Message::Masses(on))));
-    if valid.is_none() {
-        fields.push(text(format!("Enter a factor from {} to {}.", SCALE_RANGE.0, SCALE_RANGE.1)).size(TEXT_BODY).style(theme::colored(|t| t.err)).boxed());
-    }
     let cancel: Element<'_, AppMessage> = button("Cancel", Weight::Secondary).key("Esc").on_press(wrap(Message::Close)).into();
     let mut apply = button("Apply", Weight::Primary).key("↵");
-    if valid.is_some() {
+    if valid {
         apply = apply.on_press(wrap(Message::Apply));
     }
     let apply: Element<'_, AppMessage> = apply.into();

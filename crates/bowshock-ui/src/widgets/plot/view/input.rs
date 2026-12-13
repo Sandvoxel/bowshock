@@ -63,9 +63,9 @@ impl PlotView<'_> {
     }
 
     /// The events under `p`: a tag's (all of a count chip's), a line's within [`EVENT_REACH`] in any panel, or a strip label's
-    /// or tick's. Empty over a panel chip.
+    /// or tick's. Empty over panel controls or when a header popup is shown instead.
     pub(super) fn hot_events(&self, layout: &Layout, p: Point) -> Vec<usize> {
-        if self.group.events.is_empty() || self.chip_at(layout, p).is_some() {
+        if self.group.events.is_empty() || self.header_at(layout, p).is_some_and(|(_, header)| header.blocks_event_hover(p)) {
             return Vec::new();
         }
         if let Some((rect, StripKind::Timeline)) = layout.strip {

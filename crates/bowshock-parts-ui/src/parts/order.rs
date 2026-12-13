@@ -11,7 +11,6 @@ use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
-use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::empty::empty;
 use bowshock_ui::widgets::field::{rule, section_head};
 use bowshock_ui::widgets::glyph::Mark;
@@ -93,13 +92,11 @@ pub fn view<'a>(state: &'a State, d: &Derived) -> Element<'a, Message> {
     let stores = order.per_vendor.len();
     let aside =
         format!("{} {} \u{b7} {stores} {}", priced.len(), if priced.len() == 1 { "line" } else { "lines" }, if stores == 1 { "store" } else { "stores" });
-    let more: Element<'a, Message> = icon_button(Mark::Ellipsis, "Stores, shipping and catalog").width(22).on_press(Message::OpenStores).into();
     let head = container(
         row![
-            text("Order").font(SANS_SEMIBOLD).size(15).boxed(),
+            text("Purchase order").font(SANS_SEMIBOLD).size(15).boxed(),
             Space::new().width(Fill).boxed(),
-            text(aside).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed(),
-            more
+            text(aside).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()
         ]
         .spacing(SPACE_2)
         .align_y(iced::Center),
@@ -134,7 +131,7 @@ pub fn view<'a>(state: &'a State, d: &Derived) -> Element<'a, Message> {
         }
     }
     let body: Element<'a, Message> = if body.is_empty() {
-        container(Element::from(empty("Nothing chosen yet.").action("Suggest cheapest", Message::Suggest))).center(Fill).boxed()
+        container(Element::from(empty("No items to order yet."))).center(Fill).boxed()
     } else {
         scrollable(column(body)).direction(theme::thin_scrollbar()).style(theme::scroll).height(Fill).boxed()
     };
@@ -143,12 +140,10 @@ pub fn view<'a>(state: &'a State, d: &Derived) -> Element<'a, Message> {
     let shipping: f64 = order.per_vendor.values().map(|v| v.1).sum::<f64>() + 0.0;
     let mut foot: Vec<Element<'a, Message>> =
         vec![total_row("Items", money(items), false), total_row("Shipping", money(shipping), false), total_row("Total", money(order.total), true)];
-    if let Some(&first) = order.missing.first() {
-        let n = order.missing.len();
-        foot.push(chip(Severity::Warn, format!("{n} {} unsourced", if n == 1 { "part" } else { "parts" })).on_press(Message::Select(Some(first))).into());
-    }
     let has_priced = !priced.is_empty();
-    let mut ordered = push("Mark ordered", Weight::Secondary).width(Fill).tooltip("Move the products into your inventory, reserved for this design");
+    let mut ordered = push("Mark ordered", Weight::Secondary)
+        .width(Fill)
+        .tooltip("Receive these products into inventory for this design. Undo does not remove received stock.");
     ordered = if has_priced { ordered.on_press(Message::MarkOrdered) } else { ordered.disabled("There are no products to mark") };
     foot.push(row![export_menu(state, d), Element::from(ordered)].spacing(SPACE_2).boxed());
     let header = state.loaded.as_ref().map(|l| l.active.header()).unwrap_or_default();
