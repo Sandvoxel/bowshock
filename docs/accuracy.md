@@ -1,25 +1,19 @@
 # How accurate is Bowshock?
 
-A short summary. Every number below comes from a generated table (marked) or a linked document; the detail behind each is in
-[validation.md](validation.md) (the scorecard) and [aero-changelog.md](aero-changelog.md) (every model change with its before and after).
+A short summary. Every number below comes from a generated table (marked) or a linked document; the detail behind each is in [validation.md](validation.md) (the scorecard) and [aero-changelog.md](aero-changelog.md) (every model change with its before and after).
 
 ## In short
 
-- **Stability:** against wind-tunnel and free-flight data, Bowshock's lift slope is within about 8 % and its centre of pressure
-  within about 0.5 calibers on data it was not tuned on. Where it is off, the centre of pressure is usually too far **forward**: it
-  reports less stability than the rocket has, the safe direction.
+- **Stability:** against wind-tunnel and free-flight data, Bowshock's lift slope is within about 8 % and its centre of pressure within about 0.5 calibers on data it was not tuned on. Where it is off, the centre of pressure is usually too far **forward**: it reports less stability than the rocket has, the safe direction.
 - **Drag:** total drag within about 8 % on training data and 14 % on held-out data; transonic drag (Mach 0.8–1.2) is the weakest.
-- **Apogee:** on the 35 flights it was not tuned on, Bowshock reads about **11 % high** on average (21 training flights: 6 %). Part of
-  that is mass: design files are usually lighter than the rocket that flew.
+- **Apogee:** on the 35 flights it was not tuned on, Bowshock reads about **11 % high** on average (21 training flights: 6 %). Part of that is mass: design files are usually lighter than the rocket that flew.
 - **Uncertainty bands:** the app's 90 % range held 92 % of measured apogees (87 % of held-out ones).
 
 Bowshock is pre-alpha: check the margin and apogee independently before you fly.
 
 ## How the data are split
 
-Every dataset is **training** (the model may be tuned on it), **holdout** (scored on every run, never tuned on; read it as "not
-tuned on", not "never seen") or **sealed** (scored once per release). Judge the model by the holdout columns. The full split, and a
-log of every time holdout data influenced a decision, is in [validation.md](validation.md).
+Every dataset is **training** (the model may be tuned on it), **holdout** (scored on every run, never tuned on; read it as "not tuned on", not "never seen") or **sealed** (scored once per release). Judge the model by the holdout columns. The full split, and a log of every time holdout data influenced a decision, is in [validation.md](validation.md).
 
 ## Against wind-tunnel and free-flight data
 
@@ -96,10 +90,8 @@ How often the measured apogee falls inside the app's uncertainty band, as each s
 
 - **Transonic drag** (Mach 0.8–1.2) and the **transonic centre of pressure** have the largest errors.
 - **Supersonic apogees** of a few flights (Proteus 6, Qu8k) depend on drag the design does not show (finish, protuberances).
-- **Descent and drift** are simpler than the ascent; parachute drag varies about 20 % between canopies
-  ([research/descent-and-drift.md](research/descent-and-drift.md)).
-- **Outside the data:** above Mach 2.5, airfoil fins above Mach 1.9, tube fins, fins on pods and boattails behind fins have no
-  measurements; the app marks such flights.
+- **Descent and drift** are simpler than the ascent; parachute drag varies about 20 % between canopies ([research/descent-and-drift.md](research/descent-and-drift.md)).
+- **Outside the data:** above Mach 2.5, airfoil fins above Mach 1.9, tube fins, fins on pods and boattails behind fins have no measurements; the app marks such flights.
 
 ## Check it yourself
 

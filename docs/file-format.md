@@ -2,8 +2,7 @@
 
 Rocket (`.bowshock`) and assembly (`.bowasm`) files are one container: a fixed header, the metadata, an optional PNG thumbnail, then the document.
 
-All numbers little-endian; the metadata and thumbnail sit at fixed offsets so a file browser can show them without inflating
-the document (`peek`). The body is the CBOR map `{"rocket": <Rocket>, "materials": [<MaterialCopy>…]}` (an assembly: `"assembly"`).
+All numbers little-endian; the metadata and thumbnail sit at fixed offsets so a file browser can show them without inflating the document (`peek`). The body is the CBOR map `{"rocket": <Rocket>, "materials": [<MaterialCopy>…]}` (an assembly: `"assembly"`).
 
 | bytes  | content |
 |--------|---------|

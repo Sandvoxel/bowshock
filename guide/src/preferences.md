@@ -1,7 +1,6 @@
 # Preferences
 
-**Edit > Preferences…** (**Cmd/Ctrl+,**, or the sliders button in the top bar) opens the preferences. Changes apply at once and are
-kept for you, not in the rocket file. The search box at the top finds any setting.
+**Edit > Preferences…** (**Cmd/Ctrl+,**, or the sliders button in the top bar) opens the preferences. Changes apply at once and are kept for you, not in the rocket file. The search box at the top finds any setting.
 
 | Section | What it sets |
 | --- | --- |
@@ -17,11 +16,8 @@ kept for you, not in the rocket file. The search box at the top finds any settin
 ![Preferences > About](images/about.png)
 
 - **Version** shows the version you are running and that it is pre-alpha.
-- **Updates:** Bowshock asks GitHub for the latest release when it starts (switch this off with **Check for updates at start-up**),
-  or when you press **Check now**. When a newer version is out, an **UPDATE** chip appears in the top bar and **Download** opens its
-  release page. Nothing is downloaded or installed without you.
+- **Updates:** Bowshock asks GitHub for the latest release when it starts (switch this off with **Check for updates at start-up**), or when you press **Check now**. When a newer version is out, an **UPDATE** chip appears in the top bar and **Download** opens its release page. Nothing is downloaded or installed without you.
 - **Report a bug** opens a new issue on GitHub with your version and system filled in. Attach the `.bowshock` file if you can.
-- **Credits:** motor data is courtesy of [ThrustCurve.org](https://www.thrustcurve.org). Bowshock is free software under the GNU AGPL
-  v3 or later.
+- **Credits:** motor data is courtesy of [ThrustCurve.org](https://www.thrustcurve.org). Bowshock is free software under the GNU AGPL v3 or later.
 
 The **PRE-ALPHA** chip in the top bar opens this page too.

@@ -1,12 +1,10 @@
 # Changelog fragments
 
-Each change that a user of Bowshock would notice gets its own file in this folder, so that branches never edit the same lines of
-`CHANGELOG.md`. Do not add unreleased changes to `CHANGELOG.md`: a release folds these files in (and deletes them).
+Each change that a user of Bowshock would notice gets its own file in this folder, so that branches never edit the same lines of `CHANGELOG.md`. Do not add unreleased changes to `CHANGELOG.md`: a release folds these files in (and deletes them).
 
 ## Add a fragment
 
-1. Run `cargo xtask changelog new`. It asks for the category, the area, a slug (the file name) and the entry. Or give them:
-   `cargo xtask changelog new --category added --area simulate --slug wind-profile --entry "Added a power-law wind profile."`
+1. Run `cargo xtask changelog new`. It asks for the category, the area, a slug (the file name) and the entry. Or give them: `cargo xtask changelog new --category added --area simulate --slug wind-profile --entry "Added a power-law wind profile."`
 2. For more than one line, edit `changelog.d/<slug>.md`.
 3. `cargo xtask changelog preview <slug>` shows how it will read; `cargo xtask changelog preview` shows the whole unreleased section.
 4. Commit the fragment with the change. CI runs `cargo xtask changelog check`.
@@ -22,8 +20,7 @@ A fragment starts with TOML front matter between `+++` lines; the entry follows.
 | `pr` | no | a pull request number, `123`, or a list, `[123, 456]` |
 | `author` | no | a GitHub user name without `@`, or a list |
 
-Categories, in the order they appear: `major`, `added`, `changes`, `accuracy` (the aerodynamic or flight model: anything that moves a
-prediction), `bug-fixes`, `performance`, `packaging`, `documentation`, `internal`.
+Categories, in the order they appear: `major`, `added`, `changes`, `accuracy` (the aerodynamic or flight model: anything that moves a prediction), `bug-fixes`, `performance`, `packaging`, `documentation`, `internal`.
 
 Areas: `general`, `build`, `simulate`, `analyze`, `aero`, `flight`, `motors`, `files`, `cfd`, `installers`.
 
