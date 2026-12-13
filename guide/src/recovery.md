@@ -34,7 +34,7 @@ An **ejection charge** is a part you add to the bay whose joint it opens, usuall
 - **Fit:** how snug the joint is (tight, normal, loose), which adds friction that the pins and the charge also have to overcome. You can type a measured pull-apart force instead.
 - **Flight load:** the largest force the flight puts on the joint before it is meant to open (drag separation, burnout, trapped air, an earlier canopy opening), and the number of **pins needed** to hold it with a factor of two.
 - **Backup:** a backup charge is sized at 1.2× the primary (at least 0.5 g more), for the second altimeter.
-- **Ground test:** the shots to fire at 70, 85, 100 and 115 % of the estimate, and a log for your own results. **View > Ground tests…** (**Shift+Cmd/Ctrl+T**) shows the plan and log of every charge in the rocket in one window; clicking a step logs a shot.
+- **Ground test:** the shots to fire at 70, 85, 100 and 115 % of the estimate, and a log for your own results. **View > Ground tests…** (**Shift+Cmd/Ctrl+T**), or the button in the rocket's **Recovery** section, shows the plan and log of every charge in one window, each marked Tested or Untested. Clicking a step logs a shot, **Use** puts a passing charge on the rocket, and **Copy sheet** copies a printable checklist for the field.
 
 **The calculator is a starting point, never a substitute for ground testing.** Test the charge with the parachute packed as it will fly.
 
