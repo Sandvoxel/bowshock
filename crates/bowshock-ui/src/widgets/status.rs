@@ -10,7 +10,7 @@ use crate::theme::{self, MONO};
 use crate::tokens::{text as type_scale, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_LABEL};
 
 fn key<'a, M: 'a>(label: &'a str) -> Element<'a, M> {
-    text(label).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()
+    text(label).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None).boxed()
 }
 
 /// The value font: mono regular, or semibold for a value that is changing under a drag.
@@ -23,7 +23,7 @@ fn value_font(changing: bool) -> iced::Font {
 }
 
 fn value<'a, M: 'a>(value: String, changing: bool) -> Element<'a, M> {
-    text(value).font(value_font(changing)).size(type_scale::NUM_BODY.size).style(theme::ink).boxed()
+    text(value).font(value_font(changing)).size(type_scale::NUM_BODY.size).style(theme::ink).wrapping(text::Wrapping::None).boxed()
 }
 
 /// How a readout is changing under a drag: whether it is (semibold), by how much (`+10.6`, in `ink-muted` after the value) and
@@ -40,13 +40,16 @@ pub struct Live {
 
 /// `text_value` as a cell's value, with the live change after it.
 fn live_value<'a, M: 'a>(text_value: String, live: Live) -> Element<'a, M> {
-    let mut value = text(text_value).font(value_font(live.changing)).size(type_scale::NUM_BODY.size);
+    let mut value = text(text_value).font(value_font(live.changing)).size(type_scale::NUM_BODY.size).wrapping(text::Wrapping::None);
     value = match live.color {
         Some(color) => value.color(color),
         None => value.style(theme::ink),
     };
     match live.delta {
-        Some(delta) => row![value, text(format!("({delta})")).font(MONO).size(TEXT_LABEL).style(theme::muted)].spacing(SPACE_1).align_y(iced::Center).boxed(),
+        Some(delta) => row![value, text(format!("({delta})")).font(MONO).size(TEXT_LABEL).style(theme::muted).wrapping(text::Wrapping::None)]
+            .spacing(SPACE_1)
+            .align_y(iced::Center)
+            .boxed(),
         None => value.boxed(),
     }
 }
@@ -93,5 +96,10 @@ pub fn config<'a, M: Clone + 'a>(name: &'a str, open: bool, on_press: Option<M>)
 /// The strip: `cells` left to right, then free space, then `trailing` (the warnings chip, the selection summary) right-aligned.
 pub fn strip<'a, M: Clone + 'a>(cells: Vec<Element<'a, M>>, trailing: Vec<Element<'a, M>>) -> Element<'a, M> {
     let tail = container(row(trailing).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_2]).center_y(Fill).height(Fill);
-    container(row(cells).push(Space::new().width(Fill).boxed()).push(tail.boxed()).height(Fill)).height(STATUSBAR_H).width(Fill).style(theme::bar).boxed()
+    container(row(cells).push(Space::new().width(Fill).boxed()).push(tail.boxed()).height(Fill))
+        .height(STATUSBAR_H)
+        .width(Fill)
+        .style(theme::bar)
+        .clip(true)
+        .boxed()
 }

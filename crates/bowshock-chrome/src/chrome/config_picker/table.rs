@@ -134,7 +134,12 @@ fn group_head<'a>(label: &'static str) -> Element<'a, Message> {
 
 /// A one-line note in place of rows, as tall as a row's half.
 fn note<'a>(content: impl Into<String>, style: fn(&Theme) -> iced::widget::text::Style) -> Element<'a, Message> {
-    container(text(content.into()).size(TEXT_BODY).style(style)).padding([0.0, SPACE_3]).width(Fill).height(30).center_y(30).boxed()
+    container(text(content.into()).size(TEXT_BODY).style(style).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End))
+        .padding([0.0, SPACE_3])
+        .width(Fill)
+        .height(30)
+        .center_y(30)
+        .boxed()
 }
 
 /// A note with a spinner: something is on its way.
@@ -145,8 +150,13 @@ fn busy_note<'a>(content: &'static str) -> Element<'a, Message> {
 
 /// A line of the table that is a button: its words in `ink` (`faint` when `quiet`), what a click does in `accent` at the right.
 fn action_row<'a>(label: String, quiet: bool, hint: &'static str, on_press: Message) -> Element<'a, Message> {
-    let words = text(label).size(TEXT_BODY).style(if quiet { theme::faint } else { theme::ink });
-    let line = row![words, Space::new().width(Fill), text(hint).font(MONO).size(HEAD_SIZE).style(theme::colored(|t| t.accent))].align_y(Center);
+    let words = text(label).size(TEXT_BODY).style(if quiet { theme::faint } else { theme::ink }).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End);
+    let line = row![
+        words,
+        Space::new().width(Fill),
+        text(hint).font(MONO).size(HEAD_SIZE).style(theme::colored(|t| t.accent)).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
+    ]
+    .align_y(Center);
     let body = container(line).padding([0.0, SPACE_3]).width(Fill).height(ONLINE_H).center_y(ONLINE_H);
     mouse_area(body).on_press(on_press).interaction(iced::mouse::Interaction::Pointer).boxed()
 }

@@ -40,26 +40,26 @@ impl State {
             None => run.on_press(opt(Msg::Run)),
             Some(why) => run.disabled(why.as_str()),
         };
-        let mut cancel = push(if self.run.as_ref().is_some_and(|r| r.cancelling) { "Cancelling…" } else { "Cancel" }, Weight::Secondary);
-        cancel = if running && !self.run.as_ref().is_some_and(|r| r.cancelling) {
+        let cancelling = self.run.as_ref().is_some_and(|r| r.cancelling);
+        let mut cancel = push(if cancelling { "Cancelling…" } else { "Cancel" }, Weight::Secondary);
+        cancel = if running && !cancelling {
             cancel.on_press(opt(Msg::Cancel))
         } else {
-            cancel.disabled("No search is running")
+            cancel.disabled(if cancelling { "Cancelling…" } else { "No search is running" })
         };
 
         let goals = select(GoalKind::ALL.to_vec(), Some(self.goal), move |g| Message::Optimize(Msg::Goal(g)));
         let mut goal_rows: Vec<Element<'a, Message>> = vec![goals];
         if let Some((label, q)) = self.goal.target() {
             let value = if self.goal == GoalKind::TargetApogee { self.target_apogee } else { self.target_margin };
-            goal_rows.push(unit_input(label, value, q, units).label_width(LABEL_W).on_commit(move |x| Message::Optimize(Msg::Target(x))).into());
+            goal_rows.push(unit_input(label, value, q, units).label_width(96.0).on_commit(move |x| Message::Optimize(Msg::Target(x))).into());
         }
 
         let motor_info = self.motor_candidates(ctx);
         let motor_pill = match &motor_info {
             Some((_, mount, choices)) => {
                 let mm = (mount.inner_diameter * 1000.0).round();
-                let n = choices.len();
-                format!("{mm:.0} mm · {n} {}", if n == 1 { "motor" } else { "motors" })
+                format!("{mm:.0} mm · {}", choices.len())
             }
             None => "No mount".to_string(),
         };
@@ -221,19 +221,26 @@ impl State {
             Some(End::Done { reason, .. }) => format!("DONE · {reason} · {} / {} feasible · {elapsed:.1} s", run.feasible_count(), run.rows.len()),
             Some(End::Failed(e)) => format!("STOPPED · {e}"),
         };
-        let mut header: Vec<Element<'a, Message>> = vec![ui::label(status)];
+        let mut left: Vec<Element<'a, Message>> =
+            vec![text(status).font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::faint).boxed()];
         if run.running() {
-            header.push(bowshock_ui::widgets::spinner::spinner(14.0));
+            left.push(bowshock_ui::widgets::spinner::spinner(14.0));
         }
-        header.push(Space::new().width(Fill).boxed());
-        header.push(segmented_dense(
-            &[(ChartMode::ParetoMass, "Mass"), (ChartMode::ParetoDrift, "Drift"), (ChartMode::Score, "Score")],
-            self.chart,
-            |m| Message::Optimize(Msg::Chart(m)),
-            Dense { height: 22.0, pad: 8.0, size: TEXT_LABEL },
-            false,
-        ));
-        let top = container(row(header).spacing(SPACE_2).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]);
+        let top = container(
+            row![
+                container(row(left).spacing(SPACE_2).align_y(alignment::Vertical::Center)).width(Fill).clip(true),
+                segmented_dense(
+                    &[(ChartMode::ParetoMass, "Mass"), (ChartMode::ParetoDrift, "Drift"), (ChartMode::Score, "Score")],
+                    self.chart,
+                    |m| Message::Optimize(Msg::Chart(m)),
+                    Dense { height: 22.0, pad: 8.0, size: TEXT_LABEL },
+                    false,
+                ),
+            ]
+            .spacing(SPACE_2)
+            .align_y(alignment::Vertical::Center),
+        )
+        .padding([SPACE_2, SPACE_3]);
 
         let axis = self.chart.pareto_axis();
         let mut centre_rows: Vec<Element<'a, Message>> = vec![top.boxed()];
@@ -445,7 +452,7 @@ fn var_card(enabled: bool) -> impl Fn(&Theme) -> container::Style {
 }
 
 fn stock_pill<'a>(label: String, enabled: bool) -> Element<'a, Message> {
-    container(text(label).font(MONO).size(10.0).style(if enabled { theme::muted } else { theme::faint }))
+    container(text(label).font(MONO).size(10.0).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(if enabled { theme::muted } else { theme::faint }))
         .padding([1.0, 5.0])
         .style(move |theme: &Theme| {
             let t = theme::tokens(theme);

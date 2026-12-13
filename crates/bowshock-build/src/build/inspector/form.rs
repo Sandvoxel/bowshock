@@ -248,8 +248,11 @@ impl<'a> Form<'a> {
 
 /// A label with a mono value: `Computed  42.6 g`.
 pub fn value_row<'a>(name: &'a str, value: String, action: Option<Element<'a, Message>>) -> Element<'a, Message> {
-    let value = container(text(value).font(MONO).size(12.5).style(theme::ink)).height(CONTROL_H).center_y(CONTROL_H);
-    let mut content = row![value, Space::new().width(Fill)].spacing(SPACE_2).align_y(iced::Center);
+    let value = container(text(value).font(MONO).size(12.5).style(theme::ink).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End))
+        .width(Fill)
+        .height(CONTROL_H)
+        .center_y(CONTROL_H);
+    let mut content = row![value].spacing(SPACE_2).align_y(iced::Center);
     if let Some(action) = action {
         content = content.push(action);
     }
@@ -258,6 +261,9 @@ pub fn value_row<'a>(name: &'a str, value: String, action: Option<Element<'a, Me
 
 /// A label with plain text (a name, a read-only description).
 pub fn text_row<'a>(name: &'a str, value: String) -> Element<'a, Message> {
-    let value = container(text(value).size(TEXT_BODY).style(theme::ink)).height(CONTROL_H).center_y(CONTROL_H);
+    let value = container(text(value).size(TEXT_BODY).style(theme::ink).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End))
+        .width(Fill)
+        .height(CONTROL_H)
+        .center_y(CONTROL_H);
     labeled(name, value.boxed())
 }

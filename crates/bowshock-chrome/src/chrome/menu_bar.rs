@@ -240,8 +240,14 @@ fn row_view<'a>(row_: Row, gutter: bool) -> Element<'a, Message> {
             let enabled = it.message.is_some();
             let mark: Element<'a, Message> = if it.checked { icon(Mark::Check, Tone::Accent, 13.0) } else { Space::new().boxed() };
             let lead = container(mark).width(GUTTER_W);
-            let hint = text(it.hint).font(MONO).size(11.5).style(if enabled { theme::muted } else { theme::faint });
-            let body = row![text(it.label).size(12.5), Space::new().width(Fill), hint].align_y(Center);
+            let hint = text(it.hint)
+                .font(MONO)
+                .size(11.5)
+                .style(if enabled { theme::muted } else { theme::faint })
+                .wrapping(text::Wrapping::None)
+                .ellipsis(text::Ellipsis::End);
+            let body =
+                row![text(it.label).size(12.5).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End), Space::new().width(Fill), hint].align_y(Center);
             let line = if gutter { row![lead, body].align_y(Center) } else { row![body] };
             let style = |theme: &Theme, status: button::Status| {
                 let t = theme::tokens(theme);

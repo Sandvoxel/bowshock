@@ -240,8 +240,8 @@ pub fn ruled<'a>(content: Element<'a, Message>, state: RowState) -> Element<'a, 
         background: Some(Background::Color(if marked { theme::tokens(theme).accent } else { iced::Color::TRANSPARENT })),
         ..container::Style::default()
     });
-    let body =
-        container(row![edge, container(content).padding([0.0, SPACE_2]).center_y(Fill)]).width(Fill).height(PART_ROW_H - 1.0).style(move |theme: &Theme| {
+    let body = container(row![edge, container(content).width(Fill).padding([0.0, SPACE_2]).center_y(Fill)]).width(Fill).height(PART_ROW_H - 1.0).style(
+        move |theme: &Theme| {
             let t = theme::tokens(theme);
             let bg = match state {
                 RowState::Dragging => Some(t.accent_soft),
@@ -250,7 +250,8 @@ pub fn ruled<'a>(content: Element<'a, Message>, state: RowState) -> Element<'a, 
                 RowState::Idle | RowState::Unavailable => None,
             };
             container::Style { background: bg.map(Background::Color), ..container::Style::default() }
-        });
+        },
+    );
     let rule = container(Space::new())
         .width(Fill)
         .height(1)
@@ -377,16 +378,16 @@ pub fn entry<'a>(view: RowView) -> Element<'a, Message> {
     let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
     let off = state == RowState::Unavailable;
     let label = name.clone();
-    let name = text(name).size(TEXT_BODY).style(move |theme: &Theme| {
+    let name = text(name).size(TEXT_BODY).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         text::Style { color: Some(if off { t.ink_faint } else { t.ink }), selection: None }
     });
-    let size = text(size).font(MONO).size(TEXT_LABEL).wrapping(iced::widget::text::Wrapping::None).style(move |theme: &Theme| {
+    let size = text(size).font(MONO).size(TEXT_LABEL).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         text::Style { color: Some(if off { t.ink_faint } else { t.ink_muted }), selection: None }
     });
     let silhouette = canvas_widget(Silhouette { sil, alpha, scale: 1.0, bin: true }).width(SILHOUETTE.0).height(SILHOUETTE.1);
-    let content = row![silhouette, column![name, size].spacing(2)].spacing(SPACE_2).align_y(Center);
+    let content = row![silhouette, column![name, size].spacing(2).width(Fill)].spacing(SPACE_2).align_y(Center);
     let ruled = target::mark(ruled(content.boxed(), state), target::id(target::TILE, &label));
 
     if state == RowState::Unavailable {

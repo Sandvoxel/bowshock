@@ -18,7 +18,7 @@ use bowshock_ui::widgets::tip;
 use super::rows::{aside, badge, header, pointer, title, ROW_H};
 
 /// Width of a column of the comparison table.
-const CELL_W: f32 = 56.0;
+const CELL_W: f32 = 68.0;
 
 /// The comparison table, a row per flight beside its colour square: the reference's row has the numbers, the others their
 /// difference from it. A `!` after a landing marks one outside the field radius.

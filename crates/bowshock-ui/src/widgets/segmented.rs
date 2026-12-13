@@ -113,7 +113,7 @@ where
         let active = value == selected;
         let numeric = is_numeric(&name);
         let width = weight(&name);
-        let mut label = text(name).size(dense.size).font(SANS_MEDIUM);
+        let mut label = text(name).size(dense.size).font(SANS_MEDIUM).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End);
         if numeric {
             label = label.font(MONO);
         }

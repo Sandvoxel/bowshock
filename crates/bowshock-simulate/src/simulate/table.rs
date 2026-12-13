@@ -17,7 +17,7 @@ use bowshock_ui::widgets::plot::SeriesColor;
 
 /// Width of a number column, and of an `in → out` pair.
 const NUM_W: f32 = 60.0;
-const PAIR_W: f32 = 112.0;
+const PAIR_W: f32 = 124.0;
 /// Height of a table row.
 const ROW_H: f32 = 24.0;
 /// Width of the metric names of the comparison.
@@ -44,7 +44,17 @@ fn phase_tables<'a>(run: &Run, sys: UnitSystem, stale: bool) -> Vec<Element<'a, 
 
 /// A text cell `width` wide, right-aligned numbers in mono.
 fn num<'a>(value: String, width: f32, stale: bool) -> Element<'a, Message> {
-    container(text(value).font(MONO).size(TEXT_BODY).style(if stale { theme::faint } else { theme::ink })).width(width).align_right(width).boxed()
+    container(
+        text(value)
+            .font(MONO)
+            .size(TEXT_BODY)
+            .style(if stale { theme::faint } else { theme::ink })
+            .wrapping(text::Wrapping::None)
+            .ellipsis(text::Ellipsis::End),
+    )
+    .width(width)
+    .align_right(width)
+    .boxed()
 }
 
 /// A column title: `Speed m/s`, right-aligned over its numbers.
@@ -83,7 +93,7 @@ fn body_table<'a>(index: usize, body: &BodyBreakdown, sys: UnitSystem, stale: bo
     rows.push(rule());
     for r in &body.rows {
         let cells = row![
-            text(r.name.clone()).size(TEXT_BODY).width(Fill).wrapping(text::Wrapping::None),
+            text(r.name.clone()).size(TEXT_BODY).width(Fill).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
             num(format!("{:.2}", r.from), NUM_W, stale),
             num(format!("{:.2}", r.to - r.from), NUM_W, stale),
             num(format!("{} → {}", v(r.v_start), v(r.v_end)), PAIR_W, stale),

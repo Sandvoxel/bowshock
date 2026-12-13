@@ -438,7 +438,9 @@ fn now<'a>(unit: &Unit, live: &'a Live, machine: Option<&'a str>) -> Element<'a,
 
 /// Every unit with its state: a mark, Mach (and angle), outcome, value, iterations and time.
 fn points<'a>(t: &'a Tracker) -> Element<'a, Message> {
-    let cell = |s: String, width: Length, color: fn(&Tokens) -> Color| -> Element<'a, Message> { container(mono(s, 12.0, color)).width(width).boxed() };
+    let cell = |s: String, width: Length, color: fn(&Tokens) -> Color| -> Element<'a, Message> {
+        container(text(s).font(MONO).size(12.0).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).style(theme::colored(color))).width(width).boxed()
+    };
     let several = t.machines().len() > 1;
     let machine_of = |i: usize| -> String {
         match t.slot(i) {

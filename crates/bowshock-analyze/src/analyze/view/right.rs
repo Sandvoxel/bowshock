@@ -83,7 +83,7 @@ fn row_view<'a>(r: Row) -> Element<'a, Message> {
     } else {
         let mut parts: Vec<Element<'a, Message>> = Vec::new();
         parts.extend(r.swatch.map(swatch));
-        parts.push(text(r.label).size(TEXT_BODY).style(label_style).boxed());
+        parts.push(text(r.label).size(TEXT_BODY).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).style(label_style).boxed());
         parts.push(Space::new().width(Fill).boxed());
         match r.tag {
             Some(Tag::Chip(severity, label)) => parts.push(chip(severity, label).into()),
@@ -93,10 +93,11 @@ fn row_view<'a>(r: Row) -> Element<'a, Message> {
         if let Some(share) = r.share {
             parts.push(text(share).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed());
         }
-        let value = text(r.value).font(MONO).style(if r.muted { theme::muted } else { theme::ink });
+        let value =
+            text(r.value).font(MONO).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).style(if r.muted { theme::muted } else { theme::ink });
         parts.push(if r.big { value.size(20).boxed() } else { value.size(12.5).boxed() });
         if !r.unit.is_empty() {
-            parts.push(text(r.unit).font(MONO).size(TEXT_LABEL).style(theme::muted).boxed());
+            parts.push(text(r.unit).font(MONO).size(TEXT_LABEL).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).style(theme::muted).boxed());
         }
         container(row(parts).spacing(SPACE_2).align_y(iced::Center)).height(if r.big { 30.0 } else { 26.0 }).width(Fill).boxed()
     };

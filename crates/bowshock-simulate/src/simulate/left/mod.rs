@@ -128,9 +128,10 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
     // the double-click window renames.
     let title: Element<'a, Message> = match state.renaming.as_ref().filter(|(id, _)| *id == flight.id) {
         Some((_, buffer)) => rename_field(buffer),
-        None => {
-            mouse_area(text(flight.name.as_str()).size(TEXT_BODY)).on_press(Message::Click(flight.id)).on_double_click(Message::StartRename(flight.id)).boxed()
-        }
+        None => mouse_area(text(flight.name.as_str()).size(TEXT_BODY).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End))
+            .on_press(Message::Click(flight.id))
+            .on_double_click(Message::StartRename(flight.id))
+            .boxed(),
     };
     let mut name: Vec<Element<'a, Message>> = vec![title];
     if is_ref {

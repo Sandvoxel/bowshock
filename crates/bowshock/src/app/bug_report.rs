@@ -373,7 +373,7 @@ impl BugReportModal {
                     return Task::none();
                 }
                 let Some(dsn) = self.dsn.clone() else {
-                    self.feedback = Some(Feedback::Err("Set BOWSHOCK_GLITCHTIP_DSN to send directly.".to_string()));
+                    self.feedback = Some(Feedback::Err("Direct reporting is not configured in this build.".to_string()));
                     return Task::none();
                 };
                 self.refresh_context(ctx);
@@ -505,6 +505,7 @@ impl BugReportModal {
         let logs_toggle = checkbox("Include diagnostic logs", self.include_logs, move |on| wrap(Message::IncludeLogsChanged(on)));
         let rocket_toggle = checkbox("Include current rocket", self.include_rocket, move |on| wrap(Message::IncludeRocketChanged(on)));
         let toggles = row![logs_toggle, rocket_toggle].spacing(SPACE_3).align_y(Center);
+        items.push(toggles.boxed());
         if self.include_logs {
             let preview_label = if self.crash.is_some() { "Crash log (redacted)" } else { "Recent diagnostic log (redacted)" };
             let preview_scroll =
@@ -514,13 +515,7 @@ impl BugReportModal {
                     .width(Fill)
                     .height(PREVIEW_H);
             let preview_box = container(preview_scroll).width(Fill).style(theme::ground);
-            items.push(
-                column![row![toggles, Space::new().width(Fill), text(preview_label).size(TEXT_LABEL).style(theme::faint)].align_y(Center), preview_box,]
-                    .spacing(SPACE_1)
-                    .boxed(),
-            );
-        } else {
-            items.push(toggles.boxed());
+            items.push(column![text(preview_label).size(TEXT_LABEL).style(theme::faint), preview_box].spacing(SPACE_1).boxed());
         }
 
         if let Some(fb) = &self.feedback {
@@ -543,7 +538,7 @@ impl BugReportModal {
         } else if self.can_send() {
             button(send_label, Weight::Primary).on_press(wrap(Message::Send)).into()
         } else {
-            button(send_label, Weight::Primary).disabled("Set BOWSHOCK_GLITCHTIP_DSN to send directly").into()
+            button(send_label, Weight::Primary).disabled("Direct reporting is not configured in this build").into()
         };
         let buttons = row![copy_btn, save_btn, gh_btn, Space::new().width(Fill), close_btn, send_btn].spacing(SPACE_2).align_y(Center).boxed();
 

@@ -88,29 +88,23 @@ impl State {
     }
 
     fn simple_header<'a>(&'a self, title: String, tag: Option<String>) -> Element<'a, Message> {
-        let mut cells: Vec<Element<'a, Message>> = vec![title_text(title).boxed(), Space::new().width(Fill).boxed()];
+        let mut cells: Vec<Element<'a, Message>> = vec![title_text(title).width(Fill).boxed()];
         if let Some(tag) = tag {
             cells.push(text(tag).font(MONO).size(12.5).style(theme::muted).boxed());
         }
-        container(row(cells).align_y(iced::Center)).padding([0.0, SPACE_3]).height(HEADER_H).center_y(HEADER_H).boxed()
+        container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3]).height(HEADER_H).center_y(HEADER_H).boxed()
     }
 
     /// The Rocket inspector: header and sections.
     fn rocket_view<'a>(&'a self, ctx: &'a Ctx) -> (Element<'a, Message>, Vec<Element<'a, Message>>, Option<Element<'a, Message>>) {
         let (title, sections) = rocket_view::view(ctx, self);
         // Read only: the top bar's title is the one place the rocket is renamed.
-        let title: Element<'a, Message> = title_text(title).wrapping(text::Wrapping::None).boxed();
+        let title: Element<'a, Message> = title_text(title).width(Fill).boxed();
         let more: Element<'a, Message> = more_button(Message::MenuOpen(self.menu != Some(Selection::None)));
         let header = container(
-            row![
-                silhouette::rocket_silhouette(ctx.doc.rocket()),
-                title,
-                Space::new().width(Fill),
-                text("ROCKET").font(MONO).size(10.5).style(theme::faint),
-                more
-            ]
-            .spacing(SPACE_2)
-            .align_y(iced::Center),
+            row![silhouette::rocket_silhouette(ctx.doc.rocket()), title, text("ROCKET").font(MONO).size(10.5).style(theme::faint), more]
+                .spacing(SPACE_2)
+                .align_y(iced::Center),
         )
         .padding([0.0, SPACE_3])
         .height(HEADER_H)
@@ -126,14 +120,13 @@ impl State {
             Some((Selection::Part(p), buffer)) if *p == id => self.rename_field(buffer),
             _ => {
                 let title = instance_name(ctx, instance).unwrap_or_else(|| "Assembly".to_string());
-                let name = rename_title(title_text(title).boxed());
-                row![name, pencil()].spacing(2).align_y(iced::Center).boxed()
+                let name = rename_title(title_text(title).width(Fill).boxed());
+                row![name, pencil()].spacing(2).align_y(iced::Center).width(Fill).boxed()
             }
         };
         let renaming = matches!(&self.renaming, Some((Selection::Part(p), _)) if *p == id);
         let mut cells: Vec<Element<'a, Message>> = vec![assembly::silhouettes(rocket, &rocket.members(instance)), name];
         if !renaming {
-            cells.push(Space::new().width(Fill).boxed());
             cells.push(text("ASSEMBLY").font(MONO).size(10.5).style(theme::faint).boxed());
         }
         header_bar(cells)
@@ -193,7 +186,7 @@ impl State {
         let name: Element<'a, Message> = match &self.renaming {
             Some((Selection::Part(p), buffer)) if *p == id => self.rename_field(buffer),
             _ => {
-                let mut cells: Vec<Element<'a, Message>> = vec![rename_title(title_text(rocket.part_label(id).unwrap_or_default()).boxed())];
+                let mut cells: Vec<Element<'a, Message>> = vec![rename_title(title_text(rocket.part_label(id).unwrap_or_default()).width(Fill).boxed())];
                 if let Some(r) = rocket.radial(id).filter(|r| r.count > 1 && !r.kind.is_pod()) {
                     // A group that lost a copy names the letters it has left (`Fin set ×2 · A, C`); else the copy on show.
                     let left = crate::build::lanes::remaining_copies(r);
@@ -205,14 +198,10 @@ impl State {
                     let tag = mouse_area(tag).on_press(Message::NextInstance).interaction(mouse::Interaction::Pointer).boxed();
                     cells.push(bowshock_ui::widgets::tip::hover(tag, "The copy shown here, and in the viewport's handles. Click for the next one."));
                 }
-                row![row(cells).align_y(iced::Center), pencil()].spacing(2).align_y(iced::Center).boxed()
+                row![row(cells).align_y(iced::Center).width(Fill), pencil()].spacing(2).align_y(iced::Center).width(Fill).boxed()
             }
         };
-        let renaming = matches!(&self.renaming, Some((Selection::Part(p), _)) if *p == id);
         let mut cells: Vec<Element<'a, Message>> = vec![silhouette::silhouette(rocket, id), name];
-        if !renaming {
-            cells.push(Space::new().width(Fill).boxed());
-        }
         if let Some(subtype) = subtype(rocket, id) {
             cells.push(container(subtype).width(SUBTYPE_W).boxed());
         }
@@ -276,7 +265,7 @@ fn menu_overlay<'a>(panel: Element<'a, Message>, items: Vec<Element<'a, Message>
 
 /// A header title: the semibold ink text of a part, assembly or rocket name.
 fn title_text<'a>(title: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
-    text(title).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink)
+    text(title).font(SANS_SEMIBOLD).size(type_scale::UI_TITLE.size).style(theme::ink).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End)
 }
 
 /// The header row of a part or assembly: `cells` spaced and centred in the fixed header height.

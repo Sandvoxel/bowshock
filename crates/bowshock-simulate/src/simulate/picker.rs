@@ -210,7 +210,12 @@ fn source_row<'a>(row_data: Row, units: UnitSystem) -> Element<'a, Message> {
             } else {
                 text(unit_text(channel, units)).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()
             };
-            let label = row![text(channel.label).size(TEXT_BODY).style(theme::ink), Space::new().width(Fill), right].align_y(iced::Center);
+            let label = row![
+                text(channel.label).size(TEXT_BODY).style(theme::ink).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
+                Space::new().width(Fill),
+                right
+            ]
+            .align_y(iced::Center);
             let press = button(label).width(Fill).height(ROW_H).padding([0.0, 10.0]).style(row_style(current)).on_press(message);
             let line = row![edge, press].boxed();
             hinted(line, channel.hint)
@@ -221,7 +226,12 @@ fn source_row<'a>(row_data: Row, units: UnitSystem) -> Element<'a, Message> {
             } else {
                 text(unit_text(channel, units)).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()
             };
-            let label = row![text(channel.label).size(TEXT_BODY).style(theme::faint), Space::new().width(Fill), right].align_y(iced::Center);
+            let label = row![
+                text(channel.label).size(TEXT_BODY).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
+                Space::new().width(Fill),
+                right
+            ]
+            .align_y(iced::Center);
             let cell = container(label).width(Fill).height(ROW_H).padding(Padding { top: 0.0, left: 10.0 + EDGE_W, right: 10.0, bottom: 0.0 }).center_y(ROW_H);
             let bubble = container(text(reason).size(TEXT_LABEL).style(theme::ink)).width(260).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t));
             tooltip(cell, bubble).position(tooltip::Position::Right).gap(SPACE_1).boxed()

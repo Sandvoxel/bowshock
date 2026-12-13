@@ -14,7 +14,6 @@ use bowshock_app_core::Ctx;
 use bowshock_model::DragSource;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::disclosure::disclosure;
@@ -51,8 +50,23 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
     let renaming = state.renaming.as_ref().filter(|(id, _)| *id == flight.id).map(|(_, b)| b.as_str());
     let title: Element<'a, Message> = match (count, renaming) {
         (1, Some(buffer)) => rename_field(buffer),
-        (1, None) => mouse_area(ui::label(format!("CONDITIONS · {}", flight.name.to_uppercase()))).on_double_click(Message::StartRename(flight.id)).boxed(),
-        _ => ui::label(format!("CONDITIONS · {count} FLIGHTS")),
+        (1, None) => mouse_area(
+            text(format!("CONDITIONS · {}", flight.name.to_uppercase()))
+                .font(MONO)
+                .size(TEXT_LABEL)
+                .style(theme::faint)
+                .wrapping(text::Wrapping::None)
+                .ellipsis(text::Ellipsis::End),
+        )
+        .on_double_click(Message::StartRename(flight.id))
+        .boxed(),
+        _ => text(format!("CONDITIONS · {count} FLIGHTS"))
+            .font(MONO)
+            .size(TEXT_LABEL)
+            .style(theme::faint)
+            .wrapping(text::Wrapping::None)
+            .ellipsis(text::Ellipsis::End)
+            .boxed(),
     };
     // The chevron opens and closes the drawer; it is its own target so a double-click on the title still renames.
     let open = state.conditions_open;

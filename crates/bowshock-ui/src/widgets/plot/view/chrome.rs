@@ -10,12 +10,26 @@ pub(super) const CHEVRON_W: f32 = 14.0;
 /// Where `panel`'s title sits in `plot` (the inset behind the text, or an editable panel's title chip): the rectangle hover tags
 /// keep clear of.
 pub(super) fn title_rect(panel: &Panel, plot: Rectangle) -> Rectangle {
-    let text_w = mono_width(panel_title(panel).chars().count(), FONT_TICK);
     if panel.editor.is_some() {
-        Rectangle::new(Point::new(plot.x + 2.0, plot.y), Size::new(text_w + 8.0 + CHEVRON_W, CHIP_H))
+        let w = chips(plot, panel).first().map_or(0.0, |c| c.rect.width);
+        Rectangle::new(Point::new(plot.x + 2.0, plot.y), Size::new(w, CHIP_H))
     } else {
+        let text_w = mono_width(panel_title(panel).chars().count(), FONT_TICK);
         Rectangle::new(Point::new(plot.x, plot.y + 1.0), Size::new(text_w + 10.0, FONT_TICK + 6.0))
     }
+}
+
+fn ellipsize_mono(text: &str, room: f32, size: f32) -> String {
+    let fit = (room / (size * GLYPH_EM)).floor().max(0.0) as usize;
+    if fit == 0 {
+        return String::new();
+    }
+    if text.chars().count() <= fit {
+        return text.to_string();
+    }
+    let mut cut: String = text.chars().take(fit.saturating_sub(1)).collect();
+    cut.push('…');
+    cut
 }
 
 /// `ALTITUDE · m`: a panel's title with its unit.
@@ -40,7 +54,6 @@ pub(super) struct Chip {
 pub(super) fn chips(plot: Rectangle, panel: &Panel) -> Vec<Chip> {
     let Some(editor) = &panel.editor else { return Vec::new() };
     let chip = |action, x: f32, w: f32, enabled| Chip { action, rect: Rectangle::new(Point::new(x, plot.y + 1.0), Size::new(w, CHIP_H)), enabled };
-    let title_w = mono_width(panel_title(panel).chars().count(), FONT_TICK) + 8.0 + CHEVRON_W;
     let add_w = mono_width("+ series".len(), FONT_TICK) + 14.0;
     let right_w = mono_width("+ right axis".len(), FONT_TICK) + 14.0;
     let right = plot.x + plot.width - 4.0;
@@ -49,6 +62,8 @@ pub(super) fn chips(plot: Rectangle, panel: &Panel) -> Vec<Chip> {
     let up = down - 2.0 - ICON_W;
     let add = up - 6.0 - add_w;
     let add_right = add - 2.0 - right_w;
+    let max_title_w = (add_right - 4.0 - (plot.x + 2.0)).max(0.0);
+    let title_w = (mono_width(panel_title(panel).chars().count(), FONT_TICK) + 8.0 + CHEVRON_W).min(max_title_w);
     vec![
         chip(PanelAction::Pick, plot.x + 2.0, title_w, true),
         chip(PanelAction::AddRight, add_right, right_w, editor.can_add_right),
@@ -115,11 +130,17 @@ impl PlotView<'_> {
             };
             match chip.action {
                 PanelAction::Pick => {
-                    put(f, &panel_title(panel), Point::new(r.x + 4.0, cy), color, FONT_TICK, Alignment::Left, mid, MONO);
-                    chevron(f, r.x + r.width - CHEVRON_W / 2.0 - 1.0, cy, true);
-                    if over {
+                    let text_room = (r.width - 8.0 - CHEVRON_W).max(0.0);
+                    let shown = ellipsize_mono(&panel_title(panel), text_room, FONT_TICK);
+                    if !shown.is_empty() {
+                        put(f, &shown, Point::new(r.x + 4.0, cy), color, FONT_TICK, Alignment::Left, mid, MONO);
+                    }
+                    if r.width >= CHEVRON_W {
+                        chevron(f, r.x + r.width - CHEVRON_W / 2.0 - 1.0, cy, true);
+                    }
+                    if over && !shown.is_empty() {
                         // Affordance: an underline under the title (and a tooltip below it, in the layer above).
-                        let text_w = mono_width(panel_title(panel).chars().count(), FONT_TICK);
+                        let text_w = mono_width(shown.chars().count(), FONT_TICK);
                         line(
                             f,
                             Point::new(r.x + 4.0, r.y + r.height - 2.5),

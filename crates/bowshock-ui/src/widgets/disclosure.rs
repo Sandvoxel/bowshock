@@ -37,7 +37,8 @@ pub fn advanced<'a, M: Clone + 'a>(open: bool, on_toggle: M, fields: Vec<Element
 /// A disclosure row with its own `label` (`Fillet`, `Shoulders`) and an optional one-line `hint` at the right while it is closed
 /// (`none`, `3 mm`).
 pub fn disclosure<'a, M: Clone + 'a>(label: &'a str, hint: Option<String>, open: bool, on_toggle: M, fields: Vec<Element<'a, M>>) -> Element<'a, M> {
-    let mut cells: Vec<Element<'a, M>> = vec![chevron(open), text(label).size(TEXT_BODY).style(theme::muted).wrapping(Wrapping::None).boxed()];
+    let mut cells: Vec<Element<'a, M>> =
+        vec![chevron(open), text(label).size(TEXT_BODY).style(theme::muted).wrapping(Wrapping::None).ellipsis(Ellipsis::End).boxed()];
     // The hint takes the free width and is cut short with `…` when it does not fit, never wrapped.
     match hint.filter(|_| !open) {
         Some(hint) => cells.push(

@@ -139,7 +139,7 @@ fn send_state_transitions_and_dsn_gating() {
     assert!(app.bug_report().view().is_some());
     let _ = app.update(Message::BugReport(BugMsg::Send));
     assert!(!app.bug_report().is_sending());
-    assert!(app.bug_report().feedback_text().unwrap_or("").contains("BOWSHOCK_GLITCHTIP_DSN"));
+    assert!(app.bug_report().feedback_text().unwrap_or("").contains("Direct reporting is not configured"));
 
     let dsn = Dsn::parse("https://abc123@127.0.0.1:1/42").unwrap();
     app.bug_report.set_dsn(Some(dsn));

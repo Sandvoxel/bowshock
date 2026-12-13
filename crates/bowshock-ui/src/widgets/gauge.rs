@@ -153,18 +153,21 @@ impl GaugeState {
 /// margin in length units (`"146.3 mm"`) on the right, and the ruled scale.
 pub fn full<'a, M: 'a>(state: &GaugeState, bands: &Bands, length: Option<String>) -> Element<'a, M> {
     let stability = bands.classify(state.target);
-    let word = text(stability.word()).font(MONO).size(TEXT_LABEL).style(match stability.tone() {
+    let word = text(stability.word()).font(MONO).size(TEXT_LABEL).wrapping(text::Wrapping::None).style(match stability.tone() {
         Tone::Err => theme::colored(|t| t.err),
         Tone::Ok => theme::colored(|t| t.ok),
         _ => theme::colored(|t| t.warn),
     });
-    let header = row![text("STATIC MARGIN").font(MONO).size(TEXT_LABEL).style(theme::faint), Space::new().width(Fill), word];
-    let mut readout = row![text(format!("{:.2}", state.target)).font(MONO).size(20).style(theme::ink), text("cal").font(MONO).size(12).style(theme::muted),]
-        .spacing(SPACE_1 + 2.0)
-        .align_y(alignment::Vertical::Bottom);
+    let header = row![text("STATIC MARGIN").font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None), Space::new().width(Fill), word];
+    let mut readout = row![
+        text(format!("{:.2}", state.target)).font(MONO).size(20).style(theme::ink).wrapping(text::Wrapping::None),
+        text("cal").font(MONO).size(12).style(theme::muted).wrapping(text::Wrapping::None),
+    ]
+    .spacing(SPACE_1 + 2.0)
+    .align_y(alignment::Vertical::Bottom);
     readout = readout.push(Space::new().width(Fill).boxed());
     if let Some(length) = length {
-        readout = readout.push(text(length).font(MONO).size(12).style(theme::muted).boxed());
+        readout = readout.push(text(length).font(MONO).size(12).style(theme::muted).wrapping(text::Wrapping::None).boxed());
     }
     let scale = canvas::Canvas::new(Scale { value: state.value, bands: *bands, compact: false }).width(Fill).height(FULL_H);
     container(column![header, readout, scale].spacing(SPACE_1 + 2.0)).padding(SPACE_3).style(|t: &Theme| theme::panel(t)).boxed()

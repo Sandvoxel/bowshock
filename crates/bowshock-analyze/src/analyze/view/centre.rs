@@ -233,26 +233,29 @@ fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output,
         left.push(fill(text(label).style(theme::muted)));
     }
 
-    let mut cells: Vec<Element<'a, Message>> = Vec::new();
+    // Left/middle items (legend, zoom, beyond note, omitted/skipped chips) clip inside a Fill container so they never push Export / `?` off the bar.
+    let mut flex: Vec<Element<'a, Message>> = Vec::new();
     if !left.is_empty() {
         let share = if beyond.is_some() { Length::FillPortion(2) } else { Fill };
-        cells.push(container(row(left).spacing(SPACE_3).align_y(alignment::Vertical::Center)).width(share).clip(true).boxed());
+        flex.push(container(row(left).spacing(SPACE_3).align_y(alignment::Vertical::Center)).width(share).clip(true).boxed());
     } else if beyond.is_none() {
-        cells.push(Space::new().width(Fill).boxed());
+        flex.push(Space::new().width(Fill).boxed());
     }
     // The zoom breadcrumb is there only while zoomed: the full range is what the axis already says.
     if !state.show_table && state.plot.is_zoomed() {
-        cells.push(plot::header_parts(&built.group, &state.plot, true).0.map(Message::Plot).boxed());
+        flex.push(plot::header_parts(&built.group, &state.plot, true).0.map(Message::Plot).boxed());
     }
     if let Some(beyond) = beyond {
-        cells.push(fill(text(beyond.as_str()).font(MONO).style(theme::faint).align_x(alignment::Horizontal::Right)));
+        flex.push(fill(text(beyond.as_str()).font(MONO).style(theme::faint).align_x(alignment::Horizontal::Right)));
     }
     if state.omitted > 0 {
-        cells.push(chip(Severity::Info, format!("Showing {} of {} configurations", out.runs.len(), out.runs.len() + state.omitted)).into());
+        flex.push(chip(Severity::Info, format!("Showing {} of {} configurations", out.runs.len(), out.runs.len() + state.omitted)).into());
     }
     if let Some(note) = &state.skipped_note {
-        cells.push(chip(Severity::Warn, note.as_str()).into());
+        flex.push(chip(Severity::Warn, note.as_str()).into());
     }
+
+    let mut cells: Vec<Element<'a, Message>> = vec![container(row(flex).spacing(SPACE_3).align_y(alignment::Vertical::Center)).width(Fill).clip(true).boxed()];
     if !state.show_table && matches!(out.analysis, Analysis::Aerodynamics | Analysis::Stability) {
         let on = state.show_cpcg;
         let toggle = push("CP · CG", if on { Weight::Secondary } else { Weight::Ghost })

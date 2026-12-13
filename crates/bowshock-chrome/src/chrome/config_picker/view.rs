@@ -65,7 +65,8 @@ impl Picker {
     /// The header: the title, one tab per stage of a staged rocket (each names the motor it holds), the mount and the close button.
     fn header<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let title = if self.editing.is_some() { "Edit configuration" } else { "New configuration" };
-        let mut line = row![text(title).font(SANS_MEDIUM).size(15)].spacing(SPACE_2).align_y(Center);
+        let mut line =
+            row![text(title).font(SANS_MEDIUM).size(15).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End)].spacing(SPACE_2).align_y(Center);
         let stages = ctx.physics.stages();
         if stages.len() > 1 {
             let motors = &ctx.physics.motors().motors;
@@ -98,7 +99,14 @@ impl Picker {
             None => String::new(),
         };
         let close: Element<'a, Message> = icon_button(Mark::Close, "Close").shortcut("Esc").on_press(Message::Cancel).into();
-        let content = row![line, Space::new().width(Fill), text(mount).font(MONO).size(11.5).style(theme::muted), close].spacing(SPACE_2).align_y(Center);
+        let content = row![
+            line,
+            Space::new().width(Fill),
+            text(mount).font(MONO).size(11.5).style(theme::muted).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
+            close,
+        ]
+        .spacing(SPACE_2)
+        .align_y(Center);
         container(content).padding([0.0, SPACE_3]).height(BAR_H).center_y(BAR_H).boxed()
     }
 
@@ -106,7 +114,12 @@ impl Picker {
     fn footer<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let load: Element<'a, Message> =
             action("Load .eng / .rse…", Weight::Ghost).tooltip("Add motor files of your own to the list").on_press(Message::LoadFiles).into();
-        let hint = text("↑ ↓ move   Enter use   P pin   Esc close").font(MONO).size(TEXT_LABEL).style(theme::faint);
+        let hint = text("↑ ↓ move   Enter use   P pin   Esc close")
+            .font(MONO)
+            .size(TEXT_LABEL)
+            .style(theme::faint)
+            .wrapping(text::Wrapping::None)
+            .ellipsis(text::Ellipsis::End);
         let placeholder = if self.editing.is_some() { "Named after its motors" } else { "Name (optional)" };
         let name = text_input(placeholder, &self.name).on_input(Message::Name).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input).width(200);
         let blocked = self.blocked(ctx);

@@ -302,7 +302,7 @@ fn the_ground_tests_window_logs_a_shot_on_its_charge_and_undoes_it() {
     assert!(!fx.app.ground_tests().is_open());
     let id = add_charge(&mut fx);
     let setup = fx.rocket().charge_setup(id).unwrap().clone();
-    assert_eq!(ground_tests::summary(&setup, fx.app.ctx().units), "Ground tests: none logged");
+    assert_eq!(ground_tests::summary(&setup, fx.app.ctx().units), "none logged");
     // The inspector's Open… and the menu's entry send the same message.
     let _ = fx.app.update(AppMessage::GroundTests(Window::Show));
     assert!(fx.app.ground_tests().is_open());
@@ -313,7 +313,7 @@ fn the_ground_tests_window_logs_a_shot_on_its_charge_and_undoes_it() {
     assert_eq!(tests.len(), 1);
     assert!((tests[0].charge - step).abs() < 1e-12 && tests[0].passed);
     let line = ground_tests::summary(fx.rocket().charge_setup(id).unwrap(), fx.app.ctx().units);
-    assert!(line.starts_with("Ground tests: 1 · last pass "), "{line}");
+    assert!(line.starts_with("1 · last pass "), "{line}");
     // Other edits stay out while it is open; Undo works and Escape closes it.
     let _ = fx.app.update(AppMessage::Mode(crate::app::Mode::Simulate));
     assert_eq!(fx.app.ctx().mode, crate::app::Mode::Build, "the window takes the screen");

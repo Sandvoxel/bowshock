@@ -135,15 +135,15 @@ impl State {
     }
 }
 
-/// The one-line summary of a charge's log: `Ground tests: 2 · last pass 2.6 g`, or that none is logged yet.
+/// The one-line summary of a charge's log: `2 · last pass 2.6 g`, or that none is logged yet.
 pub fn summary(setup: &ChargeSetup, system: UnitSystem) -> String {
     let shots = setup.tests.len();
     if shots == 0 {
-        return "Ground tests: none logged".to_string();
+        return "none logged".to_string();
     }
     match setup.tests.iter().rev().find(|t| t.passed) {
-        Some(t) => format!("Ground tests: {shots} · last pass {}", ejection::grams(t.charge, system)),
-        None => format!("Ground tests: {shots} · none passed"),
+        Some(t) => format!("{shots} · last pass {}", ejection::grams(t.charge, system)),
+        None => format!("{shots} · none passed"),
     }
 }
 

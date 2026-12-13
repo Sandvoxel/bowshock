@@ -1,7 +1,7 @@
 //! The heads and rows every section of the results panel is made of.
 
 use iced::widget::{container, mouse_area, row, text, Space};
-use iced::{font, mouse, Element, Fill, Widget};
+use iced::{font, mouse, Element, Fill, Length, Widget};
 
 use crate::simulate::Message;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
@@ -32,11 +32,11 @@ pub(super) fn header<'a>(title: Element<'a, Message>, aside: Option<Element<'a, 
 }
 
 pub(super) fn title<'a>(name: impl text::IntoFragment<'a>) -> Element<'a, Message> {
-    text(name).font(SANS_SEMIBOLD).size(scale::UI_TITLE.size).boxed()
+    text(name).font(SANS_SEMIBOLD).size(scale::UI_TITLE.size).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed()
 }
 
 pub(super) fn aside<'a>(s: String) -> Element<'a, Message> {
-    text(s).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()
+    text(s).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed()
 }
 
 /// A result row: `label … [chip] value unit`. With `seek` the whole row moves the plots' crosshair to that time.
@@ -75,10 +75,14 @@ pub(super) fn pointer<'a>(element: Element<'a, Message>, seek: Option<f64>) -> E
 
 /// The apogee as the headline: the big readout.
 pub(super) fn headline<'a>(value: String, unit: &'a str, stale: bool, seek: f64) -> Element<'a, Message> {
-    let big = text(value).font(MONO.weight(font::Weight::Semibold)).size(scale::NUM_READOUT.size).style(if stale { theme::faint } else { theme::ink });
+    let big = text(value)
+        .font(MONO.weight(font::Weight::Semibold))
+        .size(scale::NUM_READOUT.size)
+        .style(if stale { theme::faint } else { theme::ink })
+        .wrapping(text::Wrapping::None);
     let cells = row![
         text("Apogee").size(TEXT_BODY).style(theme::muted).width(Fill),
-        container(big).width(VALUE_W).align_right(VALUE_W),
+        container(big).width(Length::Shrink),
         container(text(unit).font(MONO).size(TEXT_LABEL).style(theme::faint)).width(UNIT_W),
     ]
     .spacing(SPACE_2)

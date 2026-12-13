@@ -2,7 +2,7 @@
 
 use bowshock_model::{ClusterLayout, DeployEvent, Dim, EventKind, InternalKind, InternalPart, MotorMount, MotorSlot, PartId};
 use bowshock_motors::Motor;
-use iced::widget::{container, row, text, Space};
+use iced::widget::{container, row, text};
 use iced::{Element, Fill, Widget};
 
 use crate::build::inspector::drill::{Limit, Tool};
@@ -266,21 +266,19 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Opt
     if ctx.effective_checks().on(Id::EjectionDelay) {
         cells.push(chip(severity, label).into());
     }
-    cells.push(Space::new().width(Fill).boxed());
-    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    let mut rows: Vec<Element<'a, Message>> = vec![labeled("Optimum", row(cells).spacing(SPACE_2).align_y(iced::Center).boxed())];
     if let Some(tool) = tool {
         let (action, warning) = suggestion(set, optimum, tool);
-        cells.extend(action);
-        rows.push(labeled("Optimum", row(cells).spacing(SPACE_2).align_y(iced::Center).boxed()));
-        rows.extend(warning);
-    } else {
-        if tip.plugged_only {
-            cells.push(text("None listed: plugged only").size(TEXT_LABEL).style(theme::muted).boxed());
-        } else if let Some(nearest) = tip.nearest.filter(|n| (n - set).abs() > 1e-9) {
-            let use_it = link_button(format!("Use {}", seconds(nearest)), Message::UseDelay(nearest));
-            cells.push(bowshock_ui::widgets::tip::hover::<Message>(use_it, format!("The nearest delay this motor lists: {}", seconds(nearest))));
+        if let Some(action) = action {
+            rows.push(labeled("", action));
         }
-        rows.push(labeled("Optimum", row(cells).spacing(SPACE_2).align_y(iced::Center).boxed()));
+        rows.extend(warning);
+    } else if tip.plugged_only {
+        rows.push(labeled("", text("None listed: plugged only").size(TEXT_LABEL).style(theme::muted).boxed()));
+    } else if let Some(nearest) = tip.nearest.filter(|n| (n - set).abs() > 1e-9) {
+        let use_it = link_button(format!("Use {}", seconds(nearest)), Message::UseDelay(nearest));
+        let link = bowshock_ui::widgets::tip::hover::<Message>(use_it, format!("The nearest delay this motor lists: {}", seconds(nearest)));
+        rows.push(labeled("", link));
     }
     rows
 }
