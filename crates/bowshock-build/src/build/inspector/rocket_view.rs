@@ -19,6 +19,7 @@ use bowshock_ui::widgets::accordion::Section;
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::field::labeled;
+use bowshock_ui::widgets::glyph::Tone;
 use bowshock_ui::widgets::tip;
 use bowshock_ui::widgets::unit_input::unit_input;
 
@@ -184,6 +185,23 @@ fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Me
     (summary, rows)
 }
 
+/// Rocket-level recovery summary and ground-tests entry point when the rocket has ejection charges.
+fn recovery_rows<'a>(rocket: &Rocket) -> (String, Tone, Vec<Element<'a, Message>>) {
+    let charges = rocket.charge_parts();
+    let total = charges.len();
+    let tested = charges.iter().filter(|&&id| rocket.charge_setup(id).is_some_and(|s| s.tests.iter().any(|t| t.passed))).count();
+    let all_tested = tested == total;
+    let summary = format!("{tested}/{total} tested");
+    let tone = if all_tested { Tone::Ok } else { Tone::Warn };
+    let status = chip(if all_tested { Severity::Ok } else { Severity::Warn }, summary.clone());
+    let open = button("Ground tests\u{2026}", Weight::Secondary)
+        .small()
+        .tooltip("Open the ground-test plan and log for all charges")
+        .on_press(Message::OpenGroundTests);
+    let rows = vec![text_row("Ejection charges", total.to_string()), labeled("Ground tests", status.into()), open.into()];
+    (summary, tone, rows)
+}
+
 /// The header title and the sections of the Rocket inspector.
 pub fn view<'a>(ctx: &'a Ctx, state: &'a State) -> (String, Vec<Element<'a, Message>>) {
     let rocket = ctx.doc.rocket();
@@ -235,8 +253,12 @@ pub fn view<'a>(ctx: &'a Ctx, state: &'a State) -> (String, Vec<Element<'a, Mess
     let mut sections = vec![
         Section::new("rocket", "Rocket", identity_summary, move || identity),
         Section::new("limits", "Stability limits", limits_summary, move || limit_rows),
-        Section::new("health", "Health", health_summary, move || health),
     ];
+    if !rocket.charge_parts().is_empty() {
+        let (summary, tone, rows) = recovery_rows(rocket);
+        sections.push(Section::new("recovery", "Recovery", summary, move || rows).tone(tone));
+    }
+    sections.push(Section::new("health", "Health", health_summary, move || health));
     if ctx.assembly_doc.is_some() {
         let rows = publisher_rows(rocket, state);
         let summary = rocket.info.vendor.as_ref().map(|v| v.manufacturer.clone()).unwrap_or_default();

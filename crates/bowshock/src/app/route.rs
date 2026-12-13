@@ -359,6 +359,7 @@ impl App {
                 if let Some(label) = ctx.doc.undo() {
                     self.viewport.shift_axis(-shift);
                     ctx.notify(format!("Undid {}", label.to_lowercase()));
+                    self.ground_tests.sync(ctx.doc.rocket());
                 }
             }
             Message::Redo => {
@@ -366,6 +367,7 @@ impl App {
                 if let Some(label) = ctx.doc.redo() {
                     self.viewport.shift_axis(shift);
                     ctx.notify(format!("Redid {}", label.to_lowercase()));
+                    self.ground_tests.sync(ctx.doc.rocket());
                 }
             }
             Message::New => {
@@ -522,8 +524,11 @@ impl App {
                 return task;
             }
             Message::GroundTests(m) => {
-                // The window takes the screen: a part in hand goes back first.
                 if matches!(m, ground_tests::Message::Show) {
+                    if ctx.doc.rocket().charge_parts().is_empty() {
+                        return Task::none();
+                    }
+                    // The window takes the screen: a part in hand goes back first.
                     drag::cancel(&mut BuildCtx::new(ctx, carry));
                 }
                 return self.ground_tests.update(m, ctx).map(lift(Message::GroundTests));

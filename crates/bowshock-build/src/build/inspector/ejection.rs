@@ -369,7 +369,6 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
     rows.extend(vent_inline(p, e.compartment.part, e.joint.between.1, e.fit, e.leak_area));
     rows.extend(flight_rows(p, &e));
     rows.push(muted(rules.packing.note()));
-    rows.push(test_line(p, setup));
     rows
 }
 
@@ -488,16 +487,6 @@ pub fn pins_needed(e: &bowshock_model::Ejection, check: &bowshock_model::PinChec
         check.recommended_upper
     );
     (severity, label, note)
-}
-
-/// The one muted line the inspector keeps of the ground tests (the plan and the log are in the Ground tests window): how many
-/// shots are logged and the last that passed, with the button that opens it.
-fn test_line<'a>(p: &Params<'a>, setup: &ChargeSetup) -> Element<'a, Message> {
-    let open = button("Open…", Weight::Ghost).small().tooltip("The ground-test plan and log of every charge").on_press(Message::OpenGroundTests);
-    row![text(super::ground_tests::summary(setup, p.form.ctx.units)).size(TEXT_LABEL).style(theme::muted).width(Fill), Element::from(open)]
-        .spacing(SPACE_2)
-        .align_y(iced::Center)
-        .boxed()
 }
 
 /// Applies `change` to the setup of charge `id` in the document, as one undo step (a scrub, `live`, and the text typed into a

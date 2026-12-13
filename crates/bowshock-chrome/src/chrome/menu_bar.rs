@@ -155,10 +155,11 @@ fn edit_rows(ctx: &Ctx) -> Vec<Row> {
 }
 
 fn view_rows(ctx: &Ctx) -> Vec<Row> {
+    let has_charges = !ctx.doc.rocket().charge_parts().is_empty();
     vec![
         choice(true, ctx.compare_configs, "Compare configurations in lanes", "", Message::ToggleCompare),
         Row::Separator,
-        item("Ground tests…", format!("{SHIFT}{MOD}T"), Message::Request(Request::GroundTestsShow)),
+        item_if(has_charges, "Ground tests…", format!("{SHIFT}{MOD}T"), Message::Request(Request::GroundTestsShow)),
     ]
 }
 
@@ -379,6 +380,20 @@ mod tests {
         assert!(checked(&r).is_empty());
         ctx.compare_configs = true;
         assert_eq!(checked(&rows(TopMenu::View, &ctx)), ["Compare configurations in lanes"]);
+    }
+
+    /// Ground tests in the View menu is disabled when the rocket has no charges and enabled once one is added.
+    #[test]
+    fn ground_tests_menu_item_requires_charges() {
+        let mut ctx = Ctx::new();
+        let r = rows(TopMenu::View, &ctx);
+        assert!(message(&r, "Ground tests…").is_none(), "disabled without ejection charges");
+        ctx.doc.edit("Add charge", |rk| {
+            let tube = rk.insert(0, bowshock_model::PartKind::BodyTube { length: 0.4, diameter: 0.05 }).unwrap();
+            rk.attach_internal(tube, 0.0, bowshock_model::InternalKind::EjectionCharge { setup: Default::default() }).unwrap()
+        });
+        let r = rows(TopMenu::View, &ctx);
+        assert!(matches!(message(&r, "Ground tests…"), Some(Message::Request(Request::GroundTestsShow))));
     }
 
     /// The Help menu holds About Bowshock and Found an issue.

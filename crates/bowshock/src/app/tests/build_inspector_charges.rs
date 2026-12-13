@@ -297,13 +297,15 @@ fn the_ground_tests_window_logs_a_shot_on_its_charge_and_undoes_it() {
     use bowshock_build::build::inspector::ejection::ChargeEdit;
     use bowshock_build::build::inspector::ground_tests::{self, Message as Window};
     let mut fx = Fx::new();
+    // Without charges, opening Ground tests is ignored.
+    let _ = fx.app.update(AppMessage::GroundTests(Window::Show));
+    assert!(!fx.app.ground_tests().is_open());
     let id = add_charge(&mut fx);
     let setup = fx.rocket().charge_setup(id).unwrap().clone();
     assert_eq!(ground_tests::summary(&setup, fx.app.ctx().units), "Ground tests: none logged");
     // The inspector's Open… and the menu's entry send the same message.
     let _ = fx.app.update(AppMessage::GroundTests(Window::Show));
     assert!(fx.app.ground_tests().is_open());
-    // A step of the ladder logs a shot at its charge, on this charge only.
     let step = fx.rocket().charge(id).unwrap().ladder()[0];
     let _ = fx.app.update(AppMessage::GroundTests(Window::Edit(id, ChargeEdit::AddTestAt(step), false)));
     let _ = fx.app.update(AppMessage::GroundTests(Window::Edit(id, ChargeEdit::TestPassed(0, true), false)));
@@ -319,7 +321,9 @@ fn the_ground_tests_window_logs_a_shot_on_its_charge_and_undoes_it() {
     assert!(!fx.rocket().charge_setup(id).unwrap().tests[0].passed);
     fx.undo();
     assert!(fx.rocket().charge_setup(id).unwrap().tests.is_empty());
-    let _ = fx.app.update(AppMessage::Cancel);
+    // Undoing away the last charge while open auto-closes the window.
+    fx.undo();
+    assert!(fx.rocket().charge_parts().is_empty());
     assert!(!fx.app.ground_tests().is_open());
 }
 

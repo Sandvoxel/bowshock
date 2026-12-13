@@ -112,6 +112,13 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         let body = rows("disc", &|| super::disc::rows(p, disc));
         sections.insert(1, Section::new("disc", "Disc", super::disc::summary(p.rocket, disc.id), move || body));
     }
+    // An ejection charge's ground-test plan and log.
+    if let Some(setup) = p.rocket.charge_setup(p.id) {
+        let summary = super::ground_tests::summary(setup, units);
+        let tone = if setup.tests.iter().any(|t| t.passed) { Tone::Ok } else { Tone::Warn };
+        let body = rows("ground_tests", &|| super::ground_tests::part_rows(setup, units));
+        sections.insert(1, Section::new("ground_tests", "Ground tests", summary, move || body).tone(tone));
+    }
     if let Some(summary) = material_summary(p) {
         let body = rows("material", &|| material_rows(p).unwrap_or_default());
         sections.push(Section::new("material", "Material & finish", summary, move || body));

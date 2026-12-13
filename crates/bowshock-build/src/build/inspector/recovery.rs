@@ -11,6 +11,7 @@ use super::Message;
 use crate::build::recovery as words;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::SPACE_2;
+use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::field::labeled;
 
 fn head<'a>(title: &'static str) -> Element<'a, Message> {
@@ -63,7 +64,17 @@ pub fn device_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> 
         ];
         let aft = open.joint.between.1;
         rows.push(labeled("Tether", choose(tie_options, &tie, move |t| Message::JointTether(aft, t))));
-        rows.extend(super::ejection::hint(p, id, aft));
+        if rocket.charges_at(aft).is_empty() {
+            rows.extend(super::ejection::hint(p, id, aft));
+        } else {
+            rows.push(
+                button("Ground tests\u{2026}", Weight::Ghost)
+                    .small()
+                    .tooltip("Open the ground-test plan and log for all charges")
+                    .on_press(Message::OpenGroundTests)
+                    .into(),
+            );
+        }
     }
     rows
 }
