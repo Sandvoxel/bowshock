@@ -1,0 +1,11 @@
+viewport 1120x640
+click "Simulate"
+click "Run"
+click "Map"
+expect "○ Apogee"
+click "Table"
+click "Show summary"
+expect "Show flights"
+click "Show flights"
+expect "Show summary"
+screenshot compact-table.png

@@ -215,6 +215,8 @@ pub enum Message {
     View(CentreView),
     /// Show or collapse the flights sidebar.
     FlightsOpen(bool),
+    /// At compact widths, choose flights (`true`) or summary (`false`).
+    CompactFlights(bool),
     /// Open (`true`) or close the Conditions drawer.
     ConditionsOpen(bool),
     /// Show (`true`) or collapse the summary panel on the right.

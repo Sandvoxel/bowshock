@@ -55,18 +55,23 @@ impl State {
     /// The screen: flights and conditions | the view switcher and the big view | the summary. The key numbers strip over the
     /// centre shows only while the summary is hidden: with it open, the summary is where each number is.
     pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+        iced::widget::responsive(move |size| self.panes(ctx, size.width < 1200.0)).width(Fill).height(Fill).boxed()
+    }
+
+    fn panes<'a>(&'a self, ctx: &'a Ctx, compact: bool) -> Element<'a, Message> {
+        let summary_open = self.summary_open && !(compact && self.flights_open);
         let left: Element<'a, Message> = if self.flights_open {
             container(left::view(self, ctx)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel).boxed()
         } else {
-            let show: Element<'a, Message> =
-                icon_button(Mark::ChevronRight, "Show flights and conditions").on_press(Message::FlightsOpen(true)).width(24).into();
+            let open = if compact { Message::CompactFlights(true) } else { Message::FlightsOpen(true) };
+            let show: Element<'a, Message> = icon_button(Mark::ChevronRight, "Show flights and conditions").on_press(open).width(24).into();
             container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed()
         };
         let mut over: Vec<Element<'a, Message>> = Vec::new();
-        if !self.summary_open {
+        if !summary_open {
             over.push(results::key_strip(self, ctx));
         }
-        over.push(self.switcher(ctx));
+        over.push(self.switcher(ctx, summary_open, compact));
         if self.shown.compare {
             let status = self.comparison_status(ctx);
             let label = self.reference_flight().map_or_else(|| format!("{status} · No reference yet"), |f| format!("{status} · Reference: {}", f.name));
@@ -78,10 +83,11 @@ impl State {
         }
         over.push(self.centre_view(ctx));
         let centre = container(column(over).height(Fill)).width(Fill).height(Fill).style(bowshock_ui::widgets::plot::surface);
-        let right: Element<'a, Message> = if self.summary_open {
+        let right: Element<'a, Message> = if summary_open {
             container(results::view(self, ctx)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed()
         } else {
-            let show: Element<'a, Message> = icon_button(Mark::ChevronLeft, "Show summary").on_press(Message::SummaryOpen(true)).width(24).into();
+            let open = if compact { Message::CompactFlights(false) } else { Message::SummaryOpen(true) };
+            let show: Element<'a, Message> = icon_button(Mark::ChevronLeft, "Show summary").on_press(open).width(24).into();
             container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed()
         };
         let screen = row![left, centre, right].height(Fill);
@@ -89,13 +95,17 @@ impl State {
     }
 
     /// `Plots | Map | 3D | Table`: which view fills the centre, and at the right whether what it shows is out of date.
-    fn switcher<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+    fn switcher<'a>(&'a self, ctx: &'a Ctx, summary_open: bool, compact: bool) -> Element<'a, Message> {
         let options = [(CentreView::Plots, "Plots"), (CentreView::Map, "Map"), (CentreView::ThreeD, "3D"), (CentreView::Table, "Table")];
         let views = segmented_dense(&options, self.view, Message::View, Dense { height: 24.0, pad: 6.0, size: 12.0 }, false);
         let mut items: Vec<Element<'a, Message>> = vec![views, Space::new().width(Fill).boxed()];
         // With the summary open its head says it (and the row of the flight); the note is for the centre alone.
-        if !self.summary_open && !self.shown.compare {
+        if !summary_open && !self.shown.compare {
             items.extend(self.stale_note(ctx));
+        }
+        if compact {
+            let label = if summary_open { "Show flights" } else { "Show summary" };
+            items.push(push(label, Weight::Secondary).small().on_press(Message::CompactFlights(summary_open)).into());
         }
         container(row(items).align_y(iced::Center)).padding([SPACE_2, SPACE_3]).boxed()
     }

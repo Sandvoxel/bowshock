@@ -284,6 +284,10 @@ impl State {
                 self.sync_replay(ctx);
             }
             Message::FlightsOpen(open) => self.flights_open = open,
+            Message::CompactFlights(flights) => {
+                self.flights_open = flights;
+                self.summary_open = !flights;
+            }
             Message::ConditionsOpen(open) => self.conditions_open = open,
             Message::SummaryOpen(open) => self.summary_open = open,
             Message::Section(m) => self.results.update(m),

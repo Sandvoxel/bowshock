@@ -103,6 +103,9 @@ fn key(state: &State) -> Element<'_, Message> {
         let unit = bowshock_ui::units::Quantity::Velocity.unit_for(*units);
         items.push(label(format!("Wind arrow points downwind · {:.1} {}", unit.from_si(wind.speed), unit.symbol)));
     }
+    if tracks.iter().any(|t| t.apogee.is_some_and(|i| i < t.points.len())) {
+        items.push(label("○ Apogee".to_owned()));
+    }
     if tracks.iter().any(|t| t.dropped.is_none() && t.landing().is_some()) {
         items.push(label("■ Landing".to_owned()));
     }

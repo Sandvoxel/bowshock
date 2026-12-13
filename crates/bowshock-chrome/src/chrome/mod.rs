@@ -501,8 +501,8 @@ fn issues_list<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
         notes = notes.push(container(line).width(Fill).padding([SPACE_1 + 2.0, SPACE_3]).boxed());
     }
     let notes = iced::widget::scrollable(notes).direction(theme::thin_scrollbar()).style(theme::scroll);
-    let panel = container(mouse_area(column![header, notes]).on_press(Message::Nothing)).height(360).width(ISSUES_W).style(theme::overlay);
-    floating(panel.boxed(), Anchor::BottomRight)
+    let panel = container(mouse_area(column![header, notes]).on_press(Message::Nothing)).width(ISSUES_W).style(theme::overlay);
+    floating(container(panel).height(360).align_bottom(360).boxed(), Anchor::BottomRight)
 }
 
 /// The "Load .eng / .rse…" dialog (multi-select); the answer arrives as [`Message::MotorFiles`].
