@@ -21,7 +21,7 @@ use super::labels::{body_labels, hud};
 use super::overlay::Overlay;
 use super::rigged::{instances, rope_and_cloth, spread, spread_pose, Drawn, Rigged};
 use super::space::from_view;
-use super::{follow_target, followed, Replay, ReplayMsg, ShownFlight};
+use super::{followed, Replay, ReplayMsg, ShownFlight};
 use crate::simulate::rig;
 
 /// How strongly a compared flight's rocket is tinted with its series colour.
@@ -41,6 +41,7 @@ impl Replay {
         flights: &[ShownFlight<'a>],
         reference: usize,
         ground: Option<Arc<GroundImagery>>,
+        neutral: bool,
         note: Option<String>,
         ctx: &'a Ctx,
     ) -> Element<'a, ReplayMsg> {
@@ -48,7 +49,7 @@ impl Replay {
         let followed = followed(flights, reference);
         let reference = reference.min(flights.len().saturating_sub(1));
         let end = self.end(flights).unwrap_or(0.0);
-        let target = followed.and_then(|r| follow_target(r, self.body, self.t));
+        let target = followed.and_then(|r| self.followed_branch(r));
         let size = self.view_size();
         let (base, camera, scale) = self.cameras(flights, reference);
 
@@ -96,7 +97,7 @@ impl Replay {
             explode: 0.0,
             cut: Cut::default(),
             fade_from: None,
-            environment: Some(Environment { ground: 0.0, origin }),
+            environment: (!neutral).then_some(Environment { ground: 0.0, origin }),
             imagery: ground,
             terrain: self.rig.ground.0.clone(),
             dynamic: rope_and_cloth(&rigs, &fabric, &local, origin, size, tokens).map(Arc::new),

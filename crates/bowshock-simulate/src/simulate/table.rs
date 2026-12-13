@@ -1,12 +1,13 @@
 //! The Simulate Table view: one flight's phases (each row moves the crosshair), or several flights' key numbers
 //! with differences from the reference, then the reference's phases.
 
-use iced::widget::{column, container, mouse_area, row, scrollable, text, Space};
+use iced::widget::scrollable::{Direction, Scrollbar};
+use iced::widget::{column, container, mouse_area, responsive, row, scrollable, text, Space};
 use iced::{mouse, Element, Fill, Length, Theme, Widget};
 
-use super::flight::{Flight, Run};
+use super::flight::Run;
 use super::phases::{breakdown, BodyBreakdown};
-use super::{Message, State};
+use super::{Message, ResultStatus, State};
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
@@ -25,21 +26,39 @@ const METRIC_W: f32 = 150.0;
 
 /// The whole view.
 pub fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
-    let parts = if state.shown.compare { compare(state, ctx) } else { single(state, ctx) };
-    let body = container(column(parts).spacing(SPACE_3)).padding([SPACE_2, SPACE_3]).width(Fill);
-    scrollable(body).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill).boxed()
+    responsive(move |size| {
+        let parts = if state.shown.compare { compare(state, ctx) } else { single(state, ctx) };
+        let phase_width = 5.0 * NUM_W + 2.0 * PAIR_W + 7.0 * SPACE_2 + 100.0;
+        let compare_width = if state.shown.compare { METRIC_W + 110.0 * state.ticked() as f32 } else { 0.0 };
+        let columns = if state.reference_flight().is_some() { phase_width.max(compare_width) } else { compare_width };
+        let width = size.width.max(columns + 2.0 * SPACE_3 + 6.0);
+        let body = container(column(parts).spacing(SPACE_3)).padding([SPACE_2, SPACE_3]).width(width);
+        let bar = || Scrollbar::new().width(4).scroller_width(4).margin(1);
+        scrollable(body).direction(Direction::Both { vertical: bar(), horizontal: bar() }).style(theme::scroll).width(Fill).height(Fill).boxed()
+    })
+    .boxed()
 }
 
 /// The selected flight's phases.
 fn single<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     let flight = state.selected_flight();
     let Some(run) = &flight.run else { return Vec::new() };
-    phase_tables(run, ctx.units, flight.is_stale(state.stamp(ctx, &flight.spec)))
+    phase_tables(run, ctx.units, state.result_status(ctx, flight) != ResultStatus::Ready)
 }
 
 /// A table per body of `run`.
 fn phase_tables<'a>(run: &Run, sys: UnitSystem, stale: bool) -> Vec<Element<'a, Message>> {
-    breakdown(&run.result).iter().enumerate().map(|(i, body)| body_table(i + 1, body, sys, stale)).collect()
+    breakdown(&run.result)
+        .iter()
+        .enumerate()
+        .map(|(i, body)| {
+            let branch = i.checked_sub(1).map(|index| {
+                let b = &run.result.branches[index];
+                (index, b.trajectory.samples.first().map_or(b.start, |s| s.t))
+            });
+            body_table(i + 1, body, branch, sys, stale)
+        })
+        .collect()
 }
 
 /// A text cell `width` wide, right-aligned numbers in mono.
@@ -67,7 +86,7 @@ fn title<'a>(label: String, width: Length) -> Element<'a, Message> {
 }
 
 /// One body's phases: a head, the column titles, a row per phase and the total.
-fn body_table<'a>(index: usize, body: &BodyBreakdown, sys: UnitSystem, stale: bool) -> Element<'a, Message> {
+fn body_table<'a>(index: usize, body: &BodyBreakdown, branch: Option<(usize, f64)>, sys: UnitSystem, stale: bool) -> Element<'a, Message> {
     let speed = Quantity::Velocity.unit_for(sys);
     let length = Quantity::Altitude.unit_for(sys);
     let (vd, ld) = (speed.decimals.min(1), length.decimals.min(1));
@@ -105,7 +124,11 @@ fn body_table<'a>(index: usize, body: &BodyBreakdown, sys: UnitSystem, stale: bo
         .spacing(SPACE_2)
         .align_y(iced::Center)
         .height(ROW_H);
-        rows.push(mouse_area(cells).on_press(Message::Seek(r.from)).interaction(mouse::Interaction::Pointer).boxed());
+        let seek = match branch.filter(|&(_, start)| r.from >= start) {
+            Some((branch, _)) => Message::SeekBranch(r.from, branch),
+            None => Message::Seek(r.from),
+        };
+        rows.push(mouse_area(cells).on_press(seek).interaction(mouse::Interaction::Pointer).boxed());
     }
     rows.push(rule());
     // The phases end to end: how long the body flew and where it lands from the pad.
@@ -194,16 +217,24 @@ fn compare_cell(metric_value: f64, reference: Option<f64>, decimals: usize, bear
 /// The comparison: a row per key number, a column per flight on show (headed in its colour), then the reference's phases.
 fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
-    let flights: Vec<&Flight> = state.shown.ids.iter().filter_map(|id| state.flight(*id)).collect();
-    let Some(reference) = flights.get(state.shown.reference).copied() else { return Vec::new() };
-    let ref_run = reference.run.as_ref();
+    let flights: Vec<_> = state.comparison_flights().into_iter().map(|f| (f, state.result_status(ctx, f))).collect();
+    let reference = state.reference_flight();
+    let reference_id = reference.map(|f| f.id);
+    let ref_run = reference.and_then(|f| f.run.as_ref());
 
     let mut head: Vec<Element<'a, Message>> = vec![Space::new().width(METRIC_W).boxed()];
-    for f in &flights {
+    for (f, status) in &flights {
         let slot = f.slot.unwrap_or(1);
         let color = move |theme: &Theme| text::Style { color: Some(SeriesColor::Series(slot).resolve(theme::tokens(theme))), ..text::Style::default() };
-        let name = if f.id == reference.id { format!("{} (ref)", f.name) } else { f.name.clone() };
-        head.push(container(text(name).size(TEXT_BODY).style(color).wrapping(text::Wrapping::None)).width(Fill).align_right(Fill).boxed());
+        let name = if Some(f.id) == reference_id { format!("{} (ref)", f.name) } else { f.name.clone() };
+        let status = status.label(f.run.is_some());
+        let status = text(status).size(TEXT_LABEL).style(theme::faint).boxed();
+        let status = match &f.error {
+            Some(error) => bowshock_ui::widgets::tip::hover(status, error.as_str()),
+            None => status,
+        };
+        let name = text(name).size(TEXT_BODY).style(color).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End);
+        head.push(column![name, status].width(Fill).align_x(iced::Right).boxed());
     }
     let mut rows: Vec<Element<'a, Message>> = vec![section_head(1, "Compare"), row(head).spacing(SPACE_2).boxed(), rule()];
     for m in &METRICS {
@@ -213,11 +244,11 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         let label = if symbol.is_empty() { m.name.to_string() } else { format!("{} {symbol}", m.name) };
         let mut cells: Vec<Element<'a, Message>> = vec![text(label).size(TEXT_BODY).style(theme::muted).width(METRIC_W).wrapping(text::Wrapping::None).boxed()];
         let reference_value = ref_run.and_then(m.value).map(shown);
-        for f in &flights {
-            let stale = f.is_stale(state.stamp(ctx, &f.spec));
+        for (f, status) in &flights {
+            let stale = *status != ResultStatus::Ready;
             let value = f.run.as_ref().and_then(m.value).map(shown);
             let cell = match value {
-                Some(v) if f.id == reference.id => compare_cell(v, None, m.decimals, m.bearing),
+                Some(v) if Some(f.id) == reference_id => compare_cell(v, None, m.decimals, m.bearing),
                 Some(v) => compare_cell(v, reference_value, m.decimals, m.bearing),
                 None => "—".to_string(),
             };
@@ -228,9 +259,9 @@ fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
         rows.push(row(cells).spacing(SPACE_2).align_y(iced::Center).height(ROW_H).boxed());
     }
     let mut parts = vec![column(rows).spacing(SPACE_1).boxed()];
-    if let Some(run) = ref_run {
+    if let (Some(reference), Some(run)) = (reference, ref_run) {
         parts.push(text(format!("Reference: {}", reference.name)).size(TEXT_BODY).style(theme::muted).boxed());
-        parts.extend(phase_tables(run, sys, reference.is_stale(state.stamp(ctx, &reference.spec))));
+        parts.extend(phase_tables(run, sys, state.result_status(ctx, reference) != ResultStatus::Ready));
     }
     parts
 }

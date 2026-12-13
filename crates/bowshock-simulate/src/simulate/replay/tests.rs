@@ -141,6 +141,15 @@ fn two_stage() -> FlightResult {
 }
 
 #[test]
+fn replay_can_seek_to_a_separated_body_after_the_main_body_lands() {
+    let result = Arc::new(two_stage());
+    let flights = [ShownFlight { name: "Two-stage", color: SeriesColor::Series(1), result: &result }];
+    let mut replay = Replay::new();
+    assert_eq!(replay.update(ReplayMsg::Seek(68.0), &flights, 0), Some(68.0));
+    assert_eq!(replay.update(ReplayMsg::Seek(f64::MAX), &flights, 0), Some(70.0));
+}
+
+#[test]
 fn event_labels_name_the_stages_and_each_separated_body() {
     let labels = event_labels(&two_stage());
     let named: Vec<(Option<usize>, f64, &str)> = labels.iter().map(|l| (l.branch, l.t, l.name.as_str())).collect();

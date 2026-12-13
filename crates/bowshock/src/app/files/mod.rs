@@ -143,7 +143,7 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
             }
             Err(e) => {
                 diagnostics::log(Level::Error, "files", format!("Could not import {}: {e}", path.display()));
-                ctx.notify(format!("Could not import {}: {e}", path.display()));
+                ctx.file_error = Some(format!("Could not import {}: {e}", path.display()));
             }
         }
         return;
@@ -175,7 +175,7 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
         }
         Err(e) => {
             diagnostics::log(Level::Error, "files", format!("Could not open {}: {e}", path.display()));
-            ctx.notify(format!("Could not open {}: {e}", path.display()));
+            ctx.file_error = Some(format!("Could not open {}: {e}", path.display()));
         }
     }
 }
@@ -198,7 +198,7 @@ pub(super) fn restore(ctx: &mut BuildCtx<'_>, path: &Path) {
         }
         Err(e) => {
             diagnostics::log(Level::Error, "recovery", format!("Could not recover {}: {e}", path.display()));
-            ctx.notify(format!("Could not recover {}: {e}", path.display()));
+            ctx.file_error = Some(format!("Could not recover {}: {e}", path.display()));
         }
     }
 }
@@ -315,7 +315,7 @@ fn open_assembly(ctx: &mut BuildCtx<'_>, path: &Path) {
             ctx.mode = Mode::Build;
             ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version: def.version, path });
         }
-        Err(e) => ctx.notify(format!("Could not open {}: {e}", path.display())),
+        Err(e) => ctx.file_error = Some(format!("Could not open {}: {e}", path.display())),
     }
 }
 
@@ -332,7 +332,7 @@ pub(super) fn save_assembly(ctx: &mut Ctx) {
     let def = match bowshock_model::AssemblyDef::from_rocket(open.identity.clone(), version, &name, ctx.doc.rocket()) {
         Ok(def) => def,
         Err(e) => {
-            ctx.notify(format!("Not saved: {e}"));
+            ctx.file_error = Some(format!("Not saved: {e}"));
             return;
         }
     };
@@ -347,9 +347,10 @@ pub(super) fn save_assembly(ctx: &mut Ctx) {
             ctx.library.refresh();
             ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version, path });
             ctx.doc.mark_saved();
+            ctx.file_error = None;
             ctx.notify(format!("Saved {name} · version {version}"));
         }
-        Err(e) => ctx.notify(format!("Could not save {name}: {e}")),
+        Err(e) => ctx.file_error = Some(format!("Could not save {name}: {e}")),
     }
 }
 
@@ -363,7 +364,7 @@ pub(super) fn save_assembly_as(ctx: &mut Ctx) {
     let def = match bowshock_model::AssemblyDef::from_rocket(bowshock_model::AssemblyId::random(), 1, &name, ctx.doc.rocket()) {
         Ok(def) => def,
         Err(e) => {
-            ctx.notify(format!("Not saved: {e}"));
+            ctx.file_error = Some(format!("Not saved: {e}"));
             return;
         }
     };
@@ -371,10 +372,11 @@ pub(super) fn save_assembly_as(ctx: &mut Ctx) {
         Ok(path) => {
             ctx.doc.edit("Rename", |r| r.name = name.clone());
             ctx.doc.mark_saved();
+            ctx.file_error = None;
             ctx.assembly_doc = Some(AssemblyDoc { identity: def.identity, version: 1, path });
             ctx.notify(format!("Saved as {name} in your library"));
         }
-        Err(e) => ctx.notify(format!("Could not save {name}: {e}")),
+        Err(e) => ctx.file_error = Some(format!("Could not save {name}: {e}")),
     }
 }
 
@@ -412,6 +414,7 @@ fn write_document(ctx: &mut Ctx, path: Option<&Path>) -> Result<(), DocError> {
         None => ctx.doc.save(&save)?,
     }
     ctx.recovery.save_history(&ctx.doc);
+    ctx.file_error = None;
     Ok(())
 }
 
@@ -432,7 +435,7 @@ pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
         }
         Err(e) => {
             diagnostics::log(Level::Error, "files", format!("Could not save: {e}"));
-            ctx.notify(format!("Could not save: {e}"));
+            ctx.file_error = Some(format!("Could not save: {e}"));
         }
     }
     Task::none()
@@ -448,7 +451,7 @@ pub(super) fn save_to(ctx: &mut Ctx, path: &Path) {
         }
         Err(e) => {
             diagnostics::log(Level::Error, "files", format!("Could not save {}: {e}", path.display()));
-            ctx.notify(format!("Could not save: {e}"));
+            ctx.file_error = Some(format!("Could not save: {e}"));
         }
     }
 }
@@ -516,6 +519,19 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
     let save: iced::Element<'_, Message> = button("Save", Weight::Primary).key("↵").on_press(Message::UnsavedSave).into();
     let buttons = row![discard, Space::new().width(Fill), cancel, save].spacing(SPACE_2).align_y(iced::Center);
     Some(bowshock_ui::widgets::modal::modal(format!("Save changes to {}?", ctx.doc.title()), body.boxed(), buttons.boxed(), 420.0, nothing(), nothing()))
+}
+
+pub(super) fn error_banner(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
+    use bowshock_ui::theme;
+    use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY};
+    use bowshock_ui::widgets::button::{button, Weight};
+    use iced::widget::{container, row, text};
+    use iced::{Fill, Widget};
+
+    let message = ctx.file_error.as_deref()?;
+    let detail = text(message).size(TEXT_BODY).width(Fill).style(theme::colored(|t| t.err));
+    let dismiss: iced::Element<'_, Message> = button("Dismiss", Weight::Secondary).on_press(Message::DismissFileError).into();
+    Some(container(row![detail, dismiss].spacing(SPACE_3).align_y(iced::Center)).padding([SPACE_2, SPACE_3]).width(Fill).style(theme::panel).boxed())
 }
 
 #[cfg(test)]

@@ -1,0 +1,11 @@
+viewport 1280x800
+scale 1
+click tile "Nose cone"
+click tile "Body tube"
+click "Analyze"
+click "Fin flutter"
+move (640, 350)
+move (642, 352)
+screenshot flutter-no-data.png
+click "Table"
+screenshot flutter-no-data-table.png

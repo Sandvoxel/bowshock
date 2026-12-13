@@ -23,7 +23,7 @@ fn opening_an_ork_imports_it_as_an_untitled_document() {
     open(&mut BuildCtx::new(&mut ctx, &mut Drags::default()), &bad);
     std::fs::remove_file(&bad).ok();
     assert_eq!(ctx.doc.rocket().name, "Mini two-stage (imported)");
-    assert!(ctx.notice.as_ref().is_some_and(|n| n.0.starts_with("Could not import")));
+    assert!(ctx.file_error.as_deref().is_some_and(|e| e.starts_with("Could not import")));
 }
 use bowshock_model::{DeployEvent, Deployment, InternalKind, MassRole, MaterialId, NoseShape, PartKind, RadialKind};
 use bowshock_motors::MotorDb;

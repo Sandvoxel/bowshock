@@ -3,7 +3,6 @@
 
 use std::time::Instant;
 
-use bowshock_model::{Dim, PartId};
 use bowshock_sim::from_model::{Balance, Level, Phase};
 use iced::widget::text::Wrapping;
 use iced::widget::{button, container, row, stack, text, tooltip, Space};
@@ -17,7 +16,7 @@ use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::glyph::{self, Mark, Tone};
-use bowshock_ui::widgets::issue_chip::{count_label, issue_chip, Issue};
+use bowshock_ui::widgets::issue_chip::count_label;
 use bowshock_ui::widgets::segmented::segmented;
 use bowshock_ui::widgets::status;
 use bowshock_ui::widgets::tip::Tip;
@@ -129,29 +128,18 @@ fn stability_tip(ctx: &Ctx, b: &Balance) -> Tip {
     tip
 }
 
-/// The error and warning chips with the width each needs, then the neutral chip of an OpenRocket import's notes. Hovering lists
-/// issues; pressing selects the first cause that has a part. A rocket with no parts shows none.
+/// Status chips open the list of issues and import notes.
 pub fn chips<'a>(ctx: &'a Ctx) -> Vec<(f32, Element<'a, Message>)> {
     let width_of = |label: &str| 36.0 + label.chars().count() as f32 * 6.8;
     let mut out: Vec<(f32, Element<'a, Message>)> = Vec::new();
     if !ctx.doc.rocket().parts().is_empty() && ctx.physics.worst() != Level::Ok {
-        let issues: Vec<Issue<(PartId, Option<Dim>)>> = ctx
-            .physics
-            .issues()
-            .map(|w| {
-                let severity = if w.level == Level::Err { Severity::Err } else { Severity::Warn };
-                let issue = Issue::new(severity, w.message.clone());
-                match w.part {
-                    Some(part) => issue.cause((part, w.field)),
-                    None => issue,
-                }
-            })
-            .collect();
-        for severity in [Severity::Err, Severity::Warn] {
-            let count = issues.iter().filter(|i| i.severity == severity).count();
-            if let Some(chip) = issue_chip(severity, &issues, |(part, field)| Message::SelectIssue(Some(part), field)) {
-                let w = width_of(&count_label(severity, count));
-                out.push((w, container(chip).width(w).boxed()));
+        for (level, severity) in [(Level::Err, Severity::Err), (Level::Warn, Severity::Warn)] {
+            let count = ctx.physics.issues().filter(|w| w.level == level).count();
+            if count > 0 {
+                let label = count_label(severity, count);
+                let w = width_of(&label);
+                let button: Element<'_, Message> = chip(severity, label).on_press(Message::ToggleIssues).into();
+                out.push((w, container(button).width(w).boxed()));
             }
         }
     }

@@ -77,6 +77,8 @@ pub struct Run {
     pub spec: Spec,
     /// The document revision it flew.
     pub revision: u64,
+    pub(super) vehicle_revision: u64,
+    pub(super) terrain: Option<Arc<bowshock_sim::terrain::Terrain>>,
     /// Flown over flat ground although its site has a location and terrain is on: the terrain had not arrived yet.
     pub flat_ground: bool,
     /// The trajectory and summary.
@@ -248,6 +250,8 @@ mod tests {
         f.run = Some(Run {
             spec: f.spec.clone(),
             revision: 3,
+            vehicle_revision: 3,
+            terrain: None,
             flat_ground: false,
             result: Arc::new(FlightResult::default()),
             took: Duration::ZERO,

@@ -6,7 +6,7 @@ use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
 use super::picks::{eligible_dims, part_choices, stock_choices, stock_label, DimChoice, FlightChoice, ImpulseFilter, PartChoice};
 use super::results::{pareto_legend, pareto_plot, table};
-use super::{ChartMode, End, GoalKind, Limit, Msg, Run, State};
+use super::{same_value, ChartMode, End, GoalKind, Limit, Msg, State};
 use crate::analyze::optimize::{Goal, ParetoAxis, Stage};
 use crate::analyze::readout::{Row as ReadoutRow, Section, Tag};
 use crate::analyze::Message;
@@ -33,20 +33,6 @@ impl State {
         let units = &ctx.units;
         let head = |s: &'a str| -> Element<'a, Message> { container(ui::label(s)).padding([SPACE_2, 0.0]).boxed() };
         let opt = |m: Msg| Message::Optimize(m);
-
-        let running = self.running();
-        let mut run = push("Run", Weight::Primary);
-        run = match &self.blocked {
-            None => run.on_press(opt(Msg::Run)),
-            Some(why) => run.disabled(why.as_str()),
-        };
-        let cancelling = self.run.as_ref().is_some_and(|r| r.cancelling);
-        let mut cancel = push(if cancelling { "Cancelling…" } else { "Cancel" }, Weight::Secondary);
-        cancel = if running && !cancelling {
-            cancel.on_press(opt(Msg::Cancel))
-        } else {
-            cancel.disabled(if cancelling { "Cancelling…" } else { "No search is running" })
-        };
 
         let goals = select(GoalKind::ALL.to_vec(), Some(self.goal), move |g| Message::Optimize(Msg::Goal(g)));
         let mut goal_rows: Vec<Element<'a, Message>> = vec![goals];
@@ -181,11 +167,8 @@ impl State {
             .label_width(LABEL_W + 14.0)
             .on_commit(|x| Message::Optimize(Msg::Evaluations(x.round().max(0.0) as usize)));
 
-        let (run, cancel): (Element<'a, Message>, Element<'a, Message>) = (run.into(), cancel.into());
         let pad = |e: Element<'a, Message>| -> Element<'a, Message> { container(e).padding([0.0, SPACE_3]).width(Fill).boxed() };
         column![
-            pad(row![run, cancel].spacing(SPACE_2).boxed()),
-            rule(),
             pad(column![head("GOAL"), column(goal_rows).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
             rule(),
             pad(column![head("MOTOR"), column(motor_rows).spacing(SPACE_2)].spacing(SPACE_1).boxed()),
@@ -201,6 +184,31 @@ impl State {
         .boxed()
     }
 
+    /// Pinned Run and Cancel controls below the scrolling setup.
+    pub(in crate::analyze) fn run_footer(&self) -> Element<'_, Message> {
+        let running = self.running();
+        let cancelling = self.run.as_ref().is_some_and(|r| r.cancelling);
+        let label = if running {
+            "Running…"
+        } else if self.run.is_some() {
+            "Run again"
+        } else {
+            "Run"
+        };
+        let run = push(label, Weight::Primary).width(Fill);
+        let run = match self.blocker() {
+            Some(why) => run.disabled(why),
+            None => run.on_press(Message::Optimize(Msg::Run)),
+        };
+        let cancel = push(if cancelling { "Cancelling…" } else { "Cancel" }, Weight::Secondary);
+        let cancel = if running && !cancelling {
+            cancel.on_press(Message::Optimize(Msg::Cancel))
+        } else {
+            cancel.disabled(if cancelling { "Waiting for the search to stop" } else { "No search is running" })
+        };
+        container(row![Element::from(run), Element::from(cancel)].spacing(SPACE_2)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
+    }
+
     /// The centre column: Pareto scatter plot (or score convergence) above the ranked clickable table.
     pub fn centre<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let Some(run) = &self.run else {
@@ -210,16 +218,21 @@ impl State {
         };
         let elapsed = if run.running() { run.started.elapsed().as_secs_f64() } else { run.elapsed };
         let status = match &run.end {
+            None if run.cancelling => format!("CANCELLING… · {} / {} · {elapsed:.0} s", run.rows.len(), run.budget),
             None => {
                 let stage = match run.stage() {
                     Some(Stage::Polish) => "POLISH (NM)",
                     Some(Stage::Sweep) => "SWEEP (LHS)",
-                    _ => "BASELINE",
+                    Some(Stage::Baseline) => "BASELINE",
+                    None => "STARTING",
                 };
                 format!("{stage} · {} / {} · {} feasible · {elapsed:.0} s", run.rows.len(), run.budget, run.feasible_count())
             }
-            Some(End::Done { reason, .. }) => format!("DONE · {reason} · {} / {} feasible · {elapsed:.1} s", run.feasible_count(), run.rows.len()),
-            Some(End::Failed(e)) => format!("STOPPED · {e}"),
+            Some(End::Done { .. }) if run.rows.is_empty() => "DONE · No candidates evaluated".into(),
+            Some(End::Done { .. }) if run.best().is_none() => format!("DONE · No feasible design · {} evaluated · {elapsed:.1} s", run.rows.len()),
+            Some(End::Done { reason }) => format!("DONE · {reason} · {} / {} feasible · {elapsed:.1} s", run.feasible_count(), run.rows.len()),
+            Some(End::Cancelled) => format!("CANCELLED · {} evaluated · {elapsed:.1} s", run.rows.len()),
+            Some(End::Failed(e)) => format!("FAILED · {e}"),
         };
         let mut left: Vec<Element<'a, Message>> =
             vec![text(status).font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::faint).boxed()];
@@ -250,7 +263,10 @@ impl State {
                     .width(Fill)
                     .height(Length::FillPortion(5))
                     .boxed(),
-                None => container(Space::new()).height(Length::FillPortion(5)).boxed(),
+                None => container(text(if run.running() { "Waiting for scores…" } else { "No scores to plot" }).size(TEXT_BODY).style(theme::muted))
+                    .center(Fill)
+                    .height(Length::FillPortion(5))
+                    .boxed(),
             },
             ChartMode::ParetoMass | ChartMode::ParetoDrift => {
                 let title = match axis {
@@ -271,7 +287,7 @@ impl State {
         column(centre_rows).height(Fill).boxed()
     }
 
-    /// The right panel's sections: selected candidate vs current design diff, metrics deltas and constraints.
+    /// The right panel's sections: selected candidate vs the run's starting design, metrics deltas and constraints.
     pub fn readout(&self, ctx: &Ctx) -> Vec<Section> {
         let Some(run) = &self.run else {
             return vec![Section::new("optimize", "Result", "", vec![plain("No search yet", "", "")])];
@@ -281,18 +297,42 @@ impl State {
         let pareto = run.pareto_indices(axis);
         let chosen = run.selected_row();
         let is_best = run.is_best_selected();
-        let baseline = run.baseline().and_then(|b| b.metrics);
+        let baseline_row = run.baseline();
+        let baseline = baseline_row.and_then(|b| b.metrics);
 
-        let mut summary = vec![plain("Evaluations", format!("{} of {}", run.rows.len(), run.budget), "")];
+        let mut summary = vec![
+            plain("Baseline document", run.document_title.clone(), ""),
+            plain("Baseline flight", run.flight_name.clone(), ""),
+            plain("Evaluations", format!("{} of {}", run.rows.len(), run.budget), ""),
+        ];
+        if let Some(why) = self.stale_reason(run, ctx) {
+            let mut stale = plain("Results", why, "");
+            stale.tag = Some(Tag::Chip(Severity::Warn, "Stale".into()));
+            summary.push(stale);
+        }
+        match baseline_row {
+            Some(b) if b.metrics.is_none() => summary.push(plain("Baseline evaluation", "Failed to fly", "")),
+            Some(b) if b.values.iter().zip(&run.base).any(|(&a, &b)| !same_value(a, b)) => {
+                summary.push(plain("Baseline evaluation", "Adjusted to run bounds or stock sizes", ""));
+            }
+            None if !run.running() || !run.rows.is_empty() => summary.push(plain("Baseline evaluation", "Not flown", "")),
+            _ => {}
+        }
         summary.push(plain("Feasible", format!("{} · {} Pareto", run.feasible_count(), pareto.len()), ""));
         summary.push(match &run.end {
+            None if run.cancelling => plain("Stage", "Cancelling…", ""),
             None => plain("Stage", run.stage().map_or("starting", Stage::tag), ""),
-            Some(End::Done { reason, .. }) => plain("Stopped", *reason, ""),
-            Some(End::Failed(e)) => plain("Stopped", e.clone(), ""),
+            Some(End::Done { .. }) if run.rows.is_empty() => plain("Result", "No candidates evaluated", ""),
+            Some(End::Done { .. }) if run.best().is_none() => plain("Result", "No feasible design found", ""),
+            Some(End::Done { reason }) => plain("Stopped", *reason, ""),
+            Some(End::Cancelled) => plain("Result", "Cancelled; results for inspection only", ""),
+            Some(End::Failed(e)) => plain("Failed", e.clone(), ""),
         });
         if let Some(c) = chosen {
             let label = if is_best { "Best design" } else { "Selected" };
-            let (badge, sev) = if !c.feasible {
+            let (badge, sev) = if c.metrics.is_none() || !c.score.is_finite() {
+                ("Flight failed", Severity::Err)
+            } else if !c.feasible {
                 ("infeasible", Severity::Warn)
             } else if pareto.contains(&c.index) {
                 ("Pareto · ok", Severity::Ok)
@@ -311,10 +351,10 @@ impl State {
 
         if let Some(c) = chosen {
             let diff_title = match (run.has_motor(), is_best) {
-                (true, true) => "Best design · current → best",
-                (true, false) => "Selected · current → selected",
-                (false, true) => "Variables · current → best",
-                (false, false) => "Variables · current → selected",
+                (true, true) => "Best design · start → best",
+                (true, false) => "Selected · start → selected",
+                (false, true) => "Variables · start → best",
+                (false, false) => "Variables · start → selected",
             };
             let mut vars = Vec::new();
             if let Some(m) = &c.motor {
@@ -323,10 +363,10 @@ impl State {
                 r.share = Some(format!("{base_motor} →"));
                 vars.push(r);
             }
-            for (i, (name, q)) in run.names.iter().enumerate() {
-                let (sel_val, unit) = ui::readout(c.values[i], *q, units);
-                let (base_val, _) = ui::readout(run.base[i], *q, units);
-                let stock = run.variables.get(i).and_then(|v| stock_label(ctx.doc.rocket(), v.field.part, v.field.dim, c.values[i]));
+            for (i, (((name, q), &base), &value)) in run.names.iter().zip(&run.base).zip(&c.values).enumerate() {
+                let (sel_val, unit) = ui::readout(value, *q, units);
+                let (base_val, _) = ui::readout(base, *q, units);
+                let stock = stock_label(&run.stock_sizes[i], run.variables[i].field.dim, value);
                 let unit = match stock {
                     Some(s) if unit.is_empty() => format!("({s})"),
                     Some(s) => format!("{unit} ({s})"),
@@ -359,7 +399,8 @@ impl State {
                     let (value, unit) = ui::readout(target, tq, units);
                     perf.push(plain("Target", value, unit));
                 }
-                sections.push(Section::new("optimize", "Performance · vs current", "", perf));
+                let title = if baseline.is_some() { "Performance · vs run baseline" } else { "Performance" };
+                sections.push(Section::new("optimize", title, "", perf));
 
                 let mut cons = Vec::new();
                 for l in Limit::ALL {
@@ -387,21 +428,20 @@ impl State {
     }
 
     /// Pinned Apply bar at the bottom of the right panel.
-    pub fn apply_footer<'a>(&'a self) -> Element<'a, Message> {
-        let label = match self.run.as_ref().and_then(Run::selected_row) {
-            Some(c) if self.run.as_ref().is_some_and(Run::is_best_selected) => format!("Apply #1 best (#{})", c.index + 1),
+    pub(in crate::analyze) fn apply_footer<'a>(&'a self, ctx: &Ctx) -> Element<'a, Message> {
+        let label = match self.run.as_ref().and_then(|r| r.selected_row()) {
+            Some(c) if self.run.as_ref().is_some_and(|r| r.is_best_selected()) => format!("Apply best (#{})", c.index + 1),
             Some(c) => format!("Apply design #{}", c.index + 1),
             None => "Apply best".to_string(),
         };
         let mut apply = push(label, Weight::Primary).width(Fill);
-        apply = if self.can_apply() {
-            apply.on_press(Message::Optimize(Msg::Apply))
-        } else {
-            apply.disabled(if self.running() { "Wait for the search to finish" } else { "Run a search first" })
+        apply = match self.applicable(ctx) {
+            Ok(_) => apply.on_press(Message::Optimize(Msg::Apply)),
+            Err(why) => apply.disabled(why),
         };
         let mut items: Vec<Element<'a, Message>> = vec![apply.into()];
-        if self.run.as_ref().is_some_and(|r| !r.is_best_selected()) {
-            items.push(push("Select #1", Weight::Ghost).small().on_press(Message::Optimize(Msg::SelectBest)).into());
+        if self.run.as_ref().is_some_and(|r| r.best().is_some() && !r.is_best_selected()) {
+            items.push(push("Select best", Weight::Ghost).small().on_press(Message::Optimize(Msg::SelectBest)).into());
         }
         container(row(items).spacing(SPACE_2).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
     }

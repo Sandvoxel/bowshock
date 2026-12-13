@@ -24,7 +24,7 @@ bin app/motor_fetch.rs          after a load (`Ctx::fetch_wanted`, `load_ticket`
 bin app/tests/                  `App`-level tests (`App::update`, the whole-screen suites; also the screens' tests that need an `App`, named `<screen>_<file>.rs`)
 app-core ctx.rs                 Ctx, Mode, Selection, Pending
 app-core request.rs             `Request` (what a screen asks of another screen or the app) and `Action<M>` (a screen's task output: `Own(M)` or `Request(Request)`)
-app-core run_report.rs          RunReport: the last background run (a line per flight, its outcome as `simulate::Message::Done` lands); `Ctx::{start_run, finish_run_line}`; cleared by the `Frame` clock, `DismissRun` and switching to Simulate
+app-core run_report.rs          RunReport: ticketed worker ownership and outcomes for the last run; hiding the toast or switching to Simulate does not stop the run
 app-core env.rs                 Env: centralized BOWSHOCK_* / $HOME config plus `animate` / `freeze_flash` (`Env::from_process`, `Env::for_tests`)
 app-core worker.rs              offload, perform, StreamHandle, spawn_stream, spawn_iter: off-thread work and cancellable streams
 app-core dialogs.rs             every rfd file dialog; BOWSHOCK_EXPORT_FILE override in `save_file`
@@ -55,7 +55,7 @@ build drag.rs                   shared drags (parts bin -> viewport, grab, move)
 build assembly.rs               assemblies placed from the shelf or library: `start_assembly`, `grab_instance`, landing an instance
 chrome chrome/                  top bar (title = the rename path, one Run control), status strip (Config, Phase on a staged rocket, Mass, Stability; error and warning chips), config menu, Run menu, motor chooser (State + Message)
 chrome chrome/menu_bar.rs       the File / Edit / View menu bar: labels, the dropdown overlay and each menu's rows as data (`TopMenu` is app-core's, held in `Ctx::menu`; the app's `Message::Menu`); the bar's x positions are shared constants with `top_bar.rs`
-chrome chrome/run_toast.rs      the run toast under the top bar (non-modal) while `ctx.run` is set and the mode is not Simulate; the Simulate button reads `Running…` while flights are pending
+chrome chrome/run_toast.rs      run progress and outcomes under the top bar away from Simulate; Open Simulate reveals a flight from that run, and Run reads `Running…` while flights are pending
 build build/mod.rs              Build screen composition (pane_grid) only; `build::Message` (a pane's message, mapped by the app's `build_message`), `BuildCtx` (update) / `BuildRef` (view): `Ctx` plus the carry state
 build build/parts_bin.rs        parts bin (its tiles are `data/builder/items.toml`, read once by `parts_bin/tiles.rs`: the tiles the code places itself are tied to it by name, `BAY_NAME`, `BULKHEAD_NAME`, `COUPLER_NAME`, `POD_NAME`; the built-in presets are `data/presets/*.json`, listed by this crate's `build.rs` for `presets.rs`); `items::make_avionics_bay` (switch band + one bay coupler, `Bay::default_for`) and `make_nose_bay` (a bay coupler alone with `BayPreset::Aft` at a nose joint: sized to the joint, or inside the nose's shoulder when it has one) are the bay's two drops; one `Bulkhead / ring` tile makes the disc part (`BULKHEAD_NAME`, found by search as "centering ring", "bulkhead" and "e-bay"), which lands flush inside a coupler's end near it (`items::coupler_end_landing`) and steps there by itself
 build build/inspector.rs        inspector; `inspector/bay.rs` is a bay coupler's `Bay` section (presets, reach, each end open or closed with its thickness, step, cap and hardware, rods; `BayEdit` is one `set_bay` undo step), `inspector/disc.rs` a bulkhead's one `Disc` section (Hole: Auto / Solid / Custom, Cup: Auto / Plain / Custom with its depth, Stepped: Auto / On / Off with the cap's thickness, Hardware and its face; `DiscEdit` is one undo step) and a plain coupler's `Make avionics bay`; a new bay is not grouped, so it stays editable
@@ -352,12 +352,11 @@ buffer, chooser, what the chooser remembers between openings) is `chrome::State`
 
 The strip has three values, one home each: CONFIG (opens the menu), MASS and STAB (the gauge and the margin); a staged rocket has the
 PHASE switch right after CONFIG whatever is selected. CG and CP are the markers on the rocket and in the lanes; their numbers (and the
-margin, and what the numbers are measured at) are the tooltip of the STAB cell. Errors and warnings are two `widgets::issue_chip`s on
-the right (hover lists the issues, a click selects the cause's part, going to Build if need be); a rocket with no parts shows none, and
-an OpenRocket import's notes are a neutral chip that lists them. A transient notice (`ctx.notify`) is drawn in the error colour when it
-reports a failure, and not at all once its time has run out. The top-bar title is the one place to rename the rocket (an inline field
+margin, and what the numbers are measured at) are the tooltip of the STAB cell. Error, warning, and import-note chips open a
+scrollable list; each issue that names a part has its own Show in Build action. File-operation errors stay visible until
+dismissed or resolved; ordinary notices expire. The top-bar title is the one place to rename the rocket (an inline field
 on `Rocket::name`; typing is one undo step); the Run button is the one Run control (see `top_bar.rs`), with a caret only when the Run
-menu has a row (two or more flights or configurations).
+menu has a row (two or more flights in Simulate, or two or more configurations outside Analyze). Each flight uses its own motor and launch conditions.
 
 The motor chooser is the module `chrome/config_picker/` (`Picker`, `Message`, `Outcome`, `Effect`): `mod.rs` holds the state,
 `update` and the document edits (add, apply in place, save as copy); `view.rs` is the modal (about 80 % of the window, within a

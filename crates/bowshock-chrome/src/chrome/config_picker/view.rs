@@ -4,16 +4,17 @@
 use iced::widget::{column, container, mouse_area, responsive, row, stack, text, text_input, Space};
 use iced::{Background, Center, Color, Element, Fill, Widget};
 
-use super::{detail, filters, table, Message, Picker, STAGE_LABELS};
+use super::{detail, filters, table, Message, Picker};
 use crate::chrome::Message as ChromeMessage;
 use bowshock_app_core::Ctx;
+use bowshock_model::PartId;
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button as action, icon_button, Weight};
+use bowshock_ui::widgets::field::select;
 use bowshock_ui::widgets::glyph::Mark;
-use bowshock_ui::widgets::segmented::{segmented_dense_tips, Dense};
 
 /// Smallest the card gets, px (the window may be smaller: the card then fills it). Narrower, the table drops its names' room.
 const MIN_W: f32 = 1100.0;
@@ -29,6 +30,18 @@ const DETAIL_MIN: f32 = 272.0;
 const DETAIL_MAX: f32 = 400.0;
 /// Height of the header and the footer, px.
 const BAR_H: f32 = 44.0;
+
+#[derive(Clone, PartialEq)]
+struct MountOption {
+    id: PartId,
+    label: String,
+}
+
+impl std::fmt::Display for MountOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.label)
+    }
+}
 
 impl Picker {
     /// The modal over a dimmed backdrop, sized to the window. A press on the card or the backdrop reaches nothing below.
@@ -62,47 +75,55 @@ impl Picker {
         column![self.header(ctx), rule(), regions, rule(), self.footer(ctx)].width(Fill).height(Fill).boxed()
     }
 
-    /// The header: the title, one tab per stage of a staged rocket (each names the motor it holds), the mount and the close button.
+    /// The header: which configuration is being edited, the exact mount, its limits and the close button.
     fn header<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let title = if self.editing.is_some() { "Edit configuration" } else { "New configuration" };
-        let mut line =
-            row![text(title).font(SANS_MEDIUM).size(15).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End)].spacing(SPACE_2).align_y(Center);
-        let stages = ctx.physics.stages();
-        if stages.len() > 1 {
-            let motors = &ctx.physics.motors().motors;
-            let options: Vec<(usize, String, Option<String>)> = stages
-                .iter()
-                .map(|s| {
-                    let label = STAGE_LABELS[(s.index - 1).min(STAGE_LABELS.len() - 1)];
-                    let held = ctx
-                        .physics
-                        .mounts_of_stage(ctx.doc.rocket(), s.index)
-                        .first()
-                        .and_then(|m| self.choices.get(&m.id))
-                        .map_or_else(|| "none".to_string(), |c| bowshock_model::fitted_motor_label(&motors[c.motor].designation, c.delay));
-                    (s.index, format!("{label} · {held}"), None)
-                })
-                .collect();
-            line = line.push(Space::new().width(SPACE_3).boxed()).push(segmented_dense_tips(
-                options,
-                self.stage,
-                Message::Tab,
-                Dense { height: 26.0, pad: 8.0, size: 12.0 },
-            ));
-        }
-        let mount = match self.mount(ctx) {
-            Some(m) => format!(
-                "Mount Ø{} · up to {} long",
-                ui::bare(m.inner_diameter, Quantity::Length, ctx.units),
-                ui::with_unit(m.room(), Quantity::Length, ctx.units)
-            ),
-            None => String::new(),
+        let rocket = ctx.doc.rocket();
+        let mounted = &ctx.physics.motors().motors;
+        let options: Vec<_> = self
+            .mounts
+            .iter()
+            .enumerate()
+            .map(|(i, mount)| {
+                let stage = ctx
+                    .physics
+                    .stages()
+                    .iter()
+                    .find(|s| s.mounts.contains(&mount.id))
+                    .map(|s| s.index)
+                    .or_else(|| mount.pod.and_then(|pod| rocket.stage_of(pod)))
+                    .unwrap_or(1);
+                let kind = if mount.pod.is_some() { "Pod mount" } else { "Motor mount" };
+                let mut label = format!("Stage {stage} · {kind} {}", i + 1);
+                if let Some(name) = rocket.internal(mount.id).and_then(|p| p.name.as_deref()) {
+                    label.push_str(" · ");
+                    label.push_str(name);
+                }
+                if let Some(choice) = self.choices.get(&mount.id) {
+                    label.push_str(" · ");
+                    label.push_str(&bowshock_model::fitted_motor_label(&mounted[choice.motor].designation, choice.delay));
+                }
+                MountOption { id: mount.id, label }
+            })
+            .collect();
+        let selected = options[self.mount_index].clone();
+        let target = if options.len() == 1 {
+            text(selected.label).size(TEXT_BODY).style(theme::muted).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed()
+        } else {
+            container(select(options, Some(selected), |mount: MountOption| Message::Mount(mount.id))).width(340).boxed()
         };
+        let mount = self.mount();
+        let limits = format!(
+            "Ø{} · up to {} long",
+            ui::bare(mount.inner_diameter, Quantity::Length, ctx.units),
+            ui::with_unit(mount.room(), Quantity::Length, ctx.units)
+        );
         let close: Element<'a, Message> = icon_button(Mark::Close, "Close").shortcut("Esc").on_press(Message::Cancel).into();
         let content = row![
-            line,
+            text(title).font(SANS_MEDIUM).size(15).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
+            target,
             Space::new().width(Fill),
-            text(mount).font(MONO).size(11.5).style(theme::muted).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
+            text(limits).font(MONO).size(11.5).style(theme::muted).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
             close,
         ]
         .spacing(SPACE_2)

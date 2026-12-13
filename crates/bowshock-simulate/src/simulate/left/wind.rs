@@ -160,20 +160,29 @@ fn forecast_rows<'a>(state: &'a State) -> Vec<Element<'a, Message>> {
             .into();
         return vec![open];
     };
-    let (date, hour) = picker_parts(&row.time);
     let mut fetch = push("Fetch", Weight::Secondary).tooltip("Weather data by Open-Meteo.com");
-    if !row.busy {
+    let pending = row.pending.as_ref();
+    if pending.is_none() {
         fetch = fetch.on_press(Message::ForecastFetch);
     }
     let fetch: Element<'a, Message> = fetch.into();
     let close: Element<'a, Message> = icon_button(Mark::Close, "Close the forecast").on_press(Message::ForecastOpen(false)).width(22).into();
-    let busy: Element<'a, Message> = if row.busy { spinner(14.0) } else { Space::new().width(14).boxed() };
-    let mut out = vec![
-        labeled("Launch date", date),
-        labeled("Launch hour", hour),
-        checkbox("Use forecast temperature", row.temperature, Message::ForecastTemperature),
-        row![fetch, busy, Space::new().width(Fill), close].spacing(SPACE_2).align_y(iced::Center).boxed(),
-    ];
+    let busy: Element<'a, Message> = if pending.is_some() { spinner(14.0) } else { Space::new().width(14).boxed() };
+    let mut out = if let Some(request) = pending {
+        let scope = if request.original_count == 1 { "the original flight".into() } else { format!("the {} original flights", request.original_count) };
+        vec![text(format!("Fetching for {scope} at the original site")).size(TEXT_LABEL).style(theme::muted).boxed()]
+    } else {
+        let (date, hour) = picker_parts(&row.time);
+        let count = state.edit_ids().len();
+        let scope = if count == 1 { format!("For {}", state.selected_flight().name) } else { format!("For {count} flights at one launch site") };
+        vec![
+            text(scope).size(TEXT_LABEL).style(theme::muted).boxed(),
+            labeled("Launch date", date),
+            labeled("Launch hour", hour),
+            checkbox("Use forecast temperature", row.temperature, Message::ForecastTemperature),
+        ]
+    };
+    out.push(row![fetch, busy, Space::new().width(Fill), close].spacing(SPACE_2).align_y(iced::Center).boxed());
     if let Some(e) = &row.error {
         out.push(text(e.as_str()).size(TEXT_LABEL).style(theme::colored(|t| t.warn)).boxed());
     }

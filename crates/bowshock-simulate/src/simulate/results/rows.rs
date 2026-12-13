@@ -35,10 +35,6 @@ pub(super) fn title<'a>(name: impl text::IntoFragment<'a>) -> Element<'a, Messag
     text(name).font(SANS_SEMIBOLD).size(scale::UI_TITLE.size).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed()
 }
 
-pub(super) fn aside<'a>(s: String) -> Element<'a, Message> {
-    text(s).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed()
-}
-
 /// A result row: `label … [chip] value unit`. With `seek` the whole row moves the plots' crosshair to that time.
 pub(super) fn line<'a>(
     label: impl text::IntoFragment<'a>,

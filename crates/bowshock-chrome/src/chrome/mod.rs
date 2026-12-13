@@ -51,7 +51,7 @@ enum Menu {
 pub enum Message {
     /// The CONFIG cell: open or close the configuration menu.
     ToggleConfigMenu,
-    /// The import-notes chip: open or close the list of notes.
+    /// Open or close the list of issues and import notes.
     ToggleIssues,
     /// The Run button's caret: open or close its menu.
     ToggleRunMenu,
@@ -65,10 +65,13 @@ pub enum Message {
     SelectConfig(ConfigId),
     /// Copy the current configuration (timing and motors) and make the copy current.
     DuplicateConfig,
-    /// Edit this configuration in place: it becomes current and the motor picker opens on its motors, delays and name (an
-    /// *Edit* on its row of the configuration menu, or in the Rocket inspector).
+    /// Open the motor picker to edit this configuration.
     EditConfig(ConfigId),
-    /// Delete this configuration (right-click on its row); the last one stays.
+    /// Open the motor picker for a particular mount of this configuration.
+    EditMount(ConfigId, PartId),
+    /// Open or close the actions for this configuration without selecting it.
+    ToggleConfigActions(ConfigId),
+    /// Delete this configuration; the last one stays.
     DeleteConfig(ConfigId),
     /// "Compare all in lanes".
     ToggleCompare,
@@ -104,6 +107,7 @@ pub enum Message {
 /// The chrome's state.
 pub struct State {
     menu: Menu,
+    config_actions: Option<ConfigId>,
     /// The name being typed while renaming the current configuration.
     rename: Option<String>,
     picker: Option<config_picker::Picker>,
@@ -120,7 +124,7 @@ impl Default for State {
 impl State {
     /// Everything closed.
     pub fn new() -> Self {
-        State { menu: Menu::Closed, rename: None, picker: None, session: config_picker::Session::default() }
+        State { menu: Menu::Closed, config_actions: None, rename: None, picker: None, session: config_picker::Session::default() }
     }
 
     /// Whether the motor chooser is up (it takes the keyboard and every click).
@@ -151,6 +155,7 @@ impl State {
     /// Closes menus and the picker (Escape, switching mode).
     pub fn dismiss(&mut self) {
         self.menu = Menu::Closed;
+        self.config_actions = None;
         self.rename = None;
         self.close_picker();
     }
@@ -165,6 +170,7 @@ impl State {
         match message {
             Message::ToggleConfigMenu => {
                 self.menu = if self.menu == Menu::Config { Menu::Closed } else { Menu::Config };
+                self.config_actions = None;
                 self.rename = None;
             }
             Message::ToggleIssues => self.menu = if self.menu == Menu::Issues { Menu::Closed } else { Menu::Issues },
@@ -197,9 +203,22 @@ impl State {
                     Err(why) => ctx.notify(why),
                 }
             }
+            Message::EditMount(id, mount) => {
+                self.dismiss();
+                match config_picker::Picker::edit_on(ctx, id, Some(mount)) {
+                    Ok(picker) => return self.open_picker(picker, ctx),
+                    Err(why) => ctx.notify(why),
+                }
+            }
+            Message::ToggleConfigActions(id) => {
+                self.config_actions = (self.config_actions != Some(id)).then_some(id);
+                self.rename = None;
+            }
             Message::DeleteConfig(id) => {
                 if let Err(e) = ctx.doc.edit("Delete configuration", |r| r.remove_configuration(id).map(|_| ())) {
                     ctx.notify(format!("Cannot delete: {e}"));
+                } else {
+                    self.config_actions = None;
                 }
             }
             Message::ToggleCompare => ctx.compare_configs = !ctx.compare_configs,
@@ -207,6 +226,7 @@ impl State {
             Message::BeginRename => {
                 let rocket = ctx.doc.rocket();
                 self.rename = Some(rocket.configuration_name(rocket.active_config_id()).unwrap_or_default());
+                self.config_actions = None;
                 self.menu = Menu::Config;
                 // The whole name is selected, so typing replaces it (rather than being put in front of it).
                 return Task::batch([iced::widget::operation::focus(RENAME_ID), iced::widget::operation::text_input::select_all(RENAME_ID)]);
@@ -234,7 +254,7 @@ impl State {
                     if ctx.mode != app::Mode::Build {
                         let to_build = Task::done(Action::Request(Request::Mode(app::Mode::Build)));
                         return match field {
-                            Some(dim) => Task::batch([to_build, Task::done(Action::Request(Request::InspectorFocus(dim)))]),
+                            Some(dim) => to_build.chain(Task::done(Action::Request(Request::InspectorFocus(dim)))),
                             None => to_build,
                         };
                     }
@@ -252,6 +272,8 @@ impl State {
                         self.close_picker();
                     }
                     return effect_tasks(effects, ctx);
+                } else if let config_picker::Message::Downloaded(_, Ok(motor)) = m {
+                    self.session.cache_downloaded(ctx, *motor);
                 }
             }
             Message::MotorFiles(paths) => {
@@ -281,7 +303,8 @@ impl State {
                 Menu::Closed => return None,
                 Menu::Config => self.config_menu(ctx),
                 Menu::Issues => issues_list(ctx),
-                Menu::Run => run_menu(ctx),
+                Menu::Run if run_menu_wanted(ctx) => run_menu(ctx),
+                Menu::Run => return None,
             }
         };
         Some(overlay)
@@ -312,15 +335,31 @@ impl State {
                 Some(b) => text(format!("+{}", ui::with_unit(b.mass, Quantity::Mass, ctx.units))).font(MONO).size(MENU_HINT).style(theme::faint).boxed(),
                 None => Space::new().boxed(),
             };
-            let line = row![text(name).size(MENU_SIZE), Space::new().width(Fill), ballast, Space::new().width(SPACE_3), margin].align_y(Center);
+            let name = text(name).size(MENU_SIZE).width(Fill).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End);
+            let line = row![name, ballast, Space::new().width(SPACE_3), margin].align_y(Center);
             let item = button(line).width(Fill).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(current, false)).on_press(Message::SelectConfig(id));
-            // Editing is a button on the row's end; deleting is on the row's right-click menu.
-            let edit = button(container(text("Edit").size(MENU_HINT).style(theme::muted)).center_y(Fill))
+            let expanded = self.config_actions == Some(id);
+            let toggle = Message::ToggleConfigActions(id);
+            let actions = button(container(text(if expanded { "Actions ▴" } else { "Actions ▾" }).size(MENU_HINT).style(theme::muted)).center_y(Fill))
                 .height(ROW_H)
                 .padding([0.0, MENU_PAD])
                 .style(menu_item(current, false))
-                .on_press(Message::EditConfig(id));
-            rows = rows.push(mouse_area(row![item, edit]).on_right_press(Message::DeleteConfig(id)).boxed());
+                .on_press(toggle.clone());
+            rows = rows.push(mouse_area(row![item, actions]).on_right_press(toggle).boxed());
+            if expanded {
+                let action = |label, style: fn(&Theme) -> text::Style| {
+                    button(text(label).size(MENU_SIZE).style(style)).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(false, false))
+                };
+                let mut commands = row![action("Edit…", theme::ink).on_press(Message::EditConfig(id))].align_y(Center).spacing(SPACE_1);
+                if several {
+                    commands = commands.push(action("Delete", theme::ink).on_press(Message::DeleteConfig(id)).boxed());
+                } else {
+                    commands = commands
+                        .push(action("Delete", theme::faint).boxed())
+                        .push(text("Keep at least one configuration").size(MENU_HINT).style(theme::faint).boxed());
+                }
+                rows = rows.push(container(commands).padding([0.0, MENU_PAD]).width(Fill).boxed());
+            }
             rows = rows.push(container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed());
         }
 
@@ -376,29 +415,28 @@ fn run_menu<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
         let item = button(line).width(Fill).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(false, false)).on_press(message);
         column![item, container(Space::new()).width(Fill).height(1).style(theme::hairline)].boxed()
     };
-    let (flights, configs) = run_menu_counts(ctx);
+    let (selected, configurations) = run_menu_choices(ctx);
     let mut menu = column![];
-    if flights >= 2 {
+    if selected {
         menu = menu.push(item("Run selected flights", Message::RunSelected));
     }
-    if configs >= 2 {
+    if configurations {
         menu = menu.push(item("One flight per configuration", Message::RunPerConfiguration));
     }
     let panel = container(mouse_area(menu).on_press(Message::Nothing)).width(RUN_MENU_W).style(theme::overlay);
     floating(panel.boxed(), Anchor::TopRight)
 }
 
-/// How many flights and configurations the rocket has: the Run menu offers *Run selected flights* from two flights and *One flight
-/// per configuration* from two configurations.
-fn run_menu_counts(ctx: &Ctx) -> (usize, usize) {
+/// Selected flights are only a visible choice in Simulate; per-configuration runs do not use that selection.
+fn run_menu_choices(ctx: &Ctx) -> (bool, bool) {
     let rocket = ctx.doc.rocket();
-    (rocket.flights().len(), rocket.configurations().len())
+    (ctx.mode == app::Mode::Simulate && rocket.flights().len() >= 2, rocket.configurations().len() >= 2)
 }
 
 /// Whether the Run menu has a row (the top bar draws the caret only then).
 pub fn run_menu_wanted(ctx: &Ctx) -> bool {
-    let (flights, configs) = run_menu_counts(ctx);
-    flights >= 2 || configs >= 2
+    let (selected, configurations) = run_menu_choices(ctx);
+    ctx.mode != app::Mode::Analyze && ctx.run_blocked().is_none() && (selected || configurations)
 }
 
 /// Where an overlay panel sits: above the status strip, or below the top bar.
@@ -441,16 +479,29 @@ fn menu_item(current: bool, accent: bool) -> impl Fn(&Theme, button::Status) -> 
     }
 }
 
-/// The notes of an OpenRocket import at the neutral `info` level, one line each. (Errors and warnings are not listed here: their
-/// chips list them on hover and a click selects the cause.)
+/// All current issues, with a separate action for each issue that names a part.
 fn issues_list<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let close = button(text("×").size(TEXT_BODY + 4.0)).padding([0.0, SPACE_2]).style(theme::ghost).on_press(Message::Dismiss);
-    let header = container(row![ui::label("IMPORTED FROM OPENROCKET"), Space::new().width(Fill), close].align_y(Center)).padding([SPACE_2, SPACE_3]);
-    let notes = column(ctx.import_notes.iter().map(|note| {
-        let line = text(note.as_str()).size(TEXT_BODY).style(theme::colored(|t| t.ink_muted));
+    let header = container(row![ui::label("ISSUES & IMPORT NOTES"), Space::new().width(Fill), close].align_y(Center)).padding([SPACE_2, SPACE_3]);
+    let mut notes = column(ctx.physics.issues().map(|issue| {
+        let (label, ink): (_, fn(&bowshock_ui::tokens::Tokens) -> iced::Color) =
+            if issue.level == bowshock_sim::from_model::Level::Err { ("Error", |t| t.err) } else { ("Warning", |t| t.warn) };
+        let body = text(format!("{label}: {}", issue.message)).size(TEXT_BODY).width(Fill).style(theme::colored(ink));
+        let mut line = row![body].spacing(SPACE_2).align_y(Center);
+        if let Some(part) = issue.part {
+            let reveal: Element<'_, Message> = bowshock_ui::widgets::button::button("Show in Build", bowshock_ui::widgets::button::Weight::Ghost)
+                .on_press(Message::SelectIssue(Some(part), issue.field))
+                .into();
+            line = line.push(reveal);
+        }
         container(line).width(Fill).padding([SPACE_1 + 2.0, SPACE_3]).boxed()
     }));
-    let panel = container(mouse_area(column![header, notes]).on_press(Message::Nothing)).width(ISSUES_W).style(theme::overlay);
+    for note in &ctx.import_notes {
+        let line = text(format!("Import: {note}")).size(TEXT_BODY).style(theme::muted);
+        notes = notes.push(container(line).width(Fill).padding([SPACE_1 + 2.0, SPACE_3]).boxed());
+    }
+    let notes = iced::widget::scrollable(notes).direction(theme::thin_scrollbar()).style(theme::scroll);
+    let panel = container(mouse_area(column![header, notes]).on_press(Message::Nothing)).height(360).width(ISSUES_W).style(theme::overlay);
     floating(panel.boxed(), Anchor::BottomRight)
 }
 
@@ -467,7 +518,7 @@ fn effect_tasks(effects: Vec<config_picker::Effect>, ctx: &Ctx) -> Task<Action<M
         Effect::FocusSearch => config_picker::focus_search(),
         Effect::ScrollTo(offset) => config_picker::scroll_table(offset),
         Effect::Search(generation, text) => config_picker::search(generation, text, ctx.env.thrustcurve_api.clone()),
-        Effect::Download(motor) => config_picker::download(motor, ctx.env.thrustcurve_api.clone()),
+        Effect::Download(target, motor) => config_picker::download(target, motor, ctx.env.thrustcurve_api.clone()),
         Effect::Quick(batch) => config_picker::quick_task(batch),
     }))
 }

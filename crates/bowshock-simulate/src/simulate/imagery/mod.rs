@@ -570,6 +570,10 @@ impl Imagery {
         self.site.is_some()
     }
 
+    pub(super) fn is_at(&self, site: Location) -> bool {
+        self.site == Some(site)
+    }
+
     /// The serial fetches for the current site carry.
     pub fn serial(&self) -> u64 {
         self.serial

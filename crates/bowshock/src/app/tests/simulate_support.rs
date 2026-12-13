@@ -15,7 +15,9 @@ pub(super) fn fly(state: &mut State, ctx: &Ctx, id: FlightId) {
     let _task = state.launch(id, ctx);
     let f = state.flight(id).unwrap();
     let (ticket, spec) = (f.ticket, f.spec.clone());
-    let (input, delay) = bowshock_app_core::flight::prepare(ctx, &spec).expect("the example flies");
+    let (mut input, delay) = bowshock_app_core::flight::prepare(ctx, &spec).expect("the example flies");
+    let (terrain, flat_ground) = state.terrain_for(ctx, &spec);
+    input.terrain = terrain;
     let started = Instant::now();
     let result = Arc::new(bowshock_sim::simulate(&input));
     let revision = state.stamp(ctx, &spec);
@@ -24,7 +26,8 @@ pub(super) fn fly(state: &mut State, ctx: &Ctx, id: FlightId) {
         ticket,
         spec,
         revision,
-        flat_ground: false,
+        vehicle_revision: state.revision(ctx),
+        flat_ground,
         delay,
         dt: input.dt,
         outcome: Ok((result, started.elapsed())),

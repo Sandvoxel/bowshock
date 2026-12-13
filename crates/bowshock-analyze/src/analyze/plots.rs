@@ -37,6 +37,7 @@ pub struct LegendRun {
     pub active: bool,
     pub solo: bool,
     pub dimmed: bool,
+    pub no_data: bool,
 }
 
 /// The plot bar's persistent legend.
@@ -122,7 +123,7 @@ pub fn build(
     // above the plots, because a label on it meets the curves.
     let mut beyond = None;
     if matches!(out.analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Altitude) {
-        let flown = out.runs.iter().filter_map(|r| r.max_mach).fold(f64::NEG_INFINITY, f64::max);
+        let flown = out.runs.iter().filter(|r| solo.is_none_or(|id| r.id == id)).filter_map(|r| r.max_mach).fold(f64::NEG_INFINITY, f64::max);
         if flown.is_finite() && flown < out.conditions.mach.1 {
             group.beyond = Some((flown, String::new()));
             beyond = Some(format!("beyond the flight · M {flown:.2}"));
@@ -166,7 +167,17 @@ fn build_legend(out: &Output, overlay: Option<&Overlay>, active: ConfigId, cpcg:
                 SeriesColor::Ink
             };
             let is_solo = solo == Some(run.id);
-            LegendRun { id: run.id, label, full_name: run.name.clone(), color, active: run.id == active, solo: is_solo, dimmed: solo.is_some() && !is_solo }
+            let no_data = matches!(run.data, Data::Flutter(None) | Data::Dispersion(None));
+            LegendRun {
+                id: run.id,
+                label,
+                full_name: run.name.clone(),
+                color,
+                active: run.id == active,
+                solo: is_solo,
+                dimmed: solo.is_some() && !is_solo,
+                no_data,
+            }
         })
         .collect();
     Legend {
@@ -178,7 +189,7 @@ fn build_legend(out: &Output, overlay: Option<&Overlay>, active: ConfigId, cpcg:
 
 /// Filters `runs` to `solo` (when present) and moves `active` last so its curves draw on top.
 fn order_runs<T>(mut runs: Vec<(usize, &Run, T)>, active: ConfigId, solo: Option<ConfigId>) -> Vec<(usize, &Run, T)> {
-    if let Some(id) = solo.filter(|id| runs.iter().any(|(_, r, _)| r.id == *id)) {
+    if let Some(id) = solo {
         runs.retain(|(_, r, _)| r.id == id);
     } else if let Some(pos) = runs.iter().position(|(_, r, _)| r.id == active) {
         let act = runs.remove(pos);

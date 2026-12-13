@@ -116,7 +116,7 @@ pub(super) fn cfd_lines(state: &State) -> Vec<String> {
             }
         }
     }
-    if let Some((out, info)) = state.output().and_then(|o| o.cfd.as_ref().map(|i| (o, i))) {
+    if let Some((out, info)) = state.output().filter(|_| state.output_is_current()).and_then(|o| o.cfd.as_ref().map(|i| (o, i))) {
         if let Some((_, summary)) = cfd.summary.as_ref().filter(|(key, _)| cfd.table.as_ref().is_some_and(|t| t.key == *key)) {
             lines.push(summary.clone());
         }
@@ -165,7 +165,7 @@ pub(super) fn cfd_lines(state: &State) -> Vec<String> {
         if fresh_lift {
             lines.extend(table.and_then(|t| t.lift.as_ref()).into_iter().flat_map(|l| l.notes.iter().cloned()));
         }
-    } else if matches!(cfd.status, cfd::Status::Fresh | cfd::Status::Stale) && cfd.solving.is_none() {
+    } else if state.output_is_current() && matches!(cfd.status, cfd::Status::Fresh | cfd::Status::Stale) && cfd.solving.is_none() {
         lines.push(format!("The stored table does not cover this Mach range. Showing {base} instead; Re-solve for this range."));
     }
     lines

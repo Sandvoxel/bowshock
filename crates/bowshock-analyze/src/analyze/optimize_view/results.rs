@@ -30,25 +30,24 @@ const HIT_PX: f32 = 12.0;
 
 /// The score of every evaluation and the best so far (for `PlotView` convergence mode and tests).
 pub(super) fn score_plot(run: &Run) -> PlotGroup {
-    let finite: Vec<f64> = run.rows.iter().map(|r| r.score).filter(|s| s.is_finite()).collect();
-    let mut sorted = finite.clone();
+    let mut sorted: Vec<f64> = run.rows.iter().map(|r| r.score).filter(|s| s.is_finite()).collect();
     sorted.sort_by(f64::total_cmp);
     let cap = sorted.get((sorted.len() * 9 / 10).min(sorted.len().saturating_sub(1))).copied().unwrap_or(0.0);
-    let each: Vec<(f64, f64)> = run.rows.iter().filter(|r| r.score.is_finite()).map(|r| (r.index as f64, r.score.min(cap))).collect();
+    let each: Vec<(f64, f64)> = run.rows.iter().filter(|r| r.score.is_finite()).map(|r| ((r.index + 1) as f64, r.score.min(cap))).collect();
     let mut best = f64::INFINITY;
     let mut so_far: Vec<(f64, f64)> = Vec::new();
     for r in run.rows.iter().filter(|r| r.score.is_finite()) {
         best = best.min(r.score);
-        so_far.push((r.index as f64, best.min(cap)));
+        so_far.push(((r.index + 1) as f64, best.min(cap)));
     }
-    let last = run.rows.last().map_or(1, |r| r.index).max(1) as f64;
+    let last = run.rows.last().map_or(2, |r| (r.index + 1).max(2)) as f64;
     let mut group = PlotGroup::new(Axis { label: "Evaluation".into(), unit: String::new(), prefix: "#".into(), decimals: 0 });
     group = group.panel(
         Panel::new("Score", "lower is better")
             .with(Series::new("Each design", each).color(SeriesColor::Muted))
             .with(Series::new("Best so far", so_far).color(SeriesColor::Accent).label_as("Best so far", LabelAt::End)),
     );
-    group.x_range = Some((0.0, last));
+    group.x_range = Some((1.0, last));
     group.y_ticks = YTicks::Even(5);
     group
 }
@@ -114,7 +113,7 @@ impl ParetoCanvas {
                 margin: m.margin,
                 feasible: r.feasible,
                 pareto: pareto_set.contains(&r.index),
-                is_baseline: r.stage == Stage::Baseline || r.index == 0,
+                is_baseline: r.stage == Stage::Baseline,
                 is_best: Some(r.index) == best_idx,
                 is_selected: Some(r.index) == sel_idx,
             });
@@ -274,7 +273,7 @@ impl canvas::Program<Message> for ParetoCanvas {
             f.fill(&Path::circle(c, 4.2), t.accent);
         }
 
-        // 4. Current design (baseline) marker: diamond in warn.
+        // 4. Run baseline marker: diamond in warn.
         if let Some(base) = self.points.iter().find(|p| p.is_baseline) {
             let c = self.to_px(plot, base.x, base.y);
             let diamond = |r: f32| {
@@ -290,7 +289,7 @@ impl canvas::Program<Message> for ParetoCanvas {
             f.fill(&diamond(5.2), t.warn);
         }
 
-        // 5. #1 Best marker: bold ok dot with halo.
+        // 5. Best feasible marker: bold ok dot with halo.
         if let Some(best) = self.points.iter().find(|p| p.is_best) {
             let c = self.to_px(plot, best.x, best.y);
             f.fill(&Path::circle(c, 7.5), t.bg_200);
@@ -310,7 +309,7 @@ impl canvas::Program<Message> for ParetoCanvas {
             let c = self.to_px(plot, p.x, p.y);
             f.stroke(&Path::circle(c, 8.0), Stroke::default().with_color(t.ink_muted).with_width(1.2));
             let tag = if p.is_best {
-                " · #1 Best"
+                " · Best"
             } else if p.pareto {
                 " · Pareto"
             } else if !p.feasible {
@@ -355,8 +354,8 @@ pub(super) fn pareto_legend<'a>() -> Element<'a, Message> {
         (SeriesColor::Series(1), "Feasible"),
         (SeriesColor::Err, "Infeasible"),
         (SeriesColor::Accent, "Pareto"),
-        (SeriesColor::Warn, "Current"),
-        (SeriesColor::Ok, "#1 Best"),
+        (SeriesColor::Warn, "Baseline"),
+        (SeriesColor::Ok, "Best"),
     ];
     let chips: Vec<Element<'a, Message>> = entries
         .into_iter()
@@ -419,7 +418,7 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
     };
 
     let has_motor = run.has_motor();
-    let mut heads = vec![head_cell("#".into(), Length::Fixed(38.0), true), head_cell("Stage".into(), Length::Fixed(42.0), true)];
+    let mut heads = vec![head_cell("Eval".into(), Length::Fixed(38.0), true), head_cell("Stage".into(), Length::Fixed(42.0), true)];
     if has_motor {
         heads.push(head_cell("Motor".into(), Length::Fixed(96.0), true));
     }
@@ -429,7 +428,7 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
         head_cell("Flutter".into(), Length::Fixed(58.0), false),
         head_cell(format!("{axis_label} · {}", axis_q.unit_for(units).symbol), Length::FillPortion(2), false),
         head_cell("Δ".into(), Length::Fixed(72.0), false),
-        head_cell("OK".into(), Length::Fixed(30.0), false),
+        head_cell("State".into(), Length::Fixed(48.0), false),
     ]);
     let head = container(row(heads).spacing(SPACE_2)).padding([SPACE_2, SPACE_3]);
 
@@ -437,12 +436,11 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
     let rows = column(
         ranked
             .into_iter()
-            .enumerate()
-            .map(|(rank, r)| {
+            .map(|r| {
                 let is_best = Some(r.index) == best;
                 let is_selected = Some(r.index) == selected;
                 let is_pareto = pareto.contains(&r.index);
-                let rank_str = if is_best { format!("#{}", rank + 1) } else { format!("{}", rank + 1) };
+                let evaluation = format!("#{}", r.index + 1);
                 let rank_style: fn(&Theme) -> text::Style =
                     if is_best && r.feasible { |th| text::Style { color: Some(theme::tokens(th).ok), selection: None } } else { theme::ink };
                 let primary_val = if duplicate_axis {
@@ -477,13 +475,14 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
                 };
 
                 let (ok_str, ok_style): (&str, fn(&Theme) -> text::Style) = match (r.feasible, is_pareto) {
+                    _ if r.metrics.is_none() || !r.score.is_finite() => ("Failed", |th| text::Style { color: Some(theme::tokens(th).err), selection: None }),
                     (true, true) => ("★", |th| text::Style { color: Some(theme::tokens(th).accent), selection: None }),
                     (true, false) => ("✓", |th| text::Style { color: Some(theme::tokens(th).ok), selection: None }),
                     (false, _) => ("✗", |th| text::Style { color: Some(theme::tokens(th).err), selection: None }),
                 };
 
                 let mut cells =
-                    vec![val_cell(rank_str, Length::Fixed(38.0), true, rank_style), val_cell(r.stage.tag().into(), Length::Fixed(42.0), true, theme::faint)];
+                    vec![val_cell(evaluation, Length::Fixed(38.0), true, rank_style), val_cell(r.stage.tag().into(), Length::Fixed(42.0), true, theme::faint)];
                 if has_motor {
                     let motor_str = r.motor.as_ref().map_or_else(|| "—".into(), |m| m.designation.clone());
                     cells.push(val_cell(motor_str, Length::Fixed(96.0), true, theme::ink));
@@ -494,7 +493,7 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
                     val_cell(flutter_str, Length::Fixed(58.0), false, theme::muted),
                     val_cell(axis_str, Length::FillPortion(2), false, theme::ink),
                     val_cell(delta_str, Length::Fixed(72.0), false, delta_style),
-                    val_cell(ok_str.into(), Length::Fixed(30.0), false, ok_style),
+                    val_cell(ok_str.into(), Length::Fixed(48.0), false, ok_style),
                 ]);
 
                 let idx = r.index;

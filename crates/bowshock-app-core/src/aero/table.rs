@@ -1,5 +1,6 @@
 //! The output as a table (view and CSV) and as headline text.
 
+use bowshock_model::ConfigId;
 use bowshock_ui::units::{Quantity, UnitSystem};
 
 use super::{AltitudeCurve, Analysis, Data, Method, Output, Run};
@@ -39,9 +40,9 @@ impl Output {
         self.cfd.as_ref().is_some_and(|c| c.lift.is_some())
     }
 
-    /// What the output has to say in the method line: the samples it holds.
-    pub fn points_text(&self) -> String {
-        let n = self.runs.first().map_or(0, |r| match &r.data {
+    /// The finished request's sample count and sweep conditions for `run`.
+    pub fn points_text(&self, run: &Run) -> String {
+        let n = match &run.data {
             #[cfg(feature = "cfd")]
             Data::Mach(p) => self.cfd.as_ref().map_or(p.len(), |c| c.nodes),
             #[cfg(not(feature = "cfd"))]
@@ -50,14 +51,14 @@ impl Output {
             Data::Alpha(p) => p.len(),
             Data::Flutter(f) => f.as_ref().map_or(0, |f| f.trace.points.len()),
             Data::Dispersion(d) => d.as_ref().map_or(0, |d| d.landings.len()),
-        });
+        };
         match self.analysis {
             Analysis::Aerodynamics | Analysis::Drag => {
                 let aoa = if self.method == Method::Barrowman { 0.0 } else { self.conditions.alpha.to_degrees() };
                 format!("{n} Mach points at α {aoa:.1}°")
             }
             Analysis::Altitude => {
-                let curves = self.runs.first().map_or(0, |r| if let Data::Altitude(c) = &r.data { c.len() } else { 0 });
+                let curves = if let Data::Altitude(c) = &run.data { c.len() } else { 0 };
                 let aoa = self.conditions.alpha.to_degrees();
                 format!("{n} Mach points × {curves} altitudes at α {aoa:.1}°")
             }
@@ -68,8 +69,9 @@ impl Output {
         }
     }
 
-    /// The numbers as a table in `units` (each heading names its unit), angles in degrees; a column's decimals follow its unit.
-    pub fn table(&self, units: UnitSystem) -> Table {
+    /// The numbers in display units, limited to one configuration when `solo` is set.
+    pub fn table(&self, units: UnitSystem, solo: Option<ConfigId>) -> Table {
+        let runs = self.runs.iter().filter(|r| solo.is_none_or(|id| id == r.id));
         let q = |quantity: Quantity, si: f64, extra: usize| {
             let unit = quantity.unit_for(units);
             format!("{:.*}", unit.decimals + extra, unit.from_si(si))
@@ -78,7 +80,7 @@ impl Output {
         let mut rows = Vec::new();
         let headers: Vec<String> = match self.analysis {
             Analysis::Aerodynamics | Analysis::Drag => {
-                for run in &self.runs {
+                for run in runs {
                     let Data::Mach(points) = &run.data else { continue };
                     let cg = run.cg(self.conditions.burnout);
                     for p in points {
@@ -115,9 +117,9 @@ impl Output {
                     "Cd other".to_string(),
                 ]
             }
-            Analysis::Altitude => return self.altitude_table(units),
+            Analysis::Altitude => return Self::altitude_table(units, runs),
             Analysis::Stability => {
-                for run in &self.runs {
+                for run in runs {
                     let Data::Alpha(points) = &run.data else { continue };
                     let cg = run.cg(self.conditions.burnout);
                     for p in points {
@@ -146,7 +148,7 @@ impl Output {
                 ]
             }
             Analysis::Flutter => {
-                for run in &self.runs {
+                for run in runs {
                     let Data::Flutter(Some(f)) = &run.data else { continue };
                     for p in &f.trace.points {
                         let m = p.margin();
@@ -174,7 +176,7 @@ impl Output {
                 ]
             }
             Analysis::Dispersion => {
-                for run in &self.runs {
+                for run in runs {
                     let Data::Dispersion(Some(d)) = &run.data else { continue };
                     for (landing, apogee) in d.landings.iter().zip(&d.apogees) {
                         rows.push(vec![
@@ -212,7 +214,7 @@ pub fn altitude_label(curve: &AltitudeCurve, units: UnitSystem) -> String {
 impl Output {
     /// The Altitude analysis as a Mach × altitude table: a column per altitude for Cd power-off, Cd power-on (when any run has a motor),
     /// `CNα` and the CP station. Cells of a curve a configuration lacks are blank.
-    fn altitude_table(&self, units: UnitSystem) -> Table {
+    fn altitude_table<'a>(units: UnitSystem, runs: impl Iterator<Item = &'a Run> + Clone) -> Table {
         let unit = Quantity::Length.unit_for(units);
         fn curves(run: &Run) -> &[AltitudeCurve] {
             match &run.data {
@@ -221,14 +223,14 @@ impl Output {
             }
         }
         // The altitudes of every run, lowest first, the launch site after a standard altitude it equals.
-        let mut columns: Vec<AltitudeCurve> = Vec::new();
-        for c in self.runs.iter().flat_map(curves) {
+        let mut columns: Vec<&AltitudeCurve> = Vec::new();
+        for c in runs.clone().flat_map(curves) {
             if !columns.iter().any(|k| k.site == c.site && (k.altitude - c.altitude).abs() < 1e-6) {
-                columns.push(AltitudeCurve { points: Vec::new(), cd_power_on: None, ..c.clone() });
+                columns.push(c);
             }
         }
         columns.sort_by(|a, b| a.altitude.total_cmp(&b.altitude).then(a.site.cmp(&b.site)));
-        let any_power_on = self.runs.iter().flat_map(curves).any(|c| c.cd_power_on.is_some());
+        let any_power_on = runs.clone().flat_map(curves).any(|c| c.cd_power_on.is_some());
         let mut headers = vec!["Configuration".to_string(), "Mach".to_string()];
         let mut group = |name: String| headers.extend(columns.iter().map(|c| format!("{name} @ {}", altitude_label(c, units))));
         group("Cd power-off".to_string());
@@ -238,7 +240,7 @@ impl Output {
         group("CNa (/rad)".to_string());
         group(format!("Xcp ({})", unit.symbol));
         let mut rows = Vec::new();
-        for run in &self.runs {
+        for run in runs {
             let mine = curves(run);
             let at = |c: &AltitudeCurve| mine.iter().find(|m| m.site == c.site && (m.altitude - c.altitude).abs() < 1e-6);
             let Some(first) = mine.first() else { continue };

@@ -169,7 +169,7 @@ impl Replay {
     }
 
     /// Applies `msg` with `flights` on show (`reference` the one the camera follows). Returns the time the plots' crosshair
-    /// should move to, if it should (a seek, or a replay restarted from 0).
+    /// should move to when playback or the body being followed changes it.
     pub fn update(&mut self, msg: ReplayMsg, flights: &[ShownFlight], reference: usize) -> Option<f64> {
         self.refit_if_new(flights, reference);
         match msg {
@@ -212,7 +212,7 @@ impl Replay {
                 self.body = body;
                 self.follow = true;
                 self.reset_follow();
-                None
+                Some(self.t)
             }
             ReplayMsg::Baked(key, baked) => {
                 self.baking.retain(|k| *k != key);
@@ -292,10 +292,14 @@ impl Replay {
         self.last = None;
     }
 
-    /// Shows time `t` (s), from a plot hover while paused. A following camera frames it when next drawn.
+    /// Shows time `t` (s) from a linked view. A following camera frames it when next drawn.
     pub fn set_time(&mut self, t: f64) {
         self.t = t.max(0.0);
         self.follow_scale = None;
+    }
+
+    pub(super) fn followed_branch(&self, result: &FlightResult) -> Option<usize> {
+        follow_target(result, self.body, self.t)
     }
 
     /// Shows time `t` (clamped to the flights) and pauses. The time it shows.
@@ -323,7 +327,7 @@ impl Replay {
         }
     }
 
-    /// The time (s) the replay runs to: the end of the longest shown flight, or later where a flight's rope and cloth
+    /// The time (s) the replay runs to: the end of the last trajectory, or later where a flight's rope and cloth
     /// simulation runs on for its canopies to settle after landing.
     fn end(&self, flights: &[ShownFlight]) -> Option<f64> {
         let settled = flights.iter().filter_map(|f| self.bake_of(f.result)).map(|b| b.baked.end());
@@ -364,7 +368,7 @@ fn follow_target(result: &FlightResult, body: Option<usize>, t: f64) -> Option<u
 }
 
 /// The samples of `result`'s path `branch` (`None` its own trajectory).
-fn path_of(result: &FlightResult, branch: Option<usize>) -> &[Sample] {
+pub(super) fn path_of(result: &FlightResult, branch: Option<usize>) -> &[Sample] {
     branch.and_then(|i| result.branches.get(i)).map_or(&result.trajectory.samples, |b| &b.trajectory.samples)
 }
 
@@ -378,7 +382,11 @@ fn flights_key(flights: &[ShownFlight]) -> Option<u64> {
     (!flights.is_empty()).then(|| h.finish())
 }
 
-/// The time of the latest last sample of the shown flights' main trajectories (s).
+/// The time of the latest last sample of the shown flights' trajectories (s).
 fn end_of(flights: &[ShownFlight]) -> Option<f64> {
-    flights.iter().filter_map(|f| f.result.trajectory.samples.last()).map(|s| s.t).reduce(f64::max)
+    flights
+        .iter()
+        .flat_map(|f| std::iter::once(&f.result.trajectory).chain(f.result.branches.iter().map(|b| &b.trajectory)))
+        .filter_map(|trajectory| trajectory.samples.last().map(|s| s.t))
+        .reduce(f64::max)
 }

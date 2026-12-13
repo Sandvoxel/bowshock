@@ -87,9 +87,9 @@ impl View {
         }
     }
 
-    /// The view toolbar, one row: 3D / 2D, the snap step, the shell view (a select) and, in the cutaway, the cut stepper. Under it,
+    /// The view toolbar: projection, snap step, shell view, the side panes command, and the cutaway stepper when needed. Under it,
     /// while a part is focused, the focus tag with its way back.
-    fn toolbar<'a>(&'a self, units: bowshock_ui::units::UnitSystem) -> Element<'a, Message> {
+    fn toolbar<'a>(&'a self, units: bowshock_ui::units::UnitSystem, sides_hidden: bool) -> Element<'a, Message> {
         let mut cells = toolbar::group(
             &[(Projection::ThreeD, Some(Glyph::Cube), "3D"), (Projection::Profile, Some(Glyph::Profile), "2D")],
             self.projection,
@@ -108,14 +108,16 @@ impl View {
         let shells = [InsideView::Solid, InsideView::Cutaway, InsideView::XRay, InsideView::Exploded];
         let inside = toolbar::flat_select(shells, self.inside, Message::InsideView);
         cells.push(tip::hover(container(inside).width(92).id(iced::widget::Id::new("shell-view")).boxed(), "Shell view · keys 1 to 4"));
+        let side_panes: Element<'_, Message> =
+            button(if sides_hidden { "Show panes" } else { "Hide panes" }, Weight::Secondary).small().on_press(Message::ToggleSidePanes).into();
+        let mut controls = row![toolbar::frame(cells), side_panes].spacing(SPACE_2).align_y(alignment::Vertical::Center);
         if self.inside == InsideView::Cutaway {
-            cells.push(toolbar::rule());
             let (lo, hi) = Cut::SPAN_RANGE;
             let turned = |by: f32| Message::Cut(Cut { span: (self.cut.span + by).clamp(lo, hi), ..self.cut });
             let label = format!("Cut {:.0}°", self.cut.span.to_degrees());
-            cells.extend(toolbar::stepper(label, (turned(-CUT_STEP), "Narrower cut"), (turned(CUT_STEP), "Wider cut")));
+            controls = controls.push(toolbar::frame(toolbar::stepper(label, (turned(-CUT_STEP), "Narrower cut"), (turned(CUT_STEP), "Wider cut"))));
         }
-        let toolbar: Element<'a, Message> = toolbar::frame(cells);
+        let toolbar: Element<'a, Message> = controls.wrap().boxed();
         let Some(focus) = &self.focus else {
             return toolbar;
         };
@@ -126,7 +128,7 @@ impl View {
     }
 
     /// The viewport pane: sheet, model, the overlay of the interaction in progress, the markers, the ViewCube and the HUD.
-    pub fn view<'a>(&'a self, ctx: BuildRef<'a>) -> Element<'a, Message> {
+    pub fn view<'a>(&'a self, ctx: BuildRef<'a>, sides_hidden: bool) -> Element<'a, Message> {
         let tokens = ctx.tokens();
         let rocket = ctx.core.doc.rocket();
         let camera = self.camera;
@@ -264,7 +266,7 @@ impl View {
             layers = layers.push(cube);
         }
         // Overlays float `space-4` from the viewport edges.
-        stack![layers].push(container(self.toolbar(ctx.units)).padding(SPACE_4).boxed()).boxed()
+        stack![layers].push(container(self.toolbar(ctx.units, sides_hidden)).padding(SPACE_4).boxed()).boxed()
     }
 }
 

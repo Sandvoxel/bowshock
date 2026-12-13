@@ -7,7 +7,7 @@ use bowshock_app_core::Ctx;
 use bowshock_model::PlotX;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use bowshock_ui::widgets::button::icon_button;
+use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::empty::empty;
 use bowshock_ui::widgets::glyph::{Mark, Tone};
@@ -55,12 +55,27 @@ impl State {
     /// The screen: flights and conditions | the view switcher and the big view | the summary. The key numbers strip over the
     /// centre shows only while the summary is hidden: with it open, the summary is where each number is.
     pub fn view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
-        let left = container(left::view(self, ctx)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel);
+        let left: Element<'a, Message> = if self.flights_open {
+            container(left::view(self, ctx)).width(RAIL_W + BIN_W).height(Fill).style(theme::panel).boxed()
+        } else {
+            let show: Element<'a, Message> =
+                icon_button(Mark::ChevronRight, "Show flights and conditions").on_press(Message::FlightsOpen(true)).width(24).into();
+            container(show).width(28).height(Fill).padding([SPACE_2, 2.0]).style(theme::panel).boxed()
+        };
         let mut over: Vec<Element<'a, Message>> = Vec::new();
         if !self.summary_open {
             over.push(results::key_strip(self, ctx));
         }
         over.push(self.switcher(ctx));
+        if self.shown.compare {
+            let status = self.comparison_status(ctx);
+            let label = self.reference_flight().map_or_else(|| format!("{status} · No reference yet"), |f| format!("{status} · Reference: {}", f.name));
+            over.push(container(text(label).size(TEXT_LABEL).style(theme::muted)).padding([0.0, SPACE_3]).boxed());
+        } else if self.solo_run && self.ticked() >= 2 {
+            let hint = text("Showing one flight · comparison ticks kept").size(TEXT_LABEL).style(theme::muted);
+            let restore: Element<'a, Message> = push("Return to comparison", Weight::Ghost).on_press(Message::RestoreComparison).into();
+            over.push(container(row![hint, restore].spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3]).boxed());
+        }
         over.push(self.centre_view(ctx));
         let centre = container(column(over).height(Fill)).width(Fill).height(Fill).style(bowshock_ui::widgets::plot::surface);
         let right: Element<'a, Message> = if self.summary_open {
@@ -79,7 +94,7 @@ impl State {
         let views = segmented_dense(&options, self.view, Message::View, Dense { height: 24.0, pad: 6.0, size: 12.0 }, false);
         let mut items: Vec<Element<'a, Message>> = vec![views, Space::new().width(Fill).boxed()];
         // With the summary open its head says it (and the row of the flight); the note is for the centre alone.
-        if !self.summary_open {
+        if !self.summary_open && !self.shown.compare {
             items.extend(self.stale_note(ctx));
         }
         container(row(items).align_y(iced::Center)).padding([SPACE_2, SPACE_3]).boxed()
@@ -88,6 +103,9 @@ impl State {
     /// The big centre view the switcher chose. Nothing is drawn before the selected flight has run (the map included: its
     /// wind arrow and field ring say nothing a run has not made).
     fn centre_view<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+        if self.view == CentreView::Table && self.shown.compare {
+            return table::view(self, ctx);
+        }
         if self.shown.group.is_none() {
             return self.placeholder(ctx);
         }
@@ -96,12 +114,16 @@ impl State {
             CentreView::Map => map::view(self, ctx),
             CentreView::Table => table::view(self, ctx),
             CentreView::ThreeD => {
+                if let Some(problem) = self.replay_problem(ctx) {
+                    return empty(problem).tone(Tone::Warn).into();
+                }
                 let (flights, reference) = replayed(&self.flights, &self.shown, self.primary());
                 if flights.is_empty() {
                     self.placeholder(ctx)
                 } else {
-                    let note = self.imagery_note(self.terrain_line(ctx));
-                    self.replay.view(&flights, reference, self.imagery.ground(), note, ctx).map(Message::Replay).boxed()
+                    let ground = self.imagery_at_site(ctx).then(|| self.imagery.ground()).flatten();
+                    let neutral = self.map_site() == Some(super::maps::MapSite::Mixed);
+                    self.replay.view(&flights, reference, ground, neutral, self.replay_note(ctx), ctx).map(Message::Replay).boxed()
                 }
             }
         }
@@ -229,6 +251,13 @@ impl State {
         let flight = self.selected_flight();
         if ctx.doc.rocket().parts().is_empty() && !flight.running {
             return empty("The rocket has no parts.").action("Go to Build", Message::GoBuild).into();
+        }
+        if self.shown.compare {
+            return if self.flights.iter().any(|f| f.slot.is_some() && f.running) {
+                empty("Running comparison flights…").into()
+            } else {
+                empty("No plotted results. Select the ticked flights and run them (F5).").into()
+            };
         }
         if flight.running {
             return container(text("Running…").size(TEXT_BODY).style(theme::muted)).center(Fill).boxed();

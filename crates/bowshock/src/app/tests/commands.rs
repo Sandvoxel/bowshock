@@ -202,20 +202,68 @@ fn configuration_commands_undo_and_the_status_values_follow_the_document() {
     assert!(app.ctx.notice.is_some());
 }
 
-/// *Edit* on a configuration makes it current and opens the motor picker on it; Escape closes the picker.
+/// *Edit* opens the picker without selecting the configuration; Escape closes it without an edit.
 #[test]
-fn edit_on_a_configuration_makes_it_current_and_opens_the_picker_on_it() {
+fn editing_another_configuration_keeps_the_active_configuration() {
     use bowshock_chrome::chrome::Message as Chrome;
     let mut app = App::with_example();
     let first = app.ctx.doc.rocket().active_config_id();
     let _ = app.update(Message::Chrome(Chrome::DuplicateConfig));
-    assert_ne!(app.ctx.doc.rocket().active_config_id(), first);
+    let active = app.ctx.doc.rocket().active_config_id();
+    assert_ne!(active, first);
+    let revision = app.ctx.doc.revision();
     let _ = app.update(Message::Chrome(Chrome::EditConfig(first)));
-    assert_eq!(app.ctx.doc.rocket().active_config_id(), first);
+    assert_eq!(app.ctx.doc.rocket().active_config_id(), active);
     assert!(app.chrome.overlay(&app.ctx).is_some(), "the motor picker is showing");
     // Escape is the app's Cancel; the open chooser takes the screen and closes on it.
     let _ = app.update(Message::Cancel);
     assert!(app.chrome.overlay(&app.ctx).is_none());
+    assert_eq!(app.ctx.doc.revision(), revision);
+}
+
+#[test]
+fn export_dialog_blocks_input_but_does_not_drop_worker_failures() {
+    let mut app = App::with_example();
+    let _ = app.update(Message::Export(crate::app::export::Message::Open));
+    assert!(app.export.is_open());
+    let _ = app.update(Message::Mode(crate::app::Mode::Analyze));
+    assert_eq!(app.ctx.mode, crate::app::Mode::Build);
+    let _ = app.update(Message::ExportedOrk(Err("destination unavailable".to_owned())));
+    assert!(app.export.is_open());
+    assert_eq!(app.ctx.file_error.as_deref(), Some("Export failed: destination unavailable"));
+    let _ = app.update(Message::Cancel);
+    let _ = app.update(Message::Mode(crate::app::Mode::Simulate));
+    assert!(app.ctx.file_error.is_some());
+    let _ = app.update(Message::DismissFileError);
+    assert!(app.ctx.file_error.is_none());
+}
+
+#[test]
+fn flight_completion_arrives_behind_export() {
+    use bowshock_simulate::simulate::{Done, Message as Simulate};
+    let mut app = App::with_example();
+    let _ = app.update(Message::Run);
+    let flight = app.simulate.selected_flight();
+    let (input, delay) = bowshock_app_core::flight::prepare(&app.ctx, &flight.spec).unwrap();
+    let revision = app.simulate.stamp(&app.ctx, &flight.spec);
+    let done = Done {
+        flight: flight.id,
+        ticket: flight.ticket,
+        spec: flight.spec.clone(),
+        revision,
+        vehicle_revision: app.ctx.doc.revision(),
+        flat_ground: false,
+        delay,
+        dt: input.dt,
+        outcome: Err("Flight worker stopped".to_owned()),
+        input: std::sync::Arc::new(input),
+    };
+    let _ = app.update(Message::Export(crate::app::export::Message::Open));
+    let _ = app.update(Message::Simulate(Simulate::Done(Box::new(done))));
+    assert!(app.export.is_open());
+    let flight = app.simulate.selected_flight();
+    assert!(!flight.running);
+    assert_eq!(flight.error.as_deref(), Some("Flight worker stopped"));
 }
 
 /// The Simulate button (and F5) flies every flight, not just the selected one, and leaves the screen where it was.
@@ -231,20 +279,135 @@ fn run_flies_every_flight() {
     assert!(launched.iter().all(|&l| l), "{launched:?}");
 }
 
-/// The run leaves a report with one pending line per flight, and opening Simulate clears it.
 #[test]
-fn run_starts_a_report_and_simulate_clears_it() {
+fn run_buttons_and_f5_prepare_each_flights_bound_configuration() {
+    use bowshock_app_core::Request;
+    use bowshock_model::FlightMotor;
+
+    for message in [Message::Request(Request::Run), run_key()] {
+        let mut app = App::with_example();
+        app.ctx.doc.edit("Use an empty active configuration", |rocket| {
+            let powered = rocket.active_config_id();
+            let mut flights = rocket.flights().to_vec();
+            flights[1].motor = FlightMotor::Config(powered);
+            rocket.set_flights(flights);
+            let empty = rocket.add_configuration("Unpowered");
+            rocket.select_configuration(empty);
+        });
+        app.sync();
+        assert!(app.ctx.run_blocked().is_none());
+        let bound_flight = app.ctx.doc.rocket().flights()[1].id;
+
+        let _ = app.update(message);
+        assert_eq!(app.ctx.mode, crate::app::Mode::Build);
+        let report = app.ctx.run_toast_report().unwrap();
+        assert!(matches!(&report.lines[0].outcome, Some(Err(reason)) if reason.contains("no motor")));
+        assert!(report.lines.iter().any(|line| line.id == bound_flight && line.outcome.is_none()));
+
+        app.simulate.summary_open = false;
+        let _ = app.update(Message::Request(Request::OpenRun));
+        assert_eq!(app.ctx.mode, crate::app::Mode::Simulate);
+        assert_eq!(app.simulate.primary(), bound_flight, "the toast opens on the running flight, not the failed default");
+        assert!(app.simulate.summary_open);
+    }
+}
+
+#[test]
+fn pending_run_survives_mode_changes_and_toast_dismissal() {
+    use crate::app::Mode;
+    use bowshock_app_core::Request;
+
     let mut app = App::with_example();
-    let count = app.ctx().doc.rocket().flights().len();
-    let _ = app.update(Message::Run);
-    assert_eq!(app.ctx().mode, crate::app::Mode::Build);
-    let report = app.ctx().run.as_ref().expect("a report");
-    assert_eq!(report.lines.len(), count);
-    assert_eq!(report.pending, count);
-    assert!(report.lines.iter().all(|l| l.outcome.is_none()));
-    assert!(app.ctx().run_pending() && app.ctx().animating());
-    let _ = app.update(Message::Mode(crate::app::Mode::Simulate));
-    assert!(app.ctx().run.is_none());
+    app.ctx.doc.edit("Use one flight and two configurations", |rocket| {
+        rocket.set_flights(vec![rocket.flights()[0].clone()]);
+        rocket.duplicate_configuration(rocket.active_config_id());
+    });
+    app.sync();
+    let id = app.simulate.primary();
+    let _ = app.update(Message::Request(Request::Run));
+    let ticket = app.simulate.flight(id).unwrap().ticket;
+    assert_eq!(app.ctx.run_toast_report().unwrap().pending, 1);
+
+    let _ = app.update(Message::Mode(Mode::Simulate));
+    assert!(app.ctx.run_pending() && app.ctx.run_toast_report().is_none());
+    let _ = app.update(Message::RunSelected);
+    assert_eq!(app.simulate.flight(id).unwrap().ticket, ticket);
+    let _ = app.update(Message::Mode(Mode::Build));
+    assert_eq!(app.ctx.run_toast_report().unwrap().pending, 1);
+
+    let _ = app.update(Message::DismissRun);
+    assert!(app.ctx.run_toast_report().is_none());
+    let _ = app.update(run_key());
+    let _ = app.update(Message::RunPerConfiguration);
+    assert_eq!(app.ctx.doc.rocket().flights().len(), 1, "a blocked run must not add configuration flights");
+    assert_eq!(app.simulate.flight(id).unwrap().ticket, ticket);
+    assert!(app.ctx.run_pending() && app.ctx.run_toast_report().is_none());
+
+    let _ = app.update(Message::Mode(Mode::Simulate));
+    finish_run_flight(&mut app, id);
+    assert!(!app.ctx.run_pending());
+    assert_eq!(app.simulate.shown.ids, [id]);
+    let _ = app.update(run_key());
+    assert!(app.ctx.run_pending());
+    assert_ne!(app.simulate.flight(id).unwrap().ticket, ticket, "the completed flight can be run again");
+}
+
+#[test]
+fn opening_a_run_outside_the_comparison_preserves_manual_ticks() {
+    use crate::app::Mode;
+    use bowshock_app_core::Request;
+    use bowshock_simulate::simulate::Message as Simulate;
+
+    let mut app = App::with_example();
+    let [first, second, _, focused] = super::simulate_support::ids_of(&app.simulate);
+    let _ = app.update(Message::Mode(Mode::Simulate));
+    for id in [first, second] {
+        if app.simulate.flight(id).unwrap().slot.is_none() {
+            let _ = app.update(Message::Simulate(Simulate::Tick(id)));
+        }
+    }
+    assert!(app.simulate.shown.compare);
+    let slots = |app: &App| [first, second].map(|id| app.simulate.flight(id).unwrap().slot);
+    let manual_slots = slots(&app);
+    let _ = app.update(Message::Simulate(Simulate::Click(focused)));
+    let _ = app.update(Message::RunSelected);
+    let _ = app.update(Message::Mode(Mode::Build));
+    finish_run_flight(&mut app, focused);
+
+    let _ = app.update(Message::Request(Request::OpenRun));
+    assert_eq!(app.simulate.shown.ids, [focused]);
+    assert!(!app.simulate.shown.compare);
+    assert_eq!(slots(&app), manual_slots);
+    let _ = app.update(Message::Simulate(Simulate::RestoreComparison));
+    assert!(app.simulate.shown.compare);
+    assert_eq!(slots(&app), manual_slots);
+}
+
+fn finish_run_flight(app: &mut App, id: bowshock_model::FlightId) {
+    use bowshock_simulate::simulate::{Done, Message as Simulate};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let flight = app.simulate.flight(id).unwrap();
+    let (ticket, spec) = (flight.ticket, flight.spec.clone());
+    let (input, delay) = bowshock_app_core::flight::prepare(&app.ctx, &spec).unwrap();
+    let done = Done {
+        flight: id,
+        ticket,
+        revision: app.simulate.stamp(&app.ctx, &spec),
+        vehicle_revision: app.simulate.revision(&app.ctx),
+        spec,
+        flat_ground: false,
+        delay,
+        dt: input.dt,
+        outcome: Ok((Arc::new(bowshock_sim::simulate(&input)), Duration::ZERO)),
+        input: Arc::new(input),
+    };
+    let _ = app.update(Message::Simulate(Simulate::Done(Box::new(done))));
+}
+
+fn run_key() -> Message {
+    Message::Key(KeyPress { key: keyboard::Key::Named(keyboard::key::Named::F5), modifiers: keyboard::Modifiers::empty(), captured: false })
 }
 
 #[test]

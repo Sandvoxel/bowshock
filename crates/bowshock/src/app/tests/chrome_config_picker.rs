@@ -1,6 +1,7 @@
 //! Tests of the motor chooser: the table (sort, search, filters, recent, discontinued), the quick flights and their cache, the
 //! keyboard, pinning, the online offer and download, and the changes a configuration gets (add, edit in place, save as copy).
 
+use bowshock_chrome::chrome::Message as Chrome;
 use bowshock_model::{InternalKind, NoseShape, PartId, PartKind};
 use bowshock_motors::search::{self as motor_search, Kind, Order, Sort};
 use bowshock_motors::thrustcurve::{RemoteMotor, TcError};
@@ -8,9 +9,10 @@ use bowshock_sim::from_model;
 use iced::keyboard::{key::Named, Key, Modifiers};
 
 use crate::app::physics::MotorOrigin;
-use crate::app::{App, Ctx};
+use crate::app::{App, Ctx, Message as AppMessage};
 use bowshock_chrome::chrome::config_picker::{
-    default_filter, detail, quick, Effect, Message, Outcome, Picker, Remote, SizeChoice, FEW_LOCAL, MAX_PINS, MAX_ROWS, QUICK_BATCH, QUICK_PENDING, ROW_H,
+    default_filter, detail, quick, DownloadTarget, Effect, Message, Outcome, Picker, Remote, SizeChoice, FEW_LOCAL, MAX_PINS, MAX_ROWS, QUICK_BATCH,
+    QUICK_PENDING, ROW_H,
 };
 
 /// A rocket with a nose, a tube and a 38 mm motor mount.
@@ -167,10 +169,12 @@ fn the_online_search_is_offered_only_for_a_text_that_finds_few_motors() {
     picker.take_effects();
     picker.update(Message::SearchOnline, ctx);
     assert!(picker.busy());
-    assert!(matches!(picker.take_effects().as_slice(), [Effect::Search(1, text), Effect::ScrollTo(_)] if text == "zzq"));
+    let effects = picker.take_effects();
+    let [Effect::Search(generation, text), Effect::ScrollTo(_)] = effects.as_slice() else { panic!("expected search and scroll") };
+    assert_eq!(text, "zzq");
     picker.update(Message::Results(0, Ok(vec![remote("a", "OLD")])), ctx);
     assert_eq!(picker.remote, Remote::Searching);
-    picker.update(Message::Results(1, Ok(vec![remote("b", "ZZQ1")])), ctx);
+    picker.update(Message::Results(*generation, Ok(vec![remote("b", "ZZQ1")])), ctx);
     assert!(matches!(&picker.remote, Remote::Results(r) if r[0].designation == "ZZQ1"));
     assert!(picker.online_asked());
     // Typing on makes the results those of another text: the offer comes back.
@@ -178,8 +182,8 @@ fn the_online_search_is_offered_only_for_a_text_that_finds_few_motors() {
     assert!(!picker.online_asked() && picker.offers_online());
     // Offline: a clear state, and the local motors still list.
     picker.update(Message::Search("zzq".into()), ctx);
-    picker.update(Message::SearchOnline, ctx);
-    picker.update(Message::Results(2, Err(TcError::Unreachable("dns error".into()))), ctx);
+    let generation = search_generation(&mut picker, ctx);
+    picker.update(Message::Results(generation, Err(TcError::Unreachable("dns error".into()))), ctx);
     assert_eq!(picker.remote, Remote::Failed("ThrustCurve unreachable".into()));
     picker.update(Message::Search(String::new()), ctx);
     assert!(!picker.listed.is_empty());
@@ -207,6 +211,30 @@ fn remote(id: &str, designation: &str) -> RemoteMotor {
     }
 }
 
+fn search_generation(picker: &mut Picker, ctx: &mut Ctx) -> u64 {
+    picker.update(Message::SearchOnline, ctx);
+    picker
+        .take_effects()
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::Search(generation, _) => Some(generation),
+            _ => None,
+        })
+        .expect("an online search was requested")
+}
+
+fn pick_online(picker: &mut Picker, ctx: &mut Ctx, row: usize, expected: &RemoteMotor) -> DownloadTarget {
+    picker.update(Message::Pick(row), ctx);
+    picker
+        .take_effects()
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::Download(target, motor) if *motor == *expected => Some(target),
+            _ => None,
+        })
+        .expect("the online result was requested")
+}
+
 #[test]
 fn a_motor_that_lists_no_delays_is_picked_plugged() {
     let (mut app, mut picker, mount) = chooser();
@@ -225,40 +253,41 @@ fn picking_an_online_result_downloads_caches_and_selects_it() {
     let (mut app, mut picker, mount) = chooser();
     let ctx = app.ctx_mut();
     picker.update(Message::Search("I284W".into()), ctx);
-    picker.update(Message::SearchOnline, ctx);
-    picker.take_effects();
+    let generation = search_generation(&mut picker, ctx);
     let i284 = ctx.physics.motors().find("I284W").unwrap().clone();
     let at = ctx.physics.motors().position(&i284.id).unwrap();
     let known = RemoteMotor { motor_id: i284.thrustcurve_id().unwrap().into(), ..remote("", "I284W") };
     let new = remote("ffffffffffffffffffffffff", "I999Z");
-    picker.update(Message::Results(1, Ok(vec![known.clone(), new.clone()])), ctx);
+    picker.update(Message::Results(generation, Ok(vec![known.clone(), new.clone()])), ctx);
     // A catalogue motor is fetched fresh; the download replaces the snapshot's copy in place and is selected.
-    picker.update(Message::Pick(0), ctx);
-    assert!(matches!(picker.take_effects().as_slice(), [Effect::Download(m)] if **m == known));
+    let target = pick_online(&mut picker, ctx, 0, &known);
     let before = ctx.physics.motors().len();
-    picker.update(Message::Downloaded(known.motor_id.clone(), Ok(Box::new(i284.clone()))), ctx);
+    picker.update(Message::Downloaded(target, Ok(Box::new(i284.clone()))), ctx);
     assert_eq!(ctx.physics.motors().len(), before);
     assert_eq!(ctx.physics.motor_origin(at), MotorOrigin::Downloaded);
     assert_eq!((picker.search.as_str(), picker.choices[&mount].motor), ("I284W", at));
     // Picked again, the cached copy is selected without a request.
     picker.update(Message::Pick(0), ctx);
-    assert!(picker.take_effects().iter().all(|e| !matches!(e, Effect::Download(_))));
+    assert!(picker.take_effects().iter().all(|e| !matches!(e, Effect::Download(..))));
     assert_eq!(picker.choices[&mount].motor, at);
     // A motor the catalogue lacks is downloaded and added.
-    picker.update(Message::Pick(1), ctx);
-    assert!(matches!(picker.take_effects().as_slice(), [Effect::Download(m)] if **m == new));
+    let target = pick_online(&mut picker, ctx, 1, &new);
     assert!(picker.busy());
     let mut motor = i284.clone();
     motor.id = new.id();
     motor.designation = "I999Z".into();
-    picker.update(Message::Downloaded(new.motor_id.clone(), Ok(Box::new(motor))), ctx);
+    picker.update(Message::Downloaded(target, Ok(Box::new(motor))), ctx);
     assert_eq!(ctx.physics.motors().len(), before + 1);
     let index = ctx.physics.motors().position(&new.id()).unwrap();
     assert_eq!(ctx.physics.motor_origin(index), MotorOrigin::Downloaded);
     assert_eq!((picker.search.as_str(), picker.choices[&mount].motor), ("I999Z", index));
     assert!(picker.listed.contains(&index));
     // A failed download says why and leaves the selection alone.
-    picker.update(Message::Downloaded("x".into(), Err(TcError::Unreachable("timeout".into()))), ctx);
+    let failed = remote("fffffffffffffffffffffffe", "I998Z");
+    let generation = search_generation(&mut picker, ctx);
+    picker.update(Message::Results(generation, Ok(vec![failed.clone()])), ctx);
+    let target = pick_online(&mut picker, ctx, 0, &failed);
+    picker.update(Message::Downloaded(target, Err(TcError::Unreachable("timeout".into()))), ctx);
     assert_eq!(picker.download_error.as_deref(), Some("ThrustCurve unreachable"));
     assert_eq!(picker.choices[&mount].motor, index);
 }
@@ -292,7 +321,7 @@ fn the_keyboard_moves_the_highlight_uses_it_pins_and_types_into_the_search() {
     }
     assert!(picker.take_effects().iter().any(|e| matches!(e, Effect::ScrollTo(y) if *y > 0.0)));
     // P pins the highlighted motor, again unpins; a P the search field took is a letter.
-    let chosen = picker.chosen_motor(ctx).unwrap();
+    let chosen = picker.chosen_motor().unwrap();
     press(&mut picker, ctx, character("p"));
     assert_eq!(picker.pinned, [chosen]);
     picker.update(Message::Key(character("p"), Modifiers::empty(), true), ctx);
@@ -304,7 +333,9 @@ fn the_keyboard_moves_the_highlight_uses_it_pins_and_types_into_the_search() {
     press(&mut picker, ctx, character("j"));
     assert_eq!(picker.search, "j");
     assert!(picker.take_effects().iter().any(|e| matches!(e, Effect::FocusSearch)));
-    // Enter uses the highlighted motor; Escape is the app's (it sends Cancel).
+    // Enter uses a highlighted result, not a pick hidden by the query.
+    picker.update(Message::Search(String::new()), ctx);
+    press(&mut picker, ctx, named(Named::Home));
     let before = ctx.doc.rocket().configurations().len();
     assert_eq!(press(&mut picker, ctx, named(Named::Enter)), Outcome::Close);
     assert_eq!(ctx.doc.rocket().configurations().len(), before + 1);
@@ -327,18 +358,18 @@ fn up_to_three_motors_are_pinned_to_compare_their_curves_and_numbers() {
     picker.update(Message::Pin(list[4]), ctx);
     assert_eq!(picker.pinned.len(), MAX_PINS);
     // The highlighted motor and the pins are the columns, and each is a curve of the plot.
-    assert_eq!(picker.shown(ctx), [list[0], list[1], list[2], list[3]]);
+    assert_eq!(picker.shown(), [list[0], list[1], list[2], list[3]]);
     let names: Vec<&str> = picker.curve.0.panels[0].series.iter().map(|s| s.name.as_str()).collect();
     let motors = &ctx.physics.motors().motors;
     assert_eq!(names, [&motors[list[0]].designation, &motors[list[1]].designation, &motors[list[2]].designation, &motors[list[3]].designation]);
     // A pinned motor that is also the highlighted one is one column.
     picker.update(Message::Select(list[2]), ctx);
-    assert_eq!(picker.shown(ctx), [list[2], list[1], list[3]]);
+    assert_eq!(picker.shown(), [list[2], list[1], list[3]]);
     picker.update(Message::Pin(list[2]), ctx);
-    assert_eq!(picker.shown(ctx), [list[2], list[1], list[3]]);
+    assert_eq!(picker.shown(), [list[2], list[1], list[3]]);
     assert_eq!(picker.pinned, [list[1], list[3]]);
     // The detail's lines carry one cell per motor.
-    let lines = detail::spec_lines(&picker, ctx, &picker.shown(ctx));
+    let lines = detail::spec_lines(&picker, ctx, &picker.shown());
     assert!(lines.len() > 8 && lines.iter().all(|line| line.cells.len() == 3));
     assert!(lines.iter().any(|line| line.name == "Apogee"), "the quick flights join the table");
     assert!(detail::spec_lines(&picker, ctx, &[list[0]]).iter().all(|line| line.cells.len() == 1));
@@ -349,14 +380,14 @@ fn quick_flights_are_asked_for_the_rows_on_screen_and_cached_by_revision_and_mot
     let mut app = App::with_example();
     let ctx = app.ctx_mut();
     let mut picker = Picker::open(ctx).unwrap();
-    let mount = picker.mount(ctx).unwrap().id;
+    let mount = picker.mount().id;
     let motor_db = ctx.physics.motors().motors.clone();
     // On opening the table is scrolled to the picked motor: that motor and the rows around it are asked for, no more than can wait
     // at once, in batches for the worker threads.
     let asked: Vec<quick::Batch> = picker.take_effects().into_iter().filter_map(|e| if let Effect::Quick(b) = e { Some(*b) } else { None }).collect();
     let motors: Vec<&str> = asked.iter().flat_map(|b| b.jobs.iter().map(|j| j.key.motor.as_str())).collect();
     assert!(!motors.is_empty() && motors.len() <= QUICK_PENDING);
-    let picked = picker.chosen_motor(ctx).unwrap();
+    let picked = picker.chosen_motor().unwrap();
     assert_eq!(motors[0], motor_db[picked].id, "the picked motor first");
     assert!(asked.iter().all(|b| b.jobs.len() <= QUICK_BATCH && b.mount == mount));
     assert!(picker.busy(), "the spinners turn while they fly");
@@ -419,7 +450,14 @@ fn a_motor_that_does_not_fit_is_dimmed_with_its_reason_and_cannot_be_used() {
     assert_eq!(picker.problems[wide], Some("Too wide for mount"));
     assert_eq!(picker.quick_key(ctx, wide), None, "it is not flown");
     picker.update(Message::Select(wide), ctx);
-    assert_eq!(picker.blocked(ctx), Some("That motor does not fit the mount"));
+    assert_eq!(picker.blocked(ctx), Some("Too wide for mount"));
+    assert_eq!(picker.update(Message::UseMotor(wide), ctx), Outcome::Stay);
+    assert_eq!(picker.update(Message::Confirm, ctx), Outcome::Stay);
+    assert_eq!(picker.update(Message::Add, ctx), Outcome::Stay);
+    picker.update(Message::Search("24mm".into()), ctx);
+    let narrow = picker.listed[0];
+    picker.update(Message::Select(narrow), ctx);
+    assert_eq!(picker.blocked(ctx), Some("Too narrow for mount"));
     assert_eq!(picker.update(Message::Add, ctx), Outcome::Stay);
     assert!(ctx.doc.rocket().active_configuration().slot(mount).is_none_or(|s| s.motor.is_none()));
 }
@@ -492,9 +530,11 @@ fn editing_swaps_a_motor_in_place_keeping_the_id_the_name_and_the_other_slots() 
     let ctx = app.ctx_mut();
     let others = ctx.doc.rocket().configurations().iter().filter(|x| x.id != base).cloned().collect::<Vec<_>>();
     let before = ctx.doc.rocket().configuration(base).unwrap().clone();
+    let active = ctx.doc.rocket().active_config_id();
+    let revision = ctx.doc.revision();
     let mut picker = Picker::edit(ctx, base).unwrap();
-    // The configuration is now current, the picks start as its motors, and the name field holds its name.
-    assert_eq!(ctx.doc.rocket().active_config_id(), base);
+    assert_eq!(ctx.doc.rocket().active_config_id(), active);
+    assert_eq!(ctx.doc.revision(), revision, "opening an inactive configuration does not make an undo step");
     assert_eq!((picker.choices[&first].motor, picker.choices[&second].motor, picker.choices[&first].delay), (a, b, 6.0));
     assert_eq!(picker.name, "Base");
     assert_eq!(picker.blocked(ctx), Some("Nothing changed"));
@@ -504,6 +544,7 @@ fn editing_swaps_a_motor_in_place_keeping_the_id_the_name_and_the_other_slots() 
     assert_eq!(ctx.doc.undo_label(), Some("Edit configuration"));
 
     let rocket = ctx.doc.rocket();
+    assert_eq!(rocket.active_config_id(), base);
     let after = rocket.configuration(base).unwrap();
     assert_eq!(after.id, base);
     assert_eq!(after.name, "Base");
@@ -517,6 +558,7 @@ fn editing_swaps_a_motor_in_place_keeping_the_id_the_name_and_the_other_slots() 
     // Undo puts the motor back.
     let _ = ctx.doc.undo();
     assert_eq!(ctx.doc.rocket().configuration(base), Some(&before));
+    assert_eq!(ctx.doc.rocket().active_config_id(), active);
 }
 
 #[test]
@@ -546,8 +588,11 @@ fn save_as_copy_applies_the_edit_to_a_duplicate_and_leaves_the_original() {
     let ctx = app.ctx_mut();
     let original = ctx.doc.rocket().configuration(base).unwrap().clone();
     let count = ctx.doc.rocket().configurations().len();
+    let active = ctx.doc.rocket().active_config_id();
     let mut picker = Picker::edit(ctx, base).unwrap();
     picker.update(Message::Select(c), ctx);
+    picker.update(Message::BallastMass(0.09), ctx);
+    picker.update(Message::BallastStation(0.3), ctx);
     assert_eq!(picker.update(Message::SaveCopy, ctx), Outcome::Close);
     let rocket = ctx.doc.rocket();
     assert_eq!(rocket.configurations().len(), count + 1);
@@ -557,28 +602,30 @@ fn save_as_copy_applies_the_edit_to_a_duplicate_and_leaves_the_original() {
     assert_eq!(copy.name, "Base copy");
     assert_eq!(copy.slot(first).unwrap().motor.as_ref().unwrap().id, ctx.physics.motors().motors[c].id);
     assert_eq!(copy.slot(second), original.slot(second));
+    assert_eq!(copy.ballast, Some(bowshock_model::Ballast { mass: 0.09, station: 0.3 }));
     // One undo removes the copy.
     let _ = ctx.doc.undo();
     assert_eq!(ctx.doc.rocket().configurations().len(), count);
+    assert_eq!(ctx.doc.rocket().active_config_id(), active);
 }
 
 #[test]
-fn a_staged_rocket_has_a_tab_per_stage_and_a_pick_for_each() {
+fn a_staged_rocket_can_set_each_stages_mount() {
     let mut app = App::new();
     let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../../assets/examples/two_stage.bowshock")).unwrap();
     app.ctx_mut().doc.replace(rocket, None);
     app.sync();
     let ctx = app.ctx_mut();
-    let stages: Vec<usize> = ctx.physics.stages().iter().map(|s| s.index).collect();
+    let stages = ctx.physics.stages();
     assert_eq!(stages.len(), 2);
     let mut picker = Picker::open(ctx).unwrap();
-    assert_eq!(picker.stage, stages[0]);
-    let lower = picker.mount(ctx).unwrap();
-    // The first stage's pick is made; the other tab lists the motors of its own mount.
+    let lower = picker.mount();
+    assert!(stages[0].mounts.contains(&lower.id));
+    let upper_id = stages[1].mounts[0];
     let one = *picker.listed.last().unwrap();
     picker.update(Message::Select(one), ctx);
-    picker.update(Message::Tab(stages[1]), ctx);
-    let upper = picker.mount(ctx).unwrap();
+    picker.update(Message::Mount(upper_id), ctx);
+    let upper = picker.mount();
     assert_ne!(upper.id, lower.id);
     assert!(picker.listed.iter().all(|&m| picker.problems[m].is_none()));
     let two = picker.listed[picker.listed.len() / 2];
@@ -606,20 +653,29 @@ fn the_chooser_refuses_a_rocket_without_a_mount() {
 }
 
 #[test]
-fn ballast_is_edited_for_the_configuration_being_edited_and_undoes() {
+fn ballast_and_name_apply_as_one_edit_and_undo_together() {
     let mut app = App::new();
     let (base, _, _, _) = base_configuration(&mut app);
     let ctx = app.ctx_mut();
+    let before = ctx.doc.rocket().configuration(base).unwrap().clone();
+    let active = ctx.doc.rocket().active_config_id();
+    let revision = ctx.doc.revision();
     let mut picker = Picker::edit(ctx, base).unwrap();
     picker.update(Message::BallastMass(0.0), ctx);
-    assert!(ctx.doc.rocket().configuration(base).unwrap().ballast.is_none());
+    assert_eq!(ctx.doc.rocket().configuration(base), Some(&before));
     picker.update(Message::BallastMass(0.05), ctx);
-    let b = ctx.doc.rocket().configuration(base).unwrap().ballast.unwrap();
-    assert!((b.mass - 0.05).abs() < 1e-12 && b.station > 0.0, "the first ballast starts near the nose");
+    let initial = picker.quick_key(ctx, picker.chosen_motor().unwrap()).expect("fitting motor");
     picker.update(Message::BallastStation(0.3), ctx);
-    assert!((ctx.doc.rocket().configuration(base).unwrap().ballast.unwrap().station - 0.3).abs() < 1e-12);
-    picker.update(Message::BallastMass(0.0), ctx);
-    assert!(ctx.doc.rocket().configuration(base).unwrap().ballast.is_none());
+    assert_ne!(picker.quick_key(ctx, picker.chosen_motor().unwrap()), Some(initial), "moving draft ballast invalidates quick-flight answers");
+    picker.update(Message::Name("Wind setup".into()), ctx);
+    assert_eq!(ctx.doc.revision(), revision);
+    assert_eq!(picker.update(Message::Apply, ctx), Outcome::Close);
+    let applied = ctx.doc.rocket().configuration(base).unwrap();
+    assert_eq!(applied.name, "Wind setup");
+    assert_eq!(applied.ballast, Some(bowshock_model::Ballast { mass: 0.05, station: 0.3 }));
+    let _ = ctx.doc.undo();
+    assert_eq!(ctx.doc.rocket().configuration(base), Some(&before));
+    assert_eq!(ctx.doc.rocket().active_config_id(), active);
 }
 
 /// What the chooser shows of a motor is what the flight flies: the J570W's data file holds 1033.8 N·s and the motor is certified (and flown) at 973.1.
@@ -667,6 +723,182 @@ fn fits_means_the_bore_and_adapter_adds_one_size_down() {
     picker.update(Message::Size(SizeChoice::Any), ctx);
     let tiny = picker.listed.iter().copied().find(|&m| mm(m) == 24).expect("24 mm motors under Any");
     assert_eq!(picker.problems[tiny], Some("Too narrow for mount"));
+    picker.update(Message::Select(small), ctx);
     picker.update(Message::Size(SizeChoice::Fits), ctx);
-    assert_eq!(picker.problems[small], Some("Needs an adapter"));
+    assert!(!picker.listed.contains(&small), "Fits only filters the catalogue, it does not make an adapter unusable");
+    assert_eq!(picker.update(Message::Add, ctx), Outcome::Close);
+}
+
+#[test]
+fn cancel_discards_the_name_motor_and_ballast_draft_after_switching_mounts() {
+    let mut app = App::new();
+    let (base, first, second, [_, _, next]) = base_configuration(&mut app);
+    let before = app.ctx().doc.rocket().clone();
+    let revision = app.ctx().doc.revision();
+    let _ = app.update(AppMessage::Chrome(Chrome::EditConfig(base)));
+    assert!(app.chrome.picker_open());
+    for message in [Message::Mount(second), Message::Select(next), Message::Mount(first), Message::Name("Draft".into()), Message::BallastMass(0.0)] {
+        let _ = app.update(AppMessage::Chrome(Chrome::Picker(message)));
+    }
+    let _ = app.update(AppMessage::Cancel);
+    assert!(!app.chrome.picker_open());
+    assert_eq!(app.ctx().doc.rocket(), &before);
+    assert_eq!(app.ctx().doc.revision(), revision);
+}
+
+#[test]
+fn configuration_deletion_requires_the_menu_command_and_explains_the_last_row() {
+    use iced::mouse;
+
+    let mut app = App::new();
+    let (base, _, _, _) = base_configuration(&mut app);
+    let before = app.ctx().doc.rocket().clone();
+    let _ = app.update(AppMessage::Chrome(Chrome::ToggleConfigMenu));
+    let messages: Vec<_> = {
+        let mut ui = iced_test::simulator(app.chrome.overlay(app.ctx()).unwrap());
+        let point = ui.find("Base").unwrap().visible_bounds().unwrap().center();
+        ui.point_at(point);
+        let _ = ui.simulate([iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))]);
+        ui.into_messages().collect()
+    };
+    for message in messages {
+        let _ = app.update(AppMessage::Chrome(message));
+    }
+    assert_eq!(app.ctx().doc.rocket(), &before, "right-clicking must not delete or switch configurations");
+    let messages: Vec<_> = {
+        let mut ui = iced_test::simulator(app.chrome.overlay(app.ctx()).unwrap());
+        ui.click("Delete").expect("the actions menu offers Delete");
+        ui.into_messages().collect()
+    };
+    for message in messages {
+        let _ = app.update(AppMessage::Chrome(message));
+    }
+    assert!(app.ctx().doc.rocket().configuration(base).is_none());
+    let messages: Vec<_> = {
+        let mut ui = iced_test::simulator(app.chrome.overlay(app.ctx()).unwrap());
+        ui.click("Actions ▾").expect("the remaining row still has its actions");
+        ui.into_messages().collect()
+    };
+    for message in messages {
+        let _ = app.update(AppMessage::Chrome(message));
+    }
+    let mut ui = iced_test::simulator(app.chrome.overlay(app.ctx()).unwrap());
+    assert!(ui.find("Keep at least one configuration").is_ok());
+    ui.click("Delete").expect("Delete is visible but disabled");
+    assert!(!ui.into_messages().any(|m| matches!(m, Chrome::DeleteConfig(_))));
+}
+
+#[test]
+fn inspector_motor_chooser_targets_the_second_mount_of_the_same_stage() {
+    use bowshock_build::build::inspector::Message as Inspector;
+    use iced_test::futures::futures::{FutureExt, StreamExt};
+    use iced_test::runtime::Action;
+
+    let mut app = App::new();
+    let (base, first, second, [_, _, next]) = base_configuration(&mut app);
+    let _ = app.update(AppMessage::Chrome(Chrome::SelectConfig(base)));
+    app.ctx_mut().select_parts(&[first]);
+    let original = app.ctx().doc.rocket().configuration(base).unwrap().clone();
+    let next_id = app.ctx().physics.motors().motors[next].id.clone();
+    let task = app.update(AppMessage::Inspector(Inspector::OpenChooser(second)));
+    let mut stream = iced_test::runtime::task::into_stream(task).unwrap();
+    let Some(Some(Action::Output(message))) = stream.next().now_or_never() else { panic!("expected the chooser request") };
+    let _ = app.update(message);
+    assert!(app.chrome.picker_open());
+    let _ = app.update(AppMessage::Chrome(Chrome::Picker(Message::Select(next))));
+    let _ = app.update(AppMessage::Chrome(Chrome::Picker(Message::Apply)));
+    let applied = app.ctx().doc.rocket().configuration(base).unwrap();
+    assert_eq!(applied.slot(first), original.slot(first));
+    assert_eq!(applied.slot(second).unwrap().motor.as_ref().unwrap().id, next_id);
+}
+
+#[test]
+fn a_pod_mount_can_be_selected_and_fitted_without_changing_the_core() {
+    let mut app = App::new();
+    let (base, first, _, [_, _, next]) = base_configuration(&mut app);
+    let ctx = app.ctx_mut();
+    let tube = ctx.doc.rocket().motor_mounts()[0].parent;
+    let pod_mount = ctx.doc.edit("Mount in pod", |r| {
+        use bowshock_model::{PodBody, RadialKind};
+        let pod = r.attach_radial(tube, 0.3, 0.0, 2, RadialKind::Pod { gap: 0.0, body: PodBody::standard(0.1, 1.0) }).unwrap();
+        let pod_tube = r.radial(pod).unwrap().kind.pod_body().unwrap().parts()[1].id;
+        r.attach_internal(pod_tube, 0.1, InternalKind::InnerTube { outer_diameter: 0.040, thickness: 0.001, length: 0.34, motor_mount: true, overhang: 0.0 })
+            .unwrap()
+    });
+    let original = ctx.doc.rocket().configuration(base).unwrap().clone();
+    let mut picker = Picker::edit(ctx, base).unwrap();
+    picker.update(Message::Mount(pod_mount), ctx);
+    assert!(picker.mount().pod.is_some());
+    picker.update(Message::Select(next), ctx);
+    assert_eq!(picker.update(Message::Apply, ctx), Outcome::Close);
+    let applied = ctx.doc.rocket().configuration(base).unwrap();
+    assert_eq!(applied.slot(first), original.slot(first));
+    assert_eq!(applied.slot(pod_mount).unwrap().motor.as_ref().unwrap().id, ctx.physics.motors().motors[next].id);
+}
+
+#[test]
+fn search_enter_does_not_apply_a_hidden_inherited_pick() {
+    let mut app = App::new();
+    let (base, _, _, _) = base_configuration(&mut app);
+    let ctx = app.ctx_mut();
+    let before = ctx.doc.rocket().clone();
+    let mut picker = Picker::edit(ctx, base).unwrap();
+    picker.update(Message::Name("Draft name".into()), ctx);
+    picker.update(Message::Search("no-such-test-motor-42".into()), ctx);
+    assert!(picker.listed.is_empty());
+    assert!(picker.chosen_motor().is_some());
+    assert_eq!(picker.update(Message::Confirm, ctx), Outcome::Stay);
+    assert_eq!(press(&mut picker, ctx, named(Named::Enter)), Outcome::Stay);
+    assert_eq!(ctx.doc.rocket(), &before);
+}
+
+#[test]
+fn a_download_after_switching_mounts_is_cached_without_changing_either_pick() {
+    let mut app = App::new();
+    let (base, first, second, [a, b, _]) = base_configuration(&mut app);
+    let ctx = app.ctx_mut();
+    let mut picker = Picker::edit(ctx, base).unwrap();
+    let online = remote("fffffffffffffffffffffffd", "I997Z");
+    picker.update(Message::Search(online.designation.clone()), ctx);
+    let generation = search_generation(&mut picker, ctx);
+    picker.update(Message::Results(generation, Ok(vec![online.clone()])), ctx);
+    let target = pick_online(&mut picker, ctx, 0, &online);
+
+    picker.update(Message::Mount(second), ctx);
+    picker.update(Message::Search("My other query".into()), ctx);
+    let mut motor = ctx.physics.motors().motors[a].clone();
+    motor.id = online.id();
+    motor.designation.clone_from(&online.designation);
+    picker.update(Message::Downloaded(target, Ok(Box::new(motor))), ctx);
+    let index = ctx.physics.motors().position(&online.id()).expect("stale completion can still cache the file");
+    assert_eq!(ctx.physics.motor_origin(index), MotorOrigin::Downloaded);
+    assert_eq!(picker.search, "My other query");
+    assert_eq!((picker.choices[&first].motor, picker.choices[&second].motor), (a, b));
+    assert_eq!(picker.chosen_motor(), Some(b));
+}
+
+#[test]
+fn reopening_the_same_mount_cannot_use_the_old_pickers_download() {
+    let (mut app, mut first, mount) = chooser();
+    let ctx = app.ctx_mut();
+    let online = remote("fffffffffffffffffffffffc", "I996Z");
+    let request = |picker: &mut Picker, ctx: &mut Ctx| {
+        picker.update(Message::Search("I996".into()), ctx);
+        let generation = search_generation(picker, ctx);
+        picker.update(Message::Results(generation, Ok(vec![online.clone()])), ctx);
+        pick_online(picker, ctx, 0, &online)
+    };
+    let old_target = request(&mut first, ctx);
+    first.update(Message::Cancel, ctx);
+    let mut reopened = Picker::open(ctx).unwrap();
+    let new_target = request(&mut reopened, ctx);
+    let mut motor = ctx.physics.motors().find("I284W").unwrap().clone();
+    motor.id = online.id();
+    motor.designation.clone_from(&online.designation);
+    reopened.update(Message::Downloaded(old_target, Ok(Box::new(motor.clone()))), ctx);
+    assert_eq!(reopened.search, "I996");
+    assert!(!reopened.choices.contains_key(&mount));
+    reopened.update(Message::Downloaded(new_target, Ok(Box::new(motor))), ctx);
+    assert_eq!(reopened.search, "I996Z");
+    assert_eq!(Some(reopened.choices[&mount].motor), ctx.physics.motors().position(&online.id()));
 }

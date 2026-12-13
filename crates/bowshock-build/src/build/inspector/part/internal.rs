@@ -133,13 +133,12 @@ fn cluster_section<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'a, M
     vec![disclosure("Cluster", Some(hint), p.state.disclosed.is_open("cluster"), Message::Disclose("cluster"), rows)]
 }
 
-/// The `Motor and ejection` disclosure of a motor mount: delay, charge and (above stage 1) ignition. Nothing for a mount with
-/// no motor, except a pod's mount, which offers the configuration picker.
+/// The `Motor and ejection` disclosure of a mount holding a motor, or the chooser for an empty mount.
 fn motor_section<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     let config = p.rocket.active_configuration();
     let Some(slot) = config.slot(p.id).filter(|s| s.motor.is_some()) else {
-        let in_pod = p.rocket.motor_mounts().into_iter().any(|m| m.id == p.id && m.pod.is_some());
-        return if in_pod { vec![labeled("Motor", change_motor("Choose\u{2026}"))] } else { Vec::new() };
+        let is_mount = p.rocket.motor_mounts().into_iter().any(|m| m.id == p.id);
+        return if is_mount { vec![labeled("Motor", change_motor("Choose…", p.id))] } else { Vec::new() };
     };
     let designation = slot.fitted_label().unwrap_or_default();
     let rows = motor_rows(p, slot);
@@ -148,8 +147,8 @@ fn motor_section<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
 }
 
 /// The button that opens the configuration picker on the active configuration, where motors are chosen.
-fn change_motor<'a>(label: &'static str) -> Element<'a, Message> {
-    button(label, Weight::Ghost).small().tooltip("Choose the motor in the configuration picker").on_press(Message::OpenChooser).into()
+fn change_motor<'a>(label: &'static str, mount: PartId) -> Element<'a, Message> {
+    button(label, Weight::Ghost).small().tooltip("Choose the motor in the configuration picker").on_press(Message::OpenChooser(mount)).into()
 }
 
 /// The rows inside that disclosure for a mount holding a motor: the motor, one delay and its single fix, the ejection charge.
@@ -164,7 +163,7 @@ fn motor_rows<'a>(p: &Params<'a>, slot: &MotorSlot) -> Vec<Element<'a, Message>>
         Some(n) if n > 1 => format!("{designation} \u{00D7}{n}"),
         _ => designation,
     };
-    let motor_line = row![text(shown).size(TEXT_BODY).style(theme::ink).width(Fill), change_motor("Change\u{2026}")].spacing(SPACE_2).align_y(iced::Center);
+    let motor_line = row![text(shown).size(TEXT_BODY).style(theme::ink).width(Fill), change_motor("Change…", p.id)].spacing(SPACE_2).align_y(iced::Center);
     let mut rows = vec![labeled("Motor", motor_line.boxed())];
     let ctx = p.form.ctx;
     let motor = slot.motor.as_ref().and_then(|m| bowshock_sim::from_model::find_motor(ctx.physics.motors(), m));

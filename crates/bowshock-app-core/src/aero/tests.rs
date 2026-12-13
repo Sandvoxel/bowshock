@@ -270,12 +270,12 @@ fn every_configuration_is_a_run_and_the_table_matches() {
         #[cfg(feature = "cfd")]
         drag_tables: Vec::new(),
     });
-    let table = out.table(UnitSystem::MM_G_S);
+    let table = out.table(UnitSystem::MM_G_S, None);
     assert_eq!(table.rows.len(), out.runs.len() * mach_grid((0.1, 3.0)).len());
     assert!(table.rows.iter().all(|r| r.len() == table.headers.len()));
     assert!(table.csv().lines().count() == table.rows.len() + 1);
     // The CSV follows the unit set: stations in inches, the headings say so.
-    let inch = out.table(UnitSystem::MM_G_S.with(bowshock_ui::units::Family::Length, "in"));
+    let inch = out.table(UnitSystem::MM_G_S.with(bowshock_ui::units::Family::Length, "in"), None);
     assert_eq!(&inch.headers[3..5], ["CP (in)", "CG (in)"]);
     assert_eq!(&table.headers[3..5], ["CP (mm)", "CG (mm)"]);
     let (mm, ins): (f64, f64) = (table.rows[0][3].parse().unwrap(), inch.rows[0][3].parse().unwrap());
@@ -370,7 +370,7 @@ fn the_export_is_a_mach_by_altitude_table_with_a_power_on_group_when_the_motor_i
     assert_eq!(curves.iter().filter(|c| c.site).count(), 1);
     assert!(curves.windows(2).all(|w| w[0].altitude <= w[1].altitude));
     assert!(curves.iter().all(|c| c.cd_power_on.as_ref().is_some_and(|v| v.len() == c.points.len())), "the example flies on a motor");
-    let table = out.table(UnitSystem::M_KG_S);
+    let table = out.table(UnitSystem::M_KG_S, None);
     let n = curves.len();
     assert_eq!(table.headers.len(), 2 + 4 * n);
     assert_eq!(&table.headers[..3], ["Configuration", "Mach", "Cd power-off @ 0 m"]);
@@ -402,7 +402,7 @@ fn a_site_on_a_standard_altitude_adds_no_curve_and_a_motorless_rocket_has_no_pow
         drag_tables: Vec::new(),
     });
     assert!(curves(&out).iter().all(|c| c.cd_power_on.is_none()));
-    let table = out.table(UnitSystem::M_KG_S);
+    let table = out.table(UnitSystem::M_KG_S, None);
     assert_eq!(table.headers.len(), 2 + 3 * ALTITUDES.len());
     assert!(!table.headers.iter().any(|h| h.contains("power-on")));
 }

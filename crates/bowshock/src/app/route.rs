@@ -17,9 +17,11 @@ use bowshock_chrome::{chrome, prefs, print};
 use bowshock_simulate::simulate;
 
 impl App {
-    /// The modal overlays (unsaved changes, export, print, scale) take everything: Escape cancels, Enter confirms, only the clock, cursor, layout,
-    /// viewport size reports and the dialogs' own answers get through. `true` when `message` is blocked.
+    /// Lets worker results through, blocks input behind the active modal, and maps the modal's keyboard actions.
     pub(super) fn intercept_modals(&self, message: &mut Message) -> bool {
+        if message.background() {
+            return false;
+        }
         use keyboard::key::Named;
         let enter = matches!(message, Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers, .. }) if modifiers.is_empty());
         if self.welcome.is_open() {
@@ -31,7 +33,6 @@ impl App {
                 | Message::Released
                 | Message::Key(_)
                 | Message::Welcome(_)
-                | Message::MotorsFetched(..)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
                 | Message::Chrome(chrome::Message::Nothing) => {}
                 _ => return true,
@@ -74,22 +75,15 @@ impl App {
         }
         if self.prefs.is_open() {
             match message {
-                Message::Cancel => {
-                    *message = Message::Prefs(if self.prefs.searching() { prefs::Message::ClearSearch } else { prefs::Message::Close })
-                }
+                Message::Cancel => *message = Message::Prefs(if self.prefs.searching() { prefs::Message::ClearSearch } else { prefs::Message::Close }),
                 Message::Frame(_)
                 | Message::Cursor(_)
                 | Message::Resized(_)
                 | Message::Released
                 | Message::Key(_)
                 | Message::Prefs(_)
-                // Results of work that was already running (a solve, a flight) still arrive; the scrim keeps clicks from the page.
-                | Message::Analyze(_)
-                | Message::Simulate(_)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
                 | Message::Chrome(chrome::Message::Nothing) => {}
-                #[cfg(feature = "parts")]
-                Message::Parts(_) => {}
                 _ => return true,
             }
         }
@@ -105,12 +99,8 @@ impl App {
                 | Message::Released
                 | Message::Key(_)
                 | Message::GroundTests(_)
-                | Message::Analyze(_)
-                | Message::Simulate(_)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
                 | Message::Chrome(chrome::Message::Nothing) => {}
-                #[cfg(feature = "parts")]
-                Message::Parts(_) => {}
                 _ => return true,
             }
         }
@@ -125,13 +115,8 @@ impl App {
                 | Message::Released
                 | Message::Key(_)
                 | Message::Focused
-                | Message::Analyze(_)
-                | Message::Simulate(_)
-                | Message::MotorsFetched(..)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
                 | Message::Chrome(chrome::Message::Nothing | chrome::Message::Picker(_) | chrome::Message::MotorFiles(_)) => {}
-                #[cfg(feature = "parts")]
-                Message::Parts(_) => {}
                 _ => return true,
             }
         }
@@ -208,6 +193,7 @@ impl App {
                     | Message::Cursor(_)
                     | Message::Released
                     | Message::Focused
+                    | Message::Key(_)
                     | Message::PartsBin(
                         parts_bin::Message::Hover(_)
                             | parts_bin::Message::RowHover(_)
@@ -263,10 +249,6 @@ impl App {
                     ctx.over_bin = false;
                     ctx.over_shelf = false;
                 }
-                // Simulate shows the results itself.
-                if mode == Mode::Simulate {
-                    ctx.run = None;
-                }
                 #[cfg(feature = "parts")]
                 if mode == Mode::Parts {
                     self.chrome.dismiss();
@@ -307,6 +289,21 @@ impl App {
                 return task;
             }
             Message::Cancel => {
+                if ctx.mode == Mode::Build {
+                    if !self.layout.sides_hidden() {
+                        if let Some(message) = self.inspector.on_key(&keyboard::Key::Named(keyboard::key::Named::Escape), keyboard::Modifiers::empty(), ctx) {
+                            return self.route(Message::Inspector(message));
+                        }
+                    }
+                    if self.lanes.cancel_edit(ctx) {
+                        return Task::none();
+                    }
+                }
+                if ctx.mode == Mode::Simulate {
+                    if let Some(message) = self.simulate.on_key(&keyboard::Key::Named(keyboard::key::Named::Escape), keyboard::Modifiers::empty(), ctx) {
+                        return self.route(Message::Simulate(message));
+                    }
+                }
                 ctx.scale = None;
                 if !carry.active() {
                     ctx.clear_multi();
@@ -371,6 +368,7 @@ impl App {
             Message::SaveAs if ctx.assembly_doc.is_some() => files::save_assembly_as(ctx),
             Message::SaveAs => return files::pick_save(ctx),
             Message::SavePath(path) => return files::saved_as(&mut BuildCtx::new(ctx, carry), path),
+            Message::DismissFileError => ctx.file_error = None,
             Message::Example => {
                 if files::guard(ctx, Pending::Example) {
                     files::example(&mut BuildCtx::new(ctx, carry));
@@ -393,11 +391,14 @@ impl App {
             }
             Message::ExportOrk => return files::export_ork(ctx),
             Message::ExportedOrk(result) => match result {
-                Ok(Some((path, warnings))) => ctx.notify(bowshock_app_core::ork_export::notice(&path, &warnings)),
+                Ok(Some((path, warnings))) => {
+                    ctx.file_error = None;
+                    ctx.notify(bowshock_app_core::ork_export::notice(&path, &warnings));
+                }
                 Ok(None) => {}
                 Err(e) => {
                     diagnostics::log(diagnostics::Level::Error, "files", format!("Export failed: {e}"));
-                    ctx.notify(format!("Export failed: {e}"));
+                    ctx.file_error = Some(format!("Export failed: {e}"));
                 }
             },
             Message::OpenRecent(path) | Message::OpenDropped(path) => {
@@ -440,22 +441,32 @@ impl App {
                 let message = if part_selected { Message::Inspector(inspector::Message::StartRename) } else { Message::Chrome(chrome::Message::BeginRename) };
                 return self.update(message);
             }
-            Message::Run | Message::RunSelected | Message::RunPerConfiguration if ctx.assembly_doc.is_some() => ctx.notify(crate::app::document::NO_FLIGHTS),
+            Message::RunSelected if ctx.mode != Mode::Simulate => return Task::none(),
             // Running never changes the screen: the flights fly in the background and Simulate shows them when it is opened.
-            Message::Run => {
+            Message::Run | Message::RunSelected | Message::RunPerConfiguration => {
                 self.chrome.dismiss();
-                return self.simulate.update(simulate::Message::RunAll, ctx).map(lift(Message::Simulate));
+                let message = match message {
+                    Message::Run => simulate::Message::RunAll,
+                    Message::RunSelected => simulate::Message::Run,
+                    _ => simulate::Message::PerConfiguration,
+                };
+                return self.simulate.update(message, ctx).map(lift(Message::Simulate));
             }
-            Message::DismissRun => ctx.run = None,
-            Message::RunSelected => {
-                self.chrome.dismiss();
-                return self.simulate.update(simulate::Message::Run, ctx).map(lift(Message::Simulate));
-            }
-            Message::RunPerConfiguration => {
-                self.chrome.dismiss();
-                return self.simulate.update(simulate::Message::PerConfiguration, ctx).map(lift(Message::Simulate));
+            Message::DismissRun => ctx.dismiss_run(),
+            Message::OpenRun => {
+                if let Some(report) = ctx.run_toast_report() {
+                    self.simulate.reveal_run(report);
+                }
+                return self.route(Message::Mode(Mode::Simulate));
             }
             Message::PartsBin(m) => return self.parts_bin.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin)),
+            Message::Viewport(viewport::Message::ToggleSidePanes) if ctx.mode == Mode::Build && !ctx.doc.dragging() => {
+                self.layout.toggle_sides();
+                ctx.over_bin = false;
+                ctx.over_shelf = false;
+                ctx.bin_bounds.set(None);
+                ctx.shelf_bounds.set(None);
+            }
             Message::Viewport(m) => return self.viewport.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Viewport)),
             Message::Lanes(m) => return self.lanes.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Lanes)),
             Message::Inspector(m) => {
@@ -519,6 +530,9 @@ impl App {
 
     /// Global shortcuts first (they work whatever has focus), then the active area's own.
     pub(super) fn key(&mut self, press: KeyPress) -> Task<Message> {
+        if press.captured && press.key == keyboard::Key::Named(keyboard::key::Named::Escape) {
+            return Task::none();
+        }
         if let Some(message) = shortcut(&press) {
             return self.route(message);
         }
@@ -534,11 +548,16 @@ impl App {
         if press.captured {
             return Task::none();
         }
-        // Tab folds both side columns away for a full-screen viewport (and brings them back).
-        if press.key == keyboard::Key::Named(keyboard::key::Named::Tab) && press.modifiers.is_empty() && self.ctx.mode == Mode::Build {
-            self.layout.toggle_sides();
-            self.ctx.over_bin = false;
-            return Task::none();
+        if press.key == keyboard::Key::Named(keyboard::key::Named::Tab) {
+            // These scrims do not scope Iced's focus operations to their own widgets.
+            if self.ctx.unsaved.is_some() || self.ctx.import.is_some() || self.ctx.scale.is_some() || self.export.is_open() || self.print.is_open() {
+                return Task::none();
+            }
+            return match press.modifiers {
+                modifiers if modifiers.is_empty() => iced::widget::operation::focus_next(),
+                keyboard::Modifiers::SHIFT => iced::widget::operation::focus_previous(),
+                _ => Task::none(),
+            };
         }
         let (key, modifiers) = (&press.key, press.modifiers);
         let ctx = &self.ctx;
@@ -594,6 +613,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::RunSelected => Message::RunSelected,
         Request::RunPerConfiguration => Message::RunPerConfiguration,
         Request::DismissRun => Message::DismissRun,
+        Request::OpenRun => Message::OpenRun,
         Request::OpenPartMenu(id) => Message::OpenPartMenu(id),
         Request::ShowAnalysis(a) => Message::Analyze(bowshock_analyze::analyze::Message::Select(a)),
         Request::InspectorFocus(dim) => Message::Inspector(inspector::Message::Focus(dim)),
@@ -601,7 +621,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::GroundTestsShow => Message::GroundTests(ground_tests::Message::Show),
         Request::ViewportTravel(along) => Message::Viewport(viewport::Message::Travel(along)),
         Request::ViewportFocus(id) => Message::Viewport(viewport::Message::Focus(id)),
-        Request::ChromeEditConfig(id) => Message::Chrome(chrome::Message::EditConfig(id)),
+        Request::ChromeEditConfig(id, mount) => Message::Chrome(chrome::Message::EditMount(id, mount)),
         Request::ChromeToggleConfigMenu => Message::Chrome(chrome::Message::ToggleConfigMenu),
         Request::ChromeSelectIssue(part, dim) => Message::Chrome(chrome::Message::SelectIssue(part, dim)),
         Request::PrefsOpen(section) => Message::Prefs(prefs::Message::Open(section)),

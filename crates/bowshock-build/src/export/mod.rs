@@ -120,7 +120,13 @@ impl State {
                     |result| Action::Own(Message::Written(result.unwrap_or_else(|| Err("The export stopped".to_string())))),
                 );
             }
-            Message::Written(result) => ctx.notify(result.unwrap_or_else(|e| e)),
+            Message::Written(result) => match result {
+                Ok(message) => {
+                    ctx.file_error = None;
+                    ctx.notify(message);
+                }
+                Err(error) => ctx.file_error = Some(error),
+            },
         }
         Task::none()
     }

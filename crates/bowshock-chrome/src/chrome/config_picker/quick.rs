@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 
-use bowshock_model::{PartId, Rocket};
+use bowshock_model::{ConfigId, PartId, Rocket};
 use bowshock_motors::{Motor, MotorDb};
 use bowshock_sim::from_model::{self, Phase};
 use bowshock_sim::{simulate_summary, Launch};
@@ -18,12 +18,14 @@ const CACHE_LIMIT: usize = 4000;
 pub struct Key {
     /// [`Document::revision`](bowshock_app_core::document::Document::revision) the rocket was at.
     pub revision: u64,
+    pub(super) config: ConfigId,
     /// The motor mount the candidate flew in.
     pub mount: PartId,
     /// The candidate's [`Motor::id`].
     pub motor: String,
     /// A digest of the other mounts' picks (see [`digest`]).
     pub others: u64,
+    pub(super) ballast: Option<(u64, u64)>,
 }
 
 /// A digest of `picks` (mount, motor id and delay of the other mounts), order-independent.

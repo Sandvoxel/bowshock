@@ -199,7 +199,11 @@ fn a_forecast_sets_the_wind_and_temperature_in_one_step() {
     let _ = state.update(Message::ForecastFetch, app.ctx_mut());
     assert_eq!(state.forecast.as_ref().unwrap().error.as_deref(), Some("Set the launch latitude and longitude first"));
     let f = forecast::parse(include_str!("../../../tests/data/openmeteo.json"), 622.0).unwrap();
-    let _ = state.update(Message::ForecastDone(Ok(f.clone())), app.ctx_mut());
+    let _ = state.update(Message::Edit(Edit::Latitude(Some(35.0))), app.ctx_mut());
+    let _ = state.update(Message::ForecastTime("2026-11-16T01:00".into()), app.ctx_mut());
+    let _ = state.update(Message::ForecastFetch, app.ctx_mut());
+    let request = state.forecast.as_ref().unwrap().pending_id().unwrap();
+    let _ = state.update(Message::ForecastDone(request, Ok(f.clone())), app.ctx_mut());
     assert_eq!(app.ctx().doc.undo_label(), Some("Wind from forecast"));
     let spec = &state.flight(nominal).unwrap().spec;
     assert_eq!((spec.wind_speed, spec.wind_levels.len()), (f.ground.speed, f.levels.len()));
@@ -213,7 +217,7 @@ fn a_forecast_sets_the_wind_and_temperature_in_one_step() {
     assert_eq!(source.valid, "2026-11-16T01:00:00-08:00");
     assert_eq!(source.grid, Some(bowshock_model::Location { latitude: 35.352352, longitude: -117.818504 }));
     assert_eq!(stored(&app).temperature, Some(source), "the temperature was taken from the same forecast");
-    assert_eq!(stored(&app).site, None);
+    assert_eq!(stored(&app).site, Some(bowshock_model::ValueSource::typed()), "the forecast does not change the site's source");
 }
 
 #[test]
@@ -226,7 +230,11 @@ fn editing_a_weather_value_by_hand_makes_its_source_typed() {
     assert!(stored(&app).is_empty(), "nothing is recorded for a new document's values");
     let f = forecast::parse(include_str!("../../../tests/data/openmeteo.json"), 622.0).unwrap();
     let _ = state.update(Message::ForecastOpen(true), app.ctx_mut());
-    let _ = state.update(Message::ForecastDone(Ok(f.clone())), app.ctx_mut());
+    let _ = state.update(Message::Edit(Edit::Latitude(Some(35.0))), app.ctx_mut());
+    let _ = state.update(Message::ForecastTime("2026-11-16T01:00".into()), app.ctx_mut());
+    let _ = state.update(Message::ForecastFetch, app.ctx_mut());
+    let request = state.forecast.as_ref().unwrap().pending_id().unwrap();
+    let _ = state.update(Message::ForecastDone(request, Ok(f.clone())), app.ctx_mut());
     let forecast_source = f.source.clone();
     // The same wind committed again is not an edit; the forecast stays the source.
     let wind = state.flight(nominal).unwrap().spec.wind_speed;
@@ -260,6 +268,23 @@ fn run_flies_the_selected_flights_and_removing_takes_them_all() {
     let _ = state.update(Message::Run, app.ctx_mut());
     let running = |state: &State, id| state.flight(id).unwrap().running;
     assert_eq!([nominal, windy, hot, bigger].map(|id| running(&state, id)), [false, true, false, true]);
+    for id in [windy, bigger] {
+        let flight = state.flight(id).unwrap();
+        let (input, delay) = bowshock_app_core::flight::prepare(app.ctx(), &flight.spec).unwrap();
+        let done = bowshock_simulate::simulate::Done {
+            flight: id,
+            ticket: flight.ticket,
+            spec: flight.spec.clone(),
+            revision: state.stamp(app.ctx(), &flight.spec),
+            vehicle_revision: state.revision(app.ctx()),
+            flat_ground: false,
+            delay,
+            dt: input.dt,
+            outcome: Err("Worker stopped".to_string()),
+            input: std::sync::Arc::new(input),
+        };
+        let _ = state.update(Message::Done(Box::new(done)), app.ctx_mut());
+    }
 
     // One selected flight runs alone, as before.
     click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());

@@ -270,8 +270,7 @@ fn reference(state: &State, ctx: &Ctx, phase: Phase) -> Option<(String, Vec<(f64
     }
     let out = state.output()?;
     let active = ctx.doc.rocket().active_config_id();
-    let run =
-        out.runs.iter().find(|r| r.id == active && matches!(r.data, Data::Mach(_))).or_else(|| out.runs.iter().find(|r| matches!(r.data, Data::Mach(_))))?;
+    let run = state.shown_run().filter(|r| r.id == active)?;
     let Data::Mach(points) = &run.data else { return None };
     let label = if out.method == super::Method::CfdTable { "previous CFD table".to_string() } else { out.method.name().to_string() };
     Some((label, points.iter().map(|p| (p.mach, p.drag.total)).collect()))

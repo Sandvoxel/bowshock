@@ -244,7 +244,13 @@ impl State {
             Message::Built(result) => {
                 self.working = false;
                 self.open = false;
-                ctx.notify(result.unwrap_or_else(|e| e));
+                match result {
+                    Ok(message) => {
+                        ctx.file_error = None;
+                        ctx.notify(message);
+                    }
+                    Err(error) => ctx.file_error = Some(error),
+                }
             }
         }
         Task::none()

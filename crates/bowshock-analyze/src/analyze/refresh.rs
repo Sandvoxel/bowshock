@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{accordion_key, has_method, overlay, plots, readout, BuiltKey, Comparison, Key, Message, State};
+use super::{accordion_key, overlay, plots, readout, supports_comparison, BuiltKey, Comparison, Key, Message, State};
 use bowshock_app_core::aero::{self, Analysis, Method};
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::{worker, Action, Ctx};
@@ -33,7 +33,10 @@ impl State {
         let method = self.method;
         let method = if self.analysis == Analysis::Altitude { Method::Extended } else { method };
         let key = Key {
+            document: ctx.load_ticket,
             revision: ctx.doc.revision(),
+            motors: ctx.physics.motor_revision(),
+            active: ctx.doc.rocket().active_config_id(),
             phase,
             analysis: self.analysis,
             method,
@@ -44,24 +47,34 @@ impl State {
             #[cfg(feature = "cfd")]
             stage_tables: if method == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
         };
-        if let Some(Comparison::Method(m)) = self.compare {
-            let wants = has_method(key.analysis, ctx.cfd_enabled());
-            // Comparing with the CFD table needs one to compare with.
-            #[cfg(feature = "cfd")]
-            let ready = m != Method::CfdTable || !cfd.none;
-            #[cfg(not(feature = "cfd"))]
-            let ready = true;
-            let ckey = Key {
-                method: m,
+        if self.wanted.as_ref().is_some_and(|previous| previous.document != key.document) {
+            self.done = None;
+            self.solo_config = None;
+            self.plot = bowshock_ui::widgets::plot::PlotState::new((0.0, 1.0));
+        }
+        let compare_key = match self.compare {
+            Some(Comparison::Method(m)) if m != key.method && supports_comparison(key.analysis) => {
                 #[cfg(feature = "cfd")]
-                cfd: if m == Method::CfdTable { cfd.stamp() } else { None },
-                #[cfg(feature = "cfd")]
-                stage_tables: if m == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
-                ..key.clone()
-            };
-            if wants && ready && self.wanted_cmp.as_ref() != Some(&ckey) {
-                self.wanted_cmp = Some(ckey.clone());
+                let ready = m != Method::CfdTable || !cfd.none;
+                #[cfg(not(feature = "cfd"))]
+                let ready = true;
+                ready.then(|| Key {
+                    method: m,
+                    #[cfg(feature = "cfd")]
+                    cfd: if m == Method::CfdTable { cfd.stamp() } else { None },
+                    #[cfg(feature = "cfd")]
+                    stage_tables: if m == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
+                    ..key.clone()
+                })
+            }
+            _ => None,
+        };
+        if self.wanted_cmp != compare_key {
+            self.wanted_cmp = compare_key;
+            self.compare_out = None;
+            if let Some(ckey) = self.wanted_cmp.as_ref() {
                 if let Ok((jobs, _)) = aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), ckey.phase) {
+                    let m = ckey.method;
                     let request = aero::Request {
                         analysis: ckey.analysis,
                         method: m,
@@ -73,11 +86,8 @@ impl State {
                         #[cfg(feature = "cfd")]
                         drag_tables: if m == Method::CfdTable && ckey.analysis == Analysis::Dispersion { cfd.stage_tables.clone() } else { Vec::new() },
                     };
-                    task = Task::batch([task, spawn(request, ckey, true)]);
+                    task = Task::batch([task, spawn(request, ckey.clone(), true)]);
                 }
-            } else if wants && !ready && self.wanted_cmp.take().is_some() {
-                self.compare_out = None;
-                self.compare_rev += 1;
             }
         }
         if self.wanted.as_ref() != Some(&key) {
@@ -85,9 +95,7 @@ impl State {
             match aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), key.phase) {
                 Ok((jobs, left)) => {
                     self.error = None;
-                    self.omitted = left.over_limit;
-                    self.skipped_note = left.skipped_note();
-                    self.pending = true;
+                    self.pending = Some(left);
                     let request = aero::Request {
                         analysis: key.analysis,
                         method: key.method,
@@ -103,7 +111,7 @@ impl State {
                 }
                 Err(e) => {
                     self.error = Some(e);
-                    self.pending = false;
+                    self.pending = None;
                     self.done = None;
                     self.built = None;
                     self.built_for = None;
@@ -129,53 +137,68 @@ impl State {
     }
 
     fn sync_view(&mut self, ctx: &Ctx) {
-        let Some(out) = self.done.clone() else {
+        let Some(done) = self.done.as_ref().filter(|d| d.key.analysis == self.analysis) else {
             self.readout = None;
             return;
         };
-        let active = ctx.doc.rocket().active_config_id();
+        let out = &done.out;
+        let active = readout::active_run(out, done.key.active).map_or(done.key.active, |r| r.id);
         if self.solo_config.is_some_and(|id| out.runs.len() <= 1 || !out.runs.iter().any(|r| r.id == id)) {
             self.solo_config = None;
         }
+        let selected = self.solo_config.unwrap_or(active);
+        let comparison = match &self.compare {
+            Some(Comparison::File { .. }) if self.solo_config.is_none() && supports_comparison(out.analysis) => self.compare.as_ref(),
+            Some(Comparison::Method(m))
+                if self.output_is_current()
+                    && self
+                        .compare_out
+                        .as_ref()
+                        .is_some_and(|d| Some(&d.key) == self.wanted_cmp.as_ref() && d.key.method == *m && d.out.runs.iter().any(|r| r.id == selected)) =>
+            {
+                self.compare.as_ref()
+            }
+            _ => None,
+        };
         let flutter_min = ctx.effective_checks().on(Id::Flutter).then(|| ctx.effective_checks().flutter_min());
         let stamp = BuiltKey {
             generation: self.generation,
             units: ctx.units,
-            compare_rev: self.compare_rev,
+            compare_rev: comparison.map(|_| self.compare_rev),
             show_cpcg: self.show_cpcg,
             flutter_min: flutter_min.map(f64::to_bits),
-            active,
             solo: self.solo_config,
         };
         if self.built_for != Some(stamp) {
-            self.overlay = match &self.compare {
+            self.overlay = match comparison {
                 Some(Comparison::File { data, .. }) => Some(data.overlay(out.conditions.alpha, out.conditions.mach_fixed)),
-                Some(Comparison::Method(m)) => {
-                    self.compare_out.as_ref().filter(|c| c.analysis == out.analysis).and_then(|c| overlay::Overlay::from_output(c, active, m.name()))
-                }
+                Some(Comparison::Method(_)) => self.compare_out.as_ref().and_then(|d| overlay::Overlay::from_output(&d.out, selected, d.out.method.name())),
                 None => None,
             };
-            let built = plots::build(&out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg, flutter_min, self.solo_config);
+            let built = plots::build(out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg, flutter_min, self.solo_config);
             self.plot.set_full(built.group.x_extent());
-            self.table = Some(out.table(ctx.units));
+            if self.built_for.is_none_or(|old| old.generation != stamp.generation || old.units != stamp.units || old.solo != stamp.solo) {
+                self.table = Some(out.table(ctx.units, self.solo_config));
+            }
             self.built = Some(built);
             self.built_for = Some(stamp);
         }
-        let (Some(scale), true) = (self.built.as_ref().map(|b| b.scale), out.analysis == self.analysis) else {
+        let Some(built) = self.built.as_ref() else {
             self.readout = None;
             return;
         };
         // The crosshair starts at the cursor's default (the flight's maximum Mach) and returns there when the pointer leaves.
-        let active = ctx.doc.rocket().active_config_id();
         let previous = self.default_x;
-        self.default_x = (out.analysis != Analysis::Dispersion).then(|| readout::default_cursor(&out, active) / scale.x_si);
+        let has_data = built.legend.runs.iter().any(|r| r.id == selected && !r.no_data);
+        let scale = built.scale;
+        self.default_x = (has_data && out.analysis != Analysis::Dispersion).then(|| readout::default_cursor(out, selected) / scale.x_si);
         if self.plot.hover_x().is_none() || self.plot.hover_x() == previous {
             self.plot.set_hover(self.default_x);
         }
         // The right panel's rows at the crosshair, and the comparison's beside them.
         let hover = self.plot.hover_x().map(|x| scale.to_si(x));
-        let mut readout = readout::readout(&out, hover, active, ctx.units, self.show_cpcg, flutter_min);
-        readout.sections.extend(self.overlay.as_ref().and_then(|o| readout::compare_section(&out, o, hover, active, ctx.units)));
+        let mut readout = readout::readout(out, hover, selected, ctx.units, self.show_cpcg, flutter_min, self.solo_config.is_some());
+        readout.sections.extend(self.overlay.as_ref().and_then(|o| readout::compare_section(out, o, hover, selected, ctx.units)));
         // What was open is gone (the comparison ended, another configuration's sections): the first section opens.
         let key = accordion_key(self.analysis);
         let first = readout.sections.first().map(|s| s.id);

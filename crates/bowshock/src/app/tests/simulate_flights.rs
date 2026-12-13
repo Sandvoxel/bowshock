@@ -3,11 +3,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::simulate_support::{fly, ids_of, named, state_for};
+use super::simulate_support::{click_flight, fly, ids_of, named, state_for};
 use super::App;
 use bowshock_app_core::flight::MotorChoice;
 use bowshock_app_core::flight::{FlightId, Spec};
-use bowshock_simulate::simulate::{left, Done, Edit, Message, State};
+use bowshock_simulate::simulate::{forecast, left, Done, Edit, Message, State};
 use bowshock_ui::widgets::ground_track::GroundMessage;
 use bowshock_ui::widgets::plot::{PlotMessage, SeriesColor};
 use iced::keyboard;
@@ -31,6 +31,7 @@ fn run_report_fills_as_flights_land() {
             ticket,
             spec,
             revision,
+            vehicle_revision: state.revision(app.ctx()),
             flat_ground: false,
             delay,
             dt: input.dt,
@@ -159,28 +160,37 @@ fn a_result_goes_stale_when_conditions_or_the_rocket_change() {
 }
 
 #[test]
-fn a_superseded_result_is_ignored_and_a_failed_flight_says_why() {
+fn a_completion_after_removal_and_undo_releases_the_run_without_updating_the_restored_flight() {
     let mut app = App::with_example();
     let mut state = state_for(&app);
     let id = state.primary();
-    let _ = state.launch(id, app.ctx());
-    let old = state.flight(id).unwrap().ticket;
-    let _ = state.launch(id, app.ctx());
+    let _ = state.update(Message::Run, app.ctx_mut());
+    let ticket = state.flight(id).unwrap().ticket;
     let spec = state.flight(id).unwrap().spec.clone();
     let (input, delay) = bowshock_app_core::flight::prepare(app.ctx(), &spec).unwrap();
+    let _ = state.update(Message::RemoveFlight, app.ctx_mut());
+    assert!(state.flight(id).is_none());
+    assert!(app.ctx_mut().doc.undo().is_some());
+    state.sync(app.ctx(), false);
+    assert!(app.ctx().run_pending());
     let late = Done {
         flight: id,
-        ticket: old,
+        ticket,
         spec,
         revision: 0,
+        vehicle_revision: 0,
         flat_ground: false,
         delay,
         dt: input.dt,
-        outcome: Ok((Arc::new(bowshock_sim::simulate(&input)), Duration::ZERO)),
+        outcome: Err("the old worker did not finish".to_string()),
         input: Arc::new(input),
     };
-    state.finished(late);
-    assert!(state.flight(id).unwrap().run.is_none() && state.flight(id).unwrap().running);
+    let _ = state.update(Message::Done(Box::new(late)), app.ctx_mut());
+    let report = app.ctx().run.as_ref().unwrap();
+    assert_eq!(report.pending, 0);
+    assert!(matches!(&report.lines[0].outcome, Some(Err(reason)) if reason == "The flight was removed"));
+    let restored = state.flight(id).unwrap();
+    assert!(!restored.running && restored.run.is_none() && restored.error.is_none());
 
     // A rocket without a motor mount cannot fly the bigger motor: the flight reports it instead of running.
     app.ctx_mut().doc.new_document();
@@ -213,6 +223,16 @@ fn adding_and_removing_flights() {
     let _ = state.update(Message::AddFlight, app.ctx_mut());
     assert_eq!(state.flights.len(), 5);
     assert_eq!(state.selected_flight().spec.wind_speed, 4.0, "a new flight starts from the selected one's conditions");
+    let config = app.ctx().doc.rocket().active_config_id();
+    assert_eq!(state.selected_flight().spec.motor, MotorChoice::Config(config));
+    let _ = state.update(Message::BindConfiguration(MotorChoice::Active), app.ctx_mut());
+    let source = state.selected_flight().spec.clone();
+    let added = state.primary();
+    let _ = state.update(Message::DuplicateFlight, app.ctx_mut());
+    assert_eq!(state.selected_flight().spec, source, "duplicate keeps the original binding and conditions");
+    assert_eq!(state.ticked(), 1, "adding and duplicating do not consume overlay slots");
+    let _ = state.update(Message::RemoveFlight, app.ctx_mut());
+    state.select_only(added);
     let _ = state.update(Message::RemoveFlight, app.ctx_mut());
     assert_eq!(state.flights.len(), 4);
     assert_eq!(state.primary(), state.flights[0].id);
@@ -224,21 +244,111 @@ fn adding_and_removing_flights() {
 }
 
 #[test]
-fn per_configuration_makes_a_flight_for_each_and_ticks_them() {
+fn per_configuration_schedules_all_five_and_preserves_the_comparison() {
     let mut app = App::with_example();
     let mut state = state_for(&app);
-    // One configuration: nothing to compare.
-    let _ = state.update(Message::PerConfiguration, app.ctx_mut());
-    assert_eq!(state.flights.len(), 4);
+    let [_, windy, ..] = ids_of(&state);
+    let _ = state.update(Message::Tick(windy), app.ctx_mut());
+    state.select_only(windy);
+    let slots = |state: &State| state.comparison_flights().iter().map(|f| (f.id, f.slot)).collect::<Vec<_>>();
+    let original = slots(&state);
 
-    app.ctx_mut().doc.edit("Duplicate", |r| {
+    app.ctx_mut().doc.edit("Duplicate configurations", |r| {
         let id = r.active_config_id();
-        r.duplicate_configuration(id);
+        for _ in 0..4 {
+            r.duplicate_configuration(id).unwrap();
+        }
     });
     let _ = state.update(Message::PerConfiguration, app.ctx_mut());
-    assert_eq!(state.flights.len(), 6);
-    assert_eq!(state.ticked(), 2);
-    assert_eq!(state.selected_flight().spec.motor, MotorChoice::Config(app.ctx().doc.rocket().configurations()[0].id));
+    let report = app.ctx().run.as_ref().unwrap();
+    let actual: Vec<_> = report.lines.iter().map(|line| state.flight(line.id).unwrap().spec.motor.clone()).collect();
+    let expected: Vec<_> = app.ctx().doc.rocket().configurations().iter().map(|c| MotorChoice::Config(c.id)).collect();
+    assert_eq!(actual, expected);
+    assert_eq!(report.pending, 5, "all five valid configurations were scheduled");
+    assert_eq!(slots(&state), original);
+    assert_eq!(state.primary(), windy);
+}
+
+#[test]
+fn a_failed_ticked_flight_is_counted_even_without_a_plotted_result() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let [nominal, windy, hot, bigger] = ids_of(&state);
+    fly(&mut state, app.ctx(), nominal);
+    let _ = state.update(Message::Edit(Edit::Wind(5.0)), app.ctx_mut());
+    state.select_only(windy);
+    let missing = MotorChoice::Motor(bowshock_model::MotorRef::new("missing motor", "missing manufacturer"));
+    let _ = state.update(Message::BindConfiguration(missing), app.ctx_mut());
+    for id in [windy, hot, bigger] {
+        let _ = state.update(Message::Tick(id), app.ctx_mut());
+    }
+    let _ = state.launch(windy, app.ctx());
+    let _ = state.launch(hot, app.ctx());
+    assert_eq!(state.shown.ids, [nominal], "failed, running and unrun flights have no curve yet");
+    let status = state.comparison_status(app.ctx());
+    for expected in ["4 ticked", "1 failed", "1 running", "1 not run", "1 previous"] {
+        assert!(status.contains(expected), "{status} omitted {expected}");
+    }
+}
+
+#[test]
+fn a_forecast_applies_only_to_unchanged_original_flights() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let [nominal, windy, hot, ..] = ids_of(&state);
+    click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());
+    click_flight(&mut state, &mut app, windy, keyboard::Modifiers::COMMAND);
+    let _ = state.update(Message::Edit(Edit::Latitude(Some(35.0))), app.ctx_mut());
+    let _ = state.update(Message::Edit(Edit::SiteAltitude(622.0)), app.ctx_mut());
+    let _ = state.update(Message::ForecastOpen(true), app.ctx_mut());
+    let _ = state.update(Message::ForecastTime("2026-11-16T01:00".into()), app.ctx_mut());
+    let _ = state.update(Message::ForecastTemperature(false), app.ctx_mut());
+    let _ = state.update(Message::ForecastFetch, app.ctx_mut());
+    let serial = state.forecast.as_ref().unwrap().pending_id().unwrap();
+
+    click_flight(&mut state, &mut app, windy, keyboard::Modifiers::empty());
+    let _ = state.update(Message::Edit(Edit::SiteAltitude(900.0)), app.ctx_mut());
+    click_flight(&mut state, &mut app, hot, keyboard::Modifiers::empty());
+    let _ = state.update(Message::ForecastTemperature(true), app.ctx_mut());
+    let before = [nominal, windy, hot].map(|id| state.flight(id).unwrap().spec.clone());
+    let answer = forecast::parse(include_str!("../../../tests/data/openmeteo.json"), 622.0).unwrap();
+    let _ = state.update(Message::ForecastDone(serial, Ok(answer.clone())), app.ctx_mut());
+
+    assert_eq!(state.flight(nominal).unwrap().spec.wind_speed, answer.ground.speed);
+    assert_eq!(state.flight(nominal).unwrap().spec.temperature, before[0].temperature, "use the temperature setting from the request");
+    assert_eq!(state.flight(windy).unwrap().spec, before[1], "the flight moved while the request was pending");
+    assert_eq!(state.flight(hot).unwrap().spec, before[2], "the new selection was not part of the request");
+}
+
+#[test]
+fn mixed_forecast_sites_and_replaced_requests_do_not_write_weather() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let [nominal, windy, ..] = ids_of(&state);
+    let _ = state.update(Message::Edit(Edit::Latitude(Some(35.0))), app.ctx_mut());
+    let _ = state.update(Message::ForecastOpen(true), app.ctx_mut());
+    let _ = state.update(Message::ForecastTime("2026-11-16T01:00".into()), app.ctx_mut());
+    let _ = state.update(Message::ForecastFetch, app.ctx_mut());
+    let previous = state.forecast.as_ref().unwrap().pending_id().unwrap();
+    let _ = state.update(Message::ForecastOpen(false), app.ctx_mut());
+    let _ = state.update(Message::ForecastOpen(true), app.ctx_mut());
+    click_flight(&mut state, &mut app, windy, keyboard::Modifiers::empty());
+    let _ = state.update(Message::Edit(Edit::Latitude(Some(48.0))), app.ctx_mut());
+    click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::COMMAND);
+    let _ = state.update(Message::ForecastFetch, app.ctx_mut());
+    assert!(state.forecast.as_ref().unwrap().pending_id().is_none(), "mixed sites must not start a bulk fetch");
+
+    click_flight(&mut state, &mut app, nominal, keyboard::Modifiers::empty());
+    let _ = state.update(Message::ForecastTime("2026-11-16T01:00".into()), app.ctx_mut());
+    let _ = state.update(Message::ForecastFetch, app.ctx_mut());
+    let current = state.forecast.as_ref().unwrap().pending_id().unwrap();
+    let before = state.selected_flight().spec.clone();
+    let answer = forecast::parse(include_str!("../../../tests/data/openmeteo.json"), 622.0).unwrap();
+    let _ = state.update(Message::ForecastDone(previous, Ok(answer.clone())), app.ctx_mut());
+    assert_eq!(state.selected_flight().spec, before);
+    assert_eq!(state.forecast.as_ref().unwrap().pending_id(), Some(current));
+    let _ = state.update(Message::ForecastDone(current, Ok(answer.clone())), app.ctx_mut());
+    assert_eq!(state.selected_flight().spec.wind_speed, answer.ground.speed);
 }
 
 #[test]
@@ -376,13 +486,18 @@ fn a_new_document_starts_with_one_nominal_flight() {
 #[test]
 fn renaming_a_flight_goes_through_the_document_and_escape_cancels() {
     let mut app = App::with_example();
+    let id = named(&app.simulate, "Hot day").id;
+    let _ = app.update(super::Message::Mode(crate::app::Mode::Simulate));
+    let _ = app.update(super::Message::Simulate(Message::StartRename(id)));
+    let _ = app.update(super::Message::Simulate(Message::RenameInput("Cold day".into())));
+    let _ = app.update(super::Message::Key(super::KeyPress {
+        key: keyboard::Key::Named(keyboard::key::Named::Escape),
+        modifiers: keyboard::Modifiers::empty(),
+        captured: false,
+    }));
+    assert_eq!(app.simulate.flight(id).unwrap().name, "Hot day");
+    assert!(app.simulate.renaming.is_none());
     let mut state = state_for(&app);
-    let id = named(&state, "Hot day").id;
-    let _ = state.update(Message::StartRename(id), app.ctx_mut());
-    let _ = state.update(Message::RenameInput("Cold day".into()), app.ctx_mut());
-    let _ = state.update(Message::CancelRename, app.ctx_mut());
-    assert_eq!(state.flight(id).unwrap().name, "Hot day");
-    assert!(state.renaming.is_none());
     let _ = state.update(Message::StartRename(id), app.ctx_mut());
     let _ = state.update(Message::RenameInput("Cold day".into()), app.ctx_mut());
     let _ = state.update(Message::CommitRename, app.ctx_mut());

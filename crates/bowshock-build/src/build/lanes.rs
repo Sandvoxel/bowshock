@@ -77,6 +77,8 @@ pub enum Message {
     CarryAt(f64),
     /// The button was released: lands a carried part, or ends a move or resize.
     EditEnd,
+    /// Escape during an ordinary move or resize: restore the rocket.
+    EditCancel,
     /// The button was pressed over the lanes with a part held and no button down (click to place): puts it down on its landing.
     Place,
     /// A free part was released on a symmetry group's bar: offer to rejoin it (the inspector asks whose settings win).
@@ -131,6 +133,8 @@ pub struct State {
     /// The camera's next move is the lanes' own travel: take it as followed rather than reframing to it (which would undo the
     /// lanes' zoom when it differs from the viewport's).
     led: bool,
+    editing: bool,
+    gesture_epoch: u64,
     menu: Option<menu::Open>,
     others: RefCell<OtherCache>,
 }
@@ -156,26 +160,27 @@ impl State {
             Message::MoveTo { id, .. } | Message::ResizeTo { id, .. } | Message::GrabAxial(id, _) if crate::assembly::refuse_member(ctx, id) => {}
             Message::MoveTo { id, start } => match edit::refusal(ctx.doc.rocket(), id, start) {
                 Some(reason) => ctx.notify(reason),
-                None => {
-                    ctx.doc.edit_merging("Move part", &format!("move:{id}"), |r| edit::move_part(r, id, start));
-                }
+                None => self.edit_part(ctx, "Move part", |r| edit::move_part(r, id, start)),
             },
-            Message::ResizeTo { id, end, station } => {
-                ctx.doc.edit_merging("Resize part", &format!("resize:{id}"), |r| edit::resize_part(r, id, end, station));
-            }
+            Message::ResizeTo { id, end, station } => self.edit_part(ctx, "Resize part", |r| edit::resize_part(r, id, end, station)),
             Message::GrabAxial(id, grab) => drag::grab(ctx, Pick::Axial(id), Some(grab)),
             Message::CarryAt(start) => carry_at(ctx, start),
             Message::SeparationTo(stage, joint) => drag::move_separation(ctx, stage, joint),
             Message::SeparationEnd(commit) => drag::finish_separation(ctx, commit),
             Message::EditEnd => {
-                // A release over the parts bin (a bar can be released anywhere) is the bin drop; else it ends the carry over the lanes.
-                drag::end_carry(ctx, drag::Gesture::Release, if ctx.over_bin { drag::Over::Bin } else { drag::Over::Surface });
-                ctx.doc.seal();
+                if !self.end_edit(ctx, true) {
+                    // A release over the parts bin (a bar can be released anywhere) is the bin drop; else it ends the carry over the lanes.
+                    drag::end_carry(ctx, drag::Gesture::Release, if ctx.over_bin { drag::Over::Bin } else { drag::Over::Surface });
+                    ctx.doc.seal();
+                }
+            }
+            Message::EditCancel => {
+                self.cancel_edit(ctx);
             }
             Message::Place => drag::end_carry(ctx, drag::Gesture::Press, drag::Over::Surface),
             Message::DropOnGroup { part, group } => {
-                // The move ended on a group's bar: seal it, then ask (in the inspector) whose settings win.
-                ctx.doc.seal();
+                // The move ended on a group's bar: commit it, then ask (in the inspector) whose settings win.
+                self.end_edit(ctx, true);
                 if ctx.doc.rocket().can_rejoin(part, group) {
                     ctx.selection = Selection::Part(part);
                     ctx.symmetry.instance = None;
@@ -209,6 +214,34 @@ impl State {
             Message::TogglePinned => self.pinned = !self.pinned,
         }
         Task::none()
+    }
+
+    fn edit_part(&mut self, ctx: &mut Ctx, label: &str, edit: impl FnOnce(&mut bowshock_model::Rocket) -> bool) {
+        if !self.editing {
+            if ctx.doc.dragging() {
+                return;
+            }
+            ctx.doc.begin_drag(label);
+            self.editing = true;
+        }
+        ctx.doc.drag_update(edit);
+    }
+
+    fn end_edit(&mut self, ctx: &mut Ctx, commit: bool) -> bool {
+        if !std::mem::take(&mut self.editing) {
+            return false;
+        }
+        ctx.doc.end_drag(commit);
+        true
+    }
+
+    /// Cancels a lane move or resize, without touching a carry or separation drag.
+    pub fn cancel_edit(&mut self, ctx: &mut Ctx) -> bool {
+        if !self.end_edit(ctx, false) {
+            return false;
+        }
+        self.gesture_epoch += 1;
+        true
     }
 
     /// The shortcut `key` maps to while the lanes are on screen, if any. Only called for keys no widget handled.
@@ -309,6 +342,7 @@ impl State {
             collapsed: self.collapsed,
             lane_h: geometry::TRACK_H,
             drive_modifiers: ctx.env.drive_modifiers,
+            gesture_epoch: self.gesture_epoch,
         };
         let lanes = std::rc::Rc::new(lanes);
         let targets = std::rc::Rc::clone(&lanes);

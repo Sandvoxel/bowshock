@@ -6,15 +6,59 @@ use iced::Task;
 
 use bowshock_app_core::flight::Spec;
 use bowshock_app_core::{Action, Ctx};
+use bowshock_model::Location;
+use bowshock_sim::terrain::Terrain;
 use bowshock_ui::widgets::ground_track;
 
+use super::flight::Run;
 use super::{imagery, terrain, CentreView, Message, State};
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum MapSite {
+    Located(Location),
+    PadRelative,
+    Mixed,
+}
+
+impl MapSite {
+    pub(super) fn of<'a>(mut runs: impl Iterator<Item = &'a Run>) -> Option<Self> {
+        let location = runs.next()?.spec.location;
+        Some(if runs.any(|run| run.spec.location != location) { Self::Mixed } else { location.map_or(Self::PadRelative, Self::Located) })
+    }
+}
+
 impl State {
-    /// The launch site under the Map view and the 3D replay: the map's flight's (the reference of the flights on show, else the
-    /// selected flight's) latitude and longitude, `None` when it has none.
-    fn site(&self) -> Option<bowshock_model::Location> {
-        self.map_flight().unwrap_or(self.selected_flight()).spec.location
+    pub(super) fn shown_runs(&self) -> impl Iterator<Item = &Run> {
+        self.shown.ids.iter().filter_map(|id| self.flight(*id)?.run.as_ref())
+    }
+
+    pub(super) fn map_site(&self) -> Option<MapSite> {
+        MapSite::of(self.shown_runs())
+    }
+
+    fn site(&self) -> Option<Location> {
+        match self.map_site() {
+            Some(MapSite::Located(site)) => Some(site),
+            Some(MapSite::Mixed | MapSite::PadRelative) => None,
+            None => self.selected_flight().spec.location,
+        }
+    }
+
+    pub(super) fn imagery_at_site(&self, ctx: &Ctx) -> bool {
+        ctx.satellite_imagery && self.site().is_some_and(|site| self.imagery.is_at(site))
+    }
+
+    pub(super) fn site_note(&self) -> Option<&'static str> {
+        match self.map_site()? {
+            MapSite::Mixed => Some("Different launch sites · offsets from each flight’s pad"),
+            MapSite::PadRelative => Some("No recorded location · pad-relative"),
+            MapSite::Located(_)
+                if self.shown.ids.iter().filter_map(|id| self.flight(*id)).any(|f| f.run.as_ref().is_some_and(|run| run.spec.location != f.spec.location)) =>
+            {
+                Some("Showing the launch site as flown")
+            }
+            MapSite::Located(_) => None,
+        }
     }
 
     /// Whether downloaded map data can be had in this session: it downloads, or it has a cache to read (a headless drive or a test
@@ -42,9 +86,11 @@ impl State {
         site.filter(|s| ctx.terrain && Self::maps_available(ctx) && terrain::covers(*s))
     }
 
-    /// The terrain the 3D replay draws: its site's, when terrain is on and has arrived.
-    pub fn replay_terrain(&self, ctx: &Ctx) -> Option<Arc<bowshock_sim::terrain::Terrain>> {
-        Self::terrain_site(ctx, self.site()).and_then(|s| self.terrains.of(s))
+    /// The terrain the 3D replay draws, captured when the flights ran.
+    pub fn replay_terrain(&self) -> Option<Arc<Terrain>> {
+        let mut runs = self.shown_runs();
+        let ground = runs.next()?.terrain.as_ref()?;
+        runs.all(|r| r.terrain.as_ref() == Some(ground)).then(|| ground.clone())
     }
 
     /// Starts fetching, on worker threads a few at a time, the satellite tiles the Map view or 3D replay lacks and the elevation
@@ -110,13 +156,21 @@ impl State {
         (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
-    /// The 3D replay's line on its terrain: the credit when it draws the site's terrain, else how loading it is going; `None`
-    /// with terrain off or no location.
-    pub fn terrain_line(&self, ctx: &Ctx) -> Option<String> {
-        let site = Self::terrain_site(ctx, self.site())?;
-        match self.terrains.of(site) {
-            Some(_) => Some(imagery::Source::Terrarium.credit().to_string()),
-            None => self.terrains.status(site),
+    pub(super) fn replay_note(&self, ctx: &Ctx) -> Option<String> {
+        let ground = self.shown_runs().next().and_then(|r| {
+            if r.terrain.is_some() {
+                Some(imagery::Source::Terrarium.credit().to_string())
+            } else if matches!(self.map_site(), Some(MapSite::Located(_))) {
+                Some("Flat ground as flown".to_string())
+            } else {
+                None
+            }
+        });
+        let notes = if self.imagery_at_site(ctx) { self.imagery_note(ground) } else { ground };
+        match (self.site_note(), notes) {
+            (Some(site), Some(notes)) => Some(format!("{site}\n{notes}")),
+            (Some(site), None) => Some(site.to_string()),
+            (None, notes) => notes,
         }
     }
 }

@@ -6,6 +6,7 @@ click #inspector-more
 click "Delete"
 screenshot nofins-dark.png
 click "1 error"
+expect "ISSUES & IMPORT NOTES"
 screenshot issues-dark.png
 # A click outside closes the issues list (the headless driver delivers keys to widgets only, so Escape does not reach the app).
 click (640, 300)

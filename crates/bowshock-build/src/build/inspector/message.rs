@@ -117,8 +117,8 @@ pub enum Message {
     AddCharge(PartId),
     /// Open the Ground tests window.
     OpenGroundTests,
-    /// Open the configuration picker on the active configuration (the motor row's button).
-    OpenChooser,
+    /// Open the configuration picker on this motor mount.
+    OpenChooser(PartId),
     /// *Override…*: give the mass or CG an explicit value, starting from the computed one.
     StartOverride(Field),
     /// *Clear*: compute the mass or CG again.

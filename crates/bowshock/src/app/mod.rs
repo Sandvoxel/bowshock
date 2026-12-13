@@ -419,7 +419,11 @@ impl App {
             Mode::Parts => self.parts.view(ctx).map(Message::Parts).boxed(),
             Mode::Analyze => self.analyze.view(ctx).map(Message::Analyze).boxed(),
         };
-        let page = column![chrome::top_bar(ctx).map(from_chrome), screen, chrome::status_strip(&self.chrome, ctx).map(from_chrome)];
+        let mut page = column![chrome::top_bar(ctx).map(from_chrome)];
+        if let Some(error) = files::error_banner(ctx) {
+            page = page.push(error);
+        }
+        let page = page.push(screen).push(chrome::status_strip(&self.chrome, ctx).map(from_chrome).boxed());
         // The page is always the first layer of one stack, so its widgets (a field being edited, say) keep their state while
         // a menu or the part menu of a pick comes and goes above it.
         let mut layers: Vec<Element<'_, Message>> = vec![page.boxed()];

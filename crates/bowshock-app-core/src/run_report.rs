@@ -26,6 +26,8 @@ pub struct RunLine {
     pub id: u64,
     /// The flight's name.
     pub name: String,
+    /// The launch ticket, if this flight passed preparation.
+    pub ticket: Option<u64>,
     /// `None` while it flies; else its summary, or why it could not fly.
     pub outcome: Option<Result<RunSummary, String>>,
 }
@@ -39,6 +41,7 @@ pub struct RunReport {
     pub pending: usize,
     /// When the report goes away; set once nothing is pending.
     pub until: Option<Instant>,
+    dismissed: bool,
 }
 
 impl RunReport {
@@ -49,27 +52,58 @@ impl RunReport {
 }
 
 impl Ctx {
+    /// Why a run cannot be started at all. Motor and configuration checks belong to each flight's preparation.
+    pub fn run_blocked(&self) -> Option<&'static str> {
+        if self.run_pending() {
+            Some("Flights are flying")
+        } else if self.assembly_doc.is_some() {
+            Some(crate::document::NO_FLIGHTS)
+        } else if self.doc.rocket().parts().is_empty() {
+            Some("Add parts to fly")
+        } else {
+            None
+        }
+    }
+
     /// Replaces the report with a new run of `lines`.
     pub fn start_run(&mut self, lines: Vec<RunLine>) {
         let pending = lines.iter().filter(|l| l.outcome.is_none()).count();
         let until = (pending == 0).then(|| Instant::now() + REPORT_TIME);
-        self.run = Some(RunReport { lines, pending, until });
+        self.run = Some(RunReport { lines, pending, until, dismissed: false });
     }
 
-    /// Records the outcome of flight `id` in the report, if it is on it and still flying.
-    pub fn finish_run_line(&mut self, id: u64, outcome: Result<RunSummary, String>) {
+    /// Records an outcome only for the worker that owns the pending line.
+    pub fn finish_run_line(&mut self, ticket: u64, outcome: Result<RunSummary, String>) {
         let Some(report) = self.run.as_mut() else { return };
-        let Some(line) = report.lines.iter_mut().find(|l| l.id == id && l.outcome.is_none()) else { return };
+        let Some(line) = report.lines.iter_mut().find(|l| l.ticket == Some(ticket) && l.outcome.is_none()) else { return };
         line.outcome = Some(outcome);
-        report.pending = report.lines.iter().filter(|l| l.outcome.is_none()).count();
+        report.pending -= 1;
         if report.pending == 0 {
-            report.until = Some(Instant::now() + REPORT_TIME);
+            if report.dismissed {
+                self.run = None;
+            } else {
+                report.until = Some(Instant::now() + REPORT_TIME);
+            }
         }
     }
 
-    /// Whether a run's report is up and the clock must keep ticking for it.
+    /// Hides the toast without releasing ownership of any outstanding workers.
+    pub fn dismiss_run(&mut self) {
+        if let Some(report) = self.run.as_mut().filter(|r| r.pending > 0) {
+            report.dismissed = true;
+        } else {
+            self.run = None;
+        }
+    }
+
+    /// The report, if its toast belongs on this screen now.
+    pub fn run_toast_report(&self) -> Option<&RunReport> {
+        self.run.as_ref().filter(|r| !r.dismissed && self.mode != crate::Mode::Simulate && r.until.is_none_or(|until| Instant::now() < until))
+    }
+
+    /// Whether the clock needs to expire a finished report.
     pub fn run_animating(&self) -> bool {
-        self.run.as_ref().is_some_and(|r| r.pending > 0 || r.until.is_some())
+        self.run.as_ref().is_some_and(|r| r.until.is_some())
     }
 
     /// Whether any flight of the report is still flying.

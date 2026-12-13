@@ -141,9 +141,10 @@ fn load_dir(db: &mut MotorDb, dir: &Path) -> HashSet<String> {
     downloaded
 }
 
-/// Imports `paths` into `db`, copying each good file into `dir` so it is loaded at the next start; returns the status notice.
-fn import_files(db: &mut MotorDb, dir: Option<&Path>, paths: &[PathBuf]) -> String {
+/// Imports `paths` into `db`, copying each good file into `dir`; returns the notice and whether the catalogue changed.
+fn import_files(db: &mut MotorDb, dir: Option<&Path>, paths: &[PathBuf]) -> (String, bool) {
     let mut notes = Vec::new();
+    let mut changed = false;
     for path in paths {
         let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
         let text = match std::fs::read_to_string(path) {
@@ -156,6 +157,7 @@ fn import_files(db: &mut MotorDb, dir: Option<&Path>, paths: &[PathBuf]) -> Stri
         match import_text(db, &name, &text) {
             Err(e) => notes.push(e),
             Ok((added, skipped)) => {
+                changed |= added != 0;
                 if let Some(dir) = dir {
                     if let Err(e) = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(dir.join(&name), &text)) {
                         notes.push(format!("{name}: loaded, but not kept for next time ({e})"));
@@ -170,12 +172,13 @@ fn import_files(db: &mut MotorDb, dir: Option<&Path>, paths: &[PathBuf]) -> Stri
             }
         }
     }
-    notes.join(" · ")
+    (notes.join(" · "), changed)
 }
 
 /// Cached physics of the open document. See the module docs.
 pub struct Physics {
     motors: MotorDb,
+    motor_revision: u64,
     /// Where the user's motors are kept (`None`: nowhere, as in tests).
     motors_dir: Option<PathBuf>,
     /// Ids of the motors downloaded from ThrustCurve.org (cached or fetched this session).
@@ -238,6 +241,7 @@ impl Physics {
         let (motors, downloaded) = Physics::initial_motors(motors_dir.as_deref());
         Physics {
             motors,
+            motor_revision: 0,
             motors_dir,
             downloaded,
             phase: Phase::Full,
@@ -285,7 +289,11 @@ impl Physics {
 
     /// Loads the user's `.eng` and `.rse` files (from the file dialog), keeps copies in [`user_motors_dir`], and returns the notice.
     pub fn load_user_motors(&mut self, paths: &[PathBuf]) -> String {
-        import_files(&mut self.motors, self.motors_dir.as_deref(), paths)
+        let (notice, changed) = import_files(&mut self.motors, self.motors_dir.as_deref(), paths);
+        if changed {
+            self.motor_catalog_changed();
+        }
+        notice
     }
 
     /// Adds a motor downloaded from ThrustCurve.org (replacing the catalogue's copy) and caches it in [`user_motors_dir`].
@@ -298,9 +306,7 @@ impl Physics {
         };
         self.downloaded.insert(motor.id.clone());
         // A motor that was missing changes the balance and the warnings of the document already computed.
-        self.computed_for = None;
-        self.flight_for = None;
-        (self.motors.upsert(motor), note)
+        (self.upsert_motor(motor), note)
     }
 
     /// Adds a motor made from a thrust curve stored in an OpenRocket file ([`Motor::renamed`]) and keeps it as an `.eng` in the motors directory.
@@ -311,9 +317,7 @@ impl Physics {
             .as_deref()
             .and_then(|dir| keep_as_eng(dir, &motor).err())
             .map(|e| format!("{}: thrust curve not kept for next time ({e})", motor.designation));
-        self.computed_for = None;
-        self.flight_for = None;
-        self.motors.upsert(motor);
+        self.upsert_motor(motor);
         note
     }
 
@@ -338,9 +342,7 @@ impl Physics {
                     ));
                 }
             }
-            self.computed_for = None;
-            self.flight_for = None;
-            self.motors.upsert(motor);
+            self.upsert_motor(motor);
         }
         notices
     }
@@ -348,6 +350,25 @@ impl Physics {
     /// The motor database.
     pub fn motors(&self) -> &MotorDb {
         &self.motors
+    }
+
+    /// Changes whenever the motor catalogue's contents change, including in-place replacements.
+    pub fn motor_revision(&self) -> u64 {
+        self.motor_revision
+    }
+
+    fn motor_catalog_changed(&mut self) {
+        self.motor_revision += 1;
+        self.computed_for = None;
+        self.flight_for = None;
+    }
+
+    fn upsert_motor(&mut self, motor: Motor) -> usize {
+        if let Some(i) = self.motors.position(&motor.id).filter(|&i| self.motors.motors[i] == motor) {
+            return i;
+        }
+        self.motor_catalog_changed();
+        self.motors.upsert(motor)
     }
 
     /// The phase on show.
@@ -498,22 +519,6 @@ impl Physics {
     #[cfg(any(test, feature = "test-support"))]
     pub fn error(&self) -> Option<&BridgeError> {
         self.liftoff.as_ref().err()
-    }
-
-    /// Why the active configuration cannot be flown, in words for a disabled Run control; `None` when it can.
-    pub fn cannot_fly(&self, rocket: &Rocket) -> Option<&'static str> {
-        if rocket.parts().is_empty() {
-            return Some("Add parts to fly");
-        }
-        match &self.liftoff {
-            Err(BridgeError::UnknownMotor(_)) => return Some("Cannot fly: a motor is not in the motor database"),
-            Err(_) => return Some("Cannot fly: the rocket cannot be built"),
-            Ok(_) => {}
-        }
-        if rocket.active_configuration().motors.iter().all(|s| s.motor.is_none()) {
-            return Some("Cannot fly: no motor in this configuration");
-        }
-        None
     }
 
     /// The flight of the document the health chips and the status strip judge against; `None` when the rocket cannot fly.

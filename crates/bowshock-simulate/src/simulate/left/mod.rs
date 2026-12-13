@@ -1,20 +1,21 @@
 //! The left column of the Simulate screen: the flights list (with the compare checkboxes) over the conditions of the flights
-//! selected for editing. The motor and its delay belong to the configuration, so Conditions holds the launch only.
+//! selected for editing, including which configuration each scenario flies.
 
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_input, tooltip, Space};
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
 use crate::simulate::flight::Flight;
 use crate::simulate::{keys, Message, State, MAX_COMPARED};
-use bowshock_app_core::flight::{self, Spec};
+use bowshock_app_core::flight::Spec;
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity, UnitSystem};
-use bowshock_ui::widgets::button::{button as push, Weight};
+use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::chip::Severity;
 use bowshock_ui::widgets::field::rule;
+use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::plot::SeriesColor;
 use bowshock_ui::widgets::tip;
 
@@ -38,15 +39,21 @@ pub(super) const RENAME_ID: &str = "flight-rename";
 /// Width of the accent edge of the selected row.
 const EDGE_W: f32 = 2.0;
 
-/// What `compare +` explains: the ticks, the reference and what the plots draw of it.
-const COMPARE_TIP: &str = "Add a flight to compare. Tick up to four flights to overlay them: the highlighted one is the reference, its events are \
-                           drawn and the others are compared against it.";
+/// What the compare checkbox changes, independently of flight selection.
+const COMPARE_TIP: &str = "Tick up to four flights to overlay their results. Select a plotted flight to make it the reference.";
 
 /// The whole column.
 pub fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
-    let title = if state.shown.compare { format!("FLIGHTS · {} COMPARED", state.ticked()) } else { "FLIGHTS".to_string() };
-    let add: Element<'a, Message> = push("compare +", Weight::Ghost).tooltip(COMPARE_TIP).on_press(Message::AddFlight).into();
-    let head = container(row![ui::label(title), Space::new().width(Fill), add].align_y(iced::Center)).padding([0.0, SPACE_2]).height(32);
+    let add: Element<'a, Message> = push("Add flight", Weight::Ghost)
+        .tooltip("Add a flight using the selected launch conditions and the current rocket configuration")
+        .on_press(Message::AddFlight)
+        .into();
+    let duplicate: Element<'a, Message> =
+        push("Duplicate", Weight::Ghost).tooltip("Duplicate the selected flight, including its configuration").on_press(Message::DuplicateFlight).into();
+    let hide: Element<'a, Message> = icon_button(Mark::ChevronLeft, "Hide flights and conditions").on_press(Message::FlightsOpen(false)).width(22).into();
+    let label = format!("FLIGHTS {}/{MAX_COMPARED}", state.ticked());
+    let label = tip::hover(ui::label(label), COMPARE_TIP);
+    let head = container(row![label, Space::new().width(Fill), add, duplicate, hide].align_y(iced::Center)).padding([0.0, SPACE_2]).height(32);
 
     let rows = column(state.flights.iter().map(|f| flight_row(state, ctx, f)));
     let list_h = (state.flights.len() as f32).min(LIST_ROWS) * ROW_H;
@@ -117,12 +124,15 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
             button::Style { background: hot.then_some(Background::Color(t.bg_400)), ..button::Style::default() }
         })
         .on_press(Message::Tick(flight.id));
-    let tick: Element<'a, Message> = if slot.is_none() && state.ticked() >= MAX_COMPARED {
-        let tip = container(text(format!("Compare up to {MAX_COMPARED} flights")).size(TEXT_BODY)).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
-        tooltip(tick, tip).position(tooltip::Position::Right).boxed()
+    let label = if slot.is_none() && state.ticked() >= MAX_COMPARED {
+        format!("Untick a flight first · compare up to {MAX_COMPARED}")
+    } else if slot.is_some() {
+        format!("Remove {} from comparison", flight.name)
     } else {
-        tick.boxed()
+        format!("Include {} in comparison", flight.name)
     };
+    let tip = container(text(label).size(TEXT_BODY)).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
+    let tick = tooltip(tick, tip).position(tooltip::Position::Right);
 
     // The name's own area takes every press (so the row's button never sees it): it selects like the row, and a second press in
     // the double-click window renames.
@@ -137,15 +147,17 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
     if is_ref {
         name.push(container(text("REF").font(MONO).size(9)).padding([0.0, 3.0]).style(theme::keycap).boxed());
     }
-    let sub = format!("{} · {}", flight::motor_label(ctx, &flight.spec), key_condition(&flight.spec, ctx.units));
+    let binding = conditions::binding_label(ctx, &flight.spec.motor);
+    let sub = format!("{binding} · {}", key_condition(&flight.spec, ctx.units));
     let left = column![
         row(name).spacing(SPACE_2).align_y(iced::Center),
         text(sub).font(MONO).size(TEXT_LABEL - 1.0).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End)
     ]
     .spacing(1);
 
+    let status = state.result_status(ctx, flight);
     let severity = if flight.error.is_some() { Some(Severity::Err) } else { flight.run.as_ref().map(|r| r.severity(&ctx.effective_checks())) };
-    let pick = status_color(severity, stale);
+    let pick = status_color(severity, stale && flight.error.is_none());
     let square = container(Space::new()).width(6).height(6).style(move |theme: &Theme| {
         let c = pick(theme::tokens(theme));
         if severity.is_some() {
@@ -154,23 +166,22 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
             container::Style { border: Border { color: c, width: 1.0, radius: 0.0.into() }, ..container::Style::default() }
         }
     });
-    // The apogee is the results panel's; the row says only whether the result is still good.
-    let apogee: Element<'a, Message> = match &flight.run {
-        Some(_) if stale => {
-            tip::hover(text("changed").font(MONO).size(TEXT_LABEL).style(theme::colored(|t| t.warn)).boxed(), "Conditions changed since this result")
+    let right: Element<'a, Message> = if status == super::ResultStatus::Ready || (slot.is_none() && status == super::ResultStatus::NotRun) {
+        if severity.is_some() {
+            square.boxed()
+        } else {
+            Space::new().boxed()
         }
-        Some(_) => Space::new().boxed(),
-        None if flight.running => text("running…").font(MONO).size(TEXT_LABEL).style(theme::faint).boxed(),
-        None => Space::new().boxed(),
-    };
-    // Before a run there is nothing to show at the right: no dash and no empty status square.
-    let right: Element<'a, Message> = if flight.run.is_none() && !flight.running && flight.error.is_none() {
-        Space::new().boxed()
     } else {
-        column![apogee, square].spacing(SPACE_1).align_x(iced::Right).boxed()
+        let status = text(status.label(flight.run.is_some())).font(MONO).size(TEXT_LABEL - 1.0).style(theme::faint).wrapping(text::Wrapping::None);
+        let status = match &flight.error {
+            Some(error) => tip::hover(status.boxed(), error.as_str()),
+            None => status.boxed(),
+        };
+        column![status, square].spacing(SPACE_1).align_x(iced::Right).boxed()
     };
 
-    let content = row![left, Space::new().width(Fill), right].align_y(iced::Center);
+    let content = row![left.width(Fill), right].spacing(SPACE_2).align_y(iced::Center);
     let main = button(content)
         .width(Fill)
         .height(Fill)

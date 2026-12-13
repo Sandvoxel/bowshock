@@ -82,6 +82,8 @@ pub struct State {
     modifiers: Option<keyboard::Modifiers>,
     next_id: FlightId,
     pub plot: PlotState,
+    cursor_time: Option<f64>,
+    cursor_branch: Option<(u64, usize)>,
     pub shown: Shown,
     /// The flight list as the document stores it, as of the last time this state and the document agreed.
     stored: Vec<FlightDef>,
@@ -125,6 +127,8 @@ pub struct State {
     pub dropped: bool,
     /// What the centre shows.
     pub view: CentreView,
+    flights_open: bool,
+    solo_run: bool,
     /// Whether the Conditions drawer under the flights is open.
     pub conditions_open: bool,
     /// Whether the summary panel on the right is shown (else a thin strip with a button to show it).
@@ -169,6 +173,8 @@ impl State {
             next_id: defs.iter().map(|d| d.id).max().map_or(1, |m| m + 1),
             flights,
             plot: PlotState::new((0.0, 1.0)),
+            cursor_time: None,
+            cursor_branch: None,
             shown: Shown::default(),
             stored: defs.to_vec(),
             layout: repaired(layout),
@@ -188,6 +194,8 @@ impl State {
             coord_text: [String::new(), String::new()],
             coord_editing: None,
             view: CentreView::Plots,
+            flights_open: true,
+            solo_run: false,
             conditions_open: true,
             summary_open: true,
             results: Accordion::default(),
@@ -214,6 +222,7 @@ impl State {
             // The screen's own arrangement (centre view, drawer, panels) survives a new document.
             let modifiers = self.modifiers;
             let view = self.view;
+            let flights_open = self.flights_open;
             let (conditions_open, summary_open) = (self.conditions_open, self.summary_open);
             let (results, disclosed) = (std::mem::take(&mut self.results), std::mem::take(&mut self.disclosed));
             // Tiles of the same site are kept; a new site drops them at the next refresh.
@@ -224,6 +233,7 @@ impl State {
             self.terrains = terrains;
             self.modifiers = modifiers;
             self.view = view;
+            self.flights_open = flights_open;
             self.conditions_open = conditions_open;
             self.summary_open = summary_open;
             self.results = results;
@@ -282,6 +292,11 @@ impl State {
             })
             .collect();
         self.next_id = self.next_id.max(defs.iter().map(|d| d.id).max().map_or(1, |m| m + 1));
+        if let Some(request) = self.forecast.as_mut().and_then(|row| row.pending.as_mut()) {
+            let flights = &self.flights;
+            let site = &request.site;
+            request.ids.retain(|id| flights.iter().any(|f| f.id == *id && site.matches(&f.spec)));
+        }
         let flights = &self.flights;
         self.selection.retain(|id| flights.iter().any(|f| f.id == id));
         if self.selection.primary().is_none() {
@@ -353,9 +368,7 @@ impl State {
         self.flight(self.primary()).unwrap_or(&self.flights[0])
     }
 
-    /// The flight the Map view's dispersion study is about: the reference of the flights on show (a selected flight that is not
-    /// ticked is not on the map, so its study would not be drawn). `None` with nothing on show.
-    fn map_flight(&self) -> Option<&Flight> {
+    fn reference_flight(&self) -> Option<&Flight> {
         self.shown.ids.get(self.shown.reference).and_then(|id| self.flight(*id))
     }
 
@@ -416,11 +429,52 @@ impl State {
         self.flights.iter().filter(|f| f.slot.is_some()).count()
     }
 
+    /// Ticked flights in overlay order, even if no result was available to plot.
+    pub fn comparison_flights(&self) -> Vec<&Flight> {
+        let mut flights: Vec<_> = self.flights.iter().filter(|f| f.slot.is_some()).collect();
+        flights.sort_by_key(|f| f.slot);
+        flights
+    }
+
+    /// Coverage of the plotted comparison, including ticked flights without a curve.
+    pub fn comparison_status(&self, ctx: &Ctx) -> String {
+        let mut counts = [0; 5];
+        for f in self.flights.iter().filter(|f| f.slot.is_some()) {
+            counts[usize::from(self.result_status(ctx, f))] += 1;
+            if f.run.is_some() && (f.running || f.error.is_some()) {
+                counts[usize::from(ResultStatus::Previous)] += 1;
+            }
+        }
+        let total = self.ticked();
+        let mut status = format!("{total} ticked");
+        for (label, n) in ["ready", "not run", "running", "failed", "previous"].into_iter().zip(counts) {
+            if n > 0 {
+                use std::fmt::Write;
+                let _ = write!(status, " · {n} {label}");
+            }
+        }
+        status
+    }
+
+    fn result_status(&self, ctx: &Ctx, flight: &Flight) -> ResultStatus {
+        if flight.running {
+            ResultStatus::Running
+        } else if flight.error.is_some() {
+            ResultStatus::Failed
+        } else if flight.is_stale(self.stamp(ctx, &flight.spec)) {
+            ResultStatus::Previous
+        } else if flight.run.is_some() {
+            ResultStatus::Ready
+        } else {
+            ResultStatus::NotRun
+        }
+    }
+
     /// Recomputes what the plots and ground track show.
     pub fn rebuild(&mut self) {
         // Comparing, the plots show every ticked flight that has run; otherwise the selected one, so they are never another
         // flight's than the one the panels beside them are about.
-        let compare = self.ticked() >= 2;
+        let compare = self.ticked() >= 2 && !self.solo_run;
         let primary = self.primary();
         let mut order: Vec<&Flight> = if compare {
             self.flights.iter().filter(|f| f.slot.is_some() && f.run.is_some()).collect()
@@ -451,6 +505,7 @@ impl State {
         // `entries` borrows the flights; end it before assigning.
         drop(entries);
         self.shown = Shown { ids, reference, compare, group, ground, has_dropped };
+        self.project_cursor();
     }
 }
 
@@ -462,8 +517,69 @@ pub struct ForecastRow {
     time: String,
     /// Use the forecast temperature.
     temperature: bool,
-    /// A fetch is running.
-    busy: bool,
+    pending: Option<ForecastRequest>,
     /// Why the last fetch failed.
     pub error: Option<String>,
+}
+
+impl ForecastRow {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn pending_id(&self) -> Option<u64> {
+        self.pending.as_ref().map(|request| request.serial)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ForecastRequest {
+    serial: u64,
+    ids: Vec<FlightId>,
+    original_count: usize,
+    site: ForecastSite,
+    temperature: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct ForecastSite {
+    location: bowshock_model::Location,
+    altitude: f64,
+    name: Option<String>,
+}
+
+impl ForecastSite {
+    fn matches(&self, spec: &Spec) -> bool {
+        spec.location == Some(self.location) && spec.site_altitude == self.altitude && spec.site.as_ref().map(|site| site.name.as_str()) == self.name.as_deref()
+    }
+
+    fn of(spec: &Spec) -> Option<Self> {
+        Some(Self { location: spec.location?, altitude: spec.site_altitude, name: spec.site.as_ref().map(|site| site.name.clone()) })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ResultStatus {
+    Ready,
+    NotRun,
+    Running,
+    Failed,
+    Previous,
+}
+
+impl From<ResultStatus> for usize {
+    fn from(value: ResultStatus) -> Self {
+        value as usize
+    }
+}
+
+impl ResultStatus {
+    fn label(self, has_result: bool) -> &'static str {
+        match (self, has_result) {
+            (Self::Ready, _) => "Ready",
+            (Self::NotRun, _) => "Not run",
+            (Self::Running, false) => "Running…",
+            (Self::Running, true) => "Running · previous",
+            (Self::Failed, false) => "Failed",
+            (Self::Failed, true) => "Failed · previous",
+            (Self::Previous, _) => "Previous result",
+        }
+    }
 }

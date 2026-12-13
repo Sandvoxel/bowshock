@@ -81,6 +81,33 @@ pub(super) fn x_at(samples: &[Sample], x: Option<(&Channel, &Unit)>, t: f64) -> 
     }
 }
 
+/// Invert a curve only when exactly one instant matches, including at a turning sample shared by two segments.
+pub(super) fn time_at(samples: &[Sample], source: &Channel, unit: &Unit, x: f64) -> Option<f64> {
+    let (first, rest) = samples.split_first()?;
+    let value = |s: &Sample| unit.from_si(source.si(s));
+    let mut a = first;
+    let mut xa = value(a);
+    let mut time = (x == xa).then_some(a.t);
+    for b in rest {
+        let xb = value(b);
+        let hit = if x == xb {
+            Some(b.t)
+        } else if xa.is_finite() && xb.is_finite() && xa.min(xb) < x && x < xa.max(xb) && b.t > a.t {
+            Some(a.t + (x - xa) / (xb - xa) * (b.t - a.t))
+        } else {
+            None
+        };
+        if let Some(t) = hit {
+            if time.is_some_and(|previous| previous != t) {
+                return None;
+            }
+            time = Some(t);
+        }
+        (a, xa) = (b, xb);
+    }
+    time
+}
+
 /// How many times the sampled curve `xs` passes `v` (a sample on `v` counts with the stretch that leaves it).
 pub(super) fn crossings(xs: &[f64], v: f64) -> usize {
     xs.windows(2).filter(|w| w[0].min(w[1]) <= v && v < w[0].max(w[1])).count()

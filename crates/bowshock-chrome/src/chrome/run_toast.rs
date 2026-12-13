@@ -1,14 +1,12 @@
 //! The run toast: what the last background run did, under the top bar's right end, while the screen on show is not Simulate
 //! (which shows the results itself). It is not modal: no scrim, only the panel takes clicks.
 
-use std::time::Instant;
-
 use iced::widget::text::Wrapping;
 use iced::widget::{column, container, mouse_area, row, text, Space};
 use iced::{Center, Element, Fill, Padding, Widget};
 
 use super::Message;
-use bowshock_app_core::{Ctx, Mode, Request, RunLine, RunReport};
+use bowshock_app_core::{Ctx, Request, RunLine, RunReport};
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TOPBAR_H};
 use bowshock_ui::units::{self, Quantity};
@@ -25,10 +23,7 @@ const STATS_SIZE: f32 = 11.5;
 /// The toast layer, when there is a report to show and the screen is not Simulate. A finished report that outlived its time
 /// is not drawn even if the frame clock that clears it has not ticked.
 pub fn run_toast(ctx: &Ctx) -> Option<Element<'_, Message>> {
-    let report = ctx.run.as_ref()?;
-    if ctx.mode == Mode::Simulate || report.until.is_some_and(|until| Instant::now() >= until) {
-        return None;
-    }
+    let report = ctx.run_toast_report()?;
     let panel = container(mouse_area(content(report, ctx)).on_press(Message::Nothing)).width(TOAST_W).style(theme::overlay);
     Some(
         container(panel)
@@ -45,10 +40,12 @@ pub fn run_toast(ctx: &Ctx) -> Option<Element<'_, Message>> {
 fn title(report: &RunReport) -> String {
     let n = report.lines.len();
     let flights = if n == 1 { "flight" } else { "flights" };
-    if report.pending > 0 {
+    if report.pending == n {
         format!("Flying {n} {flights}…")
+    } else if report.pending > 0 {
+        format!("{} of {n} {flights} still flying…", report.pending)
     } else if report.failed() > 0 {
-        format!("{} of {n} flights flown", n - report.failed())
+        format!("{} of {n} {flights} flown", n - report.failed())
     } else {
         format!("{n} {flights} flown")
     }
@@ -80,7 +77,7 @@ fn content<'a>(report: &'a RunReport, ctx: &'a Ctx) -> Element<'a, Message> {
         let more = text(format!("+{} more", report.lines.len() - MAX_ROWS)).size(STATS_SIZE).style(theme::faint);
         body = body.push(hairline()).push(container(more).padding([SPACE_1, SPACE_3]).boxed());
     }
-    let open: Element<'a, Message> = button("Open Simulate", Weight::Secondary).on_press(Message::Request(Request::Mode(Mode::Simulate))).into();
+    let open: Element<'a, Message> = button("Open Simulate", Weight::Secondary).on_press(Message::Request(Request::OpenRun)).into();
     let foot = container(open).width(Fill).align_right(Fill).padding([SPACE_2, SPACE_3]);
     body.push(hairline()).push(foot.boxed()).boxed()
 }

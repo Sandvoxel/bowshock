@@ -10,7 +10,7 @@ use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::plot::{EventRole, LabelAt, LineStyle, Panel, PlotGroup, Series, SeriesColor, Tag};
 
 use super::curves::{crossings, monotone_runs, phase_key, Stretch};
-use super::{events, ground, group_with, phases, Entry};
+use super::{events, flight_time_at, ground, group_with, phases, plot_x_at, Entry};
 
 fn group(entries: &[Entry], reference: usize, system: UnitSystem, layout: &PlotLayout, min_margin: f64) -> Option<PlotGroup> {
     group_with(entries, reference, system, layout, min_margin, true)
@@ -57,6 +57,8 @@ fn run() -> Run {
     Run {
         spec: Spec::default(),
         revision: 0,
+        vehicle_revision: 0,
+        terrain: None,
         flat_ground: false,
         result: Arc::new(result),
         took: Duration::ZERO,
@@ -68,6 +70,23 @@ fn run() -> Run {
         band: None,
         band_running: false,
     }
+}
+
+#[test]
+fn plot_x_roundtrips_only_where_it_names_one_flight_time() {
+    let mut samples = [0.2, 1.0, 0.4].into_iter().enumerate().map(|(i, mach)| Sample { t: 2.0 * i as f64, mach, ..Sample::default() }).collect::<Vec<_>>();
+    let units = UnitSystem::default();
+    let layout = PlotLayout { x: PlotX::Mach, ..PlotLayout::default() };
+    let x = plot_x_at(&samples, &layout, units, 0.25).unwrap();
+    assert!((x - 0.3).abs() < 1e-12);
+    assert!((flight_time_at(&samples, &layout, units, x).unwrap() - 0.25).abs() < 1e-12);
+    assert_eq!(flight_time_at(&samples, &layout, units, 1.0), Some(2.0));
+    assert_eq!(flight_time_at(&samples, &layout, units, 0.7), None);
+    samples[2].mach = 1.0;
+    assert_eq!(flight_time_at(&samples, &layout, units, 1.0), None);
+    let time = PlotLayout::default();
+    let x = plot_x_at(&samples, &time, units, 3.0).unwrap();
+    assert_eq!(flight_time_at(&samples, &time, units, x), Some(3.0));
 }
 
 #[test]

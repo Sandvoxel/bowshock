@@ -79,15 +79,107 @@ fn only_a_committed_inspector_edit_flashes_the_part() {
 }
 
 #[test]
-fn tab_folds_the_side_columns_in_build_but_not_while_a_field_captures_it() {
-    let (mut app, _) = app();
-    let tab = |captured| KeyPress { key: keyboard::Key::Named(keyboard::key::Named::Tab), modifiers: keyboard::Modifiers::empty(), captured };
-    let _ = app.update(Message::Key(tab(true)));
+fn tab_and_shift_tab_traverse_build_fields() {
+    use iced::advanced::widget::operation::{self, focusable, Operation, Outcome};
+    use iced_test::futures::futures::{FutureExt, StreamExt};
+    use iced_test::runtime::{task, Action};
+    use keyboard::{key::Named, Key, Modifiers};
+
+    let (mut app, [_, tube, _]) = app();
+    app.ctx.select_one(Some(tube));
+    let _ = app.update(Message::Inspector(inspector::Message::Focus(Dim::Length)));
+    let tasks = [(Modifiers::empty(), false), (Modifiers::empty(), true), (Modifiers::empty(), false), (Modifiers::SHIFT, false)]
+        .map(|(modifiers, captured)| app.update(Message::Key(KeyPress { key: Key::Named(Named::Tab), modifiers, captured })));
     assert!(!app.layout.sides_hidden());
-    let _ = app.update(Message::Key(tab(false)));
-    assert!(app.layout.sides_hidden());
-    let _ = app.update(Message::Key(tab(false)));
-    assert!(!app.layout.sides_hidden());
+    let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());
+    for (task, expected) in tasks.into_iter().zip([0, 0, 1, 0]) {
+        if let Some(mut stream) = task::into_stream(task) {
+            while let Some(Some(action)) = stream.next().now_or_never() {
+                let Action::Widget(mut op) = action else { continue };
+                loop {
+                    sim.operate(op.as_mut());
+                    match op.finish() {
+                        Outcome::Chain(next) => op = next,
+                        _ => break,
+                    }
+                }
+            }
+        }
+        let mut count = focusable::count();
+        sim.operate(&mut operation::black_box(&mut count));
+        assert!(matches!(count.finish(), Outcome::Some(count) if count.focused == Some(expected)));
+    }
+}
+
+#[test]
+fn escape_dismisses_the_inspector_before_the_build_fallback() {
+    use bowshock_app_core::render::scene::InsideView;
+    use keyboard::{key::Named, Key, Modifiers};
+
+    let (mut app, [_, tube, _]) = app();
+    app.ctx.select_one(Some(tube));
+    vp(&mut app, Vp::InsideView(InsideView::Exploded));
+    let _ = app.update(Message::Inspector(inspector::Message::StartRename));
+    let _ = app.update(Message::Inspector(inspector::Message::RenameInput("Not applied".into())));
+    let escape = |captured| Message::Key(KeyPress { key: Key::Named(Named::Escape), modifiers: Modifiers::empty(), captured });
+
+    let _ = app.update(escape(true));
+    assert!(app.inspector.renaming.is_some(), "the widget already handled Escape");
+    assert_eq!(app.viewport.inside(), InsideView::Exploded);
+
+    let _ = app.update(Message::New);
+    assert!(app.ctx.unsaved.is_some());
+    let _ = app.update(escape(false));
+    assert!(app.ctx.unsaved.is_none() && app.inspector.renaming.is_some(), "the modal gets Escape first");
+
+    let status = {
+        let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());
+        sim.operate(&mut iced::advanced::widget::operation::focusable::focus(iced::widget::Id::new("inspector-rename")));
+        sim.tap_key(Named::Escape)
+    };
+    let _ = app.update(escape(status == iced::event::Status::Captured));
+    assert!(app.inspector.renaming.is_none());
+    assert_eq!(app.ctx.doc.rocket().part(tube).unwrap().name, None);
+    assert_eq!(app.viewport.inside(), InsideView::Exploded, "one Escape closes only the innermost interaction");
+
+    let _ = app.update(escape(false));
+    assert_eq!(app.viewport.inside(), InsideView::Solid);
+}
+
+#[test]
+fn lane_moves_and_resizes_rollback_or_commit_as_one_step() {
+    use bowshock_build::build::lanes::{End, Message as Lane};
+    use bowshock_model::{InternalKind, MassRole};
+
+    let (mut app, [_, tube, _]) = app();
+    let ballast = app.ctx.doc.edit("Add ballast", |r| {
+        r.attach_internal(tube, 0.1, InternalKind::MassComponent { mass: 0.1, length: 0.08, diameter: None, role: MassRole::Ballast }).unwrap()
+    });
+    let before = app.ctx.doc.rocket().clone();
+    let move_to = |start| Lane::MoveTo { id: ballast, start };
+    let resize_to = |station| Lane::ResizeTo { id: tube, end: End::Aft, station };
+    let edits =
+        [(move_to(0.43), move_to(0.48), "Move part", Message::Cancel), (resize_to(0.8), resize_to(0.9), "Resize part", Message::Lanes(Lane::EditCancel))];
+    for (first, second, label, cancel) in edits {
+        let _ = app.update(Message::Lanes(first.clone()));
+        assert_ne!(app.ctx.doc.rocket(), &before);
+        assert!(app.ctx.doc.undo().is_none(), "a live edit is not yet in history");
+        let _ = app.update(cancel);
+        assert_eq!(app.ctx.doc.rocket(), &before);
+        assert_eq!(app.ctx.doc.undo().as_deref(), Some("Add ballast"), "cancel didn't leave an undo step");
+        let _ = app.update(Message::Redo);
+
+        let _ = app.update(Message::Lanes(first));
+        let _ = app.update(Message::Lanes(second));
+        let changed = app.ctx.doc.rocket().clone();
+        assert_ne!(changed, before);
+        let _ = app.update(Message::Lanes(Lane::EditEnd));
+        assert_eq!(app.ctx.doc.undo().as_deref(), Some(label));
+        assert_eq!(app.ctx.doc.rocket(), &before);
+        let _ = app.update(Message::Redo);
+        assert_eq!(app.ctx.doc.rocket(), &changed);
+        let _ = app.update(Message::Undo);
+    }
 }
 
 #[test]

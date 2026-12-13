@@ -80,6 +80,8 @@ pub enum Message {
     SaveAs,
     /// The save dialog finished.
     SavePath(Option<PathBuf>),
+    /// Dismiss the persistent file error.
+    DismissFileError,
     /// Load the built-in example rocket.
     Example,
     /// Load the example with this id (File > EXAMPLES).
@@ -110,6 +112,8 @@ pub enum Message {
     RunPerConfiguration,
     /// The run toast's close button: forget the last run's report.
     DismissRun,
+    /// Reveal the last run's flights in Simulate.
+    OpenRun,
     /// The parts bin.
     PartsBin(parts_bin::Message),
     /// The viewport.
@@ -152,14 +156,47 @@ impl Message {
         use analyze::Message as Analyze;
         use simulate::Message as Simulate;
         #[cfg(feature = "cfd")]
-        if matches!(self, Message::Analyze(Analyze::Cfd(..))) {
+        if matches!(self, Message::Analyze(Analyze::Cfd(..) | Analyze::ExportedOpenRocket(..))) {
+            return true;
+        }
+        #[cfg(feature = "parts")]
+        if matches!(
+            self,
+            Message::Parts(
+                bowshock_parts_ui::parts::Message::Booted(..)
+                    | bowshock_parts_ui::parts::Message::Fetched(..)
+                    | bowshock_parts_ui::parts::Message::FileLoaded(..)
+            )
+        ) {
             return true;
         }
         matches!(
             self,
             Message::MotorsFetched(..)
-                | Message::Analyze(Analyze::OptEvent(..) | Analyze::Done(..) | Analyze::CompareDone(..))
-                | Message::Simulate(Simulate::Done(_) | Simulate::Band(_) | Simulate::ForecastDone(_) | Simulate::Modifiers(_))
+                | Message::ExportedOrk(..)
+                | Message::Export(export::Message::Written(..))
+                | Message::Print(print::Message::Built(..))
+                | Message::Analyze(
+                    Analyze::OptEvent(..)
+                        | Analyze::Done(..)
+                        | Analyze::CompareDone(..)
+                        | Analyze::CompareFile(..)
+                        | Analyze::Exported(..)
+                        | Analyze::ExportedCdx1(..)
+                )
+                | Message::Simulate(
+                    Simulate::Done(..)
+                        | Simulate::Band(..)
+                        | Simulate::ForecastDone(..)
+                        | Simulate::Modifiers(..)
+                        | Simulate::Imagery(..)
+                        | Simulate::Terrain(..)
+                        | Simulate::TerrainBuilt(..)
+                        | Simulate::Replay(simulate::replay::ReplayMsg::Baked(..))
+                )
+                | Message::Chrome(chrome::Message::Picker(
+                    chrome::config_picker::Message::Results(..) | chrome::config_picker::Message::Downloaded(..) | chrome::config_picker::Message::Quick(..)
+                ))
         )
     }
 }

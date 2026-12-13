@@ -1,5 +1,7 @@
 //! Handling the screen's messages and keys, and the flight list's own operations (compare ticks, one flight per configuration).
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use iced::{keyboard, Point, Task};
 
 use bowshock_app_core::flight::{FlightId, MotorChoice, Spec};
@@ -12,10 +14,11 @@ use bowshock_ui::widgets::plot::PlotMessage;
 use super::flight::Flight;
 use super::picker::{self, Mode, Picker};
 use super::plot_edit::repaired;
-use super::replay_link::replayed;
 use super::run::STOPPED;
 use super::view::VIEW_NAME_ID;
-use super::{forecast, left, sites, CentreView, Edit, ForecastRow, Message, SaveSite, SitePick, State, MAX_COMPARED};
+use super::{forecast, left, sites, CentreView, Edit, ForecastRequest, ForecastRow, ForecastSite, Message, SaveSite, SitePick, State, MAX_COMPARED};
+
+static NEXT_FORECAST: AtomicU64 = AtomicU64::new(1);
 
 impl State {
     /// Handles one of the screen's messages.
@@ -34,17 +37,7 @@ impl State {
                 self.rebuild();
                 return task;
             }
-            Message::Done(done) => {
-                let (input, ticket) = (done.input.clone(), done.ticket);
-                if let Some((id, outcome)) = self.finished(*done) {
-                    let flown = outcome.is_ok();
-                    ctx.finish_run_line(id, outcome);
-                    // The uncertainty study starts once the flight itself is on screen, so it never delays a result.
-                    if flown {
-                        return self.start_band(id, ticket, input);
-                    }
-                }
-            }
+            Message::Done(done) => return self.accept_done(*done, ctx),
             Message::Band(done) => self.band_finished(done),
             Message::Click(id) => {
                 self.pick(id, PickMode::from_modifiers(self.modifiers.unwrap_or(ctx.env.drive_modifiers)));
@@ -56,13 +49,32 @@ impl State {
                 self.selection.select_all(&order);
             }
             Message::Tick(id) => self.tick_flight(id, ctx),
-            Message::AddFlight => {
-                let spec = self.selected_flight().spec.clone();
+            Message::RestoreComparison => {
+                self.solo_run = false;
+                self.rebuild();
+            }
+            Message::AddFlight | Message::DuplicateFlight => {
+                let selected = self.selected_flight();
+                let (name, spec, label) = if matches!(message, Message::DuplicateFlight) {
+                    (format!("Copy of {}", selected.name), selected.spec.clone(), "Duplicate flight")
+                } else {
+                    let motor = MotorChoice::Config(ctx.doc.rocket().active_config_id());
+                    let spec = Spec { motor, delay: None, ..selected.spec.clone() };
+                    (format!("Flight {}", self.flights.len() + 1), spec, "Add flight")
+                };
                 let id = self.next_id;
                 self.next_id += 1;
-                self.flights.push(Flight::new(id, format!("Flight {}", self.flights.len() + 1), spec));
+                self.flights.push(Flight::new(id, name, spec));
                 self.select_only(id);
-                self.commit(ctx, "Add flight", None);
+                self.commit(ctx, label, None);
+            }
+            Message::BindConfiguration(motor) => {
+                let ids = self.edit_ids();
+                for f in self.flights.iter_mut().filter(|f| ids.contains(&f.id) && f.spec.motor != motor) {
+                    f.spec.motor = motor.clone();
+                    f.spec.delay = None;
+                }
+                self.commit(ctx, "Set flight configuration", None);
             }
             Message::RemoveFlight => {
                 let ids = self.edit_ids();
@@ -109,16 +121,9 @@ impl State {
                 self.commit(ctx, &label, Some(&key));
             }
             Message::Plot(PlotMessage::Panel(panel, action, chip)) => return self.panel_action(panel, action, chip, ctx),
-            Message::Plot(m) => {
-                self.plot.update(m);
-                self.replay_follows_crosshair();
-            }
-            Message::Replay(m) => {
-                let (flights, reference) = replayed(&self.flights, &self.shown, self.primary());
-                if let Some(t) = self.replay.update(m, &flights, reference) {
-                    self.plot.set_hover(Some(t));
-                }
-            }
+            Message::Plot(PlotMessage::Hover(x)) => self.plot_hover(x),
+            Message::Plot(m) => self.plot.update(m),
+            Message::Replay(m) => self.update_replay(m, ctx),
             Message::Layout(edit) => self.edit_layout(edit, ctx),
             Message::PickerQuery(query) => {
                 if let Some(picker) = &mut self.picker {
@@ -245,7 +250,7 @@ impl State {
             }
             Message::Ignore => {}
             Message::ForecastOpen(open) => {
-                self.forecast = open.then(|| ForecastRow { time: forecast::next_local_hour(), temperature: true, busy: false, error: None });
+                self.forecast = open.then(|| ForecastRow { time: forecast::next_local_hour(), temperature: true, pending: None, error: None });
             }
             Message::ForecastTime(time) => {
                 if let Some(row) = &mut self.forecast {
@@ -258,19 +263,7 @@ impl State {
                 }
             }
             Message::ForecastFetch => return self.fetch_forecast(),
-            Message::ForecastDone(result) => {
-                let Some(row) = &mut self.forecast else { return Task::none() };
-                row.busy = false;
-                match result {
-                    Ok(f) => {
-                        let temperature = row.temperature.then_some(f.temperature_k).flatten();
-                        self.forecast = None;
-                        let edit = Edit::Forecast { speed: f.ground.speed, from: f.ground.from, levels: f.levels, temperature, source: f.source };
-                        return self.update(Message::Edit(edit), ctx);
-                    }
-                    Err(e) => row.error = Some(e),
-                }
-            }
+            Message::ForecastDone(serial, result) => self.finish_forecast(serial, result, ctx),
             Message::Ground(GroundMessage::Region(region)) => self.imagery.set_map_region(region),
             Message::Backdrop(backdrop) => self.backdrop = backdrop,
             Message::Terrain(site, key, outcome) => self.terrains.arrived(site, key, outcome),
@@ -282,10 +275,7 @@ impl State {
                 }
             }
             Message::Imagery(serial, key, outcome) => self.imagery.arrived(serial, key, outcome),
-            Message::Ground(GroundMessage::Hover(t)) => {
-                self.plot.set_hover(t);
-                self.replay_follows_crosshair();
-            }
+            Message::Ground(GroundMessage::Hover(t)) => self.set_cursor_time(t, None),
             Message::View(view) => {
                 if view != CentreView::ThreeD {
                     self.replay.pause();
@@ -293,6 +283,7 @@ impl State {
                 self.view = view;
                 self.sync_replay(ctx);
             }
+            Message::FlightsOpen(open) => self.flights_open = open,
             Message::ConditionsOpen(open) => self.conditions_open = open,
             Message::SummaryOpen(open) => self.summary_open = open,
             Message::Section(m) => self.results.update(m),
@@ -345,10 +336,8 @@ impl State {
                     self.rebuild();
                 }
             }
-            Message::Seek(t) => {
-                self.plot.set_hover(Some(t));
-                self.replay_follows_crosshair();
-            }
+            Message::Seek(t) => self.seek_cursor(t, None, ctx),
+            Message::SeekBranch(t, branch) => self.seek_cursor(t, Some(branch), ctx),
             Message::StartRename(id) => {
                 if let Some(flight) = self.flight(id) {
                     self.renaming = Some((id, flight.name.clone()));
@@ -389,19 +378,23 @@ impl State {
                 return;
             }
         }
+        self.solo_run = false;
         self.rebuild();
     }
 
-    /// One flight per configuration of the document that has none yet, then ticks the first four configurations' flights and
-    /// runs them: the quickest way to compare motors.
+    /// Runs one flight per configuration, creating missing scenarios and leaving comparison ticks alone.
     fn per_configuration(&mut self, ctx: &mut Ctx) -> Task<Action<Message>> {
+        if let Some(reason) = ctx.run_blocked() {
+            ctx.notify(reason);
+            return Task::none();
+        }
         let rocket = ctx.doc.rocket();
         let configs: Vec<(u64, String)> = rocket.configurations().iter().filter_map(|c| Some((c.id, rocket.configuration_name(c.id)?))).collect();
         if configs.len() < 2 {
             ctx.notify("The rocket has only one configuration");
             return Task::none();
         }
-        let base = Spec { motor: MotorChoice::Active, ..self.selected_flight().spec.clone() };
+        let base = self.selected_flight().spec.clone();
         let mut chosen = Vec::new();
         for (config, name) in configs {
             let existing = self.flights.iter().find(|f| f.spec.motor == MotorChoice::Config(config)).map(|f| f.id);
@@ -413,25 +406,17 @@ impl State {
             });
             chosen.push(id);
         }
-        chosen.truncate(MAX_COMPARED);
-        for f in &mut self.flights {
-            f.slot = None;
-        }
-        for (i, id) in chosen.iter().enumerate() {
-            if let Some(f) = self.flights.iter_mut().find(|f| f.id == *id) {
-                f.slot = Some(i as u8 + 1);
-            }
-        }
-        self.select_only(chosen[0]);
+        let count = chosen.len();
         self.commit(ctx, "Add flights", None);
         let task = self.launch_all(chosen, ctx);
+        ctx.notify(format!("Run includes all {count} configurations · comparison unchanged"));
         self.rebuild();
         task
     }
 
     /// The shortcut `key` maps to on this screen, if any. Only called for keys no widget handled. `F5` and `Esc` are global; the
     /// plots take `Enter` and `Esc` themselves while the cursor is over them, and `Enter` zooms to the band from anywhere else.
-    pub fn on_key(&self, key: &keyboard::Key, modifiers: keyboard::Modifiers, _ctx: &Ctx) -> Option<Message> {
+    pub fn on_key(&self, key: &keyboard::Key, modifiers: keyboard::Modifiers, ctx: &Ctx) -> Option<Message> {
         if self.naming_view.is_some() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) {
             return Some(Message::CancelSaveView);
         }
@@ -452,27 +437,62 @@ impl State {
                 return Some(Message::SelectAll);
             }
         }
-        if let Some(m) = self.replay_key(key, modifiers) {
+        if let Some(m) = self.replay_key(key, modifiers, ctx) {
             return Some(Message::Replay(m));
         }
         let enter = matches!(key, keyboard::Key::Named(keyboard::key::Named::Enter));
         (enter && modifiers.is_empty() && self.plot.can_zoom_in()).then_some(Message::Plot(PlotMessage::ZoomIn))
     }
 
-    /// Starts fetching the forecast for the selected flight's location and the typed hour (see [`forecast::fetch`]).
+    /// Starts fetching for the original flight selection, site and launch hour.
     fn fetch_forecast(&mut self) -> Task<Action<Message>> {
-        let spec = self.selected_flight().spec.clone();
+        let ids = self.edit_ids();
+        let site = ForecastSite::of(&self.selected_flight().spec);
+        let common_site = site.as_ref().is_some_and(|site| ids.iter().filter_map(|id| self.flight(*id)).all(|f| site.matches(&f.spec)));
         let Some(row) = &mut self.forecast else { return Task::none() };
-        let Some(at) = spec.location else {
+        if row.pending.is_some() {
+            return Task::none();
+        }
+        let Some(site) = site else {
             row.error = Some("Set the launch latitude and longitude first".to_string());
             return Task::none();
         };
-        row.busy = true;
+        if !common_site {
+            row.error = Some("Select flights at the same launch site, or fetch for one flight at a time".to_string());
+            return Task::none();
+        }
+        let serial = NEXT_FORECAST.fetch_add(1, Ordering::Relaxed);
+        let (location, altitude, time) = (site.location, site.altitude, row.time.clone());
+        row.pending = Some(ForecastRequest { serial, original_count: ids.len(), ids, site, temperature: row.temperature });
         row.error = None;
-        let (time, altitude) = (row.time.clone(), spec.site_altitude);
-        bowshock_app_core::worker::perform(
-            move || forecast::fetch(at.latitude, at.longitude, altitude, &time),
-            |result| Action::Own(Message::ForecastDone(result.ok_or_else(|| STOPPED.to_string()).and_then(|r| r))),
+        Task::perform(
+            async move { bowshock_app_core::worker::offload(move || forecast::fetch(location.latitude, location.longitude, altitude, &time)).await },
+            move |result| Action::Own(Message::ForecastDone(serial, result.ok_or_else(|| STOPPED.to_string()).and_then(|r| r))),
         )
+    }
+
+    fn finish_forecast(&mut self, serial: u64, result: Result<forecast::Forecast, String>, ctx: &mut Ctx) {
+        let Some(row) = &mut self.forecast else { return };
+        let Some(request) = row.pending.take_if(|request| request.serial == serial) else { return };
+        let f = match result {
+            Ok(f) => f,
+            Err(e) => {
+                row.error = Some(e);
+                return;
+            }
+        };
+        if request.ids.is_empty() {
+            row.error = Some("No forecast applied: the original flights moved or were removed".to_string());
+            return;
+        }
+        let temperature = request.temperature.then_some(f.temperature_k).flatten();
+        let edit = Edit::Forecast { speed: f.ground.speed, from: f.ground.from, levels: f.levels, temperature, source: f.source };
+        self.forecast = None;
+        self.edit(edit, &request.ids);
+        self.commit(ctx, "Wind from forecast", None);
+        let skipped = request.original_count - request.ids.len();
+        if skipped > 0 {
+            ctx.notify(format!("Forecast applied to {} flights · skipped {skipped} moved or removed", request.ids.len()));
+        }
     }
 }

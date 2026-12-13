@@ -125,6 +125,25 @@ fn the_icon_controls_of_the_build_screen_are_drive_targets() {
     assert!(sim.find(target::id(TILE, "No such part")).is_err());
 }
 
+#[test]
+fn panes_can_be_hidden_and_reopened_from_the_minimum_size_viewport() {
+    use bowshock_app_core::render::scene::InsideView;
+    let (mut app, _) = app();
+    vp(&mut app, Vp::InsideView(InsideView::Cutaway));
+    let size = iced::Size::new(1120.0, 640.0);
+    for (command, hidden) in [("Hide panes", true), ("Show panes", false)] {
+        let sent = {
+            let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), size, app.view());
+            assert!(sim.find(iced::widget::Id::new("shell-view")).is_ok());
+            sim.click(command).expect("the pane command is visible in Cutaway mode");
+            let message = sim.drain().find(|m| matches!(m, Message::Viewport(Vp::ToggleSidePanes)));
+            message.expect("the pane command responds to a click")
+        };
+        let _ = app.update(sent);
+        assert_eq!(app.layout.sides_hidden(), hidden);
+    }
+}
+
 #[cfg(feature = "parts")]
 #[test]
 fn the_parts_screen_opens_and_draws() {

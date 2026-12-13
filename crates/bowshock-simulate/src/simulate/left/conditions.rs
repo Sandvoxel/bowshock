@@ -8,7 +8,7 @@ use crate::simulate::flight::Shared;
 use crate::simulate::{provenance, Edit, Message, State};
 #[cfg(feature = "cfd")]
 use bowshock_app_core::flight;
-use bowshock_app_core::flight::Spec;
+use bowshock_app_core::flight::{MotorChoice, Spec};
 use bowshock_app_core::Ctx;
 #[cfg(feature = "cfd")]
 use bowshock_model::DragSource;
@@ -17,7 +17,7 @@ use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::disclosure::disclosure;
-use bowshock_ui::widgets::field::labeled;
+use bowshock_ui::widgets::field::{labeled, select};
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::segmented::segmented_fill;
 use bowshock_ui::widgets::tip;
@@ -86,7 +86,7 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
     }
     // While comparing, the edited flight is not always one of the flights on show: say so instead of leaving the plots and the
     // fields to disagree.
-    if state.shown.compare && count == 1 && !state.shown.ids.contains(&flight.id) {
+    if state.shown.compare && count == 1 && flight.slot.is_none() {
         fields.push(text(format!("{} is not in the comparison", flight.name)).size(TEXT_BODY - 1.0).style(theme::muted).boxed());
     }
 
@@ -103,6 +103,7 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
         fields.push(fixed("Wind from", value(spec.wind_from, Quantity::Angle)));
     }
     fields.push(wind_profile(state, spec, &shared, count, system));
+    fields.push(configuration(ctx, &flights, spec));
     fields.extend(source_lines(state));
     fields.push(field("Launch angle", shared.launch_angle, spec.launch_angle, Quantity::Angle, Edit::LaunchAngle));
     if spec.air_start.is_none() {
@@ -161,6 +162,37 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
     fields.push(disclosure("Site and atmosphere", Some(hint), state.disclosed.is_open("site"), Message::Disclose("site"), site));
 
     container(column![head, column(fields).spacing(SPACE_2)].spacing(SPACE_2)).padding(padding).boxed()
+}
+
+#[derive(Clone, PartialEq)]
+struct ConfigChoice(MotorChoice, String);
+
+impl std::fmt::Display for ConfigChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.1)
+    }
+}
+
+pub(super) fn binding_label(ctx: &Ctx, choice: &MotorChoice) -> String {
+    let rocket = ctx.doc.rocket();
+    match choice {
+        MotorChoice::Active => {
+            rocket.configuration_name(rocket.active_config_id()).map_or_else(|| "Follow active configuration".into(), |name| format!("Active · {name}"))
+        }
+        MotorChoice::Config(id) => rocket.configuration_name(*id).unwrap_or_else(|| "Missing configuration".into()),
+        MotorChoice::Motor(m) => format!("Motor override: {}", m.designation),
+    }
+}
+
+fn configuration<'a>(ctx: &Ctx, flights: &[&crate::simulate::flight::Flight], spec: &Spec) -> Element<'a, Message> {
+    let choice = |motor| {
+        let label = binding_label(ctx, &motor);
+        ConfigChoice(motor, label)
+    };
+    let mut options = vec![choice(MotorChoice::Active)];
+    options.extend(ctx.doc.rocket().configurations().iter().map(|c| choice(MotorChoice::Config(c.id))));
+    let selected = flights.iter().all(|f| f.spec.motor == spec.motor).then(|| choice(spec.motor.clone()));
+    labeled("Configuration", select(options, selected, |choice: ConfigChoice| Message::BindConfiguration(choice.0)))
 }
 
 /// Where the site and weather values of the edited flights came from: one muted line a source (`Wind: Typed`), details in its tip.

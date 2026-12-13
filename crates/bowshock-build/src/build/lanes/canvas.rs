@@ -105,6 +105,8 @@ enum Mode {
     SepPressed { stage: usize, at: Point },
     /// Dragging a separation line along the joints it can take; `last` is the joint (the part just aft of it) it was last put at.
     Separating { stage: usize, last: Option<PartId> },
+    /// An airframe part picked up by its bar.
+    Carrying { grab: f64 },
     /// Middle button: panning.
     Panning { last: f32 },
 }
@@ -117,6 +119,7 @@ pub struct Interaction {
     cursor: Option<Point>,
     /// The held modifiers, once the window has reported them (until then the drive script's).
     modifiers: Option<keyboard::Modifiers>,
+    gesture_epoch: u64,
     last_click: Option<(Instant, Option<BarKey>)>,
 }
 
@@ -153,6 +156,7 @@ pub struct Lanes<'a> {
     pub lane_h: f32,
     /// Modifiers a drive script holds before the window reports any.
     pub drive_modifiers: keyboard::Modifiers,
+    pub gesture_epoch: u64,
 }
 
 /// Whether `p` is inside the panel `bounds` (lane space, origin at the corner).
@@ -186,6 +190,11 @@ impl canvas::Program<Message> for Lanes<'_> {
         // Lane space: the panel laid on its side.
         let bounds = Rectangle { x: 0.0, y: 0.0, width: screen.height, height: screen.width };
         let axis = self.axis(bounds.width);
+        if state.gesture_epoch != self.gesture_epoch {
+            state.gesture_epoch = self.gesture_epoch;
+            state.mode = Mode::Idle;
+            state.last_click = None;
+        }
         let pods = self.pod_layout(&axis, bounds.width);
         let rows = self.rows(&pods, bounds.height);
         let local = Self::local(cursor, screen);
@@ -221,10 +230,11 @@ impl canvas::Program<Message> for Lanes<'_> {
                         let id = bar.part();
                         match hit.zone {
                             Zone::Body if bar.edit.movable => {
-                                state.mode = Mode::Moving { id, grab };
                                 if bar.class == Some(PartClass::Axial) && bar.pod.is_none() {
+                                    state.mode = Mode::Carrying { grab };
                                     return Some(Action::publish(Message::GrabAxial(id, grab)));
                                 }
+                                state.mode = Mode::Moving { id, grab };
                                 let start = self.start_for(Some(hit.key), axis.station(p.x), grab, &axis, shift);
                                 Some(Action::publish(Message::MoveTo { id, start }).and_capture())
                             }
@@ -238,13 +248,12 @@ impl canvas::Program<Message> for Lanes<'_> {
                         }
                     }
                     Mode::Moving { id, grab } => {
-                        let station = axis.station(p.x);
-                        if let Some(carry) = &self.carry {
-                            let start = self.carry_start(station, carry, grab, &axis, shift);
-                            return Some(Action::publish(Message::CarryAt(start)).and_capture());
-                        }
-                        let start = self.start_for(Some(BarKey::Part(id)), station, grab, &axis, shift);
+                        let start = self.start_for(Some(BarKey::Part(id)), axis.station(p.x), grab, &axis, shift);
                         Some(Action::publish(Message::MoveTo { id, start }).and_capture())
+                    }
+                    Mode::Carrying { grab } => {
+                        let start = self.carry_start(axis.station(p.x), self.carry.as_ref()?, grab, &axis, shift);
+                        Some(Action::publish(Message::CarryAt(start)).and_capture())
                     }
                     Mode::Resizing { id, end } => {
                         let station = self.edge_station(BarKey::Part(id), axis.station(p.x), &axis, shift);
@@ -291,12 +300,19 @@ impl canvas::Program<Message> for Lanes<'_> {
                     _ => None,
                 }
             }
-            Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. })
-                if matches!(state.mode, Mode::SepPressed { .. } | Mode::Separating { .. }) =>
-            {
-                let live = matches!(state.mode, Mode::Separating { .. });
-                state.mode = Mode::Idle;
-                live.then(|| Action::publish(Message::SeparationEnd(false)).and_capture())
+            Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. }) => {
+                match std::mem::take(&mut state.mode) {
+                    Mode::Moving { .. } | Mode::Resizing { .. } => {
+                        state.last_click = None;
+                        Some(Action::publish(Message::EditCancel).and_capture())
+                    }
+                    Mode::Separating { .. } => Some(Action::publish(Message::SeparationEnd(false)).and_capture()),
+                    Mode::Pressed { .. } => {
+                        state.last_click = None;
+                        Some(Action::capture())
+                    }
+                    _ => None,
+                }
             }
             Event::Mouse(mouse::Event::ButtonReleased(button)) => match (button, state.mode) {
                 (mouse::Button::Left, Mode::Separating { .. }) => {
@@ -314,7 +330,7 @@ impl canvas::Program<Message> for Lanes<'_> {
                     let message = group.map_or(Message::EditEnd, |group| Message::DropOnGroup { part: id, group });
                     Some(Action::publish(message).and_capture())
                 }
-                (mouse::Button::Left, Mode::Resizing { .. }) => {
+                (mouse::Button::Left, Mode::Resizing { .. } | Mode::Carrying { .. }) => {
                     state.mode = Mode::Idle;
                     Some(Action::publish(Message::EditEnd).and_capture())
                 }
@@ -444,7 +460,7 @@ impl canvas::Program<Message> for Lanes<'_> {
 
     fn mouse_interaction(&self, state: &Interaction, _bounds: Rectangle, _cursor: mouse::Cursor) -> mouse::Interaction {
         match (state.mode, state.over) {
-            (Mode::Moving { .. } | Mode::Separating { .. }, _) => mouse::Interaction::Grabbing,
+            (Mode::Moving { .. } | Mode::Carrying { .. } | Mode::Separating { .. }, _) => mouse::Interaction::Grabbing,
             (Mode::Resizing { .. }, _) => mouse::Interaction::ResizingHorizontally,
             (Mode::Panning { .. }, _) => mouse::Interaction::Grabbing,
             _ if self.carry.is_some() => mouse::Interaction::Grabbing,

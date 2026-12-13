@@ -1,10 +1,10 @@
 //! The key-numbers strip over the centre view, shown while the summary panel is hidden.
 
 use iced::widget::{column, container, row, text, Space};
-use iced::{Element, Fill, Theme, Widget};
+use iced::{Element, Theme, Widget};
 
 use crate::simulate::flight::Run;
-use crate::simulate::{format, Message, State};
+use crate::simulate::{format, Message, ResultStatus, State};
 use bowshock_app_core::checks::Checks;
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
@@ -81,28 +81,21 @@ pub(super) fn fit_cells(cells: &[KeyCell], room: f32, gap: f32) -> Vec<bool> {
     shown
 }
 
-/// The reference flight's key numbers in one row along the top of the centre; a narrow centre drops the least important cells
-/// (Mach first) and ellipsises the comparison's `· name (reference)`, never cutting a cell mid-word.
+/// The reference flight's key numbers in one row along the top of the centre; a narrow centre drops the least important cells.
 pub(in crate::simulate) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
-    let flight = if state.shown.compare {
-        state.shown.ids.get(state.shown.reference).and_then(|id| state.flight(*id)).unwrap_or_else(|| state.selected_flight())
-    } else {
-        state.selected_flight()
-    };
+    let flight = if state.shown.compare { state.reference_flight() } else { Some(state.selected_flight()) };
+    let Some(flight) = flight else { return Space::new().height(0).boxed() };
     let strip =
         |cells: Element<'a, Message>| column![container(cells).height(STRIP_H).padding([SPACE_2, SPACE_3]).center_y(STRIP_H).clip(true), rule()].boxed();
     let Some(run) = &flight.run else {
         return Space::new().height(0).boxed();
     };
-    let stale = flight.is_stale(state.stamp(ctx, &flight.spec));
+    let stale = state.result_status(ctx, flight) != ResultStatus::Ready;
     let cells = key_cells(run, ctx.units, &ctx.effective_checks());
-    let suffix = state.shown.compare.then(|| format!("· {} (reference)", flight.name));
     strip(
         iced::widget::responsive(move |size| {
-            // The suffix keeps room for a few words before it is cut; the cells give way first.
-            let suffix_room = if suffix.is_some() { 120.0 } else { 0.0 };
-            let shown = fit_cells(&cells, size.width - suffix_room, SPACE_3);
-            let mut items: Vec<Element<'a, Message>> = cells
+            let shown = fit_cells(&cells, size.width, SPACE_3);
+            let items: Vec<Element<'a, Message>> = cells
                 .iter()
                 .zip(shown)
                 .filter(|(_, s)| *s)
@@ -131,11 +124,6 @@ pub(in crate::simulate) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Elem
                     pointer(cells.boxed(), c.seek)
                 })
                 .collect();
-            if let Some(suffix) = &suffix {
-                items.push(
-                    text(suffix.clone()).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).width(Fill).boxed(),
-                );
-            }
             row(items).spacing(SPACE_3).align_y(iced::Center).boxed()
         })
         .boxed(),

@@ -1,6 +1,7 @@
 //! The Monte Carlo summary panel.
 
 use bowshock_app_core::aero::{Data, Output, Spread};
+use bowshock_model::ConfigId;
 use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_ui::widgets::plot::SeriesColor;
@@ -17,12 +18,15 @@ fn distance(m: f64, units: UnitSystem) -> (String, String) {
     (v, u.to_string())
 }
 
-pub(super) fn dispersion(out: &Output, units: UnitSystem) -> Readout {
+pub(super) fn dispersion(out: &Output, units: UnitSystem, solo: Option<ConfigId>) -> Readout {
     let len = |m: f64| distance(m, units);
     let multi = out.runs.len() > 1;
     let mut sections = Vec::new();
     let mut pieces = 0;
     for (i, run) in out.runs.iter().enumerate() {
+        if solo.is_some_and(|id| id != run.id) {
+            continue;
+        }
         let Data::Dispersion(Some(d)) = &run.data else { continue };
         let name = |what: &str| if multi { format!("{what} · {}", run.name) } else { what.to_string() };
         let swatch = multi.then(|| config_color(i));

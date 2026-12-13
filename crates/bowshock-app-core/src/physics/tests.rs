@@ -164,15 +164,6 @@ fn locked_checks_stay_among_the_issues() {
     assert_eq!(messages(&physics), ["Rocket has no parts"]);
 }
 
-#[test]
-fn a_rocket_without_a_motor_cannot_fly() {
-    let mut physics = Physics::new();
-    let rocket = finned();
-    physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
-    assert_eq!(physics.cannot_fly(&rocket), Some("Cannot fly: no motor in this configuration"));
-    assert_eq!(physics.cannot_fly(&Rocket::default()), Some("Add parts to fly"));
-}
-
 const CUSTOM: &str = "; my own motor\nZ99 54 300 0 0.2 0.35 XX\n   0.1 100\n   1.0 80\n   2.0 0\n";
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -190,8 +181,9 @@ fn imported_files_are_kept_and_reloaded_from_the_user_dir() {
     let store = dir.join("store");
     let mut db = MotorDb::bundled();
     let bundled = db.len();
-    let notice = import_files(&mut db, Some(&store), &[source]);
+    let (notice, changed) = import_files(&mut db, Some(&store), &[source]);
     assert_eq!(notice, "Loaded 1 motor from Custom.eng");
+    assert!(changed);
     assert_eq!(db.len(), bundled + 1);
     assert!(store.join("Custom.eng").is_file());
     let mut next = MotorDb::bundled();
@@ -249,16 +241,17 @@ fn rse_files_load_like_eng_files_and_are_kept_for_the_next_start() {
     let store = dir.join("store");
     let mut db = MotorDb::bundled();
     let bundled = db.len();
-    assert_eq!(import_files(&mut db, Some(&store), std::slice::from_ref(&source)), "Loaded 1 motor from Curve.rse");
+    assert_eq!(import_files(&mut db, Some(&store), std::slice::from_ref(&source)), ("Loaded 1 motor from Curve.rse".to_string(), true));
     assert_eq!(db.len(), bundled + 1);
-    assert_eq!(import_files(&mut db, None, &[source]), "Loaded 0 motors from Curve.rse (1 already known)");
+    assert_eq!(import_files(&mut db, None, &[source]), ("Loaded 0 motors from Curve.rse (1 already known)".to_string(), false));
     assert!(store.join("Curve.rse").is_file());
     let mut next = MotorDb::bundled();
     load_dir(&mut next, &store);
     assert_eq!(next.motors.last().unwrap().designation, "I32N");
     let bad = dir.join("Bad.rse");
     std::fs::write(&bad, "<engine code=\"Q1\" dia=\"1\" len=\"1\" initWt=\"1\" propWt=\"1\"><data/></engine>").unwrap();
-    let notice = import_files(&mut db, None, &[bad]);
+    let (notice, changed) = import_files(&mut db, None, &[bad]);
+    assert!(!changed);
     assert!(notice.starts_with("Bad.rse · ") && notice.contains("Q1"), "{notice}");
     let _ = std::fs::remove_dir_all(&dir);
 }

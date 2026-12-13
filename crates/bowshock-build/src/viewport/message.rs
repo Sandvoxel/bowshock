@@ -61,6 +61,8 @@ pub enum Message {
     InsideView(InsideView),
     /// The toolbar's snap step.
     Step(GridStep),
+    /// Hide or show the Build screen's side panes.
+    ToggleSidePanes,
     /// What is under the cursor changed.
     Hover(Hover),
     /// A click on a part (or on empty space, `None`). Two on the same part in quick succession focus it; two on empty space fit.

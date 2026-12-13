@@ -206,16 +206,16 @@ pub fn drag_parts(d: &bowshock_sim::DragBreakdown, show_other: bool) -> [f64; 4]
 }
 
 /// The right panel for `out` at `x_si` (Mach, radians or seconds by analysis; `None` = the default cursor) for `active`.
-/// `overlays`: whether the CP and CG curves are plotted (their rows then carry the colour).
-pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem, overlays: bool, flutter_min: Option<f64>) -> Readout {
+/// `overlays`: whether the CP and CG curves are plotted; `solo`: only this configuration is shown.
+pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem, overlays: bool, flutter_min: Option<f64>, solo: bool) -> Readout {
     let Some(run) = active_run(out, active) else { return Readout::none() };
     let x = x_si.unwrap_or_else(|| default_cursor(out, active));
     match &run.data {
-        Data::Mach(points) => mach(out, run, points, x, units, overlays),
+        Data::Mach(points) => mach(out, run, points, x, units, overlays, solo),
         Data::Altitude(curves) => altitude(out, run, curves, x, units),
-        Data::Alpha(_) => alpha(out, run, x, units, overlays),
-        Data::Flutter(f) => flutter(out, run, f.as_ref(), x, units, flutter_min),
-        Data::Dispersion(_) => dispersion(out, units),
+        Data::Alpha(_) => alpha(out, run, x, units, overlays, solo),
+        Data::Flutter(f) => flutter(out, run, f.as_ref(), x, units, flutter_min, solo),
+        Data::Dispersion(_) => dispersion(out, units, solo.then_some(run.id)),
     }
 }
 

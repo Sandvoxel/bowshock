@@ -56,27 +56,31 @@ fn section<'a>(name: &'static str, lines: Vec<Element<'a, Message>>) -> Element<
 
 /// The pane.
 pub(super) fn view<'a>(p: &'a Picker, ctx: &'a Ctx) -> Element<'a, Message> {
-    let shown = p.shown(ctx);
-    if shown.is_empty() {
-        let hint = "Pick a motor to see its thrust curve, how this rocket flies with it and its specs. P pins a motor to compare.";
-        return container(text(hint).size(TEXT_BODY).style(theme::faint)).padding(SPACE_3).width(Fill).boxed();
-    }
+    let shown = p.shown();
     let motors = &ctx.physics.motors().motors;
     let mut body: Vec<Element<'a, Message>> = Vec::new();
-    if let Some(choice) = p.chosen(ctx) {
+    if let Some(choice) = p.chosen() {
         body.push(head(p, &motors[choice.motor], choice.motor));
+        if shown.len() > 1 && p.problems[choice.motor].is_some() {
+            body.push(rocket(p, ctx, choice.motor));
+        }
     }
     if shown.len() > 1 {
         body.push(columns(p, ctx, &shown));
     }
-    body.push(container(PlotView::new(&p.curve.0, &p.curve.1).element().map(Message::Plot)).width(Fill).height(CURVE_H).boxed());
+    if shown.is_empty() {
+        let hint = "Pick a motor to see its thrust curve, how this rocket flies with it and its specs. P pins a motor to compare.";
+        body.push(text(hint).size(TEXT_BODY).style(theme::faint).boxed());
+    } else {
+        body.push(container(PlotView::new(&p.curve.0, &p.curve.1).element().map(Message::Plot)).width(Fill).height(CURVE_H).boxed());
+    }
     // One motor: what the rocket does with it, its delay, then its specs. Several: their numbers side by side first.
     if shown.len() == 1 {
         body.push(rocket(p, ctx, shown[0]));
-    } else {
+    } else if !shown.is_empty() {
         body.push(specs(p, ctx, &shown));
     }
-    if let Some(choice) = p.chosen(ctx) {
+    if let Some(choice) = p.chosen() {
         body.extend(delay(p, ctx, choice));
     }
     if shown.len() == 1 {
@@ -182,7 +186,7 @@ fn with_chip<'a>(content: String, chip: Option<Element<'a, Message>>) -> Element
 fn rocket<'a>(p: &Picker, ctx: &Ctx, motor: usize) -> Element<'a, Message> {
     let units = ctx.units;
     if let Some(problem) = p.problems.get(motor).copied().flatten() {
-        return section("THIS ROCKET", vec![text(format!("{problem}: it cannot be used in this mount.")).size(TEXT_BODY).style(super::err_text).boxed()]);
+        return section("THIS ROCKET", vec![text(format!("{problem}: cannot be newly assigned.")).size(TEXT_BODY).style(super::err_text).boxed()]);
     }
     let mut lines: Vec<Element<'a, Message>> = match p.quick_of(ctx, motor) {
         None => vec![row![spinner(12.0), text("Flying it…").size(TEXT_BODY).style(theme::faint)].spacing(SPACE_2).align_y(Center).boxed()],
@@ -221,8 +225,7 @@ fn delay<'a>(p: &Picker, ctx: &Ctx, choice: Choice) -> Option<Element<'a, Messag
 /// The ballast of the configuration being edited: a mass and its station, the only editor of it. A new configuration starts
 /// without ballast, so the section only exists when editing.
 fn ballast<'a>(p: &Picker, ctx: &Ctx) -> Option<Element<'a, Message>> {
-    let editing = p.editing.as_ref()?;
-    let ballast = ctx.doc.rocket().configuration(editing.config)?.ballast;
+    let ballast = p.editing.as_ref()?.ballast;
     let mass = unit_input("Mass", ballast.map_or(0.0, |b| b.mass), Quantity::Mass, &ctx.units).label_width(LABEL_W).on_commit(Message::BallastMass).boxed();
     let mut lines = vec![mass];
     if let Some(b) = ballast {
@@ -310,7 +313,7 @@ pub fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
         }
     });
     if several {
-        let flights: Vec<Option<Option<Quick>>> = motors.iter().map(|&m| p.quick_of(ctx, m)).collect();
+        let flights: Vec<_> = motors.iter().map(|&m| if p.problems[m].is_some() { Some(None) } else { p.quick_of(ctx, m) }).collect();
         let mut quick = |name: &'static str, quantity: Quantity, f: &dyn Fn(Quick) -> String| {
             let cells = flights.iter().map(|&a| quick_cell(a, f)).collect();
             lines.push(Spec { name, unit: symbol(quantity, units).to_string(), cells });

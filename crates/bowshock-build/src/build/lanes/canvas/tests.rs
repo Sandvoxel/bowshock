@@ -41,6 +41,7 @@ fn lanes(rocket: &Rocket) -> Lanes<'_> {
         collapsed: false,
         lane_h: geometry::TRACK_H,
         drive_modifiers: keyboard::Modifiers::empty(),
+        gesture_epoch: 0,
     }
 }
 
@@ -196,4 +197,36 @@ fn every_bar_is_a_drive_target_that_a_press_on_it_hits() {
     assert_eq!(at("Fins:aft"), Some((key("Fins"), Zone::Aft)));
     assert_eq!(at("Motor mount:fore"), Some((key("Motor mount"), Zone::Fore)));
     assert_eq!(targets.len(), targets.iter().map(|(i, _)| i).collect::<std::collections::HashSet<_>>().len(), "ids are unique");
+}
+
+#[test]
+fn escape_ends_the_lane_gesture_before_the_button_is_released() {
+    use canvas::Program;
+    use keyboard::{key, Event as KeyEvent, Key, Location, Modifiers};
+    let escape = Event::Keyboard(KeyEvent::KeyPressed {
+        key: Key::Named(key::Named::Escape),
+        modified_key: Key::Named(key::Named::Escape),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: Location::Standard,
+        modifiers: Modifiers::empty(),
+        repeat: false,
+        text: None,
+    });
+    let rocket = example();
+    let lanes = lanes(&rocket);
+    let screen = Rectangle::with_size(Size::new(160.0, 723.0));
+    for target in ["Fins", "Fins:aft"] {
+        let mut state = Interaction::default();
+        let at = lanes.drive_targets(screen.size()).into_iter().find(|(id, _)| *id == target::id(target::LANE, target)).unwrap().1.center();
+        let mut send = |event, position| lanes.update(&mut state, &event, screen, mouse::Cursor::Available(position)).map(Action::into_inner);
+        let _ = send(Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), at);
+        let moved = Point::new(at.x, at.y + 10.0);
+        let drag = send(Event::Mouse(mouse::Event::CursorMoved { position: moved }), moved).unwrap().0;
+        assert!(matches!(drag, Some(Message::MoveTo { .. } | Message::ResizeTo { .. })));
+        let (message, _, status) = send(escape.clone(), moved).unwrap();
+        assert!(matches!(message, Some(Message::EditCancel)) && status == iced::event::Status::Captured);
+        let next = Point::new(at.x, at.y + 20.0);
+        assert!(send(Event::Mouse(mouse::Event::CursorMoved { position: next }), next).and_then(|(message, ..)| message).is_none());
+        assert!(send(Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)), next).and_then(|(message, ..)| message).is_none());
+    }
 }

@@ -107,8 +107,15 @@ fn altitude_curves(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions) -> Vec
 }
 
 pub(super) fn flutter(job: &ConfigJob) -> Option<FlutterAnalysis> {
+    if job.stocks.is_empty() {
+        return None;
+    }
     let input = SimInput { vehicle: job.vehicle.clone(), ..job.input.clone()? };
-    FlutterAnalysis::of_flight(job.stocks.clone(), &input.launch, &flown(&input))
+    let flight = flown(&input);
+    if flight.summary.time_to_apogee <= 0.0 {
+        return None;
+    }
+    FlutterAnalysis::of_flight(job.stocks.clone(), &input.launch, &flight)
 }
 
 fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, #[cfg(feature = "cfd")] drag_tables: &[Option<DragTable>]) -> Option<Scatter> {

@@ -164,7 +164,7 @@ fn action_row<'a>(label: String, quiet: bool, hint: &'static str, on_press: Mess
 /// Everything under the heads, in order: the recent motors, the listed ones, what is held back or cut off, and the online search.
 fn list<'a>(p: &'a Picker, ctx: &'a Ctx, cols: Cols) -> Element<'a, Message> {
     let bands = ctx.doc.rocket().stability_bands();
-    let shown = p.shown(ctx);
+    let shown = p.shown();
     let mut lines: Vec<Element<'a, Message>> = Vec::new();
     if p.n_recent > 0 {
         lines.push(group_head("RECENT"));
@@ -225,16 +225,15 @@ fn online<'a>(p: &'a Picker, ctx: &'a Ctx, cols: Cols) -> Vec<Element<'a, Messag
         Remote::Results(found) => {
             let motors = ctx.physics.motors();
             let listed: std::collections::HashSet<usize> = p.listed.iter().copied().collect();
-            let mount = p.mount(ctx);
+            let pending = p.downloading.as_ref().map(|(_, id)| id.as_str());
             let mut shown = 0;
             for (i, remote) in found.iter().enumerate().take(MAX_ROWS) {
                 let known = motors.position(&remote.id());
                 if known.is_some_and(|k| listed.contains(&k)) {
                     continue;
                 }
-                let fits = mount.as_ref().is_none_or(|m| p.problem(m, remote.diameter, remote.length, ctx.effective_checks().fit_tolerance()).is_none());
-                let downloading = p.downloading.as_deref() == Some(remote.motor_id.as_str());
-                lines.push(remote_row(i, remote, known.map(|k| ctx.physics.motor_origin(k)), downloading, fits, ctx, cols));
+                let problem = p.remote_problem(ctx, remote, known);
+                lines.push(remote_row(i, remote, known.map(|k| ctx.physics.motor_origin(k)), pending, problem, ctx, cols));
                 shown += 1;
             }
             if shown == 0 {
@@ -247,7 +246,13 @@ fn online<'a>(p: &'a Picker, ctx: &'a Ctx, cols: Cols) -> Vec<Element<'a, Messag
 
 /// A framed table row: the picked edge and tint, its hairline; a click picks, a double click uses and a right click pins (when the
 /// row says what they send).
-fn framed<'a>(content: Element<'a, Message>, picked: bool, on_press: Message, on_right: Option<Message>, on_double: Option<Message>) -> Element<'a, Message> {
+fn framed<'a>(
+    content: Element<'a, Message>,
+    picked: bool,
+    on_press: Option<Message>,
+    on_right: Option<Message>,
+    on_double: Option<Message>,
+) -> Element<'a, Message> {
     let edge = container(Space::new()).width(2).height(Fill).style(move |t: &Theme| container::Style {
         background: Some(Background::Color(if picked { theme::tokens(t).accent } else { iced::Color::TRANSPARENT })),
         ..container::Style::default()
@@ -256,7 +261,10 @@ fn framed<'a>(content: Element<'a, Message>, picked: bool, on_press: Message, on
         move |t: &Theme| container::Style { background: picked.then_some(Background::Color(theme::tokens(t).accent_soft)), ..container::Style::default() },
     );
     let rule = container(Space::new()).width(Fill).height(1).style(theme::hairline);
-    let mut area = mouse_area(column![body, rule]).on_press(on_press).interaction(iced::mouse::Interaction::Pointer);
+    let mut area = mouse_area(column![body, rule]);
+    if let Some(message) = on_press {
+        area = area.on_press(message).interaction(iced::mouse::Interaction::Pointer);
+    }
     if let Some(message) = on_right {
         area = area.on_right_press(message);
     }
@@ -349,7 +357,7 @@ fn motor_row<'a>(p: &'a Picker, ctx: &'a Ctx, motor: usize, shown: &[usize], ban
     let m = &ctx.physics.motors().motors[motor];
     let units = ctx.units;
     let dim = p.problems.get(motor).copied().flatten().is_some();
-    let picked = p.chosen_motor(ctx) == Some(motor);
+    let picked = p.chosen_motor() == Some(motor);
     let name = text(m.designation.clone()).font(MONO).size(NAME_SIZE).style(tone(dim)).wrapping(iced::widget::text::Wrapping::None);
     let mut parts: Vec<Element<'a, Message>> = Vec::new();
     // A motor in the detail's columns carries the colour of its curve.
@@ -383,22 +391,31 @@ fn motor_row<'a>(p: &'a Picker, ctx: &'a Ctx, motor: usize, shown: &[usize], ban
     }
     cells.push(performance(p, ctx, motor, bands));
     let content = row(cells).spacing(GAP).align_y(Center);
-    framed(content.boxed(), picked, Message::Select(motor), Some(Message::Pin(motor)), (!dim).then_some(Message::Confirm))
+    framed(content.boxed(), picked, Some(Message::Select(motor)), Some(Message::Pin(motor)), (!dim).then_some(Message::UseMotor(motor)))
 }
 
 /// One live search result: the same columns as a local row, and its status where the performance goes (to download, already
 /// here, downloading, discontinued, or no curve to download). A result that would not fit the mount is faint.
-fn remote_row<'a>(index: usize, m: &RemoteMotor, known: Option<MotorOrigin>, downloading: bool, fits: bool, ctx: &Ctx, cols: Cols) -> Element<'a, Message> {
-    let dim = !fits || m.data_files == 0;
+fn remote_row<'a>(
+    index: usize,
+    m: &RemoteMotor,
+    known: Option<MotorOrigin>,
+    pending: Option<&str>,
+    problem: Option<&'static str>,
+    ctx: &Ctx,
+    cols: Cols,
+) -> Element<'a, Message> {
+    let dim = problem.is_some() || (m.data_files == 0 && known != Some(MotorOrigin::Downloaded));
     let units = ctx.units;
-    let status: Element<'a, Message> = if downloading {
+    let status: Element<'a, Message> = if pending == Some(m.motor_id.as_str()) {
         row![spinner(10.0), text("Downloading").font(MONO).size(NUM_SIZE).style(theme::muted)].spacing(SPACE_2).align_y(Center).boxed()
+    } else if let Some(reason) = problem {
+        text(reason).font(MONO).size(NUM_SIZE).style(theme::faint).boxed()
     } else {
         let (word, style): (&str, fn(&Theme) -> iced::widget::text::Style) = match known {
             Some(MotorOrigin::Downloaded) => ("downloaded", theme::muted),
+            _ if m.data_files == 0 => ("no curve", theme::faint),
             Some(_) => ("in catalogue", theme::muted),
-            None if m.data_files == 0 => ("no curve", theme::faint),
-            None if !fits => ("does not fit", theme::faint),
             None if m.availability.eq_ignore_ascii_case("oop") => ("discontinued", theme::faint),
             None => ("download", accent),
         };
@@ -419,7 +436,7 @@ fn remote_row<'a>(index: usize, m: &RemoteMotor, known: Option<MotorOrigin>, dow
         cells.push(cell(remote_delays(m), W_DELAYS, dim));
     }
     cells.push(container(status).width(W_PERF).boxed());
-    framed(row(cells).spacing(GAP).align_y(Center).boxed(), false, Message::Pick(index), None, None)
+    framed(row(cells).spacing(GAP).align_y(Center).boxed(), false, (!dim && pending.is_none()).then_some(Message::Pick(index)), None, None)
 }
 
 /// A live result's delays in a few characters, as the table writes a local motor's: `P`, `7`, `4–10`.

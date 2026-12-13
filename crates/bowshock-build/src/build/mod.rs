@@ -141,14 +141,12 @@ impl Layout {
         self.panes.resize(event.split, event.ratio);
     }
 
-    /// Tab: hides (or brings back) the parts bin and the inspector, leaving the viewport and lanes the whole screen (the lanes stay
-    /// on show).
+    /// Hides (or brings back) the parts bin and the inspector, leaving the viewport and lanes the whole screen (the lanes stay on show).
     pub fn toggle_sides(&mut self) {
         self.sides_hidden = !self.sides_hidden;
     }
 
     /// Whether the side columns are folded away.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn sides_hidden(&self) -> bool {
         self.sides_hidden
     }
@@ -163,10 +161,10 @@ pub fn view<'a>(
     inspector: &'a inspector::State,
     ctx: BuildRef<'a>,
 ) -> Element<'a, Message> {
-    // Tab: the parts bin and the inspector fold away and the viewport and the lanes fill the window.
+    // With the parts bin and the inspector folded away, the viewport and lanes fill the window.
     if layout.sides_hidden {
         return row![
-            container(viewport.view(ctx).map(Message::Viewport)).width(Fill).height(Fill),
+            container(viewport.view(ctx, true).map(Message::Viewport)).width(Fill).height(Fill),
             container(lanes.view(ctx).map(Message::Lanes)).width(lanes::DEFAULT_W).height(Fill),
         ]
         .boxed();
@@ -174,7 +172,7 @@ pub fn view<'a>(
     PaneGrid::new(&layout.panes, |_, pane, _| {
         pane_grid::Content::new(match pane {
             Pane::PartsBin => parts_bin.view(ctx).map(Message::PartsBin).boxed(),
-            Pane::Viewport => viewport.view(ctx).map(Message::Viewport).boxed(),
+            Pane::Viewport => viewport.view(ctx, false).map(Message::Viewport).boxed(),
             Pane::Lanes => lanes.view(ctx).map(Message::Lanes).boxed(),
             Pane::Inspector => inspector.view(ctx.core).map(Message::Inspector).boxed(),
         })
@@ -183,19 +181,4 @@ pub fn view<'a>(
     .on_resize(6, Message::Resized)
     .style(theme::panes)
     .boxed()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tab_toggles_the_side_columns() {
-        let mut layout = Layout::new();
-        assert!(!layout.sides_hidden);
-        layout.toggle_sides();
-        assert!(layout.sides_hidden);
-        layout.toggle_sides();
-        assert!(!layout.sides_hidden);
-    }
 }

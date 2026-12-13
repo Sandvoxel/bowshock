@@ -68,6 +68,12 @@ click "Use motor"
 move (500, 300)
 move (502, 302)
 screenshot compare-aero.png
+click "H128W-8"
+screenshot solo-aero.png
+click "Table"
+screenshot solo-table.png
+click "Plots"
+click "H128W-8"
 click "Dispersion"
 move (500, 300)
 move (502, 302)

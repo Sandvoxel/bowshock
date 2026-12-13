@@ -1,0 +1,19 @@
+viewport 1120x640
+scale 1
+click "Analyze"
+move (640, 360)
+move (642, 362)
+click "Readout"
+screenshot readout-open.png
+click "Readout"
+screenshot plot-full-width.png
+click "Setup"
+click "Table"
+screenshot table-with-setup.png
+click "Plots"
+click "Optimize"
+screenshot optimize-setup.png
+click "Readout"
+screenshot optimize-results.png
+click "Setup"
+screenshot optimize-setup-reopened.png

@@ -111,11 +111,15 @@ fn clicking_an_issue_from_another_screen_goes_to_build_on_its_part() {
 #[test]
 fn the_run_menu_has_rows_only_where_there_is_a_choice() {
     let mut app = App::with_example();
-    let flights = app.ctx().doc.rocket().flights().len();
-    let configs = app.ctx().doc.rocket().configurations().len();
-    assert_eq!(bowshock_chrome::chrome::run_menu_wanted(app.ctx()), flights >= 2 || configs >= 2);
+    let menu_wanted = |app: &App| bowshock_chrome::chrome::run_menu_wanted(app.ctx());
+    assert!(!menu_wanted(&app), "multiple flights alone give no menu outside Simulate");
+    let _ = app.update(Message::RunSelected);
+    assert!(app.simulate.launched().iter().all(|&launched| !launched), "a hidden selection is not flown");
+    let _ = app.update(Message::Mode(Mode::Simulate));
+    assert!(menu_wanted(&app));
     let single = App::new();
-    assert!(!bowshock_chrome::chrome::run_menu_wanted(single.ctx()), "a new rocket has one flight and one configuration at most");
+    assert!(!menu_wanted(&single), "a new rocket has one flight and one configuration at most");
+    let _ = app.update(Message::Mode(Mode::Build));
     let _ = app.update(Message::Chrome(Chrome::DuplicateConfig));
-    assert!(bowshock_chrome::chrome::run_menu_wanted(app.ctx()));
+    assert!(menu_wanted(&app));
 }

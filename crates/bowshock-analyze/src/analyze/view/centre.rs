@@ -51,6 +51,14 @@ fn centred<'a>(message: &'static str) -> Element<'a, Message> {
     container(text(message).size(TEXT_BODY).style(theme::muted)).center(Fill).boxed()
 }
 
+fn no_data(analysis: Analysis) -> &'static str {
+    match analysis {
+        Analysis::Flutter => "No Flutter data",
+        Analysis::Dispersion => "No dispersion data",
+        _ => "No data",
+    }
+}
+
 pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     if state.analysis == Analysis::Optimize {
         return state.optimize.centre(ctx);
@@ -72,7 +80,11 @@ pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message>
     let (Some(out), Some(built)) = (state.output(), state.built.as_ref()) else {
         return centred("Solving…");
     };
-    let body: Element<'a, Message> = if state.show_table {
+    let body: Element<'a, Message> = if (state.show_table && state.table.as_ref().is_some_and(|t| t.rows.is_empty()))
+        || (!state.show_table && built.legend.runs.iter().all(|r| r.no_data || r.dimmed))
+    {
+        centred(no_data(out.analysis))
+    } else if state.show_table {
         container(framed(table(state))).padding([0.0, SPACE_3]).height(Fill).boxed()
     } else if out.analysis == Analysis::Dispersion {
         dispersion(state, built)
@@ -96,34 +108,36 @@ pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message>
     .boxed()
 }
 
-/// Compact horizontal legend on the left of the plot bar: config swatches (click to solo), dashed overlay, and Flutter style key.
-fn legend_strip<'a>(built: &'a Built, out: &Output) -> Option<Element<'a, Message>> {
+/// The wrapping result legend: config swatches (click to solo), dashed overlay, and Flutter style key.
+fn legend_strip<'a>(built: &'a Built, analysis: Analysis, plots: bool) -> Element<'a, Message> {
     let legend = &built.legend;
     let multi = legend.runs.len() > 1;
     let mut items: Vec<Element<'a, Message>> = Vec::new();
     for run in &legend.runs {
         items.push(legend_chip(run, multi));
     }
-    if let Some(label) = &legend.overlay {
-        items.push(dashed_entry(label.as_str()));
+    if plots {
+        if let Some(label) = &legend.overlay {
+            items.push(dashed_entry(label.as_str()));
+        }
+        let has_data = legend.runs.iter().any(|r| !r.dimmed && !r.no_data);
+        if let Some(hint) = legend.style_hint.filter(|_| has_data) {
+            items.push(text(hint).font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::faint).boxed());
+        } else if analysis == Analysis::Flutter && !multi && has_data {
+            items.push(flutter_single_key());
+        }
     }
-    if let Some(hint) = legend.style_hint {
-        items.push(text(hint).font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::faint).boxed());
-    } else if out.analysis == Analysis::Flutter && !multi {
-        items.push(flutter_single_key());
-    }
-    if items.is_empty() {
-        None
-    } else {
-        Some(row(items).spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center).boxed())
-    }
+    container(row(items).width(Fill).spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center).wrap().vertical_spacing(SPACE_1))
+        .padding(iced::Padding { left: SPACE_3, right: SPACE_3, bottom: SPACE_1, ..iced::Padding::ZERO })
+        .width(Fill)
+        .boxed()
 }
 
 fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message> {
     let (color, dimmed, active, solo) = (run.color, run.dimmed, run.active, run.solo);
     let swatch = container(Space::new()).width(8).height(8).style(move |theme: &Theme| {
         let c = color.resolve(theme::tokens(theme));
-        let c = if dimmed { c.scale_alpha(0.3) } else { c };
+        let c = if dimmed || run.no_data { c.scale_alpha(0.3) } else { c };
         container::Style { background: Some(c.into()), ..container::Style::default() }
     });
     let name = text(run.label.as_str())
@@ -139,6 +153,9 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message
             theme::muted
         });
     let mut parts: Vec<Element<'a, Message>> = vec![swatch.boxed(), name.boxed()];
+    if run.no_data {
+        parts.push(text("No data").size(TEXT_LABEL).wrapping(Wrapping::None).style(theme::faint).boxed());
+    }
     if active && interactive {
         let pip = container(Space::new()).width(4).height(4).style(move |theme: &Theme| {
             let c = theme::tokens(theme).accent;
@@ -148,8 +165,18 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message
         parts.push(pip.boxed());
     }
     let content = row(parts).spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center);
+    let tip = if solo {
+        format!("Showing only {} · click to show all", run.full_name)
+    } else if active && interactive {
+        format!("{} (active) · click to solo", run.full_name)
+    } else if interactive {
+        format!("{} · click to solo", run.full_name)
+    } else {
+        run.full_name.clone()
+    };
+    let bubble = container(text(tip).size(TEXT_LABEL)).width(320).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
     if !interactive {
-        return content.boxed();
+        return tooltip(content, bubble).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
     }
     let btn = button(content).padding([2.0, 5.0]).on_press(Message::SoloConfig(run.id)).style(move |theme: &Theme, status| {
         let t = theme::tokens(theme);
@@ -165,14 +192,6 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message
         };
         button::Style { background: bg, text_color: t.ink, border, ..button::Style::default() }
     });
-    let tip = if solo {
-        format!("Showing only {} · click to show all", run.full_name)
-    } else if active {
-        format!("{} (active) · click to solo", run.full_name)
-    } else {
-        format!("{} · click to solo", run.full_name)
-    };
-    let bubble = container(text(tip).size(TEXT_LABEL)).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
     tooltip(btn, bubble).position(tooltip::Position::Bottom).gap(SPACE_1).boxed()
 }
 
@@ -221,25 +240,14 @@ fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output,
     };
     let beyond = built.beyond.as_ref().filter(|_| !state.show_table);
 
-    // Left cluster (legend + optional `i` about) clips inside its Fill share so it never pushes Export / `?` out of the bar.
-    let mut left: Vec<Element<'a, Message>> = Vec::new();
-    if !state.show_table {
-        if let Some(legend) = legend_strip(built, out) {
-            left.push(legend);
-        }
-    }
-    if let Some((label, key, paragraph)) = about {
-        left.push(state.infos.view(key, paragraph, Message::Info));
-        left.push(fill(text(label).style(theme::muted)));
-    }
-
-    // Left/middle items (legend, zoom, beyond note, omitted/skipped chips) clip inside a Fill container so they never push Export / `?` off the bar.
+    // The wrapping legend owns its row; secondary details clip before they can push Export or `?` away.
     let mut flex: Vec<Element<'a, Message>> = Vec::new();
-    if !left.is_empty() {
-        let share = if beyond.is_some() { Length::FillPortion(2) } else { Fill };
-        flex.push(container(row(left).spacing(SPACE_3).align_y(alignment::Vertical::Center)).width(share).clip(true).boxed());
-    } else if beyond.is_none() {
-        flex.push(Space::new().width(Fill).boxed());
+    if let Some((label, key, paragraph)) = about {
+        flex.push(state.infos.view(key, paragraph, Message::Info));
+        flex.push(fill(text(label).style(theme::muted)));
+    }
+    if !state.output_is_current() && matches!(out.analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability) {
+        flex.push(fill(text(format!("Previous result · {}", out.method.name())).style(theme::muted)));
     }
     // The zoom breadcrumb is there only while zoomed: the full range is what the axis already says.
     if !state.show_table && state.plot.is_zoomed() {
@@ -256,6 +264,9 @@ fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output,
     }
 
     let mut cells: Vec<Element<'a, Message>> = vec![container(row(flex).spacing(SPACE_3).align_y(alignment::Vertical::Center)).width(Fill).clip(true).boxed()];
+    if !state.output_is_current() {
+        cells.insert(0, chip(Severity::Info, "Updating").into());
+    }
     if !state.show_table && matches!(out.analysis, Analysis::Aerodynamics | Analysis::Stability) {
         let on = state.show_cpcg;
         let toggle = push("CP · CG", if on { Weight::Secondary } else { Weight::Ghost })
@@ -272,7 +283,11 @@ fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output,
     if !state.show_table {
         cells.push(help_mark(state, out, built));
     }
-    container(row(cells).spacing(SPACE_3).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
+    column![
+        container(row(cells).spacing(SPACE_3).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]).width(Fill),
+        legend_strip(built, out.analysis, !state.show_table),
+    ]
+    .boxed()
 }
 
 /// The `?`: what the keys and the pointer do on the plots, what the lines are that the panel does not list, and how the numbers
@@ -286,9 +301,11 @@ fn help_mark<'a>(state: &State, out: &Output, built: &Built) -> Element<'a, Mess
     for line in &built.help {
         tip = tip.body(line.clone());
     }
-    let busy = if state.pending { "solving…".to_string() } else { state.computed_at.map_or_else(String::new, ago) };
+    let age = state.computed_at.map_or_else(String::new, ago);
     let took = if out.elapsed.as_millis() < 1000 { format!("{} ms", out.elapsed.as_millis().max(1)) } else { format!("{:.1} s", out.elapsed.as_secs_f64()) };
-    tip = tip.line(format!("{} · computed on CPU in {took} · {busy}", out.points_text()));
+    if let Some(run) = state.shown_run() {
+        tip = tip.line(format!("{} · computed on CPU in {took} · {age}", out.points_text(run)));
+    }
     let mark: Element<'a, Message> =
         container(text("?").font(MONO).size(TEXT_LABEL).style(theme::muted)).padding([2.0, SPACE_2]).style(theme::outlined(|t| t.line_200)).boxed();
     tip.over(mark, tooltip::Position::Bottom)

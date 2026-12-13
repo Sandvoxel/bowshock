@@ -26,7 +26,7 @@ fn out(analysis: Analysis) -> (Output, ConfigId) {
 #[test]
 fn aerodynamics_readout_has_the_kit_sections() {
     let (o, id) = out(Analysis::Aerodynamics);
-    let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false, Some(1.25));
+    let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false, Some(1.25), false);
     assert_eq!(r.cursor, "M 1.10");
     let titles: Vec<&str> = r.sections.iter().map(|s| s.title.as_str()).collect();
     assert_eq!(titles, ["Stability", "Drag", "Worst case"]);
@@ -58,7 +58,7 @@ fn aerodynamics_readout_has_the_kit_sections() {
 #[test]
 fn the_altitude_panel_has_a_row_per_altitude_in_each_quantity() {
     let (o, id) = out(Analysis::Altitude);
-    let r = readout(&o, Some(0.5), id, UnitSystem::M_KG_S, false, None);
+    let r = readout(&o, Some(0.5), id, UnitSystem::M_KG_S, false, None, false);
     assert_eq!(r.cursor, "M 0.50");
     let titles: Vec<&str> = r.sections.iter().map(|s| s.title.as_str()).collect();
     assert_eq!(titles, ["Cd power-off", "Cd power-on", "CNα", "CP"]);
@@ -69,7 +69,7 @@ fn the_altitude_panel_has_a_row_per_altitude_in_each_quantity() {
     }
     assert!(r.sections[0].summary.contains('→'));
     // At the end of the sweep the power-on value is still there (the last segment, not a gap).
-    let end = readout(&o, Some(3.0), id, UnitSystem::M_KG_S, false, None);
+    let end = readout(&o, Some(3.0), id, UnitSystem::M_KG_S, false, None, false);
     assert_eq!(end.sections[1].rows.len(), 5);
 }
 
@@ -81,7 +81,7 @@ fn the_cursor_starts_at_the_flights_maximum_mach() {
     assert!(flight_mach > 0.2 && flight_mach < 1.0, "{flight_mach}");
     let x = default_cursor(&o, id);
     assert_eq!(x, flight_mach);
-    assert_eq!(readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25)).cursor, format!("M {x:.2}"));
+    assert_eq!(readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25), false).cursor, format!("M {x:.2}"));
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn protuberances_fold_into_pressure_unless_they_are_a_twentieth_of_the_drag() {
 fn every_readout_row_explains_itself() {
     for analysis in [Analysis::Aerodynamics, Analysis::Drag, Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
         let (o, id) = out(analysis);
-        for section in readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25)).sections {
+        for section in readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25), false).sections {
             for row in section.rows {
                 // Rows that are plain measurements (altitude, apogee, spreads, means) need no sentence; the rest do.
                 let plain = ["Apogee", "at altitude", "Mean distance", "Bearing", "σ east / north", "Mean", "σ", "Min", "Max"];
@@ -116,7 +116,7 @@ fn every_readout_row_explains_itself() {
 #[test]
 fn drag_rows_carry_their_share_and_the_four_sources_have_the_kit_sentences() {
     let (o, id) = out(Analysis::Drag);
-    let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false, Some(1.25));
+    let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false, Some(1.25), false);
     assert_eq!(r.sections.len(), 1, "the Drag breakdown shows drag only");
     let drag = &r.sections[0];
     let sources: Vec<_> = drag.rows.iter().filter(|row| row.share.is_some()).collect();
@@ -146,7 +146,7 @@ fn comparing_a_result_with_itself_has_zero_differences() {
 fn other_analyses_have_readouts() {
     for a in [Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
         let (o, id) = out(a);
-        let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25));
+        let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25), false);
         assert!(!r.sections.is_empty() && r.sections.iter().all(|s| !s.rows.is_empty()), "{a:?}");
     }
 }
@@ -155,7 +155,7 @@ fn other_analyses_have_readouts() {
 fn the_flutter_verdict_follows_the_check_threshold_and_off_hides_it() {
     let (o, id) = out(Analysis::Flutter);
     let chip = |min: Option<f64>| {
-        let r = readout(&o, None, id, UnitSystem::MM_G_S, false, min);
+        let r = readout(&o, None, id, UnitSystem::MM_G_S, false, min, false);
         let hint = r.sections.iter().find(|s| s.id == "moves").map(|s| s.rows.iter().any(|row| row.label.starts_with("Thickness for"))).unwrap_or(false);
         (r.sections[0].rows[0].tag.clone(), hint)
     };
@@ -170,7 +170,7 @@ fn the_flutter_verdict_follows_the_check_threshold_and_off_hides_it() {
 #[test]
 fn the_flutter_panel_leads_with_the_margin_and_has_no_method_section_or_repeated_name() {
     let (o, id) = out(Analysis::Flutter);
-    let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25));
+    let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25), false);
     let ids: Vec<&str> = r.sections.iter().map(|s| s.id).collect();
     assert_eq!(ids[..4], ["margin", "cursor", "inputs", "moves"]);
     assert!(!r.sections.iter().any(|s| s.title == "Method"), "the method is said once, behind the `i`");
@@ -186,7 +186,7 @@ fn the_flutter_panel_leads_with_the_margin_and_has_no_method_section_or_repeated
 #[test]
 fn the_monte_carlo_panel_is_a_summary_that_names_the_nominal_landing() {
     let (o, id) = out(Analysis::Dispersion);
-    let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25));
+    let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25), false);
     assert_eq!((r.heading, r.cursor.as_str()), ("Summary", ""), "there is no cursor in a Monte Carlo");
     let landing = &r.sections[0];
     assert_eq!(landing.title, "Landing");
@@ -198,7 +198,7 @@ fn the_monte_carlo_panel_is_a_summary_that_names_the_nominal_landing() {
 fn the_cp_and_cg_rows_carry_their_colour_only_while_their_curves_are_drawn() {
     let (o, id) = out(Analysis::Aerodynamics);
     let swatched = |overlays| {
-        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, overlays, Some(1.25));
+        let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, overlays, Some(1.25), false);
         r.sections[0].rows.iter().filter(|row| row.swatch.is_some()).count()
     };
     assert_eq!((swatched(false), swatched(true)), (0, 2));

@@ -1,5 +1,5 @@
 //! The motor chooser (design/components/ConfigPicker): a modal that builds or edits a configuration: filters, sortable results
-//! and the highlighted motor's detail. That motor is the stage's pick; *Use motor* or *Apply* writes it.
+//! and the highlighted motor's detail. Each mount has its own pick; *Use motor* or *Apply* writes the draft.
 
 mod confirm;
 pub mod detail;
@@ -18,10 +18,11 @@ use helpers::{coarse, err_text, fine, number, rail_speed, symbol};
 pub use tasks::{download, focus_search, quick_task, scroll_table, search};
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use bowshock_model::StabilityBands;
-use bowshock_model::{ConfigId, MotorMount, MotorRef, PartId};
+use bowshock_model::{Ballast, ConfigId, MotorMount, PartId};
 use bowshock_motors::search::{self as motor_search, Filter, Kind, Order, Query, Sort};
 use bowshock_motors::thrustcurve::{Client, RemoteMotor, TcError};
 use bowshock_motors::Motor;
@@ -36,9 +37,6 @@ use bowshock_ui::tokens::Tokens;
 use bowshock_ui::units::{Quantity, UnitSystem};
 use bowshock_ui::widgets::plot::{Axis, Panel, PlotGroup, PlotMessage, PlotState, Series, SeriesColor};
 
-/// Tolerance for a motor wider or longer than its mount (the bridge's own).
-/// Labels of the stage tabs (a rocket with more stages than this does not exist in practice).
-const STAGE_LABELS: [&str; 6] = ["Stage 1", "Stage 2", "Stage 3", "Stage 4", "Stage 5", "Stage 6"];
 /// Height of a table row, hairline included, px.
 pub const ROW_H: f32 = 40.0;
 /// Height of a table group heading (`RECENT`, `THRUSTCURVE.ORG`), px.
@@ -63,6 +61,11 @@ const NETWORK_TIMEOUT: Duration = Duration::from_secs(12);
 pub const SEARCH_ID: &str = "motor-search";
 /// Id of the results table's scrollable.
 const TABLE_ID: &str = "motor-table";
+
+fn next_generation() -> u64 {
+    static GENERATION: AtomicU64 = AtomicU64::new(1);
+    GENERATION.fetch_add(1, Ordering::Relaxed)
+}
 
 /// The ThrustCurve.org client of the chooser. `api_base` (`BOWSHOCK_THRUSTCURVE_API`) replaces the API root (a mirror, or an
 /// unreachable address to see the offline state).
@@ -106,10 +109,12 @@ pub enum Message {
     ClearFilters,
     /// A column header was clicked: sort by it, or reverse it.
     SortBy(Sort),
-    /// A stage tab (model stage index, from 1).
-    Tab(usize),
+    /// Choose the mount the catalogue is for.
+    Mount(PartId),
     /// A motor row was picked (index into the motor database).
     Select(usize),
+    /// Double-click a motor row: use that motor.
+    UseMotor(usize),
     /// Pin the motor to compare, or unpin it.
     Pin(usize),
     /// Edit mode: the ballast mass of the configuration being edited, kg (zero removes it).
@@ -120,9 +125,9 @@ pub enum Message {
     Name(String),
     /// Add the configuration.
     Add,
-    /// Edit mode: apply the picks and the name to the configuration.
+    /// Edit mode: apply the draft to the configuration.
     Apply,
-    /// Edit mode: apply the picks and the name to a copy of the configuration, which becomes current.
+    /// Edit mode: apply the draft to a copy of the configuration, which becomes current.
     SaveCopy,
     /// Close without changing anything.
     Cancel,
@@ -138,8 +143,8 @@ pub enum Message {
     Results(u64, Result<Vec<RemoteMotor>, TcError>),
     /// A live search result was picked (index into the results).
     Pick(usize),
-    /// The download of ThrustCurve motorId `.0` finished.
-    Downloaded(String, Result<Box<Motor>, TcError>),
+    /// The download for this picker request and mount finished.
+    Downloaded(DownloadTarget, Result<Box<Motor>, TcError>),
     /// Quick flights finished.
     Quick(Vec<(quick::Key, Option<quick::Quick>)>),
     /// The thrust curve plot (hover, zoom).
@@ -169,9 +174,15 @@ pub enum Effect {
     /// Run live search `generation` for the text ([`search`]).
     Search(u64, String),
     /// Download this motor's curve ([`download`]).
-    Download(Box<RemoteMotor>),
+    Download(DownloadTarget, Box<RemoteMotor>),
     /// Fly these motors ([`quick_task`]).
     Quick(Box<quick::Batch>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DownloadTarget {
+    generation: u64,
+    mount: PartId,
 }
 
 /// A motor chosen for a mount, with its ejection delay.
@@ -185,18 +196,9 @@ pub struct Choice {
 /// The configuration an edit-mode chooser changes.
 #[derive(Debug, Clone)]
 struct Editing {
-    config: ConfigId,
+    ballast: Option<Ballast>,
     /// The configuration's own name when the chooser opened.
     original: String,
-}
-
-/// One slot of the edited configuration that the picks change.
-#[derive(Debug, Clone, PartialEq)]
-struct SlotChange {
-    mount: PartId,
-    /// Another motor (and the delay it is supplied with); `None` when only the delay changes.
-    swap: Option<(MotorRef, Option<f64>)>,
-    delay: f64,
 }
 
 /// The state of the live search.
@@ -215,8 +217,9 @@ pub enum Remote {
 /// The motor chooser's state.
 #[derive(Debug)]
 pub struct Picker {
-    /// The stage whose mount the table is for (model stage index, from 1).
-    pub stage: usize,
+    mounts: Vec<MotorMount>,
+    mount_index: usize,
+    config: ConfigId,
     pub search: String,
     /// What the table is narrowed to (impulse classes, maker, type, adjustable delay, discontinued).
     pub filter: Filter,
@@ -229,9 +232,9 @@ pub struct Picker {
     size: SizeChoice,
     /// The motor and delay picked for each mount.
     pub choices: BTreeMap<PartId, Choice>,
-    /// Why each motor of the database (by index) does not fit the stage's mount under the size choice, if it does not.
+    /// Why each motor of the database (by index) cannot be assigned to the selected mount, if it cannot.
     pub problems: Vec<Option<&'static str>>,
-    /// The adapter each motor needs in the stage's mount, `(motor, mount)` in mm, when it sits in one.
+    /// The adapter each motor needs in the selected mount, `(motor, mount)` in mm, when it sits in one.
     pub adapters: Vec<Option<(u32, u32)>>,
     /// The motors the table lists, in order: the recent ones first when `n_recent` says so.
     pub listed: Vec<usize>,
@@ -248,12 +251,11 @@ pub struct Picker {
     pub pinned: Vec<usize>,
     /// Ids of the motors used lately, most recent first.
     pub recent: Vec<String>,
-    /// The text the live search was asked for, its generation (bumped per search, so only the latest answer counts) and state.
+    /// The text the live search was asked for.
     pub remote_query: String,
-    generation: u64,
+    search_generation: Option<u64>,
     pub remote: Remote,
-    /// The motorId being downloaded.
-    downloading: Option<String>,
+    downloading: Option<(DownloadTarget, String)>,
     /// Why the last download failed.
     pub download_error: Option<String>,
     /// The configuration being edited; `None` when the chooser adds one.
@@ -337,12 +339,10 @@ impl Fit {
         }
     }
 
-    /// Why it is not listed under `size`, if it is not.
-    fn problem(self, size: SizeChoice) -> Option<&'static str> {
+    /// Why this fit cannot be used. The catalogue's size filter does not change eligibility.
+    fn problem(self) -> Option<&'static str> {
         match self {
-            Fit::Direct => None,
-            Fit::Adapter(..) if size == SizeChoice::Fits => Some("Needs an adapter"),
-            Fit::Adapter(..) => None,
+            Fit::Direct | Fit::Adapter(..) => None,
             Fit::Narrow => Some("Too narrow for mount"),
             Fit::Wide => Some("Too wide for mount"),
             Fit::Long => Some("Too long for mount"),
@@ -350,14 +350,12 @@ impl Fit {
     }
 }
 
-/// Where a row sorts by fit: motors that fit first, then those that need an adapter, then the ones a longer mount would take, then
-/// the rest.
+/// Sort usable motors first, then those a longer mount would take, then the rest.
 fn tier(problem: Option<&'static str>) -> u32 {
     match problem {
         None => 0,
-        Some("Needs an adapter") => 1,
-        Some("Too long for mount") => 2,
-        Some(_) => 3,
+        Some("Too long for mount") => 1,
+        Some(_) => 2,
     }
 }
 
@@ -365,34 +363,32 @@ impl Picker {
     /// Opens the chooser on stage 1 to add a configuration, starting from the active configuration's motors; `Err` says why it
     /// cannot open.
     pub fn open(ctx: &Ctx) -> Result<Picker, &'static str> {
-        Self::start(ctx, ctx.doc.rocket().active_config_id(), None)
+        Self::start(ctx, ctx.doc.rocket().active_config_id(), None, None)
     }
 
-    /// Opens the chooser on configuration `id` to edit it in place: the configuration becomes the active one (the numbers in the
-    /// table are for it) and the picks start as its motors, delays and plugs. `Err` says why it cannot open.
-    pub fn edit(ctx: &mut Ctx, id: ConfigId) -> Result<Picker, &'static str> {
-        let rocket = ctx.doc.rocket();
-        let Some(config) = rocket.configuration(id) else {
-            return Err("That configuration no longer exists");
-        };
-        let name = config.name.clone();
-        if rocket.motor_mounts().is_empty() {
-            return Err("Add a motor mount to the rocket first");
-        }
-        ctx.doc.edit("Switch configuration", |r| r.select_configuration(id));
-        let mut picker = Self::start(ctx, id, Some(Editing { config: id, original: name.clone() }))?;
-        picker.name = name;
+    /// Drafts changes to configuration `id` without making it active.
+    pub fn edit(ctx: &Ctx, id: ConfigId) -> Result<Picker, &'static str> {
+        Self::edit_on(ctx, id, None)
+    }
+
+    pub(super) fn edit_on(ctx: &Ctx, id: ConfigId, mount: Option<PartId>) -> Result<Picker, &'static str> {
+        let config = ctx.doc.rocket().configuration(id).ok_or("That configuration no longer exists")?;
+        let mut picker = Self::start(ctx, id, Some(Editing { original: config.name.clone(), ballast: config.ballast }), mount)?;
+        picker.name.clone_from(&config.name);
         Ok(picker)
     }
 
-    /// The chooser on stage 1 with the picks of configuration `config`; an adding chooser takes a usable delay for a slot that has
-    /// none, an editing one keeps exactly what the slot has.
-    fn start(ctx: &Ctx, config: ConfigId, editing: Option<Editing>) -> Result<Picker, &'static str> {
+    /// An adding chooser takes a usable delay for a slot that has none; an editing one keeps exactly what the slot has.
+    fn start(ctx: &Ctx, config: ConfigId, editing: Option<Editing>, target: Option<PartId>) -> Result<Picker, &'static str> {
         let rocket = ctx.doc.rocket();
         let mounts = rocket.motor_mounts();
         if mounts.is_empty() {
             return Err("Add a motor mount to the rocket first");
         }
+        let mount_index = match target {
+            Some(id) => mounts.iter().position(|m| m.id == id).ok_or("That motor mount no longer exists")?,
+            None => ctx.physics.stages().iter().flat_map(|s| &s.mounts).next().and_then(|id| mounts.iter().position(|m| m.id == *id)).unwrap_or(0),
+        };
         let motors = ctx.physics.motors();
         let mut choices = BTreeMap::new();
         for slot in rocket.configuration(config).map_or(&[][..], |c| c.motors.as_slice()) {
@@ -403,9 +399,10 @@ impl Picker {
                 choices.insert(slot.mount, Choice { motor, delay });
             }
         }
-        let first = ctx.physics.stages().first().map_or(1, |s| s.index);
         let mut picker = Picker {
-            stage: first,
+            mounts,
+            mount_index,
+            config,
             search: String::new(),
             filter: default_filter(),
             classes_auto: false,
@@ -424,7 +421,7 @@ impl Picker {
             pinned: Vec::new(),
             recent: Vec::new(),
             remote_query: String::new(),
-            generation: 0,
+            search_generation: None,
             remote: Remote::Idle,
             downloading: None,
             download_error: None,
@@ -440,7 +437,7 @@ impl Picker {
         picker.narrow_to_current(ctx);
         picker.relist(ctx);
         picker.rebuild_curve(ctx);
-        picker.reveal_chosen(ctx);
+        picker.reveal_chosen();
         picker.plan(ctx);
         Ok(picker)
     }
@@ -450,7 +447,7 @@ impl Picker {
         self.recent = session.recent;
         self.quick = session.cache;
         self.relist(ctx);
-        self.reveal_chosen(ctx);
+        self.reveal_chosen();
         self.plan(ctx);
     }
 
@@ -469,7 +466,7 @@ impl Picker {
     /// up or down), so the list opens short and around the current choice. With no motor in the mount it shows all.
     fn narrow_to_current(&mut self, ctx: &Ctx) {
         let motors = &ctx.physics.motors().motors;
-        let Some(choice) = self.chosen(ctx) else {
+        let Some(choice) = self.chosen() else {
             return;
         };
         let class = motor_search::class_of(&motors[choice.motor]);
@@ -478,25 +475,25 @@ impl Picker {
         self.classes_auto = !self.filter.classes.is_empty();
     }
 
-    /// Whether the table has a motor of class `c` for the stage (before any filter narrows it).
+    /// Whether the catalogue has a motor of class `c` for the selected mount, before filtering.
     fn present_class(&self, ctx: &Ctx, c: char) -> bool {
         let motors = &ctx.physics.motors().motors;
         self.candidates().any(|i| motor_search::class_of(&motors[i]) == c)
     }
 
-    /// The motor mount the table is for: the first of the stage (a cluster flies its first motor).
-    pub fn mount(&self, ctx: &Ctx) -> Option<MotorMount> {
-        ctx.physics.mounts_of_stage(ctx.doc.rocket(), self.stage).into_iter().next()
+    /// The exact mount the catalogue is for.
+    pub fn mount(&self) -> MotorMount {
+        self.mounts[self.mount_index]
     }
 
-    /// The pick for the stage's mount.
-    fn chosen(&self, ctx: &Ctx) -> Option<Choice> {
-        self.mount(ctx).and_then(|m| self.choices.get(&m.id)).copied()
+    /// The pick for this mount.
+    fn chosen(&self) -> Option<Choice> {
+        self.choices.get(&self.mount().id).copied()
     }
 
-    /// The picked motor of the stage (index into the database).
-    pub fn chosen_motor(&self, ctx: &Ctx) -> Option<usize> {
-        self.chosen(ctx).map(|c| c.motor)
+    /// The picked motor of this mount (index into the database).
+    pub fn chosen_motor(&self) -> Option<usize> {
+        self.chosen().map(|c| c.motor)
     }
 
     /// Rebuilds the table after the motor database grew, and shows every class so the new motors are visible.
@@ -514,37 +511,55 @@ impl Picker {
         self.remote == Remote::Searching || self.downloading.is_some() || self.quick.busy()
     }
 
-    /// Why motor of size `diameter` × `length` is not listed in `mount` under the size choice, if it is not.
-    pub fn problem(&self, mount: &MotorMount, diameter: f64, length: f64, tolerance: f64) -> Option<&'static str> {
-        Fit::of(mount, diameter, length, tolerance).problem(self.size)
+    fn remote_problem(&self, ctx: &Ctx, motor: &RemoteMotor, known: Option<usize>) -> Option<&'static str> {
+        let (diameter, length) = known.filter(|&i| ctx.physics.motor_origin(i) == MotorOrigin::Downloaded).map_or((motor.diameter, motor.length), |i| {
+            let motor = &ctx.physics.motors().motors[i];
+            (motor.diameter, motor.length)
+        });
+        Fit::of(&self.mount(), diameter, length, ctx.effective_checks().fit_tolerance()).problem()
     }
 
-    /// Lists by `+ Adapter` when the motor already in the stage's mount sits in an adapter, so the table shows it.
+    /// Lists by `+ Adapter` when the current pick sits in an adapter, so the table shows it.
     fn size_for_current(&mut self, ctx: &Ctx) {
-        let needs = self.chosen_motor(ctx).is_some_and(|m| self.adapters.get(m).copied().flatten().is_some());
+        let needs = self.chosen_motor().is_some_and(|m| self.adapters.get(m).copied().flatten().is_some());
         if needs && self.size == SizeChoice::Fits {
             self.size = SizeChoice::Adapter;
-            self.rebuild(ctx);
+            self.rebuild_makers(ctx);
         }
     }
 
-    /// Recomputes how each motor fits the stage's mount, and the makers that can be listed.
+    /// Recomputes how each motor fits the selected mount, and the makers that can be listed.
     fn rebuild(&mut self, ctx: &Ctx) {
         let motors = &ctx.physics.motors().motors;
-        let fits: Vec<Fit> = match self.mount(ctx) {
-            Some(mount) => motors.iter().map(|m| Fit::of(&mount, m.diameter, m.length, ctx.effective_checks().fit_tolerance())).collect(),
-            None => Vec::new(),
-        };
-        self.problems = fits.iter().map(|f| f.problem(self.size)).collect();
-        self.adapters = fits.iter().map(|f| if let Fit::Adapter(a, b) = f { Some((*a, *b)) } else { None }).collect();
-        let listable = self.candidates().collect::<Vec<_>>();
-        self.makers = motor_search::makers(motors, listable);
+        let mount = self.mount();
+        let tolerance = ctx.effective_checks().fit_tolerance();
+        self.problems.clear();
+        self.adapters.clear();
+        self.problems.reserve(motors.len());
+        self.adapters.reserve(motors.len());
+        for motor in motors {
+            let fit = Fit::of(&mount, motor.diameter, motor.length, tolerance);
+            self.problems.push(fit.problem());
+            self.adapters.push(match fit {
+                Fit::Adapter(a, b) => Some((a, b)),
+                _ => None,
+            });
+        }
+        self.rebuild_makers(ctx);
+    }
+
+    fn rebuild_makers(&mut self, ctx: &Ctx) {
+        let makers = motor_search::makers(&ctx.physics.motors().motors, self.candidates());
+        self.makers = makers;
     }
 
     /// The motors that pass the size choice, as candidates for a search.
     fn candidates(&self) -> impl Iterator<Item = usize> + '_ {
-        let any = self.size == SizeChoice::Any;
-        self.problems.iter().enumerate().filter(move |(_, p)| any || p.is_none()).map(|(i, _)| i)
+        self.problems
+            .iter()
+            .enumerate()
+            .filter(|(i, problem)| self.size == SizeChoice::Any || (problem.is_none() && (self.size == SizeChoice::Adapter || self.adapters[*i].is_none())))
+            .map(|(i, _)| i)
     }
 
     /// Recomputes the listed motors for the text, filters, size and order.
@@ -628,18 +643,19 @@ impl Picker {
     }
 
     /// Scrolls to the picked motor (when the table opens around it).
-    fn reveal_chosen(&mut self, ctx: &Ctx) {
-        if let Some(position) = self.chosen_motor(ctx).and_then(|m| self.listed.iter().position(|&x| x == m)) {
+    fn reveal_chosen(&mut self) {
+        if let Some(position) = self.chosen_motor().and_then(|m| self.listed.iter().take(MAX_ROWS).position(|&x| x == m)) {
             self.reveal(position);
         }
     }
 
-    /// Selects `motor` for the stage's mount. Picking the motor already chosen keeps its delay (and plug).
+    /// Selects `motor` for the current mount. Picking the motor already chosen keeps its delay (and plug).
     pub fn select(&mut self, ctx: &Ctx, motor: usize) {
-        let Some(mount) = self.mount(ctx) else { return };
-        if self.choices.get(&mount.id).is_none_or(|c| c.motor != motor) {
+        self.downloading = None;
+        let id = self.mount().id;
+        if self.choices.get(&id).is_none_or(|c| c.motor != motor) {
             let delay = ctx.physics.motors().motors[motor].delays.first().copied().unwrap_or(f64::INFINITY);
-            self.choices.insert(mount.id, Choice { motor, delay });
+            self.choices.insert(id, Choice { motor, delay });
         }
         self.rebuild_curve(ctx);
     }
@@ -650,7 +666,7 @@ impl Picker {
         if shown == 0 {
             return;
         }
-        let current = self.chosen_motor(ctx).and_then(|m| self.listed[..shown].iter().position(|&x| x == m));
+        let current = self.chosen_motor().and_then(|m| self.listed[..shown].iter().position(|&x| x == m));
         let next = match current {
             Some(i) => (i as isize + delta).clamp(0, shown as isize - 1) as usize,
             None if delta > 0 => 0,
@@ -662,17 +678,17 @@ impl Picker {
 
     /// Shows motor `index` picked from the online results: the table is searched for its designation, and the motor is selected.
     fn show_picked(&mut self, ctx: &Ctx, index: usize) {
-        self.search = ctx.physics.motors().motors[index].designation.clone();
+        let designation = &ctx.physics.motors().motors[index].designation;
+        if designation != &self.remote_query {
+            self.clear_online();
+        }
+        self.search.clone_from(designation);
         self.filter = default_filter();
         self.classes_auto = false;
         self.order_chosen = false;
-        self.rebuild(ctx);
-        if let Some(mount) = self.mount(ctx) {
-            let delay = ctx.physics.motors().motors[index].delays.first().copied().unwrap_or(f64::INFINITY);
-            self.choices.insert(mount.id, Choice { motor: index, delay });
-        }
+        self.select(ctx, index);
+        self.size_for_current(ctx);
         self.relist(ctx);
-        self.rebuild_curve(ctx);
         self.effects.push(Effect::ScrollTo(0.0));
         self.scroll.0 = 0.0;
     }
@@ -692,8 +708,8 @@ impl Picker {
     }
 
     /// The motors in the detail's columns: the picked one, then the pinned ones.
-    pub fn shown(&self, ctx: &Ctx) -> Vec<usize> {
-        let mut shown: Vec<usize> = self.chosen_motor(ctx).into_iter().collect();
+    pub fn shown(&self) -> Vec<usize> {
+        let mut shown: Vec<usize> = self.chosen_motor().into_iter().collect();
         for &m in &self.pinned {
             if !shown.contains(&m) {
                 shown.push(m);
@@ -714,7 +730,7 @@ impl Picker {
     /// Rebuilds the thrust curve plot for the detail's motors.
     fn rebuild_curve(&mut self, ctx: &Ctx) {
         let motors = &ctx.physics.motors().motors;
-        let shown = self.shown(ctx);
+        let shown = self.shown();
         let force = Quantity::Force.unit_for(ctx.units);
         let mut panel = Panel::new("THRUST", force.symbol).zero_based();
         for (i, &m) in shown.iter().enumerate() {
@@ -729,14 +745,16 @@ impl Picker {
         self.curve.0 = group;
     }
 
-    /// The quick-flight key of motor `motor` for the stage's mount, or `None` when there is none or the motor does not fit.
+    /// The quick-flight key of motor `motor` for this mount, or `None` when it does not fit.
     pub fn quick_key(&self, ctx: &Ctx, motor: usize) -> Option<quick::Key> {
-        let mount = self.mount(ctx)?;
-        self.problems.get(motor).copied().flatten().is_none().then(|| {
-            let motors = &ctx.physics.motors().motors;
-            let others = self.choices.iter().filter(|(&id, _)| id != mount.id).map(|(&id, c)| (id, motors[c.motor].id.as_str(), c.delay));
-            quick::Key { revision: ctx.doc.revision(), mount: mount.id, motor: motors[motor].id.clone(), others: quick::digest(others) }
-        })
+        if self.problems.get(motor)?.is_some() {
+            return None;
+        }
+        let mount = self.mount().id;
+        let motors = &ctx.physics.motors().motors;
+        let others = self.choices.iter().filter(|(&id, _)| id != mount).map(|(&id, c)| (id, motors[c.motor].id.as_str(), c.delay));
+        let ballast = self.editing.as_ref().and_then(|e| e.ballast).map(|b| (b.mass.to_bits(), b.station.to_bits()));
+        Some(quick::Key { revision: ctx.doc.revision(), config: self.config, mount, motor: motors[motor].id.clone(), others: quick::digest(others), ballast })
     }
 
     /// What the rocket does with motor `motor`: `None` while it is not known, `Some(None)` when it cannot fly with it.
@@ -747,14 +765,14 @@ impl Picker {
     /// Asks for the quick flights the screen needs: the picked and pinned motors, then the rows on screen and a few beyond, as
     /// batches for worker threads.
     fn plan(&mut self, ctx: &Ctx) {
-        let Some(mount) = self.mount(ctx) else { return };
+        let mount = self.mount();
         let shown_rows = self.listed.len().min(MAX_ROWS);
         let (offset, height) = self.scroll;
         let on_screen: Vec<usize> = (0..shown_rows)
             .filter(|&p| self.y_of(p) + ROW_H >= offset - QUICK_AHEAD as f32 * ROW_H && self.y_of(p) <= offset + height + QUICK_AHEAD as f32 * ROW_H)
             .map(|p| self.listed[p])
             .collect();
-        let mut wanted: Vec<usize> = self.shown(ctx);
+        let mut wanted: Vec<usize> = self.shown();
         wanted.extend(on_screen);
         let mut seen = HashSet::new();
         let mut missing: Vec<(quick::Key, usize)> = Vec::new();
@@ -778,7 +796,9 @@ impl Picker {
         }
         let motors = ctx.physics.motors();
         let mut rocket = ctx.doc.rocket().clone();
-        let config = rocket.active_config_id();
+        let config = self.config;
+        rocket.select_configuration(config);
+        let _ = rocket.set_ballast(config, self.editing.as_ref().and_then(|e| e.ballast));
         for (&id, c) in self.choices.iter().filter(|(&id, _)| id != mount.id) {
             let _ = rocket.set_motor(config, id, Some(from_model::motor_ref(&motors.motors[c.motor])));
             let _ = rocket.set_motor_delay(config, id, c.delay);

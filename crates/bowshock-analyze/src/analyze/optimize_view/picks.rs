@@ -427,14 +427,10 @@ pub(super) fn stock_choices(rocket: &Rocket, part: PartId, dim: Dim, min: f64, m
     stock_catalog(rocket, part, dim).into_iter().filter(|s| s.value >= min - EPS && s.value <= max + EPS).collect()
 }
 
-/// Stock name for `value` if it matches a stock size of `(part, dim)` within tolerance.
-pub(super) fn stock_label(rocket: &Rocket, part: PartId, dim: Dim, value: f64) -> Option<String> {
+/// Stock name for `value` if it matches a size in the run's catalogue within tolerance.
+pub(super) fn stock_label(sizes: &[StockSize], dim: Dim, value: f64) -> Option<&str> {
     let tol = if dim == Dim::Thickness { 5e-5 } else { 2e-4 };
-    stock_catalog(rocket, part, dim)
-        .into_iter()
-        .filter(|s| (s.value - value).abs() <= tol)
-        .min_by(|a, b| (a.value - value).abs().total_cmp(&(b.value - value).abs()))
-        .map(|s| s.name)
+    sizes.iter().filter(|s| (s.value - value).abs() <= tol).min_by(|a, b| (a.value - value).abs().total_cmp(&(b.value - value).abs())).map(|s| s.name.as_str())
 }
 
 #[cfg(test)]
@@ -463,12 +459,12 @@ mod tests {
         assert!(diam_vals.iter().any(|&v| (v - 0.1016).abs() < 1e-4), "includes 4 in");
         assert!(diam_vals.iter().any(|&v| (v - 0.1397).abs() < 1e-4), "includes 5.5 in");
         assert!(diam_vals.iter().any(|&v| (v - 0.1524).abs() < 1e-4), "includes 6 in");
-        assert_eq!(stock_label(&rocket, tube, Dim::Diameter, 0.0762).as_deref(), Some("3 in"));
+        assert_eq!(stock_label(&diams, Dim::Diameter, 0.0762), Some("3 in"));
 
         let thicks = stock_choices(&rocket, fins, Dim::Thickness, 0.0015, 0.0065);
         let thick_vals: Vec<f64> = thicks.iter().map(|s| s.value).collect();
         assert_eq!(thick_vals.len(), 5, "1/16, 3/32, 1/8, 3/16, 1/4 in: {thicks:?}");
-        assert_eq!(stock_label(&rocket, fins, Dim::Thickness, 0.0032).as_deref(), Some("1/8 in"));
+        assert_eq!(stock_label(&thicks, Dim::Thickness, 0.0032), Some("1/8 in"));
 
         // End-to-end optimizer run with discrete fin thicknesses stays on exact stock sizes.
         let spec = Spec::of(&rocket.flights()[0]);
@@ -542,7 +538,7 @@ mod tests {
         assert!(!ms.choices.is_empty(), "H–J fitting motors exist for 38 mm mount");
         let serial = state.serial;
         let (_task, stream) = worker::spawn_iter(serial, Vec::new(), |_, e: Event| e);
-        state.begin(&problem, stream);
+        state.begin(&problem, stream, &ctx);
         let events = Mutex::new(Vec::new());
         let end = optimize::run(&problem, &AtomicBool::new(false), &|e| events.lock().unwrap().push(e));
         for e in events.into_inner().unwrap() {
@@ -604,7 +600,7 @@ mod tests {
         assert!(problem.motor_search.is_some());
         let serial = state.serial;
         let (_task, stream) = worker::spawn_iter(serial, Vec::new(), |_, e: Event| e);
-        state.begin(&problem, stream);
+        state.begin(&problem, stream, &ctx);
         let events = Mutex::new(Vec::new());
         let end = optimize::run(&problem, &AtomicBool::new(false), &|e| events.lock().unwrap().push(e));
         for e in events.into_inner().unwrap() {

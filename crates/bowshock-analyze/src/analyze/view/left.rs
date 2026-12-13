@@ -5,7 +5,7 @@ use iced::{Element, Fill, Theme, Widget};
 
 use super::muted;
 use crate::analyze::import::Source;
-use crate::analyze::{MachField, Message, State};
+use crate::analyze::{MachEdit, MachField, Message, State};
 use bowshock_app_core::aero::{Analysis, FinishChoice, Method};
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
@@ -92,7 +92,12 @@ pub(super) fn left<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         }
         body.push(Space::new().height(SPACE_3).boxed());
     }
-    scrollable(column(body).spacing(SPACE_1)).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill).boxed()
+    let scroll = scrollable(column(body).spacing(SPACE_1)).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill);
+    if state.analysis == Analysis::Optimize {
+        column![scroll, rule(), state.optimize.run_footer()].height(Fill).boxed()
+    } else {
+        scroll.boxed()
+    }
 }
 
 fn analyses(state: &State) -> Element<'_, Message> {
@@ -208,16 +213,16 @@ fn method<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &'a Ctx) -> Element
     }
     let strip = container(row(cells).width(Fill)).width(Fill).padding(1).style(|theme: &Theme| theme::segmented_frame(theme));
 
-    let compare = compare_menu(state, &methods);
+    let compare = crate::analyze::supports_comparison(state.analysis).then(|| compare_menu(state, &methods));
     #[cfg(feature = "cfd")]
     let (lines, buttons, tail) = {
         let (lines, mut buttons, tail) = super::cfd::method_extras(state, ctx);
-        buttons.push(compare);
+        buttons.extend(compare);
         (lines, buttons, tail)
     };
     #[cfg(not(feature = "cfd"))]
-    let buttons = vec![compare];
-    let actions = row(buttons).spacing(SPACE_2).align_y(iced::Center);
+    let buttons: Vec<_> = compare.into_iter().collect();
+    let actions = row(buttons).spacing(SPACE_2).align_y(iced::Center).wrap().vertical_spacing(SPACE_1);
     let mut col = column![strip].spacing(SPACE_2);
     #[cfg(feature = "cfd")]
     if !lines.is_empty() {
@@ -258,7 +263,7 @@ fn menu_item<'a>(label: &'a str, message: Message, reason: Option<&'a str>) -> E
 /// `Compare ▾`, the one entry point of a comparison: the other methods, another tool's results, and clearing it. What is compared
 /// with is the caption.
 fn compare_menu<'a>(state: &'a State, methods: &[Method]) -> Element<'a, Message> {
-    let caption = state.compare.as_ref().map_or_else(|| "Compare".to_string(), |c| format!("Comparing with {}", c.label()));
+    let caption = state.compare.as_ref().map_or_else(|| "Compare".to_string(), |c| format!("Compare · {}", c.label()));
     let mut items: Vec<Element<'a, Message>> = Vec::new();
     for m in methods.iter().copied().filter(|m| *m != state.method) {
         #[cfg(feature = "cfd")]
@@ -285,7 +290,8 @@ fn compare_menu<'a>(state: &'a State, methods: &[Method]) -> Element<'a, Message
 
 /// `Export ▾`: the numbers as a CSV, and the other tools' formats.
 pub(super) fn export_menu<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx) -> Element<'a, Message> {
-    let items: Vec<Element<'a, Message>> = vec![menu_item("CSV", Message::ExportCsv, None), menu_item("RASAero .CDX1", Message::ExportCdx1, None)];
+    let items: Vec<Element<'a, Message>> =
+        vec![menu_item("CSV", Message::ExportCsv, state.csv_blocker()), menu_item("RASAero .CDX1", Message::ExportCdx1, None)];
     #[cfg(feature = "cfd")]
     let items = {
         let mut items = items;
@@ -305,7 +311,13 @@ pub(super) fn row_of<'a>(name: &'a str, control: Element<'a, Message>) -> Elemen
 }
 
 fn mach_input<'a>(state: &'a State, field: MachField) -> Element<'a, Message> {
+    let id = match field {
+        MachField::Low => "mach-low",
+        MachField::High => "mach-high",
+        MachField::Fixed => "mach-fixed",
+    };
     iced::widget::text_input("", &state.mach_text[field as usize])
+        .id(iced::widget::Id::new(id))
         .on_input(move |s| Message::MachText(field, s))
         .on_submit(Message::MachCommit)
         .font(MONO)
@@ -314,6 +326,29 @@ fn mach_input<'a>(state: &'a State, field: MachField) -> Element<'a, Message> {
         .style(theme::input)
         .width(Fill)
         .boxed()
+}
+
+fn mach_controls<'a>(state: &'a State, mode: MachEdit) -> Element<'a, Message> {
+    let fields = match mode {
+        MachEdit::Range => row_of(
+            "Mach range",
+            row![mach_input(state, MachField::Low), muted("–", TEXT_BODY), mach_input(state, MachField::High)].spacing(SPACE_2).align_y(iced::Center).boxed(),
+        ),
+        MachEdit::Fixed => row_of("Mach", mach_input(state, MachField::Fixed)),
+    };
+    let dirty = state.mach_dirty();
+    let button = push("Apply Mach", if dirty { Weight::Secondary } else { Weight::Ghost }).small();
+    let apply: Element<'_, Message> = if dirty { button.on_press(Message::MachCommit).into() } else { button.disabled("The Mach values are applied").into() };
+    let applied = match mode {
+        MachEdit::Range => format!("Using {}–{}", state.cond.mach.0, state.cond.mach.1),
+        MachEdit::Fixed => format!("Using {}", state.cond.mach_fixed),
+    };
+    let mut controls =
+        column![fields, row![muted(applied, TEXT_LABEL), Space::new().width(Fill), apply].spacing(SPACE_1).align_y(iced::Center)].spacing(SPACE_1);
+    if let Some(error) = state.mach_error() {
+        controls = controls.push(text(error).size(TEXT_LABEL).style(theme::colored(|t| t.err)).boxed());
+    }
+    controls.boxed()
 }
 
 fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
@@ -341,15 +376,11 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         unit_input(label, value, quantity, units).label_width(LABEL_W).on_commit(on).on_scrub(on).into()
     };
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    if let Some(mode) = state.mach_group() {
+        rows.push(mach_controls(state, mode));
+    }
     match state.analysis {
         Analysis::Aerodynamics | Analysis::Drag => {
-            rows.push(row_of(
-                "Mach range",
-                row![mach_input(state, MachField::Low), muted("–", TEXT_BODY), mach_input(state, MachField::High)]
-                    .spacing(SPACE_2)
-                    .align_y(iced::Center)
-                    .boxed(),
-            ));
             let alpha = unit_input("Angle of attack", c.alpha, Quantity::Angle, units).label_width(LABEL_W).on_commit(Message::Alpha).on_scrub(Message::Alpha);
             rows.push(match state.method {
                 Method::Barrowman => alpha.hint("Barrowman ignores the angle (α = 0)").into(),
@@ -364,7 +395,6 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             rows.extend(finish);
         }
         Analysis::Stability => {
-            rows.push(row_of("Mach", mach_input(state, MachField::Fixed)));
             #[cfg(feature = "cfd")]
             rows.extend(super::cfd::angles_row(state));
             rows.push(input("Largest angle", c.alpha_max, Quantity::Angle, Message::AlphaMax));
@@ -372,13 +402,6 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             rows.extend(finish);
         }
         Analysis::Altitude => {
-            rows.push(row_of(
-                "Mach range",
-                row![mach_input(state, MachField::Low), muted("–", TEXT_BODY), mach_input(state, MachField::High)]
-                    .spacing(SPACE_2)
-                    .align_y(iced::Center)
-                    .boxed(),
-            ));
             rows.push(
                 unit_input("Angle of attack", c.alpha, Quantity::Angle, units).label_width(LABEL_W).on_commit(Message::Alpha).on_scrub(Message::Alpha).into(),
             );

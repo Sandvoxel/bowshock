@@ -17,7 +17,7 @@ type enter
 screenshot FlightsStored-edit.png
 
 # Add a flight: it starts from the selected one's conditions and is stored too.
-click "compare +"
+click "Add flight"
 screenshot FlightsStored-added.png
 
 # Undo the new flight (top bar): the list follows the document.

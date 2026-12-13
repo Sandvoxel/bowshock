@@ -248,7 +248,7 @@ impl State {
             Message::Charge(id, change, live) => {
                 ejection::edit(ctx, id, change, live);
             }
-            Message::OpenChooser => return Task::done(Action::Request(Request::ChromeEditConfig(ctx.doc.rocket().active_config_id()))),
+            Message::OpenChooser(mount) => return Task::done(Action::Request(Request::ChromeEditConfig(ctx.doc.rocket().active_config_id(), mount))),
             Message::OpenGroundTests => return Task::done(Action::Request(Request::GroundTestsShow)),
             Message::Vent(id, change, live) => {
                 let apply = |r: &mut Rocket| r.set_vent(id, change.apply(r.vent(id)));

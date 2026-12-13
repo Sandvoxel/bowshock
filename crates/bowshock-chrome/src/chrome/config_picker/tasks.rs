@@ -13,14 +13,13 @@ pub fn search(generation: u64, text: String, api_base: Option<String>) -> Task<A
 }
 
 /// Downloads `motor`'s curve on a worker thread: answers [`Message::Downloaded`].
-pub fn download(motor: Box<RemoteMotor>, api_base: Option<String>) -> Task<Action<ChromeMessage>> {
-    let id = motor.motor_id.clone();
+pub fn download(target: DownloadTarget, motor: Box<RemoteMotor>, api_base: Option<String>) -> Task<Action<ChromeMessage>> {
     let fetch = move || {
         let found = client(api_base.as_deref()).download(std::slice::from_ref(&*motor))?;
         found.into_iter().next().map(Box::new).ok_or(TcError::NoData(motor.designation.clone()))
     };
     app::worker::perform(fetch, move |result| {
-        to_chrome(Message::Downloaded(id, result.unwrap_or_else(|| Err(TcError::Unreachable("the download stopped".into())))))
+        to_chrome(Message::Downloaded(target, result.unwrap_or_else(|| Err(TcError::Unreachable("the download stopped".into())))))
     })
 }
 

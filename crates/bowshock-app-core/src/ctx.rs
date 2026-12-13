@@ -123,6 +123,8 @@ pub struct Ctx {
     pub compare_configs: bool,
     /// A transient status message and when it expires.
     pub notice: Option<(String, Instant)>,
+    /// The current file-operation failure, visible until dismissed or resolved.
+    pub file_error: Option<String>,
     /// What an OpenRocket import could not carry over exactly, one line each (the warnings chip lists them); cleared on every load.
     pub import_notes: Vec<String>,
     /// The menu-bar menu that is open (File / Edit / View), if any.
@@ -163,7 +165,7 @@ pub struct Ctx {
     pub scale: Option<ScaleDialog>,
     /// The flight selected on the Simulate screen (the Optimize analysis starts from it).
     pub selected_flight: Option<bowshock_model::FlightId>,
-    /// The report of the last background run, shown as a toast away from Simulate (see [`crate::run_report`]).
+    /// The last run's worker ownership and toast report (see [`crate::run_report`]).
     pub run: Option<crate::run_report::RunReport>,
     /// Parts are placed by clicking (Preferences > Editor > Placing parts): a carried part stays in hand when the button is
     /// released and is put down by the next click. Kept in the user's settings.
@@ -238,6 +240,7 @@ impl Ctx {
             dark: true,
             compare_configs: false,
             notice: None,
+            file_error: None,
             import_notes: Vec::new(),
             recent: Recent::default(),
             menu: None,
@@ -326,12 +329,14 @@ impl Ctx {
         self.peek = None;
         self.assembly_doc = None;
         self.import_notes.clear();
+        self.file_error = None;
         self.symmetry = symmetry::SymmetryUi::default();
         self.part_menu = None;
         self.scale = None;
         self.refs = refs::Ui::default();
         self.camera_fit = true;
         self.reloaded = true;
+        self.dismiss_run();
         self.load_ticket += 1;
         self.fetch_wanted = false;
         self.start_size = None;

@@ -18,14 +18,14 @@ pub(super) use strip::key_strip;
 
 use bands::notices;
 use compare::compare;
-use rows::{aside, badge, header, title};
+use rows::{badge, header, title};
 use sections::{apogee_section, ascent_section, recovery_section};
 
 use iced::widget::{column, container, scrollable};
 use iced::{Element, Fill, Widget};
 
 use crate::simulate::flight::Flight;
-use crate::simulate::{Message, State};
+use crate::simulate::{Message, ResultStatus, State};
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::SPACE_3;
@@ -43,7 +43,8 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
 /// The selected flight's results: its name (hover for the solver's numbers), whether the result is out of date, and the accordion.
 /// Before a run, or when the flight cannot fly, only the head: the centre says which.
 fn single<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Vec<Element<'a, Message>> {
-    let stale = flight.is_stale(state.stamp(ctx, &flight.spec));
+    let status = state.result_status(ctx, flight);
+    let stale = status != ResultStatus::Ready;
     let name = match &flight.run {
         Some(run) => {
             let solver = format!(
@@ -56,22 +57,21 @@ fn single<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Vec<Element
         }
         None => title(flight.name.as_str()),
     };
-    let aside: Option<Element<'a, Message>> = if flight.running {
-        Some(aside("running…".to_string()))
-    } else if stale {
-        Some(badge(Severity::Warn, "Changed · run again"))
-    } else {
-        None
+    let aside = match status {
+        ResultStatus::Ready => None,
+        ResultStatus::Failed => Some(badge(Severity::Err, status.label(flight.run.is_some()))),
+        ResultStatus::Previous => Some(badge(Severity::Warn, status.label(true))),
+        _ => Some(badge(Severity::Info, status.label(flight.run.is_some()))),
     };
     let mut parts = vec![header(name, aside), rule()];
+    if let Some(error) = &flight.error {
+        parts.push(container(badge(Severity::Err, error.clone())).padding([0.0, SPACE_3]).boxed());
+    }
     let Some(run) = &flight.run else { return parts };
     let mut sections = vec![apogee_section(run, ctx, stale), ascent_section(run, ctx, stale), recovery_section(run, ctx, stale)];
     sections.extend(branch_sections(run, ctx, stale));
     parts.push(state.results.view("results", Some("apogee"), sections, Message::Section));
     parts.extend(notices(run));
-    if let Some(error) = &flight.error {
-        parts.push(container(badge(Severity::Err, error.clone())).padding([0.0, SPACE_3]).boxed());
-    }
     parts
 }
 
@@ -108,6 +108,8 @@ pub fn run_with(n: usize) -> super::flight::Run {
     super::flight::Run {
         spec: Spec::default(),
         revision: 0,
+        vehicle_revision: 0,
+        terrain: None,
         flat_ground: false,
         result: std::sync::Arc::new(result),
         took: std::time::Duration::ZERO,

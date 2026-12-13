@@ -508,7 +508,7 @@ fn a_surface_assembly_opens_with_a_locked_stand_in_host_and_an_invalid_edit_is_r
     assert!(app.ctx.doc.rocket().radials().is_empty() && app.ctx.doc.is_dirty());
     let _ = app.update(Message::Save);
     let error = AssemblyDef::from_rocket(id.clone(), 3, "Assembly 1", app.ctx.doc.rocket()).unwrap_err().to_string();
-    assert_eq!(notice(&app), format!("Not saved: {error}"));
+    assert_eq!(app.ctx.file_error, Some(format!("Not saved: {error}")));
     assert_eq!(std::fs::read(&file).unwrap(), bytes, "the file is unchanged");
     assert!(app.ctx.doc.is_dirty() && app.ctx.assembly_doc.as_ref().unwrap().version == 2);
     let _ = std::fs::remove_dir_all(&dir);

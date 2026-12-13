@@ -58,7 +58,7 @@ pub fn allowed_on_member(message: &Message) -> bool {
             | Message::AddCharge(..)
             | Message::SplitTube(..)
             | Message::ScaleRocket
-            | Message::OpenChooser
+            | Message::OpenChooser(_)
     )
 }
 

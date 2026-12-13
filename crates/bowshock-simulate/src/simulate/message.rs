@@ -6,7 +6,7 @@ use std::time::Duration;
 use bowshock_sim::FlightResult;
 use iced::keyboard;
 
-use bowshock_app_core::flight::{FlightId, Spec};
+use bowshock_app_core::flight::{FlightId, MotorChoice, Spec};
 use bowshock_model::PlotX;
 use bowshock_ui::widgets::accordion;
 use bowshock_ui::widgets::ground_track::GroundMessage;
@@ -83,6 +83,7 @@ pub struct Done {
     pub ticket: u64,
     pub spec: Spec,
     pub revision: u64,
+    pub vehicle_revision: u64,
     /// Flown over flat ground although the site has a location and terrain is on: its terrain had not arrived yet.
     pub flat_ground: bool,
     pub delay: f64,
@@ -122,11 +123,17 @@ pub enum Message {
     SelectAll,
     /// Tick or untick this flight for comparison.
     Tick(FlightId),
-    /// `compare +`: add a flight with the selected one's conditions.
+    /// Return from an inspected run to the saved overlay ticks.
+    RestoreComparison,
+    /// Add a scenario using the selected launch conditions and the current configuration.
     AddFlight,
+    /// Copy the selected scenario, including its configuration binding.
+    DuplicateFlight,
+    /// Change the configuration binding of the selected scenarios.
+    BindConfiguration(MotorChoice),
     /// Remove the selected flight.
     RemoveFlight,
-    /// One flight per motor configuration of the document, ticked and run.
+    /// Run one flight per configuration without changing the comparison.
     PerConfiguration,
     /// Edit the selected flight's conditions.
     Edit(Edit),
@@ -136,8 +143,10 @@ pub enum Message {
     Ground(GroundMessage),
     /// The Map view's imagery backdrop was changed.
     Backdrop(map::Backdrop),
-    /// A result number was clicked: move the crosshair to that moment.
+    /// A result number was clicked: move the crosshair to that flight time (s).
     Seek(f64),
+    /// A separated body's phase was clicked: use its own plot coordinates at that time (s).
+    SeekBranch(f64, usize),
     /// Double-click on a flight's name: edit it in place.
     StartRename(FlightId),
     /// The rename field's text.
@@ -198,12 +207,14 @@ pub enum Message {
     ForecastTime(String),
     /// Whether the forecast also sets the temperature.
     ForecastTemperature(bool),
-    /// Fetch the forecast for the selected flight's location and the typed time.
+    /// Fetch the forecast for the selected flights' shared site and the typed hour.
     ForecastFetch,
-    /// The forecast arrived (or why it did not).
-    ForecastDone(Result<forecast::Forecast, String>),
+    /// The forecast for this request arrived (or why it did not).
+    ForecastDone(u64, Result<forecast::Forecast, String>),
     /// Show this in the centre.
     View(CentreView),
+    /// Show or collapse the flights sidebar.
+    FlightsOpen(bool),
     /// Open (`true`) or close the Conditions drawer.
     ConditionsOpen(bool),
     /// Show (`true`) or collapse the summary panel on the right.

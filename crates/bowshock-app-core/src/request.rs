@@ -25,8 +25,10 @@ pub enum Request {
     RunSelected,
     /// Add and fly one flight per configuration.
     RunPerConfiguration,
-    /// Forget the last run's report.
+    /// Hide the last run's toast.
     DismissRun,
+    /// Open Simulate on a flight from the run toast.
+    OpenRun,
     /// Open the context menu of a part at the cursor.
     OpenPartMenu(PartId),
 
@@ -49,8 +51,8 @@ pub enum Request {
     ViewportFocus(PartId),
 
     // Chrome.
-    /// Open the configuration editor on a configuration.
-    ChromeEditConfig(ConfigId),
+    /// Open the configuration editor on a particular motor mount.
+    ChromeEditConfig(ConfigId, PartId),
     /// Open or close the configuration menu.
     ChromeToggleConfigMenu,
     /// Select an issue (its part and field).

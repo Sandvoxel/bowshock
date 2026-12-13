@@ -40,6 +40,8 @@ pub mod solve;
 pub mod solve_demo;
 #[cfg(feature = "cfd")]
 pub mod solve_view;
+#[cfg(test)]
+mod tests;
 mod view;
 
 #[cfg(feature = "cfd")]
@@ -77,7 +79,7 @@ pub enum Message {
     Quick,
     /// A Mach field was typed in.
     MachText(MachField, String),
-    /// Enter in a Mach field: parse and apply.
+    /// Apply the visible Mach fields (also submitted by Enter).
     MachCommit,
     /// Angle of attack of the Mach sweeps (rad).
     Alpha(f64),
@@ -105,6 +107,8 @@ pub enum Message {
     CpCg(bool),
     /// Solo one configuration in the plots (clicking the already-soloed one restores all).
     SoloConfig(ConfigId),
+    /// Show or hide a side panel in the compact layout.
+    TogglePane(Pane),
     /// Open or close the `Export` menu.
     ExportMenu,
     /// A press landed outside the open menu (`Export`, `Compare`): close it.
@@ -170,10 +174,13 @@ pub enum Message {
     Flow(flow_view::Msg),
 }
 
-/// What a computation was for; a result is used only while it is still the one wanted.
+/// The inputs of an analysis request.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Key {
+    document: u64,
     revision: u64,
+    motors: u64,
+    active: ConfigId,
     phase: Phase,
     analysis: Analysis,
     method: Method,
@@ -187,15 +194,31 @@ pub struct Key {
     stage_tables: Vec<(u64, u64)>,
 }
 
+struct Completed {
+    key: Key,
+    out: Arc<aero::Output>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pane {
+    Setup,
+    Readout,
+}
+
+#[derive(Clone, Copy)]
+enum MachEdit {
+    Range,
+    Fixed,
+}
+
 /// Cache key for the built plots and table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct BuiltKey {
     generation: u64,
     units: UnitSystem,
-    compare_rev: u64,
+    compare_rev: Option<u64>,
     show_cpcg: bool,
     flutter_min: Option<u64>,
-    active: ConfigId,
     solo: Option<ConfigId>,
 }
 
@@ -206,17 +229,16 @@ pub struct State {
     pub cond: Conditions,
     /// Text of the Mach fields while they are being edited.
     pub(crate) mach_text: [String; 3],
+    mach_attempted: [bool; 2],
     pub serial: u64,
     wanted: Option<Key>,
-    pub(crate) pending: bool,
+    pending: Option<aero::Left>,
     pub(crate) error: Option<String>,
-    /// Configurations left out because only four colours exist.
     pub(crate) omitted: usize,
     /// The note for configurations that could not be built (`1 configuration skipped: …`).
     pub(crate) skipped_note: Option<String>,
-    pub(crate) done: Option<Arc<aero::Output>>,
+    done: Option<Completed>,
     pub(crate) computed_at: Option<Instant>,
-    generation: u64,
     built_for: Option<BuiltKey>,
     pub(crate) built: Option<plots::Built>,
     pub(crate) table: Option<aero::Table>,
@@ -227,6 +249,7 @@ pub struct State {
     pub(crate) solo_config: Option<ConfigId>,
     /// Which section of the right panel is open, per analysis.
     pub(crate) accordion: Accordion,
+    compact_pane: Option<Pane>,
     /// Which info popover is open.
     pub(crate) infos: Infos,
     /// Whether the `Export` menu is open.
@@ -241,8 +264,9 @@ pub struct State {
     /// Whether the `Compare ▾` menu is open.
     pub(crate) compare_open: bool,
     /// The other method's result while [`Comparison::Method`] is on.
-    compare_out: Option<Arc<aero::Output>>,
+    compare_out: Option<Completed>,
     wanted_cmp: Option<Key>,
+    generation: u64,
     /// Bumped whenever the comparison's data changes, so the plots are rebuilt.
     compare_rev: u64,
     /// The comparison's curves for the result on screen.
@@ -266,10 +290,6 @@ impl Default for State {
     }
 }
 
-fn mach_text(m: f64) -> String {
-    format!("{m:.2}")
-}
-
 impl State {
     /// An Analyze state showing Aerodynamics with the default conditions, reading nothing from the host.
     pub fn new() -> Self {
@@ -282,11 +302,12 @@ impl State {
         State {
             analysis: Analysis::Aerodynamics,
             method: Method::Extended,
-            mach_text: [mach_text(cond.mach.0), mach_text(cond.mach.1), mach_text(cond.mach_fixed)],
+            mach_text: [cond.mach.0.to_string(), cond.mach.1.to_string(), cond.mach_fixed.to_string()],
+            mach_attempted: [false; 2],
             cond,
             serial: 0,
             wanted: None,
-            pending: false,
+            pending: None,
             error: None,
             omitted: 0,
             skipped_note: None,
@@ -296,6 +317,7 @@ impl State {
             built_for: None,
             built: None,
             table: None,
+            compact_pane: Some(Pane::Setup),
             show_table: false,
             show_cpcg: false,
             solo_config: None,
@@ -321,9 +343,30 @@ impl State {
         }
     }
 
-    /// The result to show: the latest one for the analysis on screen.
-    pub(crate) fn output(&self) -> Option<&Arc<aero::Output>> {
-        self.done.as_ref().filter(|o| o.analysis == self.analysis)
+    /// The completed result to show, even while a newer request is running for the same analysis.
+    pub(crate) fn output(&self) -> Option<&aero::Output> {
+        self.done.as_ref().filter(|d| d.key.analysis == self.analysis).map(|d| d.out.as_ref())
+    }
+
+    fn output_is_current(&self) -> bool {
+        self.done.as_ref().is_some_and(|d| d.key.analysis == self.analysis && Some(&d.key) == self.wanted.as_ref())
+    }
+
+    fn shown_run(&self) -> Option<&aero::Run> {
+        let active = self.done.as_ref()?.key.active;
+        readout::active_run(self.output()?, self.solo_config.unwrap_or(active))
+    }
+
+    fn csv_blocker(&self) -> Option<&'static str> {
+        if self.mach_dirty() {
+            Some("Apply the Mach edits first")
+        } else if !self.output_is_current() {
+            Some("Wait for the updated analysis")
+        } else if self.table.as_ref().is_none_or(|table| table.rows.is_empty()) {
+            Some("No data to export")
+        } else {
+            None
+        }
     }
 
     /// Handles one of the screen's messages.
@@ -363,7 +406,7 @@ impl State {
             #[cfg(feature = "cfd")]
             Message::Quick => self.request_solve(CfdGrid::Draft),
             Message::MachText(field, text) => self.mach_text[field as usize] = text,
-            Message::MachCommit => self.commit_mach(ctx),
+            Message::MachCommit => self.commit_mach(),
             Message::Alpha(a) => self.cond.alpha = a.clamp(-30f64.to_radians(), 30f64.to_radians()),
             Message::AlphaMax(a) => self.cond.alpha_max = a.clamp(1f64.to_radians(), 45f64.to_radians()),
             Message::Altitude(h) => self.cond.altitude = h.clamp(0.0, 30_000.0),
@@ -379,6 +422,12 @@ impl State {
             Message::CpCg(on) => self.show_cpcg = on,
             Message::SoloConfig(id) => {
                 self.solo_config = if self.solo_config == Some(id) { None } else { Some(id) };
+                self.plot.set_hover(None);
+            }
+            Message::TogglePane(pane) => {
+                self.compact_pane = if self.compact_pane == Some(pane) { None } else { Some(pane) };
+                self.export_open = false;
+                self.compare_open = false;
             }
             Message::ExportMenu => {
                 self.export_open = !self.export_open;
@@ -416,7 +465,7 @@ impl State {
             Message::ExportedCdx1(result) => match result {
                 Ok(Some((path, warnings))) => ctx.notify(cdx1_notice(&path, &warnings)),
                 Ok(None) => {}
-                Err(e) => ctx.notify(format!("Export failed: {e}")),
+                Err(e) => ctx.file_error = Some(format!("Export failed: {e}")),
             },
             #[cfg(feature = "cfd")]
             Message::ExportOpenRocket => {
@@ -427,24 +476,27 @@ impl State {
             Message::ExportedOpenRocket(result) => match result {
                 Ok(Some(paths)) => ctx.notify(format!("Wrote {}", paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(" and "))),
                 Ok(None) => {}
-                Err(e) => ctx.notify(format!("Export failed: {e}")),
+                Err(e) => ctx.file_error = Some(format!("Export failed: {e}")),
             },
             Message::Exported(result) => match result {
                 Ok(Some(path)) => ctx.notify(format!("Wrote {}", path.display())),
                 Ok(None) => {}
-                Err(e) => ctx.notify(format!("Export failed: {e}")),
+                Err(e) => ctx.file_error = Some(format!("Export failed: {e}")),
             },
             Message::Done(key, out) => {
                 if self.wanted.as_ref() == Some(&key) {
-                    self.pending = false;
-                    match out {
-                        Some(out) => {
-                            self.done = Some(out);
-                            self.generation += 1;
-                            self.computed_at = Some(Instant::now());
-                            self.error = None;
+                    if let Some(left) = self.pending.take() {
+                        match out {
+                            Some(out) => {
+                                self.done = Some(Completed { key, out });
+                                self.generation += 1;
+                                self.omitted = left.over_limit;
+                                self.skipped_note = left.skipped_note();
+                                self.computed_at = Some(Instant::now());
+                                self.error = None;
+                            }
+                            None => self.error = Some("the analysis stopped unexpectedly".to_string()),
                         }
-                        None => self.error = Some("the analysis stopped unexpectedly".to_string()),
                     }
                 }
             }
@@ -486,7 +538,7 @@ impl State {
             },
             Message::CompareDone(key, out) => {
                 if self.wanted_cmp.as_ref() == Some(&key) {
-                    self.compare_out = out;
+                    self.compare_out = out.map(|out| Completed { key, out });
                     self.compare_rev += 1;
                 }
             }
@@ -508,22 +560,65 @@ impl State {
         Task::none()
     }
 
-    fn commit_mach(&mut self, ctx: &mut Ctx) {
-        let parse = |t: &str| t.trim().parse::<f64>().ok().filter(|m| m.is_finite());
-        let (lo, hi, fixed) = (parse(&self.mach_text[0]), parse(&self.mach_text[1]), parse(&self.mach_text[2]));
-        let ok = |m: f64| (0.01..=8.0).contains(&m);
-        if let (Some(lo), Some(hi)) = (lo, hi) {
-            let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
-            if ok(lo) && ok(hi) && hi - lo >= 0.05 {
-                self.cond.mach = (lo, hi);
-            } else {
-                ctx.notify("Mach range: 0.01 to 8, at least 0.05 wide");
+    fn mach_group(&self) -> Option<MachEdit> {
+        match self.analysis {
+            Analysis::Aerodynamics | Analysis::Drag | Analysis::Altitude => Some(MachEdit::Range),
+            Analysis::Stability => Some(MachEdit::Fixed),
+            _ => None,
+        }
+    }
+
+    fn parse_mach(text: &str) -> Option<f64> {
+        text.trim().parse::<f64>().ok().filter(|m| (0.01..=8.0).contains(m))
+    }
+
+    fn mach_dirty(&self) -> bool {
+        let matches = |field: MachField, mach| Self::parse_mach(&self.mach_text[field as usize]) == Some(mach);
+        match self.mach_group() {
+            Some(MachEdit::Range) => !matches(MachField::Low, self.cond.mach.0) || !matches(MachField::High, self.cond.mach.1),
+            Some(MachEdit::Fixed) => !matches(MachField::Fixed, self.cond.mach_fixed),
+            None => false,
+        }
+    }
+
+    fn mach_range(&self) -> Result<(f64, f64), &'static str> {
+        let parse = |field: MachField| Self::parse_mach(&self.mach_text[field as usize]);
+        let (Some(lo), Some(hi)) = (parse(MachField::Low), parse(MachField::High)) else {
+            return Err("Enter two Mach numbers from 0.01 to 8.");
+        };
+        if hi - lo + 1e-12 < 0.05 {
+            return Err("Maximum Mach must be at least 0.05 above minimum Mach.");
+        }
+        Ok((lo, hi))
+    }
+
+    fn mach_fixed(&self) -> Result<f64, &'static str> {
+        Self::parse_mach(&self.mach_text[MachField::Fixed as usize]).ok_or("Enter a Mach number from 0.01 to 8.")
+    }
+
+    fn mach_error(&self) -> Option<&'static str> {
+        let group = self.mach_group()?;
+        if !self.mach_attempted[group as usize] {
+            return None;
+        }
+        match group {
+            MachEdit::Range => self.mach_range().err(),
+            MachEdit::Fixed => self.mach_fixed().err(),
+        }
+    }
+
+    fn commit_mach(&mut self) {
+        let Some(group) = self.mach_group() else { return };
+        self.mach_attempted[group as usize] = true;
+        if matches!(group, MachEdit::Range) {
+            if let Ok(range) = self.mach_range() {
+                self.cond.mach = range;
+                self.mach_attempted[group as usize] = false;
             }
+        } else if let Ok(mach) = self.mach_fixed() {
+            self.cond.mach_fixed = mach;
+            self.mach_attempted[group as usize] = false;
         }
-        if let Some(m) = fixed.filter(|m| ok(*m)) {
-            self.cond.mach_fixed = m;
-        }
-        self.mach_text = [mach_text(self.cond.mach.0), mach_text(self.cond.mach.1), mach_text(self.cond.mach_fixed)];
     }
 
     /// The shortcut `key` maps to on this screen, if any. Only called for keys no widget handled.
@@ -578,15 +673,13 @@ pub fn other_method(m: Method) -> Method {
     }
 }
 
-/// Whether the analysis has a method to choose, and so a Compare with another one: the curves have Barrowman, Extended and the CFD
-/// table; the Monte Carlo has the CFD table only (it flies on Extended otherwise); fin flutter has none.
+fn supports_comparison(analysis: Analysis) -> bool {
+    matches!(analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability)
+}
+
+/// The Monte Carlo offers Extended and the CFD table; the Altitude analysis is always Extended.
 fn has_method(analysis: Analysis, cfd: bool) -> bool {
-    match analysis {
-        Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability => true,
-        Analysis::Dispersion => cfd,
-        // The Altitude tables are Extended's: Barrowman has no Reynolds number, and a CFD table is solved at one altitude.
-        Analysis::Flutter | Analysis::Altitude | Analysis::Optimize => false,
-    }
+    supports_comparison(analysis) || (analysis == Analysis::Dispersion && cfd)
 }
 
 /// The name the right panel's accordion remembers its open section under, one per analysis.

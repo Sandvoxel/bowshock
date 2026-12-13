@@ -11,10 +11,10 @@ use bowshock_ui::widgets::plot::SeriesColor;
 
 use super::{config_color, named, tone_of, Readout, Row, Section, Tag};
 
-pub(super) fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSystem, flutter_min: Option<f64>) -> Readout {
+pub(super) fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSystem, flutter_min: Option<f64>, solo: bool) -> Readout {
     let Some(f) = analysis else {
-        let rows = vec![Row::new("No fins or no motor", "—", "")];
-        return Readout::at_cursor(String::new(), vec![Section::new("margin", "Flutter margin", "", rows)]);
+        let rows = vec![Row::new("Flutter trace", "No usable flight samples. Check that this configuration can fly and has fins.", "")];
+        return Readout::at_cursor(String::new(), vec![Section::new("margin", named("Flutter margin", out, run), "No data", rows)]);
     };
     let vel = |v: f64| ui::readout(v, Quantity::Velocity, units);
     let worst = f.trace.worst();
@@ -39,7 +39,7 @@ pub(super) fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis
         lowest = lowest.tag(Tag::Chip(v, format!("min {min:.2}")));
     }
     let mut rows = vec![lowest];
-    if !single {
+    if !single && !solo {
         for (i, r) in out.runs.iter().enumerate() {
             if let Data::Flutter(Some(g)) = &r.data {
                 rows.push(Row::new(r.name.clone(), format!("{:.2}", g.trace.worst().margin()), "×").swatch(config_color(i)));

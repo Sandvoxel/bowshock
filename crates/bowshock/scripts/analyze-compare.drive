@@ -42,3 +42,17 @@ screenshot aero-method-light.png
 click #compare-menu
 click "Clear comparison"
 screenshot cleared-light.png
+
+click #compare-menu
+click "With Barrowman"
+click "Barrowman"
+move (700, 300)
+move (702, 302)
+screenshot swapped-methods.png
+click #mach-low
+type "invalid"
+click "Apply Mach"
+screenshot invalid-mach.png
+click "Table"
+click #export-menu
+screenshot invalid-mach-csv.png

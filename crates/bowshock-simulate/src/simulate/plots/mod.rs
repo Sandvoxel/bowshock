@@ -12,6 +12,7 @@ use bowshock_sim::{Event, EventKind, FlightResult, Sample};
 
 use crate::simulate::channels::{self, Channel};
 use crate::simulate::flight::Run;
+use crate::simulate::maps::MapSite;
 use bowshock_app_core::flight::Spec;
 use bowshock_model::{PlotLayout, PlotX};
 use bowshock_ui::units::UnitSystem;
@@ -106,6 +107,17 @@ pub fn x_source(layout: &PlotLayout) -> Option<&'static Channel> {
     }
 }
 
+pub(super) fn plot_x_at(samples: &[Sample], layout: &PlotLayout, units: UnitSystem, time: f64) -> Option<f64> {
+    let Some(source) = x_source(layout) else { return Some(time) };
+    let unit = source.unit(units);
+    (!samples.is_empty()).then(|| curves::x_at(samples, Some((source, &unit)), time))
+}
+
+pub(super) fn flight_time_at(samples: &[Sample], layout: &PlotLayout, units: UnitSystem, x: f64) -> Option<f64> {
+    let Some(source) = x_source(layout) else { return Some(x) };
+    curves::time_at(samples, source, &source.unit(units), x)
+}
+
 /// The shared x axis of `layout` in `units` (time in s, Mach bare, lengths in the altitude family's unit, any other source by its
 /// name in its own unit).
 fn x_axis(layout: &PlotLayout, units: UnitSystem) -> Axis {
@@ -141,5 +153,6 @@ pub fn ground(entries: &[Entry], reference: usize, units: UnitSystem) -> GroundT
             tracks.push(Track::dropped(e.color, points(&b.trajectory.samples), b.name.clone(), i));
         }
     }
-    GroundTrack { tracks, wind: Some(wind(&reference.run.spec)), field_radius: Some(reference.run.spec.field_radius), units }
+    let shared_site = MapSite::of(entries.iter().map(|e| e.run)) != Some(MapSite::Mixed);
+    GroundTrack { tracks, wind: shared_site.then(|| wind(&reference.run.spec)), field_radius: shared_site.then_some(reference.run.spec.field_radius), units }
 }

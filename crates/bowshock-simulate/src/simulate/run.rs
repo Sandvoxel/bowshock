@@ -8,7 +8,7 @@ use bowshock_sim::FlightResult;
 use iced::Task;
 
 use bowshock_app_core::flight::FlightId;
-use bowshock_app_core::{Action, Ctx, RunLine, RunSummary};
+use bowshock_app_core::{Action, Ctx, RunLine, RunReport, RunSummary};
 
 use super::flight::{Run, Times};
 use super::{BandDone, Done, Message, State};
@@ -33,15 +33,15 @@ async fn compute(input: Arc<bowshock_sim::SimInput>) -> Result<(Arc<FlightResult
 impl State {
     /// Starts the simulation of flight `id` on a worker thread.
     pub fn launch(&mut self, id: FlightId, ctx: &Ctx) -> Task<Action<Message>> {
-        let Some(spec) = self.flight(id).map(|f| f.spec.clone()) else { return Task::none() };
+        let Some(spec) = self.flight(id).filter(|f| !f.running).map(|f| f.spec.clone()) else { return Task::none() };
         let revision = self.stamp(ctx, &spec);
+        let vehicle_revision = self.revision(ctx);
         let (terrain, flat_ground) = self.terrain_for(ctx, &spec);
         let Some(flight) = self.flights.iter_mut().find(|f| f.id == id) else { return Task::none() };
         let (mut input, delay) = match bowshock_app_core::flight::prepare(ctx, &spec) {
             Ok(prepared) => prepared,
             Err(message) => {
                 flight.error = Some(message);
-                flight.running = false;
                 return Task::none();
             }
         };
@@ -60,6 +60,7 @@ impl State {
                 ticket,
                 spec: spec.clone(),
                 revision,
+                vehicle_revision,
                 flat_ground,
                 delay,
                 dt,
@@ -70,25 +71,60 @@ impl State {
     }
 
     pub(super) fn launch_all(&mut self, ids: Vec<FlightId>, ctx: &mut Ctx) -> Task<Action<Message>> {
+        if let Some(reason) = ctx.run_blocked() {
+            ctx.notify(reason);
+            return Task::none();
+        }
         let task = Task::batch(ids.iter().map(|&id| self.launch(id, ctx)));
         // The run's report (the toast away from this screen): flying flights are pending, ones that could not start carry why.
         let lines = ids
             .iter()
             .filter_map(|&id| self.flight(id))
-            .map(|f| RunLine { id: f.id, name: f.name.clone(), outcome: (!f.running).then(|| Err(f.error.clone().unwrap_or_default())) })
+            .map(|f| RunLine { id: f.id, name: f.name.clone(), ticket: f.running.then_some(f.ticket), outcome: f.error.clone().map(Err) })
             .collect();
         ctx.start_run(lines);
         task
     }
 
+    /// Selects a flight from the toast, preferring an available result over a flight still running or a failure.
+    pub fn reveal_run(&mut self, report: &RunReport) {
+        let comparing = self.ticked() >= 2;
+        let target = report.lines.iter().filter_map(|line| {
+            let flight = self.flight(line.id)?;
+            if line.ticket.is_some_and(|ticket| flight.ticket != ticket) {
+                return None;
+            }
+            let status = match &line.outcome {
+                Some(Ok(_)) => 0,
+                None => 1,
+                Some(Err(_)) => 2,
+            };
+            Some((flight, status))
+        });
+        let Some((flight, _)) = target.min_by_key(|(flight, status)| (*status, comparing && flight.slot.is_none())) else { return };
+        let id = flight.id;
+        self.solo_run = comparing && flight.slot.is_none();
+        self.select_only(id);
+        self.summary_open = true;
+        self.rebuild();
+    }
+
+    pub(super) fn accept_done(&mut self, done: Done, ctx: &mut Ctx) -> Task<Action<Message>> {
+        let (ticket, input) = (done.ticket, done.outcome.is_ok().then(|| done.input.clone()));
+        if let Some((id, outcome)) = self.finished(done) {
+            ctx.finish_run_line(ticket, outcome);
+            if let Some(input) = input {
+                return self.start_band(id, ticket, input);
+            }
+        } else {
+            ctx.finish_run_line(ticket, Err("The flight was removed".to_string()));
+        }
+        Task::none()
+    }
+
     /// Stores a finished run. Returns the flight and how it ended for the run report, or `None` when the result is stale.
     pub fn finished(&mut self, done: Done) -> Option<(FlightId, Result<RunSummary, String>)> {
-        let Some(flight) = self.flights.iter_mut().find(|f| f.id == done.flight) else {
-            return Some((done.flight, Err("The flight was removed".to_string())));
-        };
-        if flight.ticket != done.ticket {
-            return None;
-        }
+        let flight = self.flights.iter_mut().find(|f| f.id == done.flight && f.ticket == done.ticket && f.running)?;
         flight.running = false;
         let outcome = match done.outcome {
             Ok((result, took)) => {
@@ -99,6 +135,8 @@ impl State {
                 flight.run = Some(Run {
                     spec: done.spec,
                     revision: done.revision,
+                    vehicle_revision: done.vehicle_revision,
+                    terrain: done.input.terrain.clone(),
                     flat_ground: done.flat_ground,
                     result,
                     took,
