@@ -117,8 +117,10 @@ pub enum Message {
     UpdateChecked(bowshock_app_core::update::UpdateStatus),
     /// About: check for updates at start-up (`true`) or not.
     CheckUpdatesAtStart(bool),
-    /// About: open a web page (the release, the bug report, the credits) in the browser.
+    /// About: open a web page (the release, the credits) in the browser.
     OpenUrl(String),
+    /// About: close the window and open the bug report form (Help > Found an issue…).
+    ReportBug,
 }
 
 /// The window's state.
@@ -305,6 +307,10 @@ impl State {
             Message::CheckUpdatesAtStart(on) => ctx.set_check_updates(on),
             Message::OpenUrl(url) => {
                 return bowshock_app_core::worker::perform(move || bowshock_app_core::open::open(&url), |_| Action::Own(Message::Nothing));
+            }
+            Message::ReportBug => {
+                self.open = false;
+                return Task::done(Action::Request(Request::ReportBug));
             }
         }
         Task::none()

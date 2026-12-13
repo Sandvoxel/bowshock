@@ -45,10 +45,10 @@ fn status_row<'a>(label: &'a str, note: String, control: Element<'a, Message>) -
 
 /// Reporting a bug.
 pub fn report() -> Element<'static, Message> {
-    let open = push("Report a bug", Weight::Secondary).on_press(Message::OpenUrl(update::bug_report_url()));
+    let open = push("Report a bug", Weight::Secondary).on_press(Message::ReportBug);
     let rows = vec![setting(
         "Found a problem?",
-        Some("Opens a new issue on GitHub with the version and your system filled in. Attach the .bowshock file if you can."),
+        Some("Opens the bug report form: say what happened, and choose whether to include the log and the open rocket."),
         open.into(),
     )];
     group("FEEDBACK", card(rows), None)

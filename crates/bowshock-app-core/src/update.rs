@@ -106,29 +106,6 @@ pub fn newer(current: &str, candidate: &str) -> bool {
     }
 }
 
-/// A new GitHub issue with the version and the system filled in, for "Report a bug".
-pub fn bug_report_url() -> String {
-    let body = format!(
-        "**What happened**\n\n\n**What you expected**\n\n\n**How to reproduce** (attach the .bowshock file if you can)\n\n\n---\nBowshock {VERSION} ({STAGE}), {} {}",
-        std::env::consts::OS,
-        std::env::consts::ARCH
-    );
-    format!("{ISSUES_URL}?body={}", percent_encode(&body))
-}
-
-/// `text` with everything but unreserved URL characters percent-encoded (RFC 3986).
-fn percent_encode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() * 3);
-    for b in text.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,13 +130,5 @@ mod tests {
         assert!(matches!(status(Ok(Some(r))), UpdateStatus::Available { ref version, .. } if version == "9.0.0"));
         assert_eq!(status(Ok(None)), UpdateStatus::UpToDate, "no release published yet is nothing to update to");
         assert!(parse("{}").is_err());
-    }
-
-    #[test]
-    fn the_bug_report_link_carries_the_version_encoded() {
-        let url = bug_report_url();
-        assert!(url.starts_with(ISSUES_URL));
-        assert!(url.contains(&percent_encode(VERSION)));
-        assert!(!url[ISSUES_URL.len()..].contains(' ') && !url.contains('\n'));
     }
 }
