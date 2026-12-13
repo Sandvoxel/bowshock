@@ -81,10 +81,11 @@ click "Appearance"
 click "Dark"
 click "Done"
 
-# ---- 6. File > Import assemblies…: the assemblies of another file with how each stands against this computer's copy.
+# ---- 6. File > Import > Assemblies…: the assemblies of another file with how each stands against this computer's copy.
 click "File"
 screenshot 9-file-menu.png
-click "Import assemblies…"
+click "Import"
+click "Assemblies (.bowasm)…"
 screenshot 10-import-window.png
 click "Cancel"
 

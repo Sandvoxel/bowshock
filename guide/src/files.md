@@ -25,7 +25,7 @@ don't carry your deleted work.
 
 ## Importing from OpenRocket
 
-**File > Import OpenRocket (.ork)…**, or opening an `.ork` file, loads an OpenRocket design as a new unsaved rocket. Anything Bowshock
+**File > Import > OpenRocket (.ork)…**, or opening an `.ork` file, loads an OpenRocket design as a new unsaved rocket. Anything Bowshock
 cannot represent exactly is listed in a warning, so nothing is dropped silently. Motors stored in the file come with it; others
 are looked up in the catalogue and on ThrustCurve.org.
 
@@ -35,9 +35,9 @@ From a terminal: `bowshock import design.ork rocket.bowshock`.
 
 | Menu item | Writes |
 | --- | --- |
-| **File > Export OpenRocket (.ork)…** | the rocket as an OpenRocket design (what OpenRocket cannot hold is listed) |
-| **File > Export 3D model…** | an OBJ or STL model in millimetres, optionally with the internal parts |
-| **File > Export image…** | a PNG render of the 3D view, up to 4K, optionally on a transparent background |
+| **File > Export > OpenRocket (.ork)…** | the rocket as an OpenRocket design (what OpenRocket cannot hold is listed) |
+| **File > Export > 3D model…** | an OBJ or STL model in millimetres, optionally with the internal parts |
+| **File > Export > Image…** | a PNG render of the 3D view, up to 4K, optionally on a transparent background |
 | **File > Print / export PDF…** (**Cmd/Ctrl+P**) | a design report and full-size templates |
 | Analyze: **Export** | the curves on screen as CSV, or the rocket as a RASAero II `.CDX1` file |
 

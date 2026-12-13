@@ -1,4 +1,4 @@
-# File > Print / export PDF…, Export 3D model…, Export image…: the three dialogs.
+# File > Print / export PDF…, Export > 3D model…, Export > Image…: the three dialogs.
 # Each dialog is opened from the File menu in the top bar.
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/export-dialogs.drive out/export
 viewport 1280x800
@@ -7,13 +7,15 @@ click "Print / export PDF…"
 screenshot print-dialog.png
 click "Cancel"
 click "File"
-click "Export 3D model…"
+click "Export"
+click "3D model (OBJ, STL)…"
 click "STL"
 click "Include internal parts"
 screenshot model-dialog.png
 click "Cancel"
 click "File"
-click "Export image…"
+click "Export"
+click "Image (PNG)…"
 click "Transparent background"
 click "Custom"
 screenshot image-dialog.png

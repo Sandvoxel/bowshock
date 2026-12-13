@@ -3,4 +3,5 @@ category = "added"
 area = "files"
 +++
 
-File > Examples expands to list every example rocket; File > Open example (Cmd/Ctrl+E) still opens the default, and BOWSHOCK_EXAMPLE=<id> picks another.
+A tidier File menu: Open recent, Examples, Import and Export fold out the items under them, one group at a time. Cmd/Ctrl+E still
+opens the default example, and BOWSHOCK_EXAMPLE=<id> picks another.

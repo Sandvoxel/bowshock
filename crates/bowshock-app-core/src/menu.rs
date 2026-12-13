@@ -27,6 +27,15 @@ impl TopMenu {
     }
 }
 
+/// A File-menu row that folds out the items under it (one at a time).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuGroup {
+    Recent,
+    Examples,
+    Import,
+    Export,
+}
+
 /// A page of the Preferences window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PrefsSection {

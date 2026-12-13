@@ -85,8 +85,6 @@ pub enum Request {
     Run,
     /// Open a document (shows the file dialog).
     Open,
-    /// Load the built-in example rocket.
-    Example,
     /// Load the example with this id ([`crate::examples`]).
     OpenExample(&'static str),
     /// Save to the document's path (Save As when it has none).

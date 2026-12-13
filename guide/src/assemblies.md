@@ -18,5 +18,5 @@ Your library is a folder of `.bowasm` files, one per assembly (see [Files](files
 has a newer version of an assembly your rocket uses, its tile is marked **update**; **Update** brings the rocket up to date in one
 undo step.
 
-**File > Import assemblies…** copies `.bowasm` files into your library, and opening or double-clicking a `.bowasm` adds it too. A
+**File > Import > Assemblies…** copies `.bowasm` files into your library, and opening or double-clicking a `.bowasm` adds it too. A
 manufacturer can publish an avionics bay or a fin can this way, ready to drop into a design.

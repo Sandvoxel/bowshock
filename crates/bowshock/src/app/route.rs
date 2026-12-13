@@ -240,8 +240,8 @@ impl App {
         if !passive && !matches!(message, Message::OpenPartMenu(_) | Message::PartMenu(_) | Message::Chrome(chrome::Message::Nothing)) {
             self.ctx.part_menu = None;
         }
-        // Expanding File > Examples keeps the menu open.
-        if !passive && !matches!(message, Message::Menu(_) | Message::Chrome(chrome::Message::Nothing | chrome::Message::ToggleExamples)) {
+        // Folding a File-menu group out keeps the menu open.
+        if !passive && !matches!(message, Message::Menu(_) | Message::Chrome(chrome::Message::Nothing | chrome::Message::ToggleGroup(_))) {
             self.ctx.menu = None;
         }
         // A part held with no button down (click to place) is out of the rocket: a command that reads or replaces the document
@@ -408,6 +408,7 @@ impl App {
             Message::Menu(menu) => {
                 self.chrome.dismiss();
                 ctx.menu = menu;
+                ctx.menu_group = None;
             }
             Message::ImportOrk => {
                 if files::guard(ctx, Pending::Import) {
@@ -637,7 +638,6 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::Redo => Message::Redo,
         Request::Run => Message::Run,
         Request::Open => Message::Open,
-        Request::Example => Message::Example,
         Request::OpenExample(id) => Message::OpenExample(id),
         Request::Save => Message::Save,
         Request::SaveAs => Message::SaveAs,
