@@ -215,6 +215,22 @@ fn today() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// The version argument of `command` without its `v`: `MAJOR.MINOR.PATCH` with an optional `-pre.release`, so a flag such as `--help`
+/// is refused before anything is written.
+fn version_arg(arg: Option<&String>, command: &str) -> Result<String, String> {
+    let usage = || format!("{command} needs a version, such as 0.1.0 or 0.2.0-beta.1");
+    let version = arg.ok_or_else(usage)?.trim_start_matches('v');
+    let (core, pre) = version.split_once('-').map_or((version, None), |(c, p)| (c, Some(p)));
+    let numbers: Vec<&str> = core.split('.').collect();
+    let core_ok = numbers.len() == 3 && numbers.iter().all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    let pre_ok = pre.is_none_or(|p| p.split('.').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric())));
+    if core_ok && pre_ok {
+        Ok(version.to_string())
+    } else {
+        Err(format!("`{version}` is not a version: {}", usage()))
+    }
+}
+
 /// The value of `--name` in `args`, removed from it.
 fn take(args: &mut Vec<String>, name: &str) -> Option<String> {
     let i = args.iter().position(|a| a == name)?;
@@ -319,7 +335,7 @@ fn changelog(mut args: Vec<String>) -> Result<(), String> {
         }
         "release" => {
             let date = take(&mut args, "--date").unwrap_or_else(today);
-            let version = args.first().ok_or("release needs a version, such as 0.1.0")?.trim_start_matches('v').to_string();
+            let version = version_arg(args.first(), "release")?;
             let (ok, errors) = load();
             if !errors.is_empty() {
                 return Err(errors.join("\n"));
@@ -341,7 +357,7 @@ fn changelog(mut args: Vec<String>) -> Result<(), String> {
             Ok(())
         }
         "notes" => {
-            let version = args.first().ok_or("notes needs a version, such as 0.1.0")?.trim_start_matches('v').to_string();
+            let version = version_arg(args.first(), "notes")?;
             let path = root().join("CHANGELOG.md");
             let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let notes = release_notes(&text, &version)
