@@ -5,6 +5,7 @@
 #![recursion_limit = "256"]
 
 pub mod aero;
+pub mod bundle;
 #[cfg(feature = "cfd")]
 pub mod cfd_interp;
 #[cfg(feature = "cfd")]

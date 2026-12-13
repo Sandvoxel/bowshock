@@ -378,6 +378,9 @@ impl State {
         }
         match message {
             Message::Select(a) => {
+                if self.analysis != a {
+                    log::info!(target: "bowshock::analyze", "analysis={} method={}", a.name(), self.method.name());
+                }
                 self.analysis = a;
                 self.show_table = false;
                 self.export_open = false;
@@ -389,6 +392,9 @@ impl State {
                 self.plot.set_hover(None);
             }
             Message::Method(m) => {
+                if self.method != m {
+                    log::info!(target: "bowshock::analyze", "analysis={} method={}", self.analysis.name(), m.name());
+                }
                 self.method = m;
                 #[cfg(feature = "cfd")]
                 if m != Method::CfdTable {
@@ -488,16 +494,7 @@ impl State {
                     if let Some(left) = self.pending.take() {
                         match out {
                             Some(out) => {
-                                log::info!(
-                                    "analysis {} ({}) finished: {} configuration(s) in {:.2} s",
-                                    out.analysis.name(),
-                                    out.method.name(),
-                                    out.runs.len(),
-                                    out.elapsed.as_secs_f64()
-                                );
-                                if out.analysis == Analysis::Dispersion {
-                                    log::info!("dispersion: {} runs per configuration, wind {:.1} m/s", out.conditions.runs, out.conditions.wind);
-                                }
+                                log_analysis_done(key.active, &out);
                                 self.done = Some(Completed { key, out });
                                 self.generation += 1;
                                 self.omitted = left.over_limit;
@@ -506,7 +503,7 @@ impl State {
                                 self.error = None;
                             }
                             None => {
-                                log::warn!("analysis {} returned no result", key.analysis.name());
+                                log::warn!(target: "bowshock::analyze", "analysis={} failed=no_result", key.analysis.name());
                                 self.error = Some("the analysis stopped unexpectedly".to_string());
                             }
                         }
@@ -552,7 +549,7 @@ impl State {
             Message::CompareDone(key, out) => {
                 if self.wanted_cmp.as_ref() == Some(&key) {
                     if out.is_none() {
-                        log::warn!("comparison for {} returned no result", key.analysis.name());
+                        log::warn!(target: "bowshock::analyze", "analysis={} compare_failed=no_result", key.analysis.name());
                     }
                     self.compare_out = out.map(|out| Completed { key, out });
                     self.compare_rev += 1;
@@ -728,5 +725,94 @@ fn compare_from_path(path: &str) -> Option<Comparison> {
             eprintln!("BOWSHOCK_COMPARE_FILE: {e}");
             None
         }
+    }
+}
+
+fn percentile(sorted: &[f64], p: f64) -> f64 {
+    if sorted.is_empty() {
+        return f64::NAN;
+    }
+    sorted[(((sorted.len() - 1) as f64 * p).round() as usize).min(sorted.len() - 1)]
+}
+
+fn log_analysis_done(active: ConfigId, out: &aero::Output) {
+    let (dt_ms, configs, method) = (out.elapsed.as_secs_f64() * 1000.0, out.runs.len(), out.method.name());
+    match out.analysis {
+        Analysis::Aerodynamics | Analysis::Stability => {
+            let (mut lo, mut hi, mut peak_cd) = (f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+            let mut push = |m: f64, cd: f64| {
+                lo = lo.min(m);
+                hi = hi.max(m);
+                peak_cd = peak_cd.max(cd);
+            };
+            for r in &out.runs {
+                match &r.data {
+                    aero::Data::Mach(pts) => pts.iter().for_each(|p| push(p.margin_cal, p.drag.total)),
+                    aero::Data::Alpha(pts) => pts.iter().for_each(|p| push(p.margin_cal, p.drag.total)),
+                    _ => {}
+                }
+            }
+            if out.analysis == Analysis::Aerodynamics {
+                log::info!(target: "bowshock::analyze", "analysis=Aerodynamics method={method} configs={configs} mach={:.2}..{:.2} margin={lo:.2}..{hi:.2}cal peak_cd={peak_cd:.3} dt_ms={dt_ms:.1}", out.conditions.mach.0, out.conditions.mach.1);
+            } else {
+                log::info!(target: "bowshock::analyze", "analysis=Stability method={method} configs={configs} mach={:.2} alpha=0..{:.0}deg margin={lo:.2}..{hi:.2}cal peak_cd={peak_cd:.3} dt_ms={dt_ms:.1}", out.conditions.mach_fixed, out.conditions.alpha_max.to_degrees());
+            }
+        }
+        Analysis::Flutter => {
+            let worst = out
+                .runs
+                .iter()
+                .filter_map(|r| match &r.data {
+                    aero::Data::Flutter(Some(fa)) => Some(fa),
+                    _ => None,
+                })
+                .min_by(|a, b| a.min_margin().total_cmp(&b.min_margin()));
+            if let Some(fa) = worst {
+                let (margin, pt, fin) = (fa.min_margin(), fa.trace.worst(), &fa.governing().name);
+                let level = if margin < 1.0 { log::Level::Warn } else { log::Level::Info };
+                log::log!(target: "bowshock::analyze", level, "analysis=Flutter configs={configs} min_margin={margin:.2}x fin={fin:?} speed={:.1}m/s mach={:.2} dt_ms={dt_ms:.1}", pt.speed, pt.mach);
+            } else {
+                log::info!(target: "bowshock::analyze", "analysis=Flutter configs={configs} fins=none dt_ms={dt_ms:.1}");
+            }
+        }
+        Analysis::Dispersion => {
+            let scatter = out.runs.iter().find(|r| r.id == active).or_else(|| out.runs.first()).and_then(|r| match &r.data {
+                aero::Data::Dispersion(Some(s)) => Some(s),
+                _ => None,
+            });
+            if let Some(sc) = scatter {
+                let mut apogees: Vec<f64> = sc.apogees.iter().copied().filter(|x| x.is_finite()).collect();
+                apogees.sort_by(f64::total_cmp);
+                let [mx, my] = sc.stats.landing_mean;
+                let mut radii: Vec<f64> = sc.landings.iter().map(|l| (l[0] - mx).hypot(l[1] - my)).filter(|x| x.is_finite()).collect();
+                radii.sort_by(f64::total_cmp);
+                log::info!(target: "bowshock::analyze", "analysis=Dispersion method={method} configs={configs} runs={} wind={:.1}m/s apogee_p10={:.0}m apogee_p50={:.0}m apogee_p90={:.0}m r90={:.0}m dt_ms={dt_ms:.1}", sc.apogees.len(), out.conditions.wind, percentile(&apogees, 0.10), percentile(&apogees, 0.50), percentile(&apogees, 0.90), percentile(&radii, 0.90));
+            } else {
+                log::info!(target: "bowshock::analyze", "analysis=Dispersion method={method} configs={configs} runs=0 dt_ms={dt_ms:.1}");
+            }
+        }
+        Analysis::Drag | Analysis::Altitude => {
+            let (mut peak_cd, mut curves) = (f64::NEG_INFINITY, 0usize);
+            for r in &out.runs {
+                match &r.data {
+                    aero::Data::Mach(pts) => {
+                        curves += 1;
+                        pts.iter().for_each(|p| peak_cd = peak_cd.max(p.drag.total));
+                    }
+                    aero::Data::Altitude(cs) => {
+                        curves += cs.len();
+                        for c in cs {
+                            c.points.iter().for_each(|p| peak_cd = peak_cd.max(p.drag.total));
+                            if let Some(on) = &c.cd_power_on {
+                                on.iter().for_each(|&cd| peak_cd = peak_cd.max(cd));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            log::info!(target: "bowshock::analyze", "analysis={} method={method} configs={configs} curves={curves} mach={:.2}..{:.2} peak_cd={peak_cd:.3} dt_ms={dt_ms:.1}", out.analysis.name(), out.conditions.mach.0, out.conditions.mach.1);
+        }
+        Analysis::Optimize => log::info!(target: "bowshock::analyze", "analysis=Optimize configs={configs} dt_ms={dt_ms:.1}"),
     }
 }

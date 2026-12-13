@@ -13,7 +13,6 @@ mod route;
 pub mod scale;
 #[cfg(test)]
 mod tests;
-mod trail;
 
 pub use bowshock_app_core::{ctx, diagnostics, dialogs, document, env, flash, library, menu, overlay, physics, recent, request, settings, worker};
 pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
@@ -70,8 +69,10 @@ pub struct App {
     ground_tests: inspector::ground_tests::State,
     /// The document's revision and dirty flag the crash recovery file was last brought up to date for (see [`App::after_update`]).
     recovery_seen: Option<(u64, bool)>,
-    /// The action trail of the log (see [`trail`]).
-    trail: trail::Trail,
+    /// The active Analyze screen tab, for diagnostic context and bug reports.
+    active_analysis: bowshock_app_core::aero::Analysis,
+    /// Last context string sent to [`diagnostics::set_context`].
+    diag_context: String,
 }
 
 impl App {
@@ -110,7 +111,8 @@ impl App {
             bug_report: bug_report::BugReportModal::new(),
             ground_tests: inspector::ground_tests::State::new(),
             recovery_seen: None,
-            trail: trail::Trail::default(),
+            active_analysis: bowshock_app_core::aero::Analysis::Aerodynamics,
+            diag_context: String::new(),
         }
     }
 
@@ -271,9 +273,6 @@ impl App {
 
     /// Handles `message`, then brings everything derived from the document up to date.
     pub fn update(&mut self, message: Message) -> Task<Message> {
-        if !message.background() && log::log_enabled!(target: "bowshock::action", log::Level::Info) {
-            self.trail.record(&format!("{message:?}"));
-        }
         let before = self.ctx.physics.balance().copied();
         let pinned = self.pin();
         let task = self.route(message);
@@ -367,6 +366,19 @@ impl App {
             self.viewport.fit(self.ctx.env.animate);
         }
         self.lanes.follow(&self.viewport);
+        self.sync_diagnostic_context();
+    }
+
+    fn sync_diagnostic_context(&mut self) {
+        let mode = format!("{:?}", self.ctx.mode);
+        let next = match route::screen_detail_of(&self.ctx, self.ground_tests.is_open(), self.active_analysis, &self.simulate) {
+            Some(detail) => format!("{mode} · {detail}"),
+            None => mode,
+        };
+        if self.diag_context != next {
+            diagnostics::set_context(&next);
+            self.diag_context = next;
+        }
     }
 
     /// The theme for the window.

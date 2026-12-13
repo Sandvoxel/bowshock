@@ -416,6 +416,7 @@ dependencies = [
  "bowshock-ui",
  "bytemuck",
  "ciborium",
+ "flate2",
  "glam",
  "iced",
  "iced_test",

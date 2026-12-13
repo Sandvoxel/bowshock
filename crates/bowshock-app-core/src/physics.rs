@@ -187,6 +187,12 @@ pub struct Physics {
     phase: Phase,
     /// The document revision and phase the cache was computed for.
     computed_for: Option<(u64, Phase)>,
+    /// The `(revision, phase)` last logged to `bowshock::physics` (deferred while live-editing).
+    logged_for: Option<(u64, Phase)>,
+    /// Warning/error messages already logged, to avoid repeating unchanged messages across revisions.
+    logged_warns: HashSet<String>,
+    logged_errs: HashSet<String>,
+    logged_health_issues: HashSet<String>,
     #[cfg(feature = "cfd")]
     /// Whether the flight flies the solved jet's effect on the base where the CFD table has it (opt-in, DESIGN3D item 58: [`crate::cfd_plan::power_on_requested`] at start-up);
     /// off, it keeps the build-up's exit-area correction of the motor-on base.
@@ -246,6 +252,10 @@ impl Physics {
             downloaded,
             phase: Phase::Full,
             computed_for: None,
+            logged_for: None,
+            logged_warns: HashSet::new(),
+            logged_errs: HashSet::new(),
+            logged_health_issues: HashSet::new(),
             #[cfg(feature = "cfd")]
             solved_jet: crate::cfd_plan::power_on_requested(),
             #[cfg(feature = "cfd")]
@@ -364,6 +374,7 @@ impl Physics {
     fn motor_catalog_changed(&mut self) {
         self.motor_revision += 1;
         self.computed_for = None;
+        self.logged_for = None;
         self.flight_for = None;
     }
 
@@ -390,7 +401,8 @@ impl Physics {
     pub fn sync(&mut self, rocket: &Rocket, revision: u64, units: bowshock_ui::units::UnitSystem, live: bool) -> bool {
         let geom_same = self.computed_for == Some((revision, self.phase));
         let fly = !live && self.flight_for != Some(revision);
-        if geom_same && !fly && !self.checks_changed && self.cfd_units_unchanged(units) {
+        let log_balance = !live && self.logged_for != self.computed_for;
+        if geom_same && !fly && !log_balance && !self.checks_changed && self.cfd_units_unchanged(units) {
             return false;
         }
         if !geom_same {
@@ -402,14 +414,19 @@ impl Physics {
             self.compute(rocket, stages);
             self.computed_for = Some((revision, self.phase));
         }
+        if !live && self.logged_for != self.computed_for {
+            self.log_balance(revision);
+            self.logged_for = self.computed_for;
+        }
         if fly {
             self.flight = health::fly(rocket, &self.motors).map(Rc::new);
             self.flight_for = Some(revision);
         }
         if fly || self.checks_changed {
-            self.flight_issues =
-                self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f, &self.checks.with_overrides(rocket))).unwrap_or_default();
+            let checks = self.checks.with_overrides(rocket);
+            self.flight_issues = self.flight.as_deref().map(|f| health::issues(rocket, &self.motors, f, &checks)).unwrap_or_default();
             self.checks_changed = false;
+            self.log_health(revision, &checks);
         }
         #[cfg(feature = "cfd")]
         {
@@ -468,6 +485,131 @@ impl Physics {
         }
     }
 
+    fn log_balance(&mut self, revision: u64) {
+        let info_on = log::log_enabled!(target: "bowshock::physics", log::Level::Info);
+        let warn_on = log::log_enabled!(target: "bowshock::physics", log::Level::Warn);
+        if !info_on && !warn_on {
+            return;
+        }
+        let (mut warns, mut errs) = (0usize, 0usize);
+        let mut next_warns = HashSet::new();
+        let mut new_warns: Vec<&str> = Vec::new();
+        for w in &self.warnings {
+            match w.level {
+                Level::Warn => {
+                    warns += 1;
+                    if next_warns.insert(w.message.clone()) && !self.logged_warns.contains(&w.message) && new_warns.len() < 5 {
+                        new_warns.push(w.message.as_str());
+                    }
+                }
+                Level::Err => errs += 1,
+                Level::Ok => {}
+            }
+        }
+        if info_on {
+            let phase = match self.phase {
+                Phase::Full => "full".to_string(),
+                Phase::UpperFrom(k) => format!("stage{k}+"),
+            };
+            let warn_suffix = if new_warns.is_empty() {
+                String::new()
+            } else {
+                let items = new_warns.iter().map(|m| format!("\"{m}\"")).collect::<Vec<_>>().join(", ");
+                format!(" warn_msgs=[{items}]")
+            };
+            match &self.liftoff {
+                Ok(b) => {
+                    let mass = if b.mass < 1.0 { format!("{:.1}g", b.mass * 1000.0) } else { format!("{:.3}kg", b.mass) };
+                    log::info!(
+                        target: "bowshock::physics",
+                        "rev={revision} phase={phase} mass={mass} cg={:.3}m cp={:.3}m margin={:.2}cal warn={warns} err={errs}{warn_suffix}",
+                        b.cg,
+                        b.cp,
+                        b.margin_cal,
+                    );
+                }
+                Err(e) => {
+                    log::info!(
+                        target: "bowshock::physics",
+                        "rev={revision} phase={phase} balance=none({e}) warn={warns} err={errs}{warn_suffix}",
+                    );
+                }
+            }
+            self.logged_warns = next_warns;
+        }
+        if warn_on {
+            let mut next_errs = HashSet::with_capacity(errs);
+            for w in self.warnings.iter().filter(|w| w.level == Level::Err) {
+                if !self.logged_errs.contains(&w.message) {
+                    log::warn!(target: "bowshock::physics", "rev={revision} err=\"{}\"", w.message);
+                }
+                next_errs.insert(w.message.clone());
+            }
+            self.logged_errs = next_errs;
+        }
+    }
+
+    fn log_health(&mut self, revision: u64, checks: &Checks) {
+        let Some(flight) = self.flight.as_deref() else {
+            self.logged_health_issues.clear();
+            return;
+        };
+        let info_on = log::log_enabled!(target: "bowshock::health", log::Level::Info);
+        let warn_on = log::log_enabled!(target: "bowshock::health", log::Level::Warn);
+        if !info_on && !warn_on {
+            return;
+        }
+        let flutter_min = flight.flutter.as_ref().map(|a| a.min_margin()).filter(|m| m.is_finite());
+        if info_on {
+            let flutter = flutter_min.map_or_else(|| "none".to_string(), |m| format!("{m:.2}x"));
+            let flutter_detail = match flight.flutter.as_ref() {
+                Some(analysis) => {
+                    let gov = analysis.governing();
+                    let vf = analysis.trace.worst().flutter_velocity;
+                    let vf_s = if vf.is_finite() { format!("{vf:.2}m/s") } else { "none".to_string() };
+                    format!(" vf={vf_s} G={:.3}GPa tip2tip={}", gov.fin.shear_modulus / 1e9, gov.tip_to_tip)
+                }
+                None => String::new(),
+            };
+            let delay = flight.optimum_delay.map_or_else(|| "none".to_string(), |d| format!("{d:.1}s"));
+            let descent = if flight.descent_rates.is_empty() {
+                "none".to_string()
+            } else {
+                flight.descent_rates.iter().map(|(name, r)| format!("{name}:{r:.1}m/s")).collect::<Vec<_>>().join(",")
+            };
+            log::info!(
+                target: "bowshock::health",
+                "rev={revision} flutter_min={flutter}{flutter_detail} optimum_delay={delay} descent={descent} joints={} issues={}",
+                flight.joints.len(),
+                self.flight_issues.len(),
+            );
+        }
+        if warn_on {
+            if let (Some(analysis), Some(margin)) = (flight.flutter.as_ref(), flutter_min) {
+                let min = checks.flutter_min();
+                if margin < min {
+                    let gov = analysis.governing();
+                    let vf = analysis.trace.worst().flutter_velocity;
+                    log::warn!(
+                        target: "bowshock::health",
+                        "rev={revision} flutter_min={margin:.2}x below={min:.2}x fin=\"{}\" vf={vf:.2}m/s G={:.3}GPa tip2tip={}",
+                        gov.name,
+                        gov.fin.shear_modulus / 1e9,
+                        gov.tip_to_tip,
+                    );
+                }
+            }
+            let mut next_issues = HashSet::with_capacity(self.flight_issues.len());
+            for w in &self.flight_issues {
+                if !self.logged_health_issues.contains(&w.message) {
+                    log::warn!(target: "bowshock::health", "rev={revision} issue=\"{}\"", w.message);
+                }
+                next_issues.insert(w.message.clone());
+            }
+            self.logged_health_issues = next_issues;
+        }
+    }
+
     /// The margin the whole stack would have in configuration `id` at liftoff.
     fn margin_of(&self, rocket: &Rocket, id: ConfigId) -> Option<f64> {
         let mut copy = rocket.clone();
@@ -505,6 +647,7 @@ impl Physics {
             self.checks = checks.clone();
             self.checks_changed = true;
             self.computed_for = None;
+            self.logged_for = None;
         }
     }
 

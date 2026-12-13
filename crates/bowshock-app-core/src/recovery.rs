@@ -442,6 +442,31 @@ pub fn restore(path: &Path) -> Result<(Document, Option<AssemblyDoc>, String), S
     }
 }
 
+/// Rocket and undo history extracted from a crash-recovery file without consuming it.
+#[derive(Debug, Clone)]
+pub struct RecoveryBundle {
+    pub rocket: Rocket,
+    pub rocket_bowshock: Vec<u8>,
+    pub history_bowhist: Vec<u8>,
+    pub undo_steps: Vec<String>,
+}
+
+/// Non-destructively reads `path` into native `.bowshock` + `.bowhist` bytes and undo step summaries.
+pub fn read_bundle(path: &Path) -> Result<RecoveryBundle, String> {
+    let (doc, _, _) = read_recovery(path).map_err(|e| e.why)?;
+    let rocket = doc.rocket().clone();
+    let rocket_bowshock = rocket.to_bytes();
+    let hist = doc.history();
+    let undo_steps = history::step_summaries(&hist);
+    let history_bowhist = history::encode_history(history::fnv1a(&rocket_bowshock), &hist)?;
+    Ok(RecoveryBundle { rocket, rocket_bowshock, history_bowhist, undo_steps })
+}
+
+/// Non-destructively reads the newest abandoned crash-recovery file in `dir`, if any.
+pub fn latest_bundle(dir: &Path) -> Option<RecoveryBundle> {
+    orphans(dir).into_iter().rev().find_map(|path| read_bundle(&path).ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -727,5 +752,22 @@ mod tests {
         recovery.flush();
         recovery.shutdown();
         assert!(recovery.writer.is_none(), "no thread is started for nothing");
+    }
+
+    #[test]
+    fn latest_bundle_extracts_crashed_rocket_and_history_without_removing_file() {
+        let dir = temp_dir("bundle-peek");
+        let doc = edited();
+        let mut recovery = Recovery::new(Some(dir.clone()), None);
+        recovery.update(&doc, None);
+        recovery.flush();
+        drop(recovery);
+        let bundle = latest_bundle(&dir).expect("abandoned recovery bundle");
+        assert_eq!(bundle.rocket, *doc.rocket());
+        assert_eq!(Rocket::from_bytes(&bundle.rocket_bowshock).unwrap(), *doc.rocket());
+        assert_eq!(bundle.undo_steps, vec!["undo: Add nose", "undo: Add tube", "undo: Longer", "redo: Rename"]);
+        assert_eq!(history::decode_step_summaries(&bundle.history_bowhist).unwrap(), bundle.undo_steps);
+        assert_eq!(files(&dir, "bowrec").len(), 1, "peeking must not consume the recovery file");
+        let _ = fs::remove_dir_all(&dir);
     }
 }

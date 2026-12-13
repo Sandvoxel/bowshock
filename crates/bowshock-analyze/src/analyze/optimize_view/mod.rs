@@ -308,7 +308,11 @@ impl State {
         }
         let stamp = FlightCheckKey { source: InputStamp::of(ctx), flight: self.flight, motor_filter: self.optimize_motor.then_some(self.impulse_filter) };
         if self.flight_check.as_ref().is_none_or(|(key, _)| *key != stamp) {
-            self.flight_check = Some((stamp, self.check_flight(ctx)));
+            let check = self.check_flight(ctx);
+            if let Err(why) = &check {
+                log::warn!(target: "bowshock::optimize", "flight blocked: {why}");
+            }
+            self.flight_check = Some((stamp, check));
         }
     }
 
@@ -437,7 +441,7 @@ impl State {
     /// Records the run of `problem` that `stream` (of serial `self.serial`) delivers.
     pub fn begin(&mut self, problem: &Problem, stream: worker::StreamHandle, ctx: &Ctx) {
         let base = problem.variables.iter().map(|v| problem.rocket.dim(v.field.part, v.field.dim).unwrap_or(v.min)).collect();
-        let names = problem
+        let names: Vec<(String, Quantity)> = problem
             .variables
             .iter()
             .map(|v| {
@@ -453,6 +457,20 @@ impl State {
             FlightMotorChoice::Motor(m) => Some(m.designation.clone()),
             _ => problem.rocket.configuration(ms.config).and_then(|c| c.slot(ms.mount)).and_then(|s| s.motor.as_ref()).map(|m| m.designation.clone()),
         });
+        let budget = problem.max_evaluations.clamp(*optimize::EVALUATIONS.start(), *optimize::EVALUATIONS.end());
+        if log::log_enabled!(target: "bowshock::analyze", log::Level::Info) {
+            let var_names: Vec<&str> = names.iter().map(|(n, _)| n.as_str()).collect();
+            let motor_count = problem.motor_search.as_ref().map_or(0, |ms| ms.choices.len());
+            log::info!(
+                target: "bowshock::analyze",
+                "optimize start flight={:?} goal={:?} vars={}[{}] motors={motor_count} budget={budget} constraints={}",
+                flight.name,
+                problem.goal,
+                var_names.len(),
+                var_names.join(","),
+                fmt_constraints(&problem.constraints)
+            );
+        }
         self.run = Some(Run {
             stream,
             source: InputStamp::of(ctx),
@@ -469,7 +487,7 @@ impl State {
             goal_kind: self.goal,
             goal: problem.goal,
             constraints: problem.constraints,
-            budget: problem.max_evaluations.clamp(*optimize::EVALUATIONS.start(), *optimize::EVALUATIONS.end()),
+            budget,
             base,
             rows: Vec::new(),
             selected: None,
@@ -595,12 +613,14 @@ impl State {
             Msg::Apply => self.apply(ctx),
             Msg::Run => match self.prepare(ctx) {
                 Ok(problem) => {
-                    log::info!("optimize started");
                     let (task, stream) = spawn(problem.clone(), self.serial);
                     self.begin(&problem, stream, ctx);
                     return task;
                 }
-                Err(e) => ctx.notify(format!("Cannot optimize: {e}")),
+                Err(why) => {
+                    log::warn!(target: "bowshock::optimize", "run blocked: {why}");
+                    ctx.notify(format!("Cannot optimize: {why}"));
+                }
             },
         }
         Task::none()
@@ -739,13 +759,19 @@ impl State {
             Event::Failed(e) => End::Failed(e),
         };
         run.elapsed = run.started.elapsed().as_secs_f64();
-        let best = run.best().map(|b| format!("best score {:.4}", b.score)).unwrap_or_else(|| "no feasible design".to_string());
-        match &end {
-            End::Done { reason } => {
-                log::info!("optimize finished ({reason}) on flight {}: {} candidates in {:.1} s, {best}", run.flight_name, run.rows.len(), run.elapsed)
-            }
-            End::Cancelled => log::info!("optimize cancelled on flight {}: {} candidates in {:.1} s, {best}", run.flight_name, run.rows.len(), run.elapsed),
-            End::Failed(e) => log::warn!("optimize failed on flight {}: {e}", run.flight_name),
+        let feasible = run.feasible_count();
+        let pareto = run.pareto_indices(self.chart.pareto_axis()).len();
+        let delta = fmt_goal_delta(run.baseline().map(|b| b.goal), run.best().map(|b| b.goal));
+        let motor = run.best().and_then(|b| b.motor.as_ref()).map_or("none", |m| m.designation.as_str());
+        let reason = match &end {
+            End::Done { reason } => *reason,
+            End::Cancelled => "cancelled",
+            End::Failed(e) => e.as_str(),
+        };
+        if matches!(&end, End::Failed(_)) || (matches!(&end, End::Done { .. }) && feasible == 0) {
+            log::warn!(target: "bowshock::analyze", "optimize done flight={:?} reason={reason:?} evals={} feasible={feasible} pareto={pareto} goal={delta} motor={motor} dt_s={:.2}", run.flight_name, run.rows.len(), run.elapsed);
+        } else {
+            log::info!(target: "bowshock::analyze", "optimize done flight={:?} reason={reason:?} evals={} feasible={feasible} pareto={pareto} goal={delta} motor={motor} dt_s={:.2}", run.flight_name, run.rows.len(), run.elapsed);
         }
         ctx.notify(match &end {
             End::Done { .. } if run.rows.is_empty() => "Optimization finished: no candidates evaluated".to_string(),
@@ -762,6 +788,42 @@ impl State {
 
 fn same_value(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-12 * a.abs().min(b.abs()).max(1.0)
+}
+
+fn fmt_constraints(c: &Constraints) -> String {
+    let mut parts = Vec::new();
+    if let Some(v) = c.min_margin {
+        parts.push(format!("min_margin={v:.2}"));
+    }
+    if let Some(v) = c.max_margin {
+        parts.push(format!("max_margin={v:.2}"));
+    }
+    if let Some(v) = c.min_rail_exit {
+        parts.push(format!("min_rail={v:.1}"));
+    }
+    if let Some(v) = c.max_mach {
+        parts.push(format!("max_mach={v:.2}"));
+    }
+    if let Some(v) = c.min_flutter_margin {
+        parts.push(format!("min_flutter={v:.2}"));
+    }
+    if let Some(v) = c.max_apogee {
+        parts.push(format!("max_apogee={v:.0}"));
+    }
+    if parts.is_empty() {
+        "none".to_string()
+    } else {
+        parts.join(",")
+    }
+}
+
+fn fmt_goal_delta(base: Option<f64>, best: Option<f64>) -> String {
+    match (base.filter(|x| x.is_finite()), best.filter(|x| x.is_finite())) {
+        (Some(a), Some(b)) => format!("{a:.2}->{b:.2}({:+.2})", b - a),
+        (None, Some(b)) => format!("none->{b:.2}"),
+        (Some(a), None) => format!("{a:.2}->none"),
+        (None, None) => "none".to_string(),
+    }
 }
 
 /// Runs the search on its own thread and delivers its events as [`Message::OptEvent`]; a beat sends [`Event::Tick`] every

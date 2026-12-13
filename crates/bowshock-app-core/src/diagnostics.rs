@@ -11,9 +11,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::update::{ISSUES_URL, STAGE, VERSION};
 
+/// Short git commit SHA captured at build time, or `"unknown"`.
+pub const GIT_SHA: &str = env!("BOWSHOCK_GIT_SHA");
+
 /// Maximum size of `bowshock.log` before rotating to `.1` and `.2` (2 MB).
 pub const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
-/// Maximum lines kept in the in-memory ring buffer: the action trail of the last several minutes of work.
+/// Maximum lines kept in the in-memory ring buffer.
 pub const RING_CAPACITY: usize = 2000;
 /// Number of recent log lines written into a crash log.
 pub const CRASH_TAIL_LINES: usize = 200;
@@ -70,7 +73,18 @@ static PANIC_HOOK_INSTALLED: AtomicBool = AtomicBool::new(false);
 /// Initializes the rotating file logger in `dir` (creating it if needed) and makes it the `log` crate's backend.
 pub fn init(dir: PathBuf) {
     let _ = fs::create_dir_all(&dir);
-    LOGGER.lock().unwrap_or_else(|e| e.into_inner()).dir = Some(dir);
+    let (secs, millis) = epoch_millis();
+    let marker =
+        format!("{} === session start Bowshock {VERSION} ({GIT_SHA}) {}/{} ===", format_utc_ms(secs, millis), std::env::consts::OS, std::env::consts::ARCH,);
+    {
+        let mut state = LOGGER.lock().unwrap_or_else(|e| e.into_inner());
+        state.dir = Some(dir.clone());
+        if state.ring.len() >= RING_CAPACITY {
+            state.ring.pop_front();
+        }
+        state.ring.push_back(marker.clone());
+        let _ = append_log_line(&dir, &marker, MAX_LOG_BYTES);
+    }
     install_facade();
 }
 
@@ -100,13 +114,19 @@ impl ::log::Log for Facade {
             ::log::Level::Info => Level::Info,
             ::log::Level::Debug | ::log::Level::Trace => Level::Debug,
         };
-        // `bowshock_app_core::physics` reads `physics`: the crate prefix says nothing the module does not.
-        let target = record.target();
-        let short = target.rsplit("::").next().unwrap_or(target);
-        log(level, short, record.args());
+        log(level, format_target(record.target()), record.args());
     }
 
     fn flush(&self) {}
+}
+
+/// Strips the leading `bowshock*` crate prefix so `bowshock::physics` reads `physics`, while keeping external crate names on errors.
+fn format_target(target: &str) -> &str {
+    if target.starts_with("bowshock") {
+        target.split_once("::").map_or(target, |(_, rest)| rest)
+    } else {
+        target
+    }
 }
 
 /// Returns the active log directory, if [`init`] has been called.
@@ -134,7 +154,8 @@ pub fn context() -> String {
 /// Logs one line into the in-memory ring buffer and, when initialized, the rotating log file.
 pub fn log(level: Level, target: &str, msg: impl fmt::Display) {
     let raw = msg.to_string().replace(['\r', '\n'], " ");
-    let line = format!("{} [{}] {}: {}", format_utc(epoch_secs()), level.as_str(), target, raw);
+    let (secs, millis) = epoch_millis();
+    let line = format!("{} [{}] {}: {}", format_utc_ms(secs, millis), level.as_str(), target, raw.trim_end());
     let mut state = LOGGER.lock().unwrap_or_else(|e| e.into_inner());
     if state.ring.len() >= RING_CAPACITY {
         state.ring.pop_front();
@@ -206,15 +227,26 @@ pub fn install_panic_hook() {
 
 /// Writes a crash log into `dir` as `crash-<epoch_secs>.log` and returns its path.
 pub fn write_crash_log(dir: &Path, message: &str, location: &str, backtrace: &str, mode: &str, recent: &[String]) -> std::io::Result<PathBuf> {
-    write_crash_log_at(dir, epoch_secs(), message, location, backtrace, mode, recent)
+    let (secs, millis) = epoch_millis();
+    write_crash_log_at(dir, secs, millis, message, location, backtrace, mode, recent)
 }
 
-fn write_crash_log_at(dir: &Path, ts: u64, message: &str, location: &str, backtrace: &str, mode: &str, recent: &[String]) -> std::io::Result<PathBuf> {
+fn write_crash_log_at(
+    dir: &Path,
+    ts: u64,
+    millis: u32,
+    message: &str,
+    location: &str,
+    backtrace: &str,
+    mode: &str,
+    recent: &[String],
+) -> std::io::Result<PathBuf> {
     fs::create_dir_all(dir)?;
     let path = unique_path(dir, &format!("crash-{ts}"), "log");
     let mut out = format!(
-        "Bowshock Crash Report\nTimestamp: {}\nVersion: {VERSION} ({STAGE})\nOS/Arch: {}/{}\nMode: {mode}\nLocation: {location}\nPanic: {message}\n\nBacktrace:\n{backtrace}\n\nRecent log ({} lines):\n",
-        format_utc(ts),
+        "Bowshock Crash Report\nTimestamp: {}\nVersion: {}\nOS/Arch: {}/{}\nMode: {mode}\nLocation: {location}\nPanic: {message}\n\nBacktrace:\n{backtrace}\n\nRecent log ({} lines):\n",
+        format_utc_ms(ts, millis),
+        version_line(),
         std::env::consts::OS,
         std::env::consts::ARCH,
         recent.len()
@@ -263,6 +295,11 @@ pub fn mark_crash_seen(dir: &Path, file_name: &str) -> std::io::Result<()> {
 /// One-line system summary displayed in the Bug Report modal (`Bowshock v<ver> · <os>/<arch>`).
 pub fn system_summary() -> String {
     format!("Bowshock v{VERSION} · {}/{}", std::env::consts::OS, std::env::consts::ARCH)
+}
+
+/// Full build version string with stage and git commit SHA (`0.1.0 (pre-alpha, <sha>)`).
+pub fn version_line() -> String {
+    format!("{VERSION} ({STAGE}, {GIT_SHA})")
 }
 
 /// Replaces the current user's home directory path (`$HOME` / `$USERPROFILE`) with `~`.
@@ -317,7 +354,8 @@ pub fn diagnostic_preview(crash_log: Option<&str>, recent: &[String]) -> String 
 pub fn build_report(user_note: &str, crash_log: Option<&str>, recent: &[String]) -> String {
     let note = user_note.trim();
     let note_body = if note.is_empty() { "(not provided)" } else { note };
-    let mut raw = format!("## What happened\n\n{note_body}\n\n## Environment\n\n- {}\n- Stage: {STAGE}\n- Active mode: {}\n", system_summary(), context(),);
+    let mut raw =
+        format!("## What happened\n\n{note_body}\n\n## Environment\n\n- {}\n- Version: {}\n- Active mode: {}\n", system_summary(), version_line(), context());
     if let Some(crash) = crash_log {
         raw.push_str("\n## Crash log\n\n```\n");
         raw.push_str(crash.trim_end());
@@ -424,7 +462,11 @@ fn epoch_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-fn format_utc(secs: u64) -> String {
+fn epoch_millis() -> (u64, u32) {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or((0, 0), |d| (d.as_secs(), d.subsec_millis()))
+}
+
+fn format_utc_ms(secs: u64, millis: u32) -> String {
     let days = (secs / 86_400) as i64;
     let tod = secs % 86_400;
     let h = tod / 3600;
@@ -440,7 +482,7 @@ fn format_utc(secs: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let mo = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if mo <= 2 { y + 1 } else { y };
-    format!("{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
+    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}:{s:02}.{millis:03}Z")
 }
 
 #[cfg(test)]
@@ -513,31 +555,45 @@ mod tests {
         let dir = temp_dir("crash");
         assert!(latest_unseen_crash(&dir).is_none());
 
-        let recent = vec!["2026-01-01T00:00:00Z [INFO] app: started".to_string()];
-        let p1 = write_crash_log_at(&dir, 1_700_000_001, "boom 1", "src/a.rs:10:5", "bt1", "Build", &recent).unwrap();
-        let p2 = write_crash_log_at(&dir, 1_700_000_050, "boom 2", "src/b.rs:20:3", "bt2", "Simulate", &recent).unwrap();
+        let recent = vec!["2026-01-01 00:00:00.000Z [INFO] app: started".to_string()];
+        let p1 = write_crash_log_at(&dir, 1_700_000_001, 12, "boom 1", "src/a.rs:10:5", "bt1", "Build", &recent).unwrap();
+        let p2 = write_crash_log_at(&dir, 1_700_000_050, 345, "boom 2", "src/b.rs:20:3", "bt2", "Simulate", &recent).unwrap();
         assert!(p1.exists() && p2.exists());
 
         let unseen = latest_unseen_crash(&dir).expect("latest crash should be detected");
         assert_eq!(unseen.file_name, "crash-1700000050.log");
         assert!(unseen.contents.contains("Panic: boom 2"));
         assert!(unseen.contents.contains("Mode: Simulate"));
+        assert!(unseen.contents.contains(&version_line()));
+        assert!(unseen.contents.contains("2023-11-14 22:14:10.345Z"));
         assert!(unseen.contents.contains("src/b.rs:20:3"));
 
         mark_crash_seen(&dir, &unseen.file_name).unwrap();
         assert!(latest_unseen_crash(&dir).is_none(), "marked crash is no longer unseen");
 
         // A newer crash is detected again.
-        let _p3 = write_crash_log_at(&dir, 1_700_000_100, "boom 3", "src/c.rs:1:1", "bt3", "Analyze", &[]).unwrap();
+        let _p3 = write_crash_log_at(&dir, 1_700_000_100, 0, "boom 3", "src/c.rs:1:1", "bt3", "Analyze", &[]).unwrap();
         let next = latest_unseen_crash(&dir).expect("newer crash is unseen");
         assert_eq!(next.file_name, "crash-1700000100.log");
         let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn format_utc_matches_epoch_and_known_date() {
-        assert_eq!(format_utc(0), "1970-01-01T00:00:00Z");
-        assert_eq!(format_utc(1_700_000_000), "2023-11-14T22:13:20Z");
+    fn format_utc_ms_matches_epoch_and_known_date() {
+        assert_eq!(format_utc_ms(0, 0), "1970-01-01 00:00:00.000Z");
+        assert_eq!(format_utc_ms(1_700_000_000, 456), "2023-11-14 22:13:20.456Z");
+    }
+
+    #[test]
+    fn init_writes_session_start_marker_with_git_sha() {
+        let dir = temp_dir("session-marker");
+        init(dir.clone());
+        let file_log = fs::read_to_string(dir.join(LOG_FILE)).unwrap();
+        let expected = format!("=== session start Bowshock {VERSION} ({GIT_SHA}) {}/{} ===", std::env::consts::OS, std::env::consts::ARCH);
+        assert!(file_log.contains(&expected), "missing session marker in file: {file_log}");
+        assert!(recent_lines(10).iter().any(|l| l.contains(&expected)), "missing session marker in ring");
+        assert!(version_line().contains(GIT_SHA));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -550,5 +606,13 @@ mod tests {
         assert!(saved.starts_with(&dir));
         assert_eq!(fs::read_to_string(&saved).unwrap(), report);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn format_target_strips_bowshock_crate_prefix_only() {
+        assert_eq!(format_target("bowshock::physics"), "physics");
+        assert_eq!(format_target("bowshock_app_core::physics"), "physics");
+        assert_eq!(format_target("bowshock_simulate::simulate::worker"), "simulate::worker");
+        assert_eq!(format_target("wgpu_core::device"), "wgpu_core::device");
     }
 }

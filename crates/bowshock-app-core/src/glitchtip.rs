@@ -18,6 +18,10 @@ pub const DSN_ENV: &str = "BOWSHOCK_GLITCHTIP_DSN";
 const DEFAULT_DSN: &str = "https://867e28a2ed154948973cb7919899e434@errors.bowshock.org/3";
 /// Maximum byte size of `event.extra.rocket_json` (64 KiB).
 pub const MAX_ROCKET_SNAPSHOT_BYTES: usize = 64 * 1024;
+/// Maximum byte size of `event.extra.bundle_zip_b64` (96 KiB).
+pub const MAX_BUNDLE_ZIP_B64_BYTES: usize = 96 * 1024;
+/// Maximum number of undo/redo step labels attached in `event.extra.undo_steps`.
+pub const MAX_UNDO_STEPS: usize = 100;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SEND_TIMEOUT: Duration = Duration::from_secs(10);
@@ -125,7 +129,9 @@ pub enum ReportKind {
 /// Structured application state included in `event.contexts.bowshock`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct AppContext {
+    pub git_sha: String,
     pub mode: String,
+    pub screen_detail: Option<String>,
     pub units: String,
     pub theme: String,
     pub parts: usize,
@@ -134,6 +140,7 @@ pub struct AppContext {
     pub selected_part: Option<String>,
     pub rocket_mass_kg: Option<f64>,
     pub margin_cal: Option<f64>,
+    pub active_warnings: Vec<String>,
     pub dirty: bool,
 }
 
@@ -153,9 +160,21 @@ impl AppContext {
                 .or_else(|| rocket.internal(id).map(|i| i.display_name())),
             Selection::Separation(stage) => Some(format!("Stage {stage} separation")),
         };
+        let mut active_warnings = Vec::new();
+        for w in ctx.physics.issues() {
+            let msg = diagnostics::redact_paths(&w.message);
+            if !active_warnings.contains(&msg) {
+                active_warnings.push(msg);
+                if active_warnings.len() >= 6 {
+                    break;
+                }
+            }
+        }
         let balance = ctx.physics.balance();
         Self {
+            git_sha: diagnostics::GIT_SHA.to_string(),
             mode: format!("{:?}", ctx.mode),
+            screen_detail: None,
             units: ctx.units.label(),
             theme: if ctx.dark { "dark" } else { "light" }.to_string(),
             parts,
@@ -164,13 +183,22 @@ impl AppContext {
             selected_part,
             rocket_mass_kg: balance.map(|b| b.mass).filter(|v| v.is_finite()),
             margin_cal: balance.map(|b| b.margin_cal).filter(|v| v.is_finite()),
+            active_warnings,
             dirty: ctx.doc.is_dirty(),
         }
     }
 
+    /// Attaches the active screen detail (e.g. Analyze tab name or open modal).
+    pub fn with_screen_detail(mut self, detail: Option<String>) -> Self {
+        self.screen_detail = detail;
+        self
+    }
+
     fn redacted(&self) -> Self {
         Self {
+            git_sha: diagnostics::redact_paths(&self.git_sha),
             mode: diagnostics::redact_paths(&self.mode),
+            screen_detail: self.screen_detail.as_deref().map(diagnostics::redact_paths),
             units: diagnostics::redact_paths(&self.units),
             theme: diagnostics::redact_paths(&self.theme),
             parts: self.parts,
@@ -179,6 +207,7 @@ impl AppContext {
             selected_part: self.selected_part.as_deref().map(diagnostics::redact_paths),
             rocket_mass_kg: self.rocket_mass_kg.filter(|v| v.is_finite()),
             margin_cal: self.margin_cal.filter(|v| v.is_finite()),
+            active_warnings: self.active_warnings.iter().map(|w| diagnostics::redact_paths(w)).collect(),
             dirty: self.dirty,
         }
     }
@@ -196,8 +225,16 @@ pub fn cap_rocket_snapshot(raw: &str) -> String {
     truncate_utf8(&redacted, MAX_ROCKET_SNAPSHOT_BYTES, ROCKET_TRUNC_NOTE)
 }
 
+/// Base64-encodes `zip_bytes` if the encoded payload fits within [`MAX_BUNDLE_ZIP_B64_BYTES`].
+pub fn encode_bundle_zip_b64(zip_bytes: &[u8]) -> Option<String> {
+    if zip_bytes.is_empty() || zip_bytes.len().div_ceil(3).saturating_mul(4) > MAX_BUNDLE_ZIP_B64_BYTES {
+        return None;
+    }
+    Some(base64_encode(zip_bytes))
+}
+
 /// Explicit user-initiated submission payload.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Submission {
     pub kind: ReportKind,
     pub summary: String,
@@ -206,6 +243,8 @@ pub struct Submission {
     pub is_crash: bool,
     pub app_context: Option<AppContext>,
     pub rocket_snapshot: Option<String>,
+    pub undo_steps: Vec<String>,
+    pub bundle_zip_b64: Option<String>,
 }
 
 /// Builds a newline-delimited Sentry Envelope JSON payload for `sub`.
@@ -239,6 +278,7 @@ pub fn build_envelope(dsn: &Dsn, sub: &Submission, event_id: &str) -> String {
         json!({
             "os": std::env::consts::OS,
             "arch": std::env::consts::ARCH,
+            "git_sha": diagnostics::GIT_SHA,
             "kind": kind_tag,
             "crash": if sub.is_crash { "true" } else { "false" },
         }),
@@ -258,6 +298,16 @@ pub fn build_envelope(dsn: &Dsn, sub: &Submission, event_id: &str) -> String {
     }
     if let Some(rocket) = &sub.rocket_snapshot {
         extra.insert("rocket_json".into(), Value::String(cap_rocket_snapshot(rocket)));
+    }
+    if !sub.undo_steps.is_empty() {
+        let start = sub.undo_steps.len().saturating_sub(MAX_UNDO_STEPS);
+        let steps: Vec<Value> = sub.undo_steps[start..].iter().map(|s| Value::String(diagnostics::redact_paths(s))).collect();
+        extra.insert("undo_steps".into(), Value::Array(steps));
+    }
+    if let Some(b64) = &sub.bundle_zip_b64 {
+        if !b64.is_empty() && b64.len() <= MAX_BUNDLE_ZIP_B64_BYTES {
+            extra.insert("bundle_zip_b64".into(), Value::String(b64.clone()));
+        }
     }
     if !extra.is_empty() {
         event.insert("extra".into(), Value::Object(extra));
@@ -370,6 +420,19 @@ fn truncate_utf8(s: &str, max_bytes: usize, note: &str) -> String {
     out
 }
 
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = (u32::from(chunk[0]) << 16) | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8) | u32::from(*chunk.get(2).unwrap_or(&0));
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 0x3f) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 0x3f) as usize] as char } else { '=' });
+    }
+    out
+}
+
 fn push_json_line(out: &mut String, val: &Value) {
     if let Ok(line) = serde_json::to_string(val) {
         out.push_str(&line);
@@ -469,8 +532,7 @@ mod tests {
             contact: "pilot@example.com".to_string(),
             report: Some(raw_report),
             is_crash: true,
-            app_context: None,
-            rocket_snapshot: None,
+            ..Submission::default()
         };
         let env = build_envelope(&dsn, &sub, "0123456789abcdef0123456789abcdef");
         let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
@@ -485,6 +547,7 @@ mod tests {
         assert_eq!(lines[2]["tags"]["crash"], "true");
         assert_eq!(lines[2]["tags"]["os"], std::env::consts::OS);
         assert_eq!(lines[2]["tags"]["arch"], std::env::consts::ARCH);
+        assert_eq!(lines[2]["tags"]["git_sha"], diagnostics::GIT_SHA);
         assert_eq!(lines[2]["user"]["email"], "pilot@example.com");
 
         let extra_report = lines[2]["extra"]["diagnostic_report"].as_str().unwrap();
@@ -502,15 +565,8 @@ mod tests {
     #[test]
     fn envelope_for_feedback_uses_info_level_and_omits_extra_when_no_report() {
         let dsn = Dsn::parse("https://abc123@glitch.example.com/9").unwrap();
-        let sub = Submission {
-            kind: ReportKind::Feedback,
-            summary: "Love the cutaway view".to_string(),
-            contact: "@rocketeer".to_string(),
-            report: None,
-            is_crash: false,
-            app_context: None,
-            rocket_snapshot: None,
-        };
+        let sub =
+            Submission { kind: ReportKind::Feedback, summary: "Love the cutaway view".to_string(), contact: "@rocketeer".to_string(), ..Submission::default() };
         let env = build_envelope(&dsn, &sub, "fedcba9876543210fedcba9876543210");
         let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
         assert_eq!(lines.len(), 5);
@@ -529,15 +585,7 @@ mod tests {
     #[test]
     fn envelope_without_contact_or_summary_for_bug_omits_user_report() {
         let dsn = Dsn::parse("https://abc123@glitch.example.com/9").unwrap();
-        let sub = Submission {
-            kind: ReportKind::Bug,
-            summary: String::new(),
-            contact: String::new(),
-            report: None,
-            is_crash: false,
-            app_context: None,
-            rocket_snapshot: None,
-        };
+        let sub = Submission { kind: ReportKind::Bug, ..Submission::default() };
         let env = build_envelope(&dsn, &sub, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
         assert_eq!(lines.len(), 3);
@@ -602,15 +650,8 @@ mod tests {
         });
 
         let dsn = Dsn::parse(&format!("http://testkey@{addr}/42")).unwrap();
-        let sub = Submission {
-            kind: ReportKind::Feedback,
-            summary: "Great simulator".to_string(),
-            contact: "dev@example.com".to_string(),
-            report: None,
-            is_crash: false,
-            app_context: None,
-            rocket_snapshot: None,
-        };
+        let sub =
+            Submission { kind: ReportKind::Feedback, summary: "Great simulator".to_string(), contact: "dev@example.com".to_string(), ..Submission::default() };
 
         let id = send(&dsn, &sub).expect("200 OK should succeed");
         assert_eq!(id.len(), 32);
@@ -637,7 +678,9 @@ mod tests {
             report: Some("log line".to_string()),
             is_crash: false,
             app_context: Some(AppContext {
+                git_sha: diagnostics::GIT_SHA.to_string(),
                 mode: "Simulate".to_string(),
+                screen_detail: Some("Nominal flight".to_string()),
                 units: "mm · g · s".to_string(),
                 theme: "dark".to_string(),
                 parts: 7,
@@ -646,15 +689,19 @@ mod tests {
                 selected_part: Some("Fin set".to_string()),
                 rocket_mass_kg: Some(1.25),
                 margin_cal: Some(1.8),
+                active_warnings: vec!["No motor".to_string()],
                 dirty: true,
             }),
             rocket_snapshot: Some(r#"{"name":"Test"}"#.to_string()),
+            ..Submission::default()
         };
         let env = build_envelope(&dsn, &sub, "0123456789abcdef0123456789abcdef");
         let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
         let event = &lines[2];
         let ctx = &event["contexts"]["bowshock"];
+        assert_eq!(ctx["git_sha"], diagnostics::GIT_SHA);
         assert_eq!(ctx["mode"], "Simulate");
+        assert_eq!(ctx["screen_detail"], "Nominal flight");
         assert_eq!(ctx["units"], "mm · g · s");
         assert_eq!(ctx["theme"], "dark");
         assert_eq!(ctx["parts"], 7);
@@ -662,6 +709,7 @@ mod tests {
         assert_eq!(ctx["selected_part"], "Fin set");
         assert_eq!(ctx["rocket_mass_kg"], 1.25);
         assert_eq!(ctx["margin_cal"], 1.8);
+        assert_eq!(ctx["active_warnings"], json!(["No motor"]));
         assert_eq!(ctx["dirty"], true);
         if !home.is_empty() {
             assert!(!ctx["active_config"].as_str().unwrap().contains(&home));
@@ -687,6 +735,7 @@ mod tests {
             is_crash: false,
             app_context: None,
             rocket_snapshot: Some(huge),
+            ..Submission::default()
         };
         let env = build_envelope(&dsn, &sub, "11111111111111111111111111111111");
         let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).expect("valid json line")).collect();
@@ -698,5 +747,32 @@ mod tests {
             assert!(!rocket_json.contains(&home));
             assert!(rocket_json.contains("~/secret.bowshock"));
         }
+    }
+
+    #[test]
+    fn envelope_includes_undo_steps_and_respects_96_kib_bundle_cap() {
+        let dsn = Dsn::parse("https://abc123@glitch.example.com/9").unwrap();
+        assert_eq!(encode_bundle_zip_b64(b"foobar").as_deref(), Some("Zm9vYmFy"));
+        assert!(encode_bundle_zip_b64(&vec![0u8; MAX_BUNDLE_ZIP_B64_BYTES]).is_none());
+
+        let zip_b64 = encode_bundle_zip_b64(b"PK\x03\x04test-zip").unwrap();
+        let sub = Submission {
+            kind: ReportKind::Bug,
+            summary: "Bundle test".to_string(),
+            undo_steps: (0..120).map(|i| format!("undo: step {i}")).collect(),
+            bundle_zip_b64: Some(zip_b64.clone()),
+            ..Submission::default()
+        };
+        let env = build_envelope(&dsn, &sub, "22222222222222222222222222222222");
+        let lines: Vec<Value> = env.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        let steps = lines[2]["extra"]["undo_steps"].as_array().unwrap();
+        assert_eq!(steps.len(), MAX_UNDO_STEPS);
+        assert_eq!(steps[0], "undo: step 20");
+        assert_eq!(lines[2]["extra"]["bundle_zip_b64"], zip_b64);
+
+        let oversized = Submission { kind: ReportKind::Bug, bundle_zip_b64: Some("A".repeat(MAX_BUNDLE_ZIP_B64_BYTES + 4)), ..Submission::default() };
+        let env2 = build_envelope(&dsn, &oversized, "33333333333333333333333333333333");
+        let lines2: Vec<Value> = env2.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+        assert!(lines2[2].get("extra").is_none(), "oversized bundle_zip_b64 must be omitted");
     }
 }

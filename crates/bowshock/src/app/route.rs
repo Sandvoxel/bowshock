@@ -5,7 +5,7 @@ use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
 use crate::app::{
-    bug_report, diagnostics, files, import, motor_fetch, overlay, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection,
+    bug_report, diagnostics, files, import, motor_fetch, overlay, part_menu, scale, Action, App, Ctx, KeyPress, Message, Mode, Pending, Request, Selection,
 };
 use bowshock_build::build::inspector::{self, ground_tests};
 use bowshock_build::build::parts_bin;
@@ -188,10 +188,13 @@ impl App {
             // An assembly opened as a document has no flights: it stays in Build.
             Message::Mode(mode) if mode != Mode::Build && ctx.assembly_doc.is_some() => ctx.notify(crate::app::document::NO_FLIGHTS),
             Message::Mode(mode) => {
+                let prev = ctx.mode;
                 ctx.mode = mode;
-                let mode_name = format!("{mode:?}");
-                diagnostics::set_context(&mode_name);
-                diagnostics::log(diagnostics::Level::Info, "app", format!("Mode switched to {mode_name}"));
+                if mode != prev {
+                    let mode_name = format!("{mode:?}");
+                    diagnostics::set_context(&mode_name);
+                    log::info!(target: "bowshock::app", "mode={prev:?}->{mode:?}");
+                }
                 // A notice belongs to the screen that raised it.
                 ctx.notice = None;
                 // The viewport, the lanes and the bin only exist in Build: a part in hand goes back when it is left.
@@ -306,11 +309,19 @@ impl App {
             }
             Message::New => {
                 if files::guard(ctx, Pending::New) {
+                    let prev_ticket = ctx.load_ticket;
                     files::new(&mut BuildCtx::new(ctx, carry));
+                    log_doc_loaded(ctx, prev_ticket, "new");
                 }
             }
-            Message::ReportBug => return self.bug_report.update(bug_report::Message::Open, ctx),
-            Message::BugReport(m) => return self.bug_report.update(m, ctx),
+            Message::ReportBug => {
+                let detail = screen_detail_of(ctx, self.ground_tests.is_open(), self.active_analysis, &self.simulate);
+                return self.bug_report.update(bug_report::Message::Open, ctx, detail);
+            }
+            Message::BugReport(m) => {
+                let detail = screen_detail_of(ctx, self.ground_tests.is_open(), self.active_analysis, &self.simulate);
+                return self.bug_report.update(m, ctx, detail);
+            }
             Message::Open => {
                 if files::guard(ctx, Pending::Open) {
                     return files::pick_open();
@@ -318,22 +329,33 @@ impl App {
             }
             Message::OpenPath(path) => {
                 if let Some(path) = path {
+                    let prev_ticket = ctx.load_ticket;
                     files::open(&mut BuildCtx::new(ctx, carry), &path);
+                    log_doc_loaded(ctx, prev_ticket, "open");
                 }
             }
             Message::Save => return files::save(ctx),
             Message::SaveAs if ctx.assembly_doc.is_some() => files::save_assembly_as(ctx),
             Message::SaveAs => return files::pick_save(ctx),
-            Message::SavePath(path) => return files::saved_as(&mut BuildCtx::new(ctx, carry), path),
+            Message::SavePath(path) => {
+                let prev_ticket = ctx.load_ticket;
+                let task = files::saved_as(&mut BuildCtx::new(ctx, carry), path);
+                log_doc_loaded(ctx, prev_ticket, "load");
+                return task;
+            }
             Message::DismissFileError => ctx.file_error = None,
             Message::Example => {
                 if files::guard(ctx, Pending::Example) {
+                    let prev_ticket = ctx.load_ticket;
                     files::example(&mut BuildCtx::new(ctx, carry));
+                    log_doc_loaded(ctx, prev_ticket, "example");
                 }
             }
             Message::OpenExample(id) => {
                 if files::guard(ctx, Pending::OpenExample(id)) {
+                    let prev_ticket = ctx.load_ticket;
                     files::open_example(&mut BuildCtx::new(ctx, carry), id);
+                    log_doc_loaded(ctx, prev_ticket, "example");
                 }
             }
             Message::Menu(menu) => {
@@ -354,29 +376,37 @@ impl App {
                 }
                 Ok(None) => {}
                 Err(e) => {
-                    diagnostics::log(diagnostics::Level::Error, "files", format!("Export failed: {e}"));
+                    log::error!(target: "bowshock::files", "export_ork failed: {e}");
                     ctx.file_error = Some(format!("Export failed: {e}"));
                 }
             },
             Message::OpenRecent(path) | Message::OpenDropped(path) => {
                 if files::guard(ctx, Pending::Recent(path.clone())) {
+                    let prev_ticket = ctx.load_ticket;
                     files::open(&mut BuildCtx::new(ctx, carry), &path);
+                    log_doc_loaded(ctx, prev_ticket, "open");
                 }
             }
             Message::UnsavedSave => {
                 if let Some(what) = ctx.unsaved.take() {
-                    return files::save_then(&mut BuildCtx::new(ctx, carry), what);
+                    let prev_ticket = ctx.load_ticket;
+                    let task = files::save_then(&mut BuildCtx::new(ctx, carry), what);
+                    log_doc_loaded(ctx, prev_ticket, "load");
+                    return task;
                 }
             }
             Message::UnsavedDiscard => {
                 if let Some(what) = ctx.unsaved.take() {
-                    return files::proceed(&mut BuildCtx::new(ctx, carry), what);
+                    let prev_ticket = ctx.load_ticket;
+                    let task = files::proceed(&mut BuildCtx::new(ctx, carry), what);
+                    log_doc_loaded(ctx, prev_ticket, "load");
+                    return task;
                 }
             }
             Message::UnsavedCancel => ctx.unsaved = None,
             Message::CloseRequested => {
                 if files::guard(ctx, Pending::Exit) {
-                    diagnostics::log(diagnostics::Level::Info, "app", "Exiting");
+                    log::info!(target: "bowshock::app", "exiting");
                     ctx.recovery.shutdown();
                     return iced::exit();
                 }
@@ -441,8 +471,31 @@ impl App {
             Message::Simulate(m) => return self.simulate.update(m, ctx).map(lift(Message::Simulate)),
             #[cfg(feature = "parts")]
             Message::Parts(m) => return self.parts.update(m, ctx).map(lift(Message::Parts)),
-            Message::Analyze(m) => return self.analyze.update(m, ctx).map(lift(Message::Analyze)),
-            Message::Chrome(m) => return self.chrome.update(m, ctx).map(lift(Message::Chrome)),
+            Message::Analyze(m) => {
+                if let bowshock_analyze::analyze::Message::Select(a) = m {
+                    self.active_analysis = a;
+                }
+                return self.analyze.update(m, ctx).map(lift(Message::Analyze));
+            }
+            Message::Chrome(m) => {
+                let prev_config = ctx.doc.rocket().active_config_id();
+                let issue_pick = match m {
+                    chrome::Message::SelectIssue(Some(part), field) => Some((part, field)),
+                    _ => None,
+                };
+                let task = self.chrome.update(m, ctx).map(lift(Message::Chrome));
+                let rocket = ctx.doc.rocket();
+                if rocket.active_config_id() != prev_config {
+                    log::info!(target: "bowshock::app", "config=\"{}\"", rocket.active_configuration().display_name());
+                }
+                if let Some((part, field)) = issue_pick {
+                    match field {
+                        Some(dim) => log::info!(target: "bowshock::app", "issue_select={part:?} field={dim:?}"),
+                        None => log::info!(target: "bowshock::app", "issue_select={part:?}"),
+                    }
+                }
+                return task;
+            }
             Message::Export(m) => return self.export.update(m, ctx).map(lift(Message::Export)),
             Message::Print(m) => return self.print.update(m, ctx).map(lift(Message::Print)),
             Message::Prefs(m) => {
@@ -472,6 +525,7 @@ impl App {
             Message::GroundTests(m) => {
                 if matches!(m, ground_tests::Message::Show | ground_tests::Message::Reveal(_)) {
                     if ctx.doc.rocket().charge_parts().is_empty() {
+                        log::info!(target: "bowshock::ui", "ground_tests blocked: no ejection charges on rocket");
                         return Task::none();
                     }
                     // The window takes the screen: a part in hand goes back first.
@@ -610,4 +664,44 @@ pub(super) fn request_message(r: Request) -> Message {
 
 pub(super) fn part_ids(rocket: &bowshock_model::Rocket) -> Vec<PartId> {
     rocket.parts().iter().map(|p| p.id).chain(rocket.radials().iter().map(|p| p.id)).chain(rocket.internals().iter().map(|p| p.id)).collect()
+}
+
+/// Logs a document reset/load when `load_ticket` advanced.
+fn log_doc_loaded(ctx: &Ctx, prev_ticket: u64, kind: &str) {
+    if ctx.load_ticket != prev_ticket {
+        let rocket = ctx.doc.rocket();
+        let parts = rocket.parts().len() + rocket.radials().len() + rocket.internals().len();
+        let config = rocket.active_configuration().display_name();
+        log::info!(target: "bowshock::app", "doc={kind} title=\"{}\" parts={parts} config=\"{config}\"", ctx.doc.title());
+    }
+}
+
+/// Human-readable sub-screen detail (active Analyze tab, selected part, active flight, or Ground tests).
+pub(super) fn screen_detail_of(
+    ctx: &Ctx,
+    ground_tests_open: bool,
+    active_analysis: bowshock_app_core::aero::Analysis,
+    simulate: &simulate::State,
+) -> Option<String> {
+    if ground_tests_open {
+        return Some("Ground tests".to_string());
+    }
+    match ctx.mode {
+        Mode::Build => {
+            let rocket = ctx.doc.rocket();
+            match ctx.selection {
+                Selection::None => None,
+                Selection::Part(id) => rocket
+                    .part(id)
+                    .map(|p| p.display_name())
+                    .or_else(|| rocket.radial(id).map(|r| r.display_name()))
+                    .or_else(|| rocket.internal(id).map(|i| i.display_name())),
+                Selection::Separation(stage) => Some(format!("Stage {stage} separation")),
+            }
+        }
+        Mode::Analyze => Some(active_analysis.name().to_string()),
+        Mode::Simulate => (!simulate.flights.is_empty()).then(|| simulate.selected_flight().name.clone()).filter(|n| !n.is_empty()),
+        #[cfg(feature = "parts")]
+        Mode::Parts => None,
+    }
 }

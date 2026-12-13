@@ -110,6 +110,7 @@ impl State {
                     task = Task::batch([task, spawn(request, key, false)]);
                 }
                 Err(e) => {
+                    log::warn!(target: "bowshock::analyze", "analysis={} method={} err={e:?}", key.analysis.name(), key.method.name());
                     self.error = Some(e);
                     self.pending = None;
                     self.done = None;

@@ -41,13 +41,14 @@ impl State {
         let (mut input, delay) = match bowshock_app_core::flight::prepare(ctx, &spec) {
             Ok(prepared) => prepared,
             Err(message) => {
-                log::warn!("flight {} could not be prepared: {message}", flight.name);
+                log::warn!(target: "bowshock::sim", "flight={:?} motor={:?} drag={:?} prepare_err={message:?}", flight.name, spec.motor, spec.drag);
                 flight.error = Some(message);
                 return Task::none();
             }
         };
         log::info!(
-            "flight {} launched: motor {:?}, drag {:?}, wind {:.1} m/s from {:.0}°, launch angle {:.1}°, rail {:.2} m, site {} at {:.0} m, {:.0} K",
+            target: "bowshock::sim",
+            "launch flight={:?} motor={:?} drag={:?} wind={:.1}m/s@{:.0}deg tilt={:.1}deg rail={:.2}m site={:?} alt={:.0}m temp={:.0}K",
             flight.name,
             spec.motor,
             spec.drag,
@@ -143,6 +144,7 @@ impl State {
         flight.running = false;
         let outcome = match done.outcome {
             Ok((result, took)) => {
+                log_flight_done(&flight.name, &done.spec, &result, took);
                 let s = &result.summary;
                 let summary = RunSummary { apogee: s.apogee, max_speed: s.max_velocity, flight_time: s.flight_time };
                 let times = Times::of(&result);
@@ -167,6 +169,7 @@ impl State {
                 Ok(summary)
             }
             Err(message) => {
+                log::warn!(target: "bowshock::sim", "flight={:?} failed err={message}", flight.name);
                 flight.error = Some(message.clone());
                 Err(message)
             }
@@ -194,5 +197,58 @@ impl State {
         };
         run.band_running = false;
         run.band = done.band;
+    }
+}
+
+fn log_flight_done(name: &str, spec: &bowshock_app_core::flight::Spec, result: &FlightResult, took: Duration) {
+    let s = &result.summary;
+    let aoa_deg = s.peak_angle_of_attack.to_degrees();
+    let dt_ms = took.as_secs_f64() * 1000.0;
+    if log::log_enabled!(target: "bowshock::sim", log::Level::Info) {
+        let shocks = match &s.peak_opening_shock {
+            Some(sh) => format!("{:.0}N/{:.1}g", sh.peak_force, sh.peak_decel_g),
+            None => "none".to_string(),
+        };
+        log::info!(
+            target: "bowshock::sim",
+            "flight={name:?} wind={:.1}m/s@{:.0}deg rail={:.2}m angle={:.1}deg apogee={:.1}m max_mach={:.2} max_v={:.1}m/s max_g={:.1}g rail_v={:.1}m/s off_rail_cal={:.2} peak_aoa={aoa_deg:.1}deg landing={:.0}m@{:.0}deg hit_v={:.1}m/s shocks={shocks} branches={} dt_ms={dt_ms:.1}",
+            spec.wind_speed,
+            spec.wind_from.to_degrees(),
+            spec.rail_length,
+            spec.launch_angle.to_degrees(),
+            s.apogee,
+            s.max_mach,
+            s.max_velocity,
+            s.max_acceleration_g,
+            s.rail_exit_velocity,
+            s.stability_off_rail_cal,
+            s.landing.0,
+            s.landing.1,
+            s.ground_hit_velocity,
+            result.branches.len()
+        );
+    }
+    let mut flags = Vec::new();
+    if s.rail_exit_velocity <= 0.0 {
+        flags.push("never_left_rail");
+    }
+    if aoa_deg > 25.0 {
+        flags.push("unstable");
+    }
+    if s.ground_hit_velocity > 15.0 {
+        flags.push("hard_hit");
+    }
+    if !s.apogee.is_finite() || !s.max_velocity.is_finite() || !s.max_mach.is_finite() || !s.ground_hit_velocity.is_finite() || !s.landing.0.is_finite() {
+        flags.push("non_finite");
+    }
+    if !flags.is_empty() {
+        log::warn!(
+            target: "bowshock::sim",
+            "flight={name:?} anomaly={} rail_v={:.1}m/s peak_aoa={aoa_deg:.1}deg hit_v={:.1}m/s apogee={:.1}m",
+            flags.join(","),
+            s.rail_exit_velocity,
+            s.ground_hit_velocity,
+            s.apogee
+        );
     }
 }

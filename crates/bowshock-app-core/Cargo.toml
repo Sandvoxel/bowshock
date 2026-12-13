@@ -23,6 +23,7 @@ rfd = "0.18"
 serde = { version = "1", features = ["derive"] }
 # The crash-recovery and local-history files are CBOR, like the model's documents.
 ciborium = "0.2"
+flate2 = "1"
 # float_roundtrip: a preset saved and read back must be bit-identical.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 toml = "1"

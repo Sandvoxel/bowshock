@@ -2,9 +2,11 @@
 
 use std::path::PathBuf;
 
+use bowshock_app_core::bundle::{self, BundleInput};
 use bowshock_app_core::diagnostics::{self, CrashReport, Level};
+use bowshock_app_core::document::Document;
 use bowshock_app_core::glitchtip::{self, AppContext, Dsn, ReportKind, Submission};
-use bowshock_app_core::{open, worker, Ctx};
+use bowshock_app_core::{history, open, recovery, worker, Ctx};
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL, TOPBAR_H};
 use bowshock_ui::widgets::button::{button, icon_button, Weight};
@@ -51,7 +53,7 @@ pub enum Message {
     CopyReport,
     /// Result of a clipboard write for this report.
     CopyFinished { request: u64, outcome: Result<(), String> },
-    /// Save the report to `<log_dir>/bowshock-report-<ts>.txt` and open the folder.
+    /// Save the report (`.txt`, or `.zip` bundle when rocket is included) and open the folder.
     SaveReport,
     /// Open a pre-filled GitHub new-issue URL in the browser.
     OpenGitHubIssue,
@@ -87,6 +89,11 @@ pub struct BugReportModal {
     preview: String,
     app_context: Option<AppContext>,
     rocket_snapshot: Option<String>,
+    rocket_json: Option<String>,
+    state_json: String,
+    rocket_bowshock: Option<Vec<u8>>,
+    history_bowhist: Option<Vec<u8>>,
+    undo_steps: Vec<String>,
     feedback: Option<Feedback>,
 }
 
@@ -109,6 +116,11 @@ impl Default for BugReportModal {
             preview: String::new(),
             app_context: None,
             rocket_snapshot: None,
+            rocket_json: None,
+            state_json: String::new(),
+            rocket_bowshock: None,
+            history_bowhist: None,
+            undo_steps: Vec::new(),
             feedback: None,
         }
     }
@@ -200,7 +212,7 @@ impl BugReportModal {
         self.pending_crash = Some(crash);
     }
 
-    fn show(&mut self, ctx: &Ctx) {
+    fn show(&mut self, ctx: &Ctx, screen_detail: Option<String>) {
         if self.open {
             return;
         }
@@ -213,7 +225,7 @@ impl BugReportModal {
         self.recent = diagnostics::recent_lines(PREVIEW_LINES);
         self.refresh_preview();
         self.dsn = glitchtip::configured_dsn();
-        self.refresh_context(ctx);
+        self.refresh_context(ctx, screen_detail);
         self.open = true;
     }
 
@@ -247,6 +259,10 @@ impl BugReportModal {
         self.note = text_editor::Content::new();
         self.contact.clear();
         self.rocket_snapshot = None;
+        self.rocket_json = None;
+        self.rocket_bowshock = None;
+        self.history_bowhist = None;
+        self.undo_steps.clear();
         self.refresh_preview();
     }
 
@@ -260,9 +276,53 @@ impl BugReportModal {
             || self.send_request.is_some()
     }
 
-    fn refresh_context(&mut self, ctx: &Ctx) {
-        self.app_context = Some(AppContext::from_ctx(ctx));
-        self.rocket_snapshot = if self.include_rocket { glitchtip::snapshot_rocket(ctx.doc.rocket()) } else { None };
+    fn refresh_context(&mut self, ctx: &Ctx, screen_detail: Option<String>) {
+        self.app_context = Some(AppContext::from_ctx(ctx).with_screen_detail(screen_detail));
+        self.state_json = bundle::state_json(ctx, self.app_context.as_ref());
+        self.refresh_rocket_bundle(ctx);
+    }
+
+    fn refresh_rocket_bundle(&mut self, ctx: &Ctx) {
+        if !self.include_rocket {
+            self.rocket_snapshot = None;
+            self.rocket_json = None;
+            self.rocket_bowshock = None;
+            self.history_bowhist = None;
+            self.undo_steps.clear();
+            return;
+        }
+        // Post-crash fallback: bundle the crashed recovery doc + undo tree if the open doc is blank.
+        if self.crash.is_some() && is_blank_doc(&ctx.doc) {
+            if let Some(rec) = ctx.env.recovery_dir.as_deref().and_then(recovery::latest_bundle) {
+                self.rocket_snapshot = glitchtip::snapshot_rocket(&rec.rocket);
+                self.rocket_json = bundle::rocket_json(&rec.rocket);
+                self.rocket_bowshock = Some(rec.rocket_bowshock);
+                self.history_bowhist = Some(rec.history_bowhist);
+                self.undo_steps = rec.undo_steps;
+                return;
+            }
+        }
+        let rocket = ctx.doc.rocket();
+        self.rocket_snapshot = glitchtip::snapshot_rocket(rocket);
+        self.rocket_json = bundle::rocket_json(rocket);
+        let bowshock = rocket.to_bytes();
+        let hist = ctx.doc.history();
+        self.undo_steps = history::step_summaries(&hist);
+        self.history_bowhist = history::encode_history(history::fnv1a(&bowshock), &hist).ok();
+        self.rocket_bowshock = Some(bowshock);
+    }
+
+    fn bundle_input(&self) -> BundleInput {
+        let state_json = if self.state_json.is_empty() { "{}".to_string() } else { self.state_json.clone() };
+        BundleInput {
+            state_json,
+            logs_txt: if self.include_logs { self.recent.join("\n") } else { String::new() },
+            crash_log: self.include_logs.then(|| self.crash.as_ref().map(|c| c.contents.clone())).flatten(),
+            rocket_bowshock: self.include_rocket.then(|| self.rocket_bowshock.clone()).flatten(),
+            rocket_json: self.include_rocket.then(|| self.rocket_json.clone()).flatten(),
+            history_bowhist: self.include_rocket.then(|| self.history_bowhist.clone()).flatten(),
+            undo_summary_txt: self.include_rocket.then(|| bundle::format_undo_summary(&self.undo_steps)),
+        }
     }
 
     fn diagnostic_report_text(&self, note: &str) -> String {
@@ -296,6 +356,8 @@ impl BugReportModal {
     pub fn submission(&self) -> Submission {
         let summary = self.note.text();
         let report = self.include_logs.then(|| self.diagnostic_report_text(&summary));
+        let bundle_zip_b64 =
+            if self.include_rocket { bundle::build_zip(&self.bundle_input()).ok().and_then(|zip| glitchtip::encode_bundle_zip_b64(&zip)) } else { None };
         Submission {
             kind: self.kind,
             summary,
@@ -304,6 +366,8 @@ impl BugReportModal {
             is_crash: self.crash.is_some(),
             app_context: self.app_context.clone(),
             rocket_snapshot: self.include_rocket.then(|| self.rocket_snapshot.clone()).flatten(),
+            undo_steps: if self.include_rocket { self.undo_steps.clone() } else { Vec::new() },
+            bundle_zip_b64,
         }
     }
 
@@ -327,10 +391,10 @@ impl BugReportModal {
         };
         diagnostics::github_issue_url(&title, &self.report_with_note(&note))
     }
-    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<AppMessage> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx, screen_detail: Option<String>) -> Task<AppMessage> {
         match message {
             Message::Open | Message::OpenCrash => {
-                self.show(ctx);
+                self.show(ctx, screen_detail);
                 Task::none()
             }
             Message::DismissCrashBanner => {
@@ -381,12 +445,12 @@ impl BugReportModal {
                 if self.include_rocket != on {
                     self.draft_changed();
                     self.include_rocket = on;
-                    self.rocket_snapshot = if on { glitchtip::snapshot_rocket(ctx.doc.rocket()) } else { None };
+                    self.refresh_rocket_bundle(ctx);
                 }
                 Task::none()
             }
             Message::CopyReport => {
-                self.refresh_context(ctx);
+                self.refresh_context(ctx, screen_detail);
                 let report = self.report_text();
                 let request = self.next_request();
                 self.copy_request = Some(request);
@@ -410,12 +474,20 @@ impl BugReportModal {
                     self.feedback = Some(Feedback::Err("Log directory is not configured.".to_string()));
                     return Task::none();
                 };
-                self.refresh_context(ctx);
-                let report = self.report_text();
-                match diagnostics::save_report(&target_dir, &report) {
+                self.refresh_context(ctx, screen_detail);
+                let saved = if self.include_rocket {
+                    bundle::save_zip(&target_dir, &self.bundle_input())
+                } else {
+                    diagnostics::save_report(&target_dir, &self.report_text()).map_err(|e| e.to_string())
+                };
+                match saved {
                     Ok(path) => {
                         let shown = diagnostics::redact_paths(&path.display().to_string());
-                        diagnostics::log(Level::Info, "diagnostics", format!("Saved bug report to {shown}"));
+                        diagnostics::log(
+                            Level::Info,
+                            "diagnostics",
+                            format!("report_saved kind={} path={shown}", if self.include_rocket { "zip" } else { "txt" }),
+                        );
                         self.feedback = Some(Feedback::Ok(format!("Saved to {shown}")));
                         if cfg!(test) {
                             Task::none()
@@ -424,7 +496,7 @@ impl BugReportModal {
                         }
                     }
                     Err(e) => {
-                        diagnostics::log(Level::Error, "diagnostics", format!("Failed to save bug report: {e}"));
+                        diagnostics::log(Level::Error, "diagnostics", format!("report_save_failed err={e}"));
                         self.feedback = Some(Feedback::Err(format!("Could not save report: {e}")));
                         Task::none()
                     }
@@ -448,7 +520,7 @@ impl BugReportModal {
                     self.feedback = Some(Feedback::Err("Direct reporting is not configured in this build.".to_string()));
                     return Task::none();
                 };
-                self.refresh_context(ctx);
+                self.refresh_context(ctx, screen_detail);
                 let sub = self.submission();
                 let request = self.next_request();
                 self.send_request = Some(request);
@@ -588,7 +660,7 @@ impl BugReportModal {
         items.push(contact_input.boxed());
 
         let logs_toggle = checkbox("Include diagnostic logs", self.include_logs, move |on| wrap(Message::IncludeLogsChanged(on)));
-        let rocket_toggle = checkbox("Include current rocket", self.include_rocket, move |on| wrap(Message::IncludeRocketChanged(on)));
+        let rocket_toggle = checkbox("Include rocket & undo history (.zip)", self.include_rocket, move |on| wrap(Message::IncludeRocketChanged(on)));
         let toggles = row![logs_toggle, rocket_toggle].spacing(SPACE_3).align_y(Center);
         items.push(toggles.boxed());
         if self.include_logs {
@@ -604,7 +676,8 @@ impl BugReportModal {
         }
 
         let copy_btn: Element<'_, AppMessage> = button("Copy", Weight::Ghost).tooltip("Copy report to clipboard").on_press(wrap(Message::CopyReport)).into();
-        let save_btn: Element<'_, AppMessage> = button("Save\u{2026}", Weight::Ghost).tooltip("Save report to file").on_press(wrap(Message::SaveReport)).into();
+        let save_tip = if self.include_rocket { "Save diagnostic bundle (.zip)" } else { "Save report to file" };
+        let save_btn: Element<'_, AppMessage> = button("Save\u{2026}", Weight::Ghost).tooltip(save_tip).on_press(wrap(Message::SaveReport)).into();
         let gh_btn: Element<'_, AppMessage> =
             button("GitHub\u{2026}", Weight::Ghost).tooltip("Open a pre-filled GitHub issue in browser").on_press(wrap(Message::OpenGitHubIssue)).into();
         let discard_btn: Element<'_, AppMessage> = if self.has_draft() {
@@ -663,4 +736,9 @@ fn description_style(theme: &Theme, status: text_editor::Status) -> text_editor:
 
 fn resolved_log_dir(ctx: &Ctx) -> Option<PathBuf> {
     ctx.env.log_dir.clone().or_else(diagnostics::log_dir)
+}
+
+fn is_blank_doc(doc: &Document) -> bool {
+    let r = doc.rocket();
+    r.parts().is_empty() && r.radials().is_empty() && r.internals().is_empty() && !doc.can_undo() && !doc.can_redo()
 }

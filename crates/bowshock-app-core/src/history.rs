@@ -165,6 +165,38 @@ pub(crate) fn encode_file(saved_hash: u64, history: &History, cache: &StepCache)
     Ok(write_container(MAGIC, FORMAT, &Meta::default(), None, &body))
 }
 
+/// Encodes `history` into standalone `.bowhist` container bytes bound to `saved_hash`.
+pub fn encode_history(saved_hash: u64, history: &History) -> Result<Vec<u8>, String> {
+    let mut cache = StepCache::default();
+    cache.sync(history, true)?;
+    encode_file(saved_hash, history, &cache)
+}
+
+/// Human-readable labels for `history`'s undo steps (oldest first) and redo steps (next-to-redo first).
+pub fn step_summaries(history: &History) -> Vec<String> {
+    let mut out = Vec::with_capacity(history.undo.len() + history.redo.len());
+    for step in &history.undo {
+        out.push(format!("undo: {}", step.label));
+    }
+    for step in history.redo.iter().rev() {
+        out.push(format!("redo: {}", step.label));
+    }
+    out
+}
+
+/// Reads step summaries back from encoded `.bowhist` bytes.
+pub fn decode_step_summaries(bytes: &[u8]) -> Result<Vec<String>, FormatError> {
+    let body = decode_file(bytes)?;
+    let mut out = Vec::with_capacity(body.history.undo.len() + body.history.redo.len());
+    for step in &body.history.undo {
+        out.push(format!("undo: {}", step.label));
+    }
+    for step in body.history.redo.iter().rev() {
+        out.push(format!("redo: {}", step.label));
+    }
+    Ok(out)
+}
+
 fn decode_file(bytes: &[u8]) -> Result<HistoryBody, FormatError> {
     let container = read_container(bytes, MAGIC)?;
     ciborium::from_reader(container.body.as_slice()).map_err(|e| FormatError::Corrupt(e.to_string()))
@@ -566,5 +598,19 @@ mod tests {
         assert!(!old.exists() && fresh.exists() && other.exists());
         prune(&dir.join("missing"), KEEP);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encode_history_and_step_summaries_round_trip() {
+        let mut doc = Document::default();
+        doc.edit("Add nose", |r| r.insert(0, nose()).unwrap());
+        doc.edit("Add tube", |r| r.insert(1, tube(0.5)).unwrap());
+        doc.edit("Rename", |r| r.name = "Beta".to_string());
+        doc.undo();
+        let history = doc.history();
+        let expected = vec!["undo: Add nose".to_string(), "undo: Add tube".to_string(), "redo: Rename".to_string()];
+        assert_eq!(step_summaries(&history), expected);
+        let bytes = encode_history(fnv1a(&doc.rocket().to_bytes()), &history).unwrap();
+        assert_eq!(decode_step_summaries(&bytes).unwrap(), expected);
     }
 }

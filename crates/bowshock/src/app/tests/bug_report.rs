@@ -329,11 +329,15 @@ fn modal_captures_app_context_and_respects_include_rocket() {
     assert!(sub.rocket_snapshot.is_none());
     assert!(!app.bug_report().report_text().contains("## Rocket snapshot"));
 
-    // Enabling Include current rocket serializes the rocket into submission and saved report.
+    // Enabling Include rocket & undo history serializes rocket, undo steps, and zip bundle.
+    app.ctx_mut().doc.edit("Rename rocket", |r| r.name = "ZipTest".to_string());
     let _ = app.update(Message::BugReport(BugMsg::IncludeRocketChanged(true)));
     assert!(app.bug_report().include_rocket());
-    let snap = app.bug_report().submission().rocket_snapshot.expect("rocket snapshot attached");
+    let sub = app.bug_report().submission();
+    let snap = sub.rocket_snapshot.expect("rocket snapshot attached");
     assert!(snap.starts_with('{') && snap.contains("\"parts\""));
+    assert_eq!(sub.undo_steps, vec!["undo: Rename rocket"]);
+    assert!(sub.bundle_zip_b64.as_deref().is_some_and(|s| !s.is_empty()));
     assert!(app.bug_report().report_text().contains("## Rocket snapshot"));
     assert!(app.bug_report().view().is_some());
 
@@ -342,17 +346,68 @@ fn modal_captures_app_context_and_respects_include_rocket() {
         .unwrap()
         .flatten()
         .map(|e| e.path())
-        .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("bowshock-report-")))
-        .expect("saved report file");
-    let saved_text = fs::read_to_string(&saved).unwrap();
-    assert!(saved_text.contains("## Rocket snapshot"));
-    assert!(saved_text.contains("\"parts\""));
+        .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("bowshock-bundle-") && n.ends_with(".zip")))
+        .expect("saved zip bundle");
+    let zip_bytes = fs::read(&saved).unwrap();
+    assert!(zip_bytes.starts_with(&[0x50, 0x4b, 0x03, 0x04]));
+    for entry in ["state.json", "logs.txt", "rocket.bowshock", "history.bowhist", "undo-steps.txt"] {
+        assert!(zip_bytes.windows(entry.len()).any(|w| w == entry.as_bytes()), "missing {entry} in zip");
+    }
 
-    // Turning it off clears the snapshot again.
+    // Turning it off clears the snapshot, undo steps, and bundle again.
     let _ = app.update(Message::BugReport(BugMsg::IncludeRocketChanged(false)));
     assert!(!app.bug_report().include_rocket());
-    assert!(app.bug_report().submission().rocket_snapshot.is_none());
+    let off = app.bug_report().submission();
+    assert!(off.rocket_snapshot.is_none() && off.undo_steps.is_empty() && off.bundle_zip_b64.is_none());
     assert!(!app.bug_report().report_text().contains("## Rocket snapshot"));
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn crash_report_falls_back_to_saved_recovery_when_open_doc_is_blank() {
+    use bowshock_app_core::document::Document;
+    use bowshock_app_core::recovery::Recovery;
+    use bowshock_model::{NoseShape, PartKind};
+
+    let log_dir = temp_log_dir("crash-rec-logs");
+    let rec_dir = temp_log_dir("crash-rec-state");
+    diagnostics::write_crash_log(&log_dir, "boom", "src/test.rs:9:1", "bt", "Build", &[]).unwrap();
+
+    let mut app = App::launch_in(env::Env { log_dir: Some(log_dir.clone()), recovery_dir: Some(rec_dir.clone()), ..env::Env::for_tests() }, false);
+    assert!(app.ctx().doc.rocket().parts().is_empty(), "open doc starts blank");
+
+    // Write an abandoned crash-recovery file containing a rocket + undo history.
+    let mut crashed = Document::default();
+    crashed.edit("Add nose", |r| {
+        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
+    });
+    crashed.edit("Name crashed", |r| r.name = "RecoveredBird".to_string());
+    let mut rec = Recovery::new(Some(rec_dir.clone()), None);
+    rec.update(&crashed, None);
+    rec.flush();
+    drop(rec);
+
+    let _ = app.update(Message::BugReport(BugMsg::OpenCrash));
+    let _ = app.update(Message::BugReport(BugMsg::IncludeRocketChanged(true)));
+    let sub = app.bug_report().submission();
+    assert!(sub.is_crash);
+    assert!(sub.rocket_snapshot.as_deref().is_some_and(|s| s.contains("RecoveredBird")));
+    assert_eq!(sub.undo_steps, vec!["undo: Add nose", "undo: Name crashed"]);
+    assert!(sub.bundle_zip_b64.is_some());
+
+    let _ = app.update(Message::BugReport(BugMsg::SaveReport));
+    let saved = fs::read_dir(&log_dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("bowshock-bundle-") && n.ends_with(".zip")))
+        .expect("saved crash bundle zip");
+    let zip_bytes = fs::read(&saved).unwrap();
+    for entry in ["state.json", "logs.txt", "crash.log", "rocket.bowshock", "history.bowhist", "undo-steps.txt"] {
+        assert!(zip_bytes.windows(entry.len()).any(|w| w == entry.as_bytes()), "missing {entry} in crash zip");
+    }
+
+    let _ = fs::remove_dir_all(&log_dir);
+    let _ = fs::remove_dir_all(&rec_dir);
 }
