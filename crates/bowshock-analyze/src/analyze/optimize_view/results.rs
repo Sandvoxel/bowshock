@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use iced::advanced::text::Alignment;
 use iced::widget::canvas::{self, Action, Canvas, Event, Frame, Geometry, LineJoin, Path, Stroke, Text};
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{button, column, container, row, scrollable, text, Space};
 use iced::{alignment, mouse, Color, Element, Fill, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Widget};
 
@@ -20,7 +21,7 @@ use bowshock_ui::widgets::plot::{Axis, LabelAt, Panel, PlotGroup, Series, Series
 
 const PAD_L: f32 = 54.0;
 const PAD_R: f32 = 16.0;
-const PAD_T: f32 = 14.0;
+const PAD_T: f32 = 22.0;
 const PAD_B: f32 = 30.0;
 
 const FONT_TICK: f32 = 10.5;
@@ -232,7 +233,7 @@ impl canvas::Program<Message> for ParetoCanvas {
         f.stroke_rectangle(plot.position(), plot.size(), Stroke::default().with_color(t.line_200).with_width(1.0));
 
         // Axis captions.
-        put(&mut f, &self.y_label, Point::new(plot.x + 4.0, plot.y + 3.0), t.ink_faint, FONT_SMALL, Alignment::Left, alignment::Vertical::Top);
+        put(&mut f, &self.y_label, Point::new(plot.x, plot.y - 6.0), t.ink_faint, FONT_SMALL, Alignment::Left, alignment::Vertical::Bottom);
         put(&mut f, &self.x_label, Point::new(right, bottom + 17.0), t.ink_faint, FONT_SMALL, Alignment::Right, alignment::Vertical::Top);
 
         // 1. Infeasible candidates: small dim × marks.
@@ -318,10 +319,19 @@ impl canvas::Program<Message> for ParetoCanvas {
                 ""
             };
             let motor_part = p.motor.as_deref().map_or_else(String::new, |m| format!(" · {m}"));
-            let tip = format!("#{}{motor_part} · {:.1} {} · {:.2} {} · {:.2} cal{tag}", p.index + 1, p.y, self.y_unit, p.x, self.x_unit, p.margin);
-            let w = (tip.chars().count() as f32 * 6.2 + 12.0).min(plot.width - 8.0);
+            let raw_tip = format!("#{}{motor_part} · {:.1} {} · {:.2} {} · {:.2} cal{tag}", p.index + 1, p.y, self.y_unit, p.x, self.x_unit, p.margin);
+            let max_w = (plot.width - 8.0).max(24.0);
+            let max_chars = ((max_w - 12.0) / 6.2).floor().max(1.0) as usize;
+            let tip = if raw_tip.chars().count() > max_chars {
+                let mut s: String = raw_tip.chars().take(max_chars.saturating_sub(1)).collect();
+                s.push('…');
+                s
+            } else {
+                raw_tip
+            };
+            let w = (tip.chars().count() as f32 * 6.2 + 12.0).min(max_w);
             let bx = (c.x + 10.0).min(right - w - 4.0).max(plot.x + 4.0);
-            let by = (c.y - 24.0).max(plot.y + 4.0);
+            let by = (c.y - 24.0).clamp(plot.y + 4.0, (bottom - 22.0).max(plot.y + 4.0));
             f.fill_rectangle(Point::new(bx, by), Size::new(w, 18.0), t.bg_400);
             f.stroke_rectangle(Point::new(bx, by), Size::new(w, 18.0), Stroke::default().with_color(t.line_200).with_width(1.0));
             put(&mut f, &tip, Point::new(bx + 6.0, by + 9.0), t.ink, FONT_SMALL, Alignment::Left, alignment::Vertical::Center);
@@ -400,18 +410,18 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
     let delta_u = delta_q.unit_for(units);
 
     let head_cell = |s: String, width: Length, left: bool| -> Element<'a, Message> {
-        let t = text(s).font(MONO).size(TEXT_LABEL).width(width).style(theme::faint);
+        let t = text(s).font(MONO).size(TEXT_LABEL).width(width).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::faint);
         (if left { t } else { t.align_x(alignment::Horizontal::Right) }).boxed()
     };
     let val_cell = |s: String, width: Length, left: bool, style: fn(&Theme) -> text::Style| -> Element<'a, Message> {
-        let t = text(s).font(MONO).size(12.0).width(width).style(style);
+        let t = text(s).font(MONO).size(12.0).width(width).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(style);
         (if left { t } else { t.align_x(alignment::Horizontal::Right) }).boxed()
     };
 
     let has_motor = run.has_motor();
     let mut heads = vec![head_cell("#".into(), Length::Fixed(38.0), true), head_cell("Stage".into(), Length::Fixed(42.0), true)];
     if has_motor {
-        heads.push(head_cell("Motor".into(), Length::Fixed(78.0), true));
+        heads.push(head_cell("Motor".into(), Length::Fixed(96.0), true));
     }
     heads.extend([
         head_cell(format!("{primary_label} · {}", primary_q.unit_for(units).symbol), Length::FillPortion(2), false),
@@ -476,7 +486,7 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
                     vec![val_cell(rank_str, Length::Fixed(38.0), true, rank_style), val_cell(r.stage.tag().into(), Length::Fixed(42.0), true, theme::faint)];
                 if has_motor {
                     let motor_str = r.motor.as_ref().map_or_else(|| "—".into(), |m| m.designation.clone());
-                    cells.push(val_cell(motor_str, Length::Fixed(78.0), true, theme::ink));
+                    cells.push(val_cell(motor_str, Length::Fixed(96.0), true, theme::ink));
                 }
                 cells.extend([
                     val_cell(primary_val, Length::FillPortion(2), false, theme::ink),

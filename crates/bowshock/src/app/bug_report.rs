@@ -13,11 +13,12 @@ use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 use bowshock_ui::widgets::modal::modal;
 use bowshock_ui::widgets::segmented::segmented;
 use iced::widget::{column, container, mouse_area, row, scrollable, text, text_input, Space};
-use iced::{Background, Center, Element, Fill, Padding, Task, Theme, Widget};
+use iced::{Background, Center, Element, Fill, Length, Padding, Task, Theme, Widget};
 
 use crate::app::Message as AppMessage;
 
 const MODAL_W: f32 = 600.0;
+const BODY_MAX_H: f32 = 460.0;
 const PREVIEW_H: f32 = 210.0;
 const BANNER_W: f32 = 340.0;
 const PREVIEW_LINES: usize = 200;
@@ -553,7 +554,14 @@ impl BugReportModal {
         } else {
             "Found an issue"
         };
-        Some(modal(title, column(items).spacing(SPACE_2 + 2.0).boxed(), buttons, MODAL_W, nothing, wrap(Message::Close)))
+        let body_h = if self.include_logs { Length::Fixed(BODY_MAX_H) } else { Length::Shrink };
+        let body = scrollable(column(items).spacing(SPACE_2 + 2.0).width(Fill))
+            .direction(theme::thin_scrollbar())
+            .style(theme::scroll)
+            .width(Fill)
+            .height(body_h)
+            .boxed();
+        Some(modal(title, body, buttons, MODAL_W, nothing, wrap(Message::Close)))
     }
 }
 

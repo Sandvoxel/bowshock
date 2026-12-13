@@ -108,14 +108,14 @@ fn legend_strip<'a>(built: &'a Built, out: &Output) -> Option<Element<'a, Messag
         items.push(dashed_entry(label.as_str()));
     }
     if let Some(hint) = legend.style_hint {
-        items.push(text(hint).font(MONO).size(TEXT_LABEL).style(theme::faint).boxed());
+        items.push(text(hint).font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::faint).boxed());
     } else if out.analysis == Analysis::Flutter && !multi {
         items.push(flutter_single_key());
     }
     if items.is_empty() {
         None
     } else {
-        Some(row(items).spacing(SPACE_2).align_y(alignment::Vertical::Center).boxed())
+        Some(row(items).spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center).boxed())
     }
 }
 
@@ -126,13 +126,18 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message
         let c = if dimmed { c.scale_alpha(0.3) } else { c };
         container::Style { background: Some(c.into()), ..container::Style::default() }
     });
-    let name = text(run.label.as_str()).size(TEXT_LABEL).font(if active || solo { SANS_SEMIBOLD } else { SANS }).style(if dimmed {
-        theme::faint
-    } else if active || solo {
-        theme::ink
-    } else {
-        theme::muted
-    });
+    let name = text(run.label.as_str())
+        .size(TEXT_LABEL)
+        .font(if active || solo { SANS_SEMIBOLD } else { SANS })
+        .wrapping(Wrapping::None)
+        .ellipsis(Ellipsis::End)
+        .style(if dimmed {
+            theme::faint
+        } else if active || solo {
+            theme::ink
+        } else {
+            theme::muted
+        });
     let mut parts: Vec<Element<'a, Message>> = vec![swatch.boxed(), name.boxed()];
     if active && interactive {
         let pip = container(Space::new()).width(4).height(4).style(move |theme: &Theme| {
@@ -146,7 +151,7 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message
     if !interactive {
         return content.boxed();
     }
-    let btn = button(content).padding([2.0, 6.0]).on_press(Message::SoloConfig(run.id)).style(move |theme: &Theme, status| {
+    let btn = button(content).padding([2.0, 5.0]).on_press(Message::SoloConfig(run.id)).style(move |theme: &Theme, status| {
         let t = theme::tokens(theme);
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         let (bg, border) = if solo {
@@ -179,7 +184,10 @@ fn dashed_entry<'a>(label: &'a str) -> Element<'a, Message> {
         })
     };
     let sample = row![dash(), dash()].spacing(2).align_y(alignment::Vertical::Center);
-    row![sample, text(label).size(TEXT_LABEL).style(theme::muted)].spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center).boxed()
+    row![sample, text(label).size(TEXT_LABEL).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::muted)]
+        .spacing(SPACE_1 + 2.0)
+        .align_y(alignment::Vertical::Center)
+        .boxed()
 }
 
 fn flutter_single_key<'a>() -> Element<'a, Message> {
@@ -191,10 +199,10 @@ fn flutter_single_key<'a>() -> Element<'a, Message> {
     };
     row![
         bar(SeriesColor::Ok),
-        text("flutter").font(MONO).size(TEXT_LABEL).style(theme::faint),
-        text("·").font(MONO).size(TEXT_LABEL).style(theme::faint),
+        text("flutter").font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).style(theme::faint),
+        text("·").font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).style(theme::faint),
         bar(SeriesColor::Ink),
-        text("speed").font(MONO).size(TEXT_LABEL).style(theme::faint),
+        text("speed").font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).style(theme::faint),
     ]
     .spacing(SPACE_1)
     .align_y(alignment::Vertical::Center)
@@ -204,33 +212,40 @@ fn flutter_single_key<'a>() -> Element<'a, Message> {
 /// The bar over the plots, the tools of the plots and the only words about them: what the analysis is (behind an `i`), the zoom
 /// breadcrumb while zoomed, what the shading is, the CP and CG overlay, `Export` and the `?` with what the keys do.
 fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output, built: &'a Built) -> Element<'a, Message> {
-    let mut cells: Vec<Element<'a, Message>> = Vec::new();
-    if !state.show_table {
-        if let Some(legend) = legend_strip(built, out) {
-            cells.push(legend);
-        }
-    }
+    let fill = |t: iced::widget::Text<'a>| t.size(TEXT_LABEL).width(Fill).wrapping(Wrapping::None).ellipsis(Ellipsis::End).boxed();
     let about = match out.analysis {
         Analysis::Flutter => Some(("how this is estimated", "flutter_about", FLUTTER_ABOUT)),
         Analysis::Dispersion => Some(("what varies", "dispersion_about", DISPERSION_ABOUT)),
         Analysis::Altitude => Some(("what changes with altitude", "altitude_about", ALTITUDE_ABOUT)),
         _ => None,
     };
-    // The `i` and what it explains; the words give way (cut with `…`) before the tools at the right do.
-    let fill = |t: iced::widget::Text<'a>| t.size(TEXT_LABEL).width(Fill).wrapping(Wrapping::None).ellipsis(Ellipsis::End).boxed();
+    let beyond = built.beyond.as_ref().filter(|_| !state.show_table);
+
+    // Left cluster (legend + optional `i` about) clips inside its Fill share so it never pushes Export / `?` out of the bar.
+    let mut left: Vec<Element<'a, Message>> = Vec::new();
+    if !state.show_table {
+        if let Some(legend) = legend_strip(built, out) {
+            left.push(legend);
+        }
+    }
     if let Some((label, key, paragraph)) = about {
-        cells.push(state.infos.view(key, paragraph, Message::Info));
-        cells.push(fill(text(label).style(theme::muted)));
+        left.push(state.infos.view(key, paragraph, Message::Info));
+        left.push(fill(text(label).style(theme::muted)));
+    }
+
+    let mut cells: Vec<Element<'a, Message>> = Vec::new();
+    if !left.is_empty() {
+        let share = if beyond.is_some() { Length::FillPortion(2) } else { Fill };
+        cells.push(container(row(left).spacing(SPACE_3).align_y(alignment::Vertical::Center)).width(share).clip(true).boxed());
+    } else if beyond.is_none() {
+        cells.push(Space::new().width(Fill).boxed());
     }
     // The zoom breadcrumb is there only while zoomed: the full range is what the axis already says.
     if !state.show_table && state.plot.is_zoomed() {
         cells.push(plot::header_parts(&built.group, &state.plot, true).0.map(Message::Plot).boxed());
     }
-    // The shading note shares the free width the same way, against the right.
-    match built.beyond.as_ref().filter(|_| !state.show_table) {
-        Some(beyond) => cells.push(fill(text(beyond.as_str()).font(MONO).style(theme::faint).align_x(alignment::Horizontal::Right))),
-        None if about.is_none() => cells.push(Space::new().width(Fill).boxed()),
-        None => {}
+    if let Some(beyond) = beyond {
+        cells.push(fill(text(beyond.as_str()).font(MONO).style(theme::faint).align_x(alignment::Horizontal::Right)));
     }
     if state.omitted > 0 {
         cells.push(chip(Severity::Info, format!("Showing {} of {} configurations", out.runs.len(), out.runs.len() + state.omitted)).into());

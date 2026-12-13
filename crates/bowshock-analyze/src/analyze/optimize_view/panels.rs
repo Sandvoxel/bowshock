@@ -127,14 +127,15 @@ impl State {
                     .spacing(SPACE_1)
                     .boxed(),
                 );
-                card_rows.push(
-                    row![
-                        unit_input("Min", v.min, q, units).label_width(28.0).on_commit(move |x| Message::Optimize(Msg::Min(i, x))),
-                        unit_input("Max", v.max, q, units).label_width(28.0).on_commit(move |x| Message::Optimize(Msg::Max(i, x))),
+                let bound_col = |caption: &'a str, val: f64, msg: fn(usize, f64) -> Msg| {
+                    column![
+                        text(caption).size(TEXT_LABEL).style(theme::faint),
+                        unit_input("", val, q, units).label_width(0.0).on_commit(move |x| Message::Optimize(msg(i, x))),
                     ]
-                    .spacing(SPACE_2)
-                    .boxed(),
-                );
+                    .spacing(2)
+                    .width(Fill)
+                };
+                card_rows.push(row![bound_col("Min", v.min, Msg::Min), bound_col("Max", v.max, Msg::Max)].spacing(SPACE_2).boxed());
             }
             let enabled = v.enabled;
             variables.push(container(column(card_rows).spacing(SPACE_1)).padding(SPACE_2).width(Fill).style(var_card(enabled)).boxed());
@@ -154,9 +155,11 @@ impl State {
             .style(theme::check)
             .on_toggle(|on| Message::Optimize(Msg::CommonSizes(on)))
             .boxed();
-        let vars_head =
-            container(row![ui::label("VARIABLES"), Space::new().width(Fill), common_toggle, Element::from(add)].spacing(SPACE_2).align_y(iced::Center))
-                .padding([SPACE_2, 0.0]);
+        let vars_head = container(
+            column![row![ui::label("VARIABLES"), Space::new().width(Fill), Element::from(add)].spacing(SPACE_2).align_y(iced::Center), common_toggle,]
+                .spacing(SPACE_1),
+        )
+        .padding([SPACE_2, 0.0]);
 
         let mut limits: Vec<Element<'a, Message>> = Vec::new();
         for l in Limit::ALL {

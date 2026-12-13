@@ -329,13 +329,14 @@ impl PlotView<'_> {
             }
         }
 
-        // Reference lines with right-aligned labels.
+        // Reference lines (labels are spread alongside right-aligned inside labels below).
+        let mut hline_labels: Vec<(f32, String, Color)> = Vec::new();
         for l in &panel.hlines {
             let color = l.color.resolve(t);
             let y = crisp(ymap(l.y));
             line(f, Point::new(plot.x, y), Point::new(right, y), color, 1.0, l.style);
-            if names {
-                put(f, &l.label.to_uppercase(), Point::new(right - 6.0, y - 3.0), color, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
+            if names && !l.label.is_empty() {
+                hline_labels.push((y - 3.0, l.label.to_uppercase(), color));
             }
         }
 
@@ -407,10 +408,10 @@ impl PlotView<'_> {
             put(f, &title, Point::new(plot.x + 6.0, plot.y + 3.0), t.ink_faint, FONT_TICK, Alignment::Left, alignment::Vertical::Top, MONO);
         }
 
-        // Direct labels: margin labels (de-overlapped) and inside labels.
+        // Direct labels: margin labels (de-overlapped), inside + hline labels (spread together), and end labels.
         let mut margin: Vec<(f32, String, Color)> = Vec::new();
-        let mut inside: Vec<(f32, String)> = Vec::new();
-        let mut ends: Vec<Rectangle> = Vec::new();
+        let mut inside: Vec<(f32, String, Color)> = hline_labels;
+        let mut end_candidates: Vec<(f32, f32, String)> = Vec::new();
         let xs = panel.stack_xs(w0, w1);
         let layers = panel.stack_layers(&xs);
         for (i, s) in panel.series.iter().enumerate() {
@@ -422,36 +423,34 @@ impl PlotView<'_> {
                 s.value_at(x_end)
             };
             let Some(y_end) = y_end else { continue };
+            let text = s.label_text.clone().unwrap_or_else(|| s.name.clone());
             match at {
-                LabelAt::Margin => margin.push((ymap(y_end), s.label_text.clone().unwrap_or_else(|| s.name.clone()), s.color.resolve(t))),
-                LabelAt::End => {
-                    let text = s.label_text.as_deref().unwrap_or(&s.name);
-                    let w = mono_width(text.chars().count(), FONT_SMALL);
-                    let (px, py) = (layout.px(x_end), ymap(y_end));
-                    let (x, ax) = if px + 6.0 + w <= right { (px + 6.0, Alignment::Left) } else { ((px - 6.0).max(plot.x + w + 2.0), Alignment::Right) };
-                    let y0 = if py - 12.0 < plot.y + 22.0 { (py + 12.0).min(bottom - 4.0) } else { py - 8.0 };
-                    // Two pieces of a curve end at the same point (the turn of a loop): their labels take the next free spot.
-                    let spot = |y: f32| Rectangle::new(Point::new(if matches!(ax, Alignment::Left) { x } else { x - w }, y - 6.0), Size::new(w, 12.0));
-                    let y = [0.0, 14.0, -14.0, 28.0, -28.0]
-                        .into_iter()
-                        .map(|d| (y0 + d).clamp(plot.y + 8.0, bottom - 8.0))
-                        .find(|&y| ends.iter().all(|r: &Rectangle| !r.intersects(&spot(y))))
-                        .unwrap_or(y0);
-                    ends.push(spot(y));
-                    put(f, text, Point::new(x, y), t.ink_muted, FONT_SMALL, ax, alignment::Vertical::Center, MONO);
-                }
+                LabelAt::Margin => margin.push((ymap(y_end), text, s.color.resolve(t))),
+                LabelAt::End => end_candidates.push((layout.px(x_end), ymap(y_end), text)),
                 LabelAt::Inside => {
                     let x_label = (w1 - (w1 - w0) * 40.0 / f64::from(plot.width)).max(w0);
                     let y = s.value_at(x_label.min(x_end)).unwrap_or(y_end);
-                    inside.push((ymap(y) - 5.0, s.label_text.clone().unwrap_or_else(|| s.name.clone())));
+                    inside.push((ymap(y) - 5.0, text, t.ink_muted));
                 }
             }
         }
-        // Lines that end at about one height stack their labels instead of printing over each other.
+        // Right-aligned hline and inside labels stack instead of printing over each other, and reserve space from end labels.
+        let mut ends: Vec<Rectangle> = Vec::new();
         let mut ys: Vec<f32> = inside.iter().map(|l| l.0).collect();
         let order = spread(&mut ys, INSIDE_LABEL_GAP, plot.y + INSIDE_LABEL_GAP, bottom);
         for (&k, y) in order.iter().zip(&ys) {
-            put(f, &inside[k].1, Point::new(right - 6.0, *y), t.ink_muted, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
+            let (_, ref text, color) = inside[k];
+            put(f, text, Point::new(right - 6.0, *y), color, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
+            let w = mono_width(text.chars().count(), FONT_SMALL);
+            ends.push(Rectangle::new(Point::new(right - 6.0 - w, *y - 12.0), Size::new(w, 12.0)));
+        }
+        for (px, py, text) in end_candidates {
+            let w = mono_width(text.chars().count(), FONT_SMALL);
+            let (x, ax) = if px + 6.0 + w <= right { (px + 6.0, Alignment::Left) } else { ((px - 6.0).max(plot.x + w + 2.0), Alignment::Right) };
+            let y0 = if py - 12.0 < plot.y + 22.0 { (py + 12.0).min(bottom - 4.0) } else { py - 8.0 };
+            let (y, rect) = place_end_label(&ends, x, ax, w, y0, plot.y + 8.0, bottom - 8.0);
+            ends.push(rect);
+            put(f, &text, Point::new(x, y), t.ink_muted, FONT_SMALL, ax, alignment::Vertical::Center, MONO);
         }
         let mut ys: Vec<f32> = margin.iter().map(|l| l.0).collect();
         let order = spread(&mut ys, MARGIN_LABEL_GAP, plot.y + 4.0, bottom - 4.0);
@@ -634,5 +633,34 @@ impl PlotView<'_> {
                 },
             }
         }
+    }
+}
+
+/// Finds the nearest non-overlapping vertical slot for an end label against `occupied` boxes.
+fn place_end_label(occupied: &[Rectangle], x: f32, ax: Alignment, w: f32, y0: f32, lo: f32, hi: f32) -> (f32, Rectangle) {
+    let spot = |y: f32| Rectangle::new(Point::new(if matches!(ax, Alignment::Left) { x } else { x - w }, y - 6.0), Size::new(w, 12.0));
+    let y = [0.0, 14.0, -14.0, 28.0, -28.0, 42.0, -42.0]
+        .into_iter()
+        .map(|d| (y0 + d).clamp(lo, hi))
+        .find(|&y| occupied.iter().all(|r| !r.intersects(&spot(y))))
+        .unwrap_or(y0);
+    (y, spot(y))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hline_box_shifts_colliding_right_end_label_only() {
+        let right = 400.0;
+        let w = mono_width("1.0 CAL".chars().count(), FONT_SMALL);
+        let hline = Rectangle::new(Point::new(right - 6.0 - w, 100.0 - 12.0), Size::new(w, 12.0));
+        let (y_right, r_right) = place_end_label(&[hline], right - 6.0, Alignment::Right, w, 96.0, 10.0, 200.0);
+        assert!(!r_right.intersects(&hline));
+        assert!((y_right - 110.0).abs() < 1e-3);
+        // A left-side end label at the same y is unaffected.
+        let (y_left, _) = place_end_label(&[hline], 20.0, Alignment::Left, w, 96.0, 10.0, 200.0);
+        assert!((y_left - 96.0).abs() < 1e-3);
     }
 }
