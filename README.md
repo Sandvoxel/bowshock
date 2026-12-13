@@ -29,7 +29,9 @@ Signing an installer proves to your operating system who made it. That takes a p
 
 Signed and notarized installers are planned; once the macOS app is notarized, Bowshock can also go into Homebrew's official casks.
 
-To build from source you need a recent stable [Rust](https://rustup.rs) toolchain:
+### Building from source
+
+You need a recent stable [Rust](https://rustup.rs) toolchain:
 
 ```sh
 git clone --recurse-submodules https://github.com/Sandvoxel/bowshock
