@@ -38,8 +38,8 @@ pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
     let (severity, text) = if !margin.is_finite() {
         (Severity::Ok, "No flutter".to_string())
     } else if margin < 1.0 {
-        let at = ui::with_unit(worst.speed, Quantity::Velocity, ctx.units);
-        (Severity::Err, format!("Flutters at {at} (M {:.2}) · fins too thin or soft: {needed} thick for {min:.2}×", worst.mach))
+        let vf = ui::with_unit(worst.flutter_velocity, Quantity::Velocity, ctx.units);
+        (Severity::Err, format!("Flutters at {vf} ({margin:.2}×) · fins too thin or soft: {needed} thick for {min:.2}×"))
     } else if margin < min {
         (Severity::Warn, format!("{margin:.2}× (min {min:.2}) · fins too thin or soft: {needed} thick for {min:.2}×"))
     } else if let Some(mach) = beyond {

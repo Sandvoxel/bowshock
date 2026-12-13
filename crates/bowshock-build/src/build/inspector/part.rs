@@ -132,7 +132,7 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
         let check = checks.iter().find(|c| c.row == "Flutter");
         let (summary, tone) = match check {
             Some(c) => (
-                c.text.clone(),
+                c.text.split_once(" \u{00B7} ").map_or(c.text.as_str(), |(h, _)| h).to_string(),
                 match c.severity {
                     Severity::Err => Tone::Err,
                     Severity::Warn => Tone::Warn,
