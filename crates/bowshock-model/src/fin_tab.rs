@@ -135,19 +135,28 @@ impl Rocket {
         self.set_fin_tab(id, Some(tab))
     }
 
-    /// After an edit from `before`: every fin whose tab the edit left alone and which was clear of the rings but now runs through
-    /// one (a ring placed or moved, the fins moved) is fitted between the rings again. A tab the user put through a ring stays.
+    /// After an edit from `before`, for each fin whose tab the edit left alone: a tab that filled the gap between the rings
+    /// (Bowshock's fit) keeps filling it, growing or shrinking as rings, fins or mount move; a tab sized by the user is refitted only
+    /// when a ring newly runs through it. A tab the user put through a ring stays.
     pub fn refit_fin_tabs(&mut self, before: &Rocket) {
         let hits = |r: &Rocket, id| r.fin_tab_issues(id).iter().any(|i| matches!(i, TabIssue::HitsRing(_)));
-        let stale: Vec<PartId> = self
-            .radials
-            .iter()
-            .filter(|r| r.tab.is_some() && before.radial(r.id).is_some_and(|b| b.tab == r.tab))
-            .map(|r| r.id)
-            .filter(|&id| hits(self, id) && !hits(before, id))
-            .collect();
-        for id in stale {
-            self.set_fin_tab_to_motor_mount(id);
+        let same = |a: FinTab, b: FinTab| (a.height - b.height).abs() < EPS && (a.length - b.length).abs() < EPS && (a.position - b.position).abs() < EPS;
+        let mut refit = Vec::new();
+        for r in &self.radials {
+            let Some(tab) = r.tab.filter(|&t| before.radial(r.id).is_some_and(|b| b.tab == Some(t))) else { continue };
+            let fitted = before.fin_tab_target(r.id).is_some_and(|t| same(t.tab, tab));
+            if fitted {
+                if let Some(t) = self.fin_tab_target(r.id).filter(|t| !same(t.tab, tab)) {
+                    refit.push((r.id, t.tab));
+                }
+            } else if hits(self, r.id) && !hits(before, r.id) {
+                if let Some(t) = self.fin_tab_target(r.id) {
+                    refit.push((r.id, t.tab));
+                }
+            }
+        }
+        for (id, tab) in refit {
+            self.set_fin_tab(id, Some(tab));
         }
     }
 
@@ -396,6 +405,32 @@ mod tests {
         r.name = "renamed".into();
         r.refit_fin_tabs(&before);
         assert_eq!(r.radial(fins).unwrap().tab.unwrap().length, 0.2);
+    }
+
+    #[test]
+    fn a_fitted_tab_grows_and_shrinks_with_the_gap() {
+        let (mut r, fins, _) = rocket();
+        let tube = r.parent_of(fins).unwrap();
+        let ring = r.attach_internal(tube, 0.33, InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Custom(0.054)))).unwrap();
+        assert!(r.add_fin_tab(fins));
+        let len = |r: &Rocket| r.radial(fins).unwrap().tab.unwrap().length;
+        assert!((len(&r) - 0.13).abs() < 1e-9);
+        // The ring moved forward to 300 mm: 200..300 (100 mm) now beats 303..400 (97 mm).
+        let before = r.clone();
+        r.move_internal(ring, tube, 0.30).unwrap();
+        r.refit_fin_tabs(&before);
+        assert!((len(&r) - 0.10).abs() < 1e-9, "{}", len(&r));
+        // Moved to the root's fore end, the tab takes nearly the whole root.
+        let before = r.clone();
+        r.move_internal(ring, tube, 0.197).unwrap();
+        r.refit_fin_tabs(&before);
+        assert!((len(&r) - 0.2).abs() < 1e-9, "{}", len(&r));
+        // A tab sized by hand does not follow.
+        assert!(r.set_fin_tab(fins, Some(FinTab { length: 0.05, ..r.radial(fins).unwrap().tab.unwrap() })));
+        let before = r.clone();
+        r.move_internal(ring, tube, 0.10).unwrap();
+        r.refit_fin_tabs(&before);
+        assert_eq!(len(&r), 0.05);
     }
 
     #[test]

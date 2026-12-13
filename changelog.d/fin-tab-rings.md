@@ -3,4 +3,4 @@ category = "changes"
 area = "build"
 +++
 
-Fin tabs fit between the centering rings: a new tab takes the longest stretch of the root over the motor mount that is clear of the rings, and a tab that a ring is placed or moved across (or whose fins are moved onto one) is fitted between the rings again. **To mount** does the same for a tab you set through a ring.
+Fin tabs fit between the centering rings: a new tab takes the longest stretch of the root over the motor mount that is clear of the rings, and keeps filling that gap as rings, fins or the mount move. A tab you size yourself stays as set unless a ring is moved onto it; **To mount** fits any tab between the rings again.
