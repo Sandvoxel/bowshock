@@ -1,7 +1,7 @@
 //! The first-launch welcome: the basics (units, theme, Build view, update check) and what to start with. Shown once, while no
 //! settings file exists; every choice is saved as Preferences saves it.
 
-use iced::widget::{column, container, row, text, Space};
+use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Center, Element, Fill, Task, Widget};
 
 use super::{card, group, setting};
@@ -22,15 +22,24 @@ const CARD_W: f32 = 660.0;
 
 /// The per-quantity unit choices in two columns, so the welcome stays short.
 fn per_quantity<'a>(units: UnitSystem) -> Element<'a, Message> {
+    const ROW_H: f32 = 26.0;
     let strips = super::units::unit_strips(units, Message::Units);
     let half = strips.len().div_ceil(2);
-    let cell = |(label, strip): (&'static str, Element<'a, Message>)| -> Element<'a, Message> {
-        row![text(label).size(TEXT_BODY).style(theme::muted).width(86), strip].spacing(SPACE_2).align_y(Center).boxed()
+    // Labels in a column as wide as the longest of them, beside a column of the selectors, row for row.
+    let block = |cells: Vec<(&'static str, Element<'a, Message>)>| -> Element<'a, Message> {
+        let (labels, strips): (Vec<_>, Vec<_>) = cells
+            .into_iter()
+            .map(|(label, strip)| {
+                let label = container(text(label).size(TEXT_BODY).style(theme::muted)).height(ROW_H).center_y(ROW_H).boxed();
+                (label, container(strip).height(ROW_H).center_y(ROW_H).boxed())
+            })
+            .unzip();
+        row![column(labels).spacing(SPACE_2), column(strips).spacing(SPACE_2)].spacing(SPACE_3).boxed()
     };
     let mut strips = strips.into_iter();
-    let left: Vec<_> = strips.by_ref().take(half).map(cell).collect();
-    let right: Vec<_> = strips.map(cell).collect();
-    container(row![column(left).spacing(SPACE_2), column(right).spacing(SPACE_2)].spacing(SPACE_3 + 4.0)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
+    let left = block(strips.by_ref().take(half).collect());
+    let right = block(strips.collect());
+    container(row![left, right].spacing(SPACE_3 + 8.0)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
 }
 
 /// What the user starts with when the welcome closes.
@@ -149,13 +158,18 @@ impl State {
         .spacing(SPACE_2)
         .align_y(Center);
         let intro = text("A few basics before you start. Every one of them can be changed later in Preferences.").size(TEXT_BODY).style(theme::muted);
-        let body =
-            column![intro, group("THE BASICS", basics, None), group("START WITH", starts.boxed(), Some("More example rockets are in File > Examples.")),]
-                .spacing(SPACE_3 + 4.0)
-                .boxed();
         let skip: Element<'a, Message> = push("Skip", Weight::Ghost).key("Esc").on_press(Message::Start(Start::Blank)).into();
         let guide = button("Getting started guide", Weight::Ghost, Message::Guide);
-        let buttons = row![guide, Space::new().width(Fill), skip].align_y(Center).boxed();
-        Some(modal("Welcome to Bowshock", body, buttons, CARD_W, Message::Nothing, Message::Nothing))
+        let buttons = row![guide, Space::new().width(Fill), skip].align_y(Center);
+        let body = column![
+            intro,
+            group("THE BASICS", basics, None),
+            group("START WITH", starts.boxed(), Some("More example rockets are in File > Examples.")),
+            buttons
+        ]
+        .spacing(SPACE_3 + 4.0);
+        // Everything below the title scrolls in a window too short for it (Esc still skips).
+        let body = scrollable(container(body).padding(iced::Padding::ZERO.right(SPACE_3))).direction(theme::thin_scrollbar()).style(theme::scroll).boxed();
+        Some(modal("Welcome to Bowshock", body, Space::new().boxed(), CARD_W, Message::Nothing, Message::Nothing))
     }
 }
