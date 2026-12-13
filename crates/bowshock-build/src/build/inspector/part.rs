@@ -165,7 +165,12 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
 fn flutter_rows<'a>(p: &Params<'a>, radial: &RadialPart, check: Option<&health::Check>) -> Vec<Element<'a, Message>> {
     let mut out: Vec<Element<'a, Message>> = Vec::new();
     if let Some(c) = check {
-        out.push(labeled("Margin", chip(c.severity, c.text.as_str()).into()));
+        let (head, detail) = c.text.split_once(" \u{00B7} ").map_or((c.text.as_str(), None), |(h, d)| (h, Some(d)));
+        let badge: Element<'a, Message> = chip(c.severity, head).into();
+        out.push(if head.chars().count() <= 20 { labeled("Margin", badge) } else { badge });
+        if let Some(detail) = detail {
+            out.push(text(detail.to_string()).size(TEXT_LABEL).style(theme::muted).width(Fill).boxed());
+        }
     }
     let eff = radial.effective(p.copy);
     match &eff.kind {

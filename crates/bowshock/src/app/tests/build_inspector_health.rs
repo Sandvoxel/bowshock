@@ -117,6 +117,17 @@ mod tests {
     }
 
     #[test]
+    fn tip_to_tip_in_inspector_updates_flutter_margin_by_root_two() {
+        let mut app = app();
+        let fins = app.ctx().doc.rocket().radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
+        app.ctx_mut().selection = bowshock_app_core::Selection::Part(fins);
+        let before = app.ctx().physics.flight().unwrap().flutter.as_ref().unwrap().for_group(fins).unwrap().min_margin();
+        let _ = app.update(crate::app::Message::Inspector(bowshock_build::build::inspector::Message::TipToTip(true)));
+        let after = app.ctx().physics.flight().unwrap().flutter.as_ref().unwrap().for_group(fins).unwrap().min_margin();
+        assert!((after / before - std::f64::consts::SQRT_2).abs() < 1e-3, "{before} -> {after}");
+    }
+
+    #[test]
     fn packing_checks_the_bore_and_the_tube_length() {
         let app = app();
         let ctx = app.ctx();

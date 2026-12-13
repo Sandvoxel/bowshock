@@ -63,9 +63,7 @@ impl<'a, M: Clone + 'a> From<Chip<'a, M>> for Element<'a, M> {
         }
         parts.push(label.boxed());
         let body = container(row(parts).spacing(SPACE_1 + 2.0).align_y(iced::Center))
-            .padding(iced::Padding { top: 0.0, right: SPACE_2 + 1.0, bottom: 0.0, left: SPACE_2 })
-            .height(CHIP_H)
-            .center_y(CHIP_H)
+            .padding(iced::Padding { top: 3.0, right: SPACE_2 + 1.0, bottom: 3.0, left: SPACE_2 })
             .style(theme::outlined(pick))
             .boxed();
         match c.on_press {
