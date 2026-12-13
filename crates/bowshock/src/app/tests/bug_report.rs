@@ -250,10 +250,11 @@ fn send_state_transitions_and_dsn_gating() {
     assert!(app.bug_report().view().is_some());
 
     let request = app.bug_report().send_request().unwrap();
+    // Sent: the form closes with a notice, so the same report cannot be sent again.
     let _ = app.update(Message::BugReport(BugMsg::SendFinished { request, outcome: Ok("0123456789abcdef0123456789abcdef".into()) }));
     assert!(!app.bug_report().is_sending());
-    assert!(app.bug_report().can_send());
-    assert_eq!(app.bug_report().feedback_text(), Some("Sent (id 0123456789abcdef0123456789abcdef)"));
+    assert!(!app.bug_report().is_open() && app.bug_report().view().is_none());
+    assert_eq!(app.ctx.notice.as_ref().map(|n| n.0.as_str()), Some("Report sent. Thank you."));
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -298,7 +299,7 @@ fn send_completion_only_applies_to_its_unchanged_draft() {
     let _ = app.update(Message::BugReport(BugMsg::Close));
     let _ = app.update(Message::BugReport(BugMsg::SendFinished { request: retry, outcome: Ok("latest success".into()) }));
     let _ = app.update(Message::Request(Request::ReportBug));
-    assert_eq!(app.bug_report().feedback_text(), Some("Sent (id latest success)"));
+    assert_eq!(app.bug_report().feedback_text(), None, "a sent report leaves nothing behind");
     let fresh = app.bug_report().submission();
     assert!(fresh.summary.is_empty() && fresh.contact.is_empty());
     assert!(!fresh.is_crash);

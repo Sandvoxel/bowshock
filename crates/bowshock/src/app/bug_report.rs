@@ -327,7 +327,7 @@ impl BugReportModal {
         };
         diagnostics::github_issue_url(&title, &self.report_with_note(&note))
     }
-    pub fn update(&mut self, message: Message, ctx: &Ctx) -> Task<AppMessage> {
+    pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<AppMessage> {
         match message {
             Message::Open | Message::OpenCrash => {
                 self.show(ctx);
@@ -470,10 +470,13 @@ impl BugReportModal {
                 self.send_request = None;
                 self.copy_request = None;
                 match outcome {
+                    // Sent: the form closes and starts fresh next time, so one report cannot go twice; a failure keeps it open to retry.
                     Ok(id) => {
                         diagnostics::log(Level::Info, "diagnostics", format!("Sent report {id}"));
                         self.reset_draft();
-                        self.feedback = Some(Feedback::Ok(format!("Sent (id {id})")));
+                        self.feedback = None;
+                        self.close();
+                        ctx.notify(if self.kind == ReportKind::Feedback { "Feedback sent. Thank you." } else { "Report sent. Thank you." });
                     }
                     Err(err) => {
                         diagnostics::log(Level::Error, "diagnostics", format!("Failed to send report: {err}"));
