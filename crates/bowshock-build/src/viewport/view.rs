@@ -263,9 +263,6 @@ impl View {
             let cube: Element<'_, Message> = container(cube).align_right(Fill).padding(place).boxed();
             layers = layers.push(cube);
         }
-        if let Some(prompt) = empty::prompt(ctx, Message::NewWizard) {
-            layers = layers.push(prompt);
-        }
         // Overlays float `space-4` from the viewport edges.
         stack![layers].push(container(self.toolbar(ctx.units)).padding(SPACE_4).boxed()).boxed()
     }

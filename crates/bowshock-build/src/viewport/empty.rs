@@ -3,13 +3,12 @@
 
 use crate::build::BuildRef;
 use iced::widget::canvas::{Frame, Geometry, LineDash, Path, Stroke, Text};
-use iced::widget::{canvas, container, stack};
+use iced::widget::{canvas, stack};
 use iced::{alignment, mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Widget};
 
 use bowshock_ui::logo::{self, AXIS};
 use bowshock_ui::theme::{self, MONO, SANS, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_4, TEXT_BODY, TEXT_LABEL};
-use bowshock_ui::widgets::button::{button, Weight};
 
 /// The label under the registration marks.
 const LABEL: &str = "VON KÁRMÁN NOSE · DETACHED SHOCK · M 2.4";
@@ -38,15 +37,6 @@ pub fn over<'a, M: 'a>(sheet: Element<'a, M>, ctx: BuildRef<'_>) -> Element<'a, 
         return sheet;
     }
     stack![sheet, canvas(Cover).width(Fill).height(Fill)].boxed()
-}
-
-/// Action button floating below the empty-state hint to open the New Rocket Wizard.
-pub fn prompt<'a, M: Clone + 'a>(ctx: BuildRef<'_>, on_wizard: M) -> Option<Element<'a, M>> {
-    if !ctx.doc.rocket().parts().is_empty() || ctx.drag.active() {
-        return None;
-    }
-    let btn: Element<'a, M> = button("New from wizard\u{2026}", Weight::Secondary).on_press(on_wizard).into();
-    Some(container(btn).center_x(Fill).align_bottom(Fill).padding(iced::Padding { bottom: 48.0, ..iced::Padding::ZERO }).boxed())
 }
 
 /// The Cover canvas.

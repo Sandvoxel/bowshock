@@ -13,7 +13,6 @@ mod route;
 pub mod scale;
 #[cfg(test)]
 mod tests;
-pub mod wizard;
 
 pub use bowshock_app_core::{ctx, diagnostics, dialogs, document, env, flash, library, menu, overlay, physics, recent, request, settings, worker};
 pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
@@ -64,8 +63,6 @@ pub struct App {
     prefs: prefs::State,
     /// The first-launch welcome.
     welcome: prefs::welcome::State,
-    /// The New Rocket Wizard modal.
-    wizard: wizard::NewRocketWizard,
     /// The in-app Bug Report modal and startup crash notice.
     bug_report: bug_report::BugReportModal,
     /// The Ground tests window.
@@ -107,7 +104,6 @@ impl App {
             print: print::State::new(),
             prefs: prefs::State::new(),
             welcome: prefs::welcome::State::new(false),
-            wizard: wizard::NewRocketWizard::new(),
             bug_report: bug_report::BugReportModal::new(),
             ground_tests: inspector::ground_tests::State::new(),
             recovery_seen: None,
@@ -238,11 +234,6 @@ impl App {
     #[cfg(test)]
     pub fn ground_tests(&self) -> &inspector::ground_tests::State {
         &self.ground_tests
-    }
-    /// The New Rocket Wizard modal's state (tests).
-    #[cfg(test)]
-    pub fn wizard(&self) -> &wizard::NewRocketWizard {
-        &self.wizard
     }
     /// The Bug Report modal's state (tests).
     #[cfg(test)]
@@ -442,7 +433,6 @@ impl App {
         layers.extend(self.print.view().map(|e| e.map(Message::Print).boxed()));
         layers.extend(self.prefs.view(ctx).map(|e| e.map(Message::Prefs).boxed()));
         layers.extend(self.welcome.view(ctx).map(|e| e.map(Message::Welcome).boxed()));
-        layers.extend(self.wizard.view(ctx));
         layers.extend(self.bug_report.banner_view());
         layers.extend(self.bug_report.view());
         layers.extend(self.ground_tests.view(ctx).map(|e| e.map(Message::GroundTests).boxed()));

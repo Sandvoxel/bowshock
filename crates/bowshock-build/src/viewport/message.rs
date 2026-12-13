@@ -111,6 +111,4 @@ pub enum Message {
     SnapPodNode(Option<(PartId, usize)>),
     /// The dragged axial part is over a tube's side: it would attach radially there (it becomes a pod).
     AxialSurface(Option<SurfaceTarget>),
-    /// Open the New Rocket Wizard from the empty-viewport prompt.
-    NewWizard,
 }

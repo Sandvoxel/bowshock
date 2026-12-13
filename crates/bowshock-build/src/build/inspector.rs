@@ -20,6 +20,7 @@ mod reveal;
 mod rocket_view;
 pub mod separation;
 pub mod silhouette;
+pub mod start_size;
 pub mod symmetry;
 #[cfg(test)]
 mod tests;

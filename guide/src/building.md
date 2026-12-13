@@ -31,7 +31,7 @@ Drag a part onto the rocket and let go where it belongs. If you prefer, **Prefer
 
 New parts take the rocket's diameter, so a tube dropped behind a nose fits it.
 
-To start from a size rather than a blank sheet, **File > New from wizard…** (also on the empty Build view and the welcome screen) asks for the airframe diameter (with stock sizes such as BT-60, 54 mm and 3 in), the body length, and a motor tube: none, a size that fits, or minimum diameter. It makes the body tube and motor tube; you add the rest.
+The first part you place on an empty rocket opens a **Starting size** card at the top of the inspector: click a stock diameter (BT-50, BT-60, BT-80, 3 in, 4 in, or the 38 mm and 54 mm motor sizes for a minimum-diameter build) or type your own, and the part takes that size with its proportions kept. For a body tube it also offers a motor tube: none, a size that fits, or minimum diameter. Parts you add next match the size. **Done**, or selecting anything else, closes the card; one **Undo** goes back to the size you dropped.
 
 ## The 3D view
 

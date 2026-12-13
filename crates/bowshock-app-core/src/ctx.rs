@@ -59,8 +59,6 @@ impl Selection {
 pub enum Pending {
     /// File > New.
     New,
-    /// File > New from wizard….
-    NewWizard,
     /// Open (the file dialog comes after the answer).
     Open,
     /// Open the built-in example.
@@ -174,6 +172,8 @@ pub struct Ctx {
     pub start_view: crate::settings::StartView,
     /// The symmetry count and angle snap Build starts with (Preferences > Editor).
     pub placement: crate::settings::Placement,
+    /// The first part placed on an empty rocket, offered its starting size (see `bowshock_build::build::inspector::start_size`).
+    pub start_size: Option<PartId>,
     /// The cursor is over the parts bin (the bin reports it): a carried part released or clicked there is deleted or put back.
     pub over_bin: bool,
     /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
@@ -261,6 +261,7 @@ impl Ctx {
             click_to_place: false,
             start_view: crate::settings::StartView::default(),
             placement: crate::settings::Placement::default(),
+            start_size: None,
             over_bin: false,
             over_shelf: false,
             bin_bounds: std::cell::Cell::new(None),
@@ -333,6 +334,7 @@ impl Ctx {
         self.reloaded = true;
         self.load_ticket += 1;
         self.fetch_wanted = false;
+        self.start_size = None;
     }
 
     /// Drops a selection that no longer exists (after a delete, an undo, a load).

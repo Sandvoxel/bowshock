@@ -5,7 +5,7 @@ use iced::{keyboard, Task};
 
 use super::message::{pick_intercept, shortcut};
 use crate::app::{
-    bug_report, diagnostics, files, import, motor_fetch, overlay, part_menu, scale, wizard, Action, App, KeyPress, Message, Mode, Pending, Request, Selection,
+    bug_report, diagnostics, files, import, motor_fetch, overlay, part_menu, scale, Action, App, KeyPress, Message, Mode, Pending, Request, Selection,
 };
 use bowshock_build::build::inspector::{self, ground_tests};
 use bowshock_build::build::parts_bin;
@@ -22,10 +22,6 @@ impl App {
     pub(super) fn intercept_modals(&self, message: &mut Message) -> bool {
         use keyboard::key::Named;
         let enter = matches!(message, Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers, .. }) if modifiers.is_empty());
-        let uncaptured_enter = matches!(
-            message,
-            Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers, captured: false }) if modifiers.is_empty()
-        );
         if self.welcome.is_open() {
             match message {
                 Message::Cancel => *message = Message::Welcome(prefs::welcome::Message::Start(prefs::welcome::Start::Blank)),
@@ -169,21 +165,6 @@ impl App {
                 _ => return true,
             }
         }
-        if self.wizard.is_open() {
-            match message {
-                Message::Cancel => *message = Message::Wizard(wizard::Message::Close),
-                _ if uncaptured_enter => *message = Message::Wizard(wizard::Message::Create),
-                Message::Frame(_)
-                | Message::Cursor(_)
-                | Message::Resized(_)
-                | Message::Released
-                | Message::Key(_)
-                | Message::Wizard(_)
-                | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
-                | Message::Chrome(chrome::Message::Nothing) => {}
-                _ => return true,
-            }
-        }
         if self.bug_report.is_open() {
             match message {
                 Message::Cancel => *message = Message::BugReport(bug_report::Message::Close),
@@ -251,7 +232,6 @@ impl App {
             Message::Save
                 | Message::SaveAs
                 | Message::New
-                | Message::NewWizard
                 | Message::Open
                 | Message::Example
                 | Message::OpenExample(_)
@@ -375,12 +355,6 @@ impl App {
                     files::new(&mut BuildCtx::new(ctx, carry));
                 }
             }
-            Message::NewWizard => {
-                if files::guard(ctx, Pending::NewWizard) {
-                    self.wizard.open();
-                }
-            }
-            Message::Wizard(m) => return self.wizard.update(m, &mut BuildCtx::new(ctx, carry)),
             Message::ReportBug => return self.bug_report.update(bug_report::Message::Open, ctx),
             Message::BugReport(m) => return self.bug_report.update(m, ctx),
             Message::Open => {
@@ -554,7 +528,7 @@ impl App {
             return self.route(Message::Chrome(chrome::Message::Picker(key)));
         }
         // Typing in Preferences is not a shortcut of the screen behind it.
-        if self.prefs.is_open() || self.ground_tests.is_open() || self.welcome.is_open() || self.wizard.is_open() || self.bug_report.is_open() {
+        if self.prefs.is_open() || self.ground_tests.is_open() || self.welcome.is_open() || self.bug_report.is_open() {
             return Task::none();
         }
         if press.captured {
@@ -617,7 +591,6 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::Delete => Message::Delete,
         Request::Ungroup => Message::Ungroup,
         Request::New => Message::New,
-        Request::NewWizard => Message::NewWizard,
         Request::RunSelected => Message::RunSelected,
         Request::RunPerConfiguration => Message::RunPerConfiguration,
         Request::DismissRun => Message::DismissRun,

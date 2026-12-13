@@ -160,6 +160,7 @@ impl State {
                 self.menu = None;
                 return Task::done(Action::Request(Request::ScaleOpenWhole));
             }
+            Message::StartSize(m) => crate::build::inspector::start_size::update(m, ctx),
             Message::PrintCutouts => {
                 self.menu = None;
                 return Task::done(Action::Request(Request::PrintSelection));

@@ -174,7 +174,8 @@ impl State {
         let link = symmetry::Link::of(self, ctx, rocket, id);
         let copy = ctx.symmetry.copy_in(rocket, id);
         let params = Params { form: Form { ctx, limit, first: part::first_field(rocket, id) }, state: self, rocket, id, flight, link, copy };
-        let sections = part::view(&params);
+        let mut sections = part::view(&params);
+        sections.splice(0..0, crate::build::inspector::start_size::view(ctx, Message::StartSize));
         let bar = symmetry::bar(self, ctx, id);
         (self.part_header(ctx, id), sections, bar)
     }

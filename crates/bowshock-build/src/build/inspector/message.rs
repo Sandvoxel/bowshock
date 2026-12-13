@@ -149,6 +149,8 @@ pub enum Message {
     Delete,
     /// Overflow menu: print the cutouts of the selected parts.
     PrintCutouts,
+    /// The starting-size card of the first part placed.
+    StartSize(crate::build::inspector::start_size::Message),
     /// Rocket inspector's More menu: open the Scale overlay for the whole rocket.
     ScaleRocket,
     /// Fin GEOMETRY: pick an image to trace the fin outline from.

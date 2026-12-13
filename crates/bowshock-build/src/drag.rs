@@ -250,6 +250,9 @@ pub fn finish_axial(ctx: &mut BuildCtx<'_>, drop: bool) {
     // A part from the bin is selected where it landed; one that was moved stays selected as it was.
     if landed && placed.is_some() && drag.origin.is_none() {
         select_added(ctx, &before);
+        if let (Some(id), false) = (ctx.selection.part(), drag.name == items::BAY_NAME) {
+            crate::build::inspector::start_size::offer(ctx, &before, id);
+        }
     }
 }
 

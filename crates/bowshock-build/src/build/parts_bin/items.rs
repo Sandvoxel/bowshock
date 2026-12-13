@@ -613,6 +613,9 @@ pub fn attach_axial(ctx: &mut BuildCtx<'_>, name: &str, kind: PartKind) -> Optio
     let id = ctx.doc.rocket().ids().into_iter().find(|id| !before.contains(id))?;
     // A part of an assembly (the bay's band) selects the whole of it.
     ctx.select_one(Some(id));
+    if !bay {
+        crate::build::inspector::start_size::offer(ctx, &before, id);
+    }
     Some(id)
 }
 

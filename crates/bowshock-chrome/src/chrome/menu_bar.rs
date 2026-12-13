@@ -99,7 +99,6 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
     let open = |g: MenuGroup| ctx.menu_group == Some(g);
     let mut rows = vec![
         item("New", format!("{MOD}N"), Message::Request(Request::New)),
-        item("New from wizard…", "", Message::Request(Request::NewWizard)),
         item("Open…", format!("{MOD}O"), Message::Request(Request::Open)),
         group(ctx, !ctx.recent.paths().is_empty(), "Open recent", MenuGroup::Recent),
     ];
@@ -287,12 +286,11 @@ mod tests {
     fn the_file_menu_routes_to_commands() {
         let ctx = Ctx::new();
         let rows = rows(TopMenu::File, &ctx);
-        let expected = ["New", "New from wizard…", "Open…", "Open recent", "Examples", "|", "Save", "Save as…", "|", "Import", "Export", "Print / export PDF…"];
+        let expected = ["New", "Open…", "Open recent", "Examples", "|", "Save", "Save as…", "|", "Import", "Export", "Print / export PDF…"];
         assert_eq!(labels_of(&rows), expected, "every group is folded away");
         assert!(message(&rows, "Open recent").is_none(), "nothing to fold out with no recent files");
         assert!(matches!(message(&rows, "Examples"), Some(Message::ToggleGroup(MenuGroup::Examples))));
         assert!(matches!(message(&rows, "New"), Some(Message::Request(Request::New))));
-        assert!(matches!(message(&rows, "New from wizard…"), Some(Message::Request(Request::NewWizard))));
         assert!(matches!(message(&rows, "Open…"), Some(Message::Request(Request::Open))));
         assert!(matches!(message(&rows, "Save"), Some(Message::Request(Request::Save))));
         assert!(matches!(message(&rows, "Save as…"), Some(Message::Request(Request::SaveAs))));
