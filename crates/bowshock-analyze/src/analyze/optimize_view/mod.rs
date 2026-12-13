@@ -244,6 +244,12 @@ impl State {
         let rocket = ctx.doc.rocket();
         if !self.seeded {
             self.seeded = true;
+            // A search never trades away safety unless asked: the rocket's own stable margin and the flutter check are limits.
+            self.limits[Limit::MinMargin as usize] = (true, rocket.stability_bands().stable);
+            let checks = ctx.effective_checks();
+            if checks.on(bowshock_app_core::checks::Id::Flutter) {
+                self.limits[Limit::MinFlutter as usize] = (true, checks.flutter_min());
+            }
             let fin_id = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id);
             let nose_id = rocket.parts().first().map(|p| p.id);
             let mut defaults: Vec<(PartId, Dim)> = Vec::new();

@@ -399,6 +399,10 @@ struct Search<'a> {
     limit: usize,
     last_error: Mutex<Option<String>>,
     best: Mutex<Option<Candidate>>,
+    /// Every design flown, by its resolved values and motor: clamping and stock sizes map many points to one design.
+    flown: Mutex<Vec<Candidate>>,
+    /// Lookups answered from `flown`; bounded so a search stuck on flown designs still ends.
+    repeats: AtomicUsize,
 }
 
 impl Search<'_> {
@@ -416,18 +420,26 @@ impl Search<'_> {
             return Err(Stop::Cancelled);
         }
         let effective_limit = self.limit.min(cap);
+        let values = self.value_of(u);
+        let m_owned = motor.cloned();
+        let known = self.flown.lock().unwrap_or_else(|p| p.into_inner()).iter().find(|c| c.motor == m_owned && c.values == values).cloned();
+        if let Some(c) = known {
+            if self.repeats.fetch_add(1, Ordering::SeqCst) >= self.limit {
+                return Err(Stop::Limit);
+            }
+            return Ok(Candidate { u: u.to_vec(), ..c });
+        }
         let index = self.count.fetch_add(1, Ordering::SeqCst);
         if index >= effective_limit {
             self.count.fetch_sub(1, Ordering::SeqCst);
             return Err(Stop::Limit);
         }
-        let values = self.value_of(u);
-        let m_owned = motor.cloned();
         let (event, cand) = match fly(self.problem, &values, motor) {
             Ok(flown) => {
                 let (sc, feasible) = score(self.problem.goal, &self.problem.constraints, &flown.metrics);
                 let goal = self.problem.goal.metric(&flown.metrics);
                 let cand = Candidate { u: u.to_vec(), values: flown.values.clone(), motor: m_owned.clone(), score: sc, feasible };
+                self.flown.lock().unwrap_or_else(|p| p.into_inner()).push(Candidate { values: values.clone(), ..cand.clone() });
                 (Event::Evaluated { index, stage, values: flown.values, motor: m_owned, goal, score: sc, feasible, metrics: Some(flown.metrics) }, cand)
             }
             Err(e) => {
@@ -471,7 +483,17 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
     }
     let n = problem.variables.len();
     let limit = problem.max_evaluations.clamp(*EVALUATIONS.start(), *EVALUATIONS.end());
-    let search = Search { problem, cancel, emit, count: AtomicUsize::new(0), limit, last_error: Mutex::new(None), best: Mutex::new(None) };
+    let search = Search {
+        problem,
+        cancel,
+        emit,
+        count: AtomicUsize::new(0),
+        limit,
+        last_error: Mutex::new(None),
+        best: Mutex::new(None),
+        flown: Mutex::new(Vec::new()),
+        repeats: AtomicUsize::new(0),
+    };
     let x0: Vec<f64> = problem
         .variables
         .iter()
@@ -768,6 +790,22 @@ mod tests {
         let baseline_apogee = rows[0].3.unwrap().apogee;
         let best_feasible = rows.iter().filter(|(_, _, f, _)| *f).filter_map(|(_, _, _, m)| m.map(|m| m.apogee)).fold(f64::NEG_INFINITY, f64::max);
         assert!(best_feasible > baseline_apogee, "expected {best_feasible} > {baseline_apogee}");
+    }
+
+    /// Points that snap or clamp to a design already flown reuse its result: each design is reported once.
+    #[test]
+    fn a_design_is_flown_and_reported_once() {
+        let mut p = problem(Goal::MaxApogee, 60);
+        p.variables[0].choices = vec![0.05, 0.08, 0.11];
+        let rows = Mutex::new(Vec::new());
+        let end = run(&p, &AtomicBool::new(false), &|e| {
+            if let Event::Evaluated { values, .. } = e {
+                rows.lock().unwrap().push(values);
+            }
+        });
+        assert!(matches!(end, Event::Done { .. }), "{end:?}");
+        let rows = rows.into_inner().unwrap();
+        assert!(rows.len() <= 3, "three stock sizes, {} designs reported: {rows:?}", rows.len());
     }
 
     #[test]

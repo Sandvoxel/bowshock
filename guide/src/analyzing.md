@@ -44,7 +44,8 @@ flight chosen under **Flight** (at first, the one selected in Simulate).
    sizes.
 3. **Motor:** tick **Optimize motor** to also try every motor that fits the mount, filtered by impulse class (A–G, H–J, K–L).
 4. **Constraints:** limits every design must meet: minimum and maximum margin, minimum rail-exit speed, maximum Mach, minimum
-   flutter margin and maximum apogee. A design that breaks one is shown but never picked.
+   flutter margin and maximum apogee. A design that breaks one is shown but never picked. The minimum margin starts on, at the
+   rocket's own stable limit (Inspector, Rocket, Stability limits), and so does the minimum flutter margin.
 5. **Run.** A broad sweep comes first, then a polish around the best designs, up to the number of **Evaluations** you allow.
 
 The plot shows every design tried, apogee against mass (or landing drift, or the goal's score), with the best trade-offs marked.
