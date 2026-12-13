@@ -311,3 +311,19 @@ fn history_is_shared_trimmed_and_restorable() {
     assert_eq!(clean.undo[0].label, "step 5");
     assert!(!clean.is_dirty() && clean.revision() == revision);
 }
+
+/// A centering ring dropped across a fin tab (a drag) moves the tab between the rings, with no need to toggle the tab.
+#[test]
+fn a_ring_dragged_across_a_fin_tab_moves_the_tab() {
+    use bowshock_model::{Bulkhead, Hole, InternalKind, PartKind, RadialKind};
+    let mut r = Rocket::default();
+    let tube = r.insert(0, PartKind::BodyTube { diameter: 0.1, length: 0.4 }).unwrap();
+    r.attach_internal(tube, 0.1, InternalKind::InnerTube { outer_diameter: 0.054, thickness: 0.002, length: 0.3, motor_mount: true, overhang: 0.0 }).unwrap();
+    let fins = r.attach_radial(tube, 0.2, 0.0, 3, RadialKind::FinSet { root_chord: 0.2, tip_chord: 0.08, span: 0.08, sweep: 0.08, thickness: 0.004 }).unwrap();
+    assert!(r.add_fin_tab(fins));
+    let mut doc = Document::new(r);
+    doc.begin_drag("Place ring");
+    doc.drag_update(|r| r.attach_internal(tube, 0.33, InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Custom(0.054)))).unwrap());
+    assert!(doc.end_drag(true));
+    assert!(doc.rocket().fin_tab_issues(fins).is_empty(), "{:?}", doc.rocket().radial(fins).unwrap().tab);
+}

@@ -337,6 +337,7 @@ impl Document {
         let before = self.rocket.clone();
         let out = f(&mut self.rocket);
         self.rocket.apply_formulas();
+        self.rocket.refit_fin_tabs(&before);
         if self.rocket != before {
             self.revision += 1;
         }

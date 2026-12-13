@@ -135,15 +135,16 @@ impl Rocket {
         self.set_fin_tab(id, Some(tab))
     }
 
-    /// After an edit from `before`: every fin whose tab the edit left alone but which now runs through a ring (a ring placed or
-    /// moved, the fins moved) is fitted between the rings again. A tab set by the edit itself is the user's and stays.
+    /// After an edit from `before`: every fin whose tab the edit left alone and which was clear of the rings but now runs through
+    /// one (a ring placed or moved, the fins moved) is fitted between the rings again. A tab the user put through a ring stays.
     pub fn refit_fin_tabs(&mut self, before: &Rocket) {
+        let hits = |r: &Rocket, id| r.fin_tab_issues(id).iter().any(|i| matches!(i, TabIssue::HitsRing(_)));
         let stale: Vec<PartId> = self
             .radials
             .iter()
             .filter(|r| r.tab.is_some() && before.radial(r.id).is_some_and(|b| b.tab == r.tab))
             .map(|r| r.id)
-            .filter(|&id| self.fin_tab_issues(id).iter().any(|i| matches!(i, TabIssue::HitsRing(_))))
+            .filter(|&id| hits(self, id) && !hits(before, id))
             .collect();
         for id in stale {
             self.set_fin_tab_to_motor_mount(id);
@@ -390,6 +391,11 @@ mod tests {
         assert!(r.set_fin_tab(fins, Some(FinTab { length: 0.2, ..tab })));
         r.refit_fin_tabs(&before);
         assert_eq!(r.radial(fins).unwrap().tab.unwrap().length, 0.2, "the user's own tab stays");
+        // ...through later edits that do not move a ring across it.
+        let before = r.clone();
+        r.name = "renamed".into();
+        r.refit_fin_tabs(&before);
+        assert_eq!(r.radial(fins).unwrap().tab.unwrap().length, 0.2);
     }
 
     #[test]
