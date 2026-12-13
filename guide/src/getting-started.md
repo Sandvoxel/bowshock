@@ -33,8 +33,8 @@ The motor and parts catalogues come from the `data/` submodule; in an existing c
 ## The first launch
 
 The first time you start Bowshock, a welcome window asks for the basics: units, theme, how the Build view opens (2D or 3D,
-and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket
-or a file of your own. **Skip** (Esc) keeps the defaults. Everything it asks can be changed later in [Preferences](preferences.md).
+and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket,
+the new-rocket wizard or a file of your own. **Skip** (Esc) keeps the defaults. Everything it asks can be changed later in [Preferences](preferences.md).
 
 ## Your first five minutes
 
@@ -51,7 +51,7 @@ or a file of your own. **Skip** (Esc) keeps the defaults. Everything it asks can
    right.
 5. **Save.** **Cmd/Ctrl+S** saves a `.bowshock` file.
 
-To start your own rocket, use **File > New** and drag parts from the parts bin on the left: a nose cone first, then body tubes,
-then fins. [Building a rocket](building.md) explains the rest.
+To start your own rocket, use **File > New from wizard…** to set its diameter and motor tube, or **File > New** for a blank sheet,
+then drag parts from the parts bin on the left. [Building a rocket](building.md) explains the rest.
 
 Settings such as units and theme belong to you, not to the rocket file: see [Preferences](preferences.md).

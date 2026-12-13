@@ -35,6 +35,10 @@ the part, or on the shelf at its foot to save it as an [assembly](assemblies.md)
 
 New parts take the rocket's diameter, so a tube dropped behind a nose fits it.
 
+To start from a size rather than a blank sheet, **File > New from wizard…** (also on the empty Build view and the welcome screen)
+asks for the airframe diameter (with stock sizes such as BT-60, 54 mm and 3 in), the body length, and a motor tube: none, a size
+that fits, or minimum diameter. It makes the body tube and motor tube; you add the rest.
+
 ## The 3D view
 
 - **Right-drag** orbits, **middle-drag** pans, the **scroll wheel** zooms toward the pointer, **Alt + right-drag** rolls. On a
@@ -66,7 +70,7 @@ Recovery joints that open in flight are drawn as dashed lines with a canopy symb
 
 With nothing selected, the inspector shows the **rocket**: its name, designer, description and tags, its reference diameter and
 length, the stability limits it is judged against, and its health. With a part selected it shows that part in numbered sections:
-**Geometry**, **Position**, **Material & finish**, **Mass** and **Notes**.
+**Geometry**, **Position**, **Material & finish**, **Mass** and **Notes**, and for fins **Flutter**.
 
 - Number fields take a value, a value with a unit (`3 in`, `76.2 mm`), or a short expression (`3*25.4`). Drag the grip on the left
   of a field to scrub it.
@@ -78,6 +82,9 @@ length, the stability limits it is judged against, and its health. With a part s
 Fin sets can be trapezoidal, elliptical or freeform; a freeform outline can be traced from a photo or drawing (**Outline from
 image…**). Each fin set has a **cross-section** (square, rounded, airfoil, double wedge, hexagonal), an optional **fillet** along the
 root, and optional **through-the-wall tabs**. The cross-section changes drag; fillets and tabs change mass and CG only.
+
+The **Flutter** section gathers everything that sets the fins' flutter margin in one place: the margin from the last flight, the
+thickness and height, the material, its shear modulus (which you can override), and whether the fins are laminated tip to tip.
 
 Fins, lugs and rail buttons are groups of identical copies around the tube. The fin count edits the group; **Unlink for this
 fin** and **Detach** take one copy out, **Rejoin group** puts it back.

@@ -1,0 +1,8 @@
+# Analyze > Optimize on the L1 example: a search with the default variables, then its results.
+viewport 1440x900
+scale 2
+click "Analyze"
+click "Optimize"
+click "Run"
+expect "Optimization finished: converged"
+screenshot analyze-optimize.png

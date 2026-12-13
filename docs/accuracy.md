@@ -5,11 +5,11 @@ A short summary. Every number below comes from a generated table (marked) or a l
 
 ## In short
 
-- **Stability:** against wind-tunnel and free-flight data, Bowshock's lift slope is within about 9 % and its centre of pressure
-  within about 0.6 calibers on data it was not tuned on. Where it is off, the centre of pressure is usually too far **forward**: it
+- **Stability:** against wind-tunnel and free-flight data, Bowshock's lift slope is within about 8 % and its centre of pressure
+  within about 0.5 calibers on data it was not tuned on. Where it is off, the centre of pressure is usually too far **forward**: it
   reports less stability than the rocket has, the safe direction.
-- **Drag:** total drag within about 11 % on training data and 15 % on held-out data; transonic drag (Mach 0.8–1.2) is the weakest.
-- **Apogee:** on flights it was not tuned on, Bowshock reads about **11 % high** on average (21 training flights: 6 %). Part of
+- **Drag:** total drag within about 8 % on training data and 14 % on held-out data; transonic drag (Mach 0.8–1.2) is the weakest.
+- **Apogee:** on the 35 flights it was not tuned on, Bowshock reads about **11 % high** on average (21 training flights: 6 %). Part of
   that is mass: design files are usually lighter than the rocket that flew.
 - **Uncertainty bands:** the app's 90 % range held 92 % of measured apogees (87 % of held-out ones).
 

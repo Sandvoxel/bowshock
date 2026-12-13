@@ -17,19 +17,20 @@ what that means when you design a rocket, and where they are weakest. The full f
 ## How it compares
 
 Bowshock is checked against a registry of published wind-tunnel and free-flight measurements, and against flights with recorded
-apogees. Against the tunnel data its lift slope is within about 9 % and its centre of pressure within about 0.6 calibers on data it
-was not tuned on. Where the centre of pressure is off, it is usually too far forward: Bowshock reports **less** stability than the
-rocket has, the safe direction. Flight apogees read high on average, partly because design files are usually lighter than the rocket
-that flew. [docs/accuracy.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md) has the tables.
+apogees. On data it was not tuned on, its lift slope is within about 8 % and its centre of pressure within about 0.5 calibers of
+the tunnel data. Where the centre of pressure is off, it is usually too far forward: Bowshock reports **less** stability than the
+rocket has, the safe direction. On 35 flights it was not tuned on, apogee reads about 11 % high on average (6 % on the 21 it was
+tuned on), partly because design files are usually lighter than the rocket that flew. [docs/accuracy.md](https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md) has the tables.
 
 ## What this means for you
 
 - **Stability:** comparing two designs of your own is where Bowshock is strongest. A margin difference between two fin sets is
   reliable even where the absolute margin is off by a few tenths of a caliber. Keep a healthy margin (the default limits are 1 to 3
   calibers) and check the margin at your top speed, not just on the pad: the **Analyze > Aerodynamics** plot shows it.
-- **Apogee:** expect the real flight within about ±10 %, and wider for supersonic flights. A rough or bumpy finish, rail guides, and
-  anything not in the design (camera shrouds, tape, decals) add drag the model cannot see. The **90 % range** under each result is
-  the honest spread to plan with.
+- **Apogee:** expect the real flight to come in somewhat lower than predicted, typically by around 10 %, and occasionally by a third.
+  Weigh the finished rocket and put the real mass in the design: it is the biggest single improvement. A rough finish, rail guides,
+  and anything not in the design (camera shrouds, tape, decals) add drag the model cannot see. The **90 % range** under each result
+  is the spread to plan with; it held 87 % of the measured apogees Bowshock was not tuned on.
 - **Descent and drift:** simpler than the ascent. Parachute drag varies from canopy to canopy by about 20 %; the descent-rate ranges
   show that.
 
