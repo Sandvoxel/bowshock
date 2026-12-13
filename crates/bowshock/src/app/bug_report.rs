@@ -371,7 +371,7 @@ impl BugReportModal {
                 if self.sending {
                     return Task::none();
                 }
-                let Some(dsn) = self.dsn.clone().or_else(glitchtip::configured_dsn) else {
+                let Some(dsn) = self.dsn.clone() else {
                     self.feedback = Some(Feedback::Err("Set BOWSHOCK_GLITCHTIP_DSN to send directly.".to_string()));
                     return Task::none();
                 };

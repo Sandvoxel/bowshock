@@ -13,8 +13,10 @@ at any time.
 
 ## How do I report a bug?
 
-**Preferences > About > Report a bug** opens a GitHub issue with your version and system filled in. Say what happened and what you
-expected, and attach the `.bowshock` file if you can.
+**Help > Found an issue…** opens a short form. Say what happened; you can include the recent log and your rocket. **Send report**
+sends it to the Bowshock team at errors.bowshock.org; nothing is sent until you press it. **GitHub…** opens a public issue
+instead, and **Copy** or **Save…** give you the report to pass on yourself. After a crash, Bowshock offers the same form with the
+crash log attached.
 
 ## macOS says Bowshock "cannot be opened"
 

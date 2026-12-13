@@ -14,6 +14,8 @@ use crate::diagnostics;
 
 /// Runtime and compile-time environment variable holding the GlitchTip/Sentry DSN.
 pub const DSN_ENV: &str = "BOWSHOCK_GLITCHTIP_DSN";
+/// The project's GlitchTip; a DSN is a public ingest key, safe to ship in the binary.
+const DEFAULT_DSN: &str = "https://867e28a2ed154948973cb7919899e434@errors.bowshock.org/3";
 /// Maximum byte size of `event.extra.rocket_json` (64 KiB).
 pub const MAX_ROCKET_SNAPSHOT_BYTES: usize = 64 * 1024;
 
@@ -101,9 +103,10 @@ impl fmt::Display for Dsn {
     }
 }
 
-/// Checks runtime `BOWSHOCK_GLITCHTIP_DSN` first, then compile-time `option_env!("BOWSHOCK_GLITCHTIP_DSN")`.
+/// Runtime `BOWSHOCK_GLITCHTIP_DSN` first, then the compile-time one, then the project's GlitchTip.
 pub fn configured_dsn() -> Option<Dsn> {
-    configured_dsn_from(std::env::var(DSN_ENV).ok().as_deref(), option_env!("BOWSHOCK_GLITCHTIP_DSN"))
+    let built_in = option_env!("BOWSHOCK_GLITCHTIP_DSN").unwrap_or(DEFAULT_DSN);
+    configured_dsn_from(std::env::var(DSN_ENV).ok().as_deref(), Some(built_in))
 }
 
 fn configured_dsn_from(runtime: Option<&str>, compile_time: Option<&str>) -> Option<Dsn> {
@@ -441,6 +444,7 @@ mod tests {
         assert_eq!(configured_dsn_from(None, Some(ct)).unwrap().public_key, "compilekey");
         assert!(configured_dsn_from(None, None).is_none());
         assert!(configured_dsn_from(Some("invalid"), Some(ct)).is_none());
+        assert_eq!(Dsn::parse(DEFAULT_DSN).unwrap().envelope_url(), "https://errors.bowshock.org/api/3/envelope/");
     }
 
     #[test]

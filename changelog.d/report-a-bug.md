@@ -3,4 +3,6 @@ category = "added"
 area = "general"
 +++
 
-Report a bug (Preferences > About) opens a new GitHub issue with the version and system filled in.
+Help > Found an issue… sends a bug report or feedback straight to the Bowshock team, only when you press Send, with the recent log
+and your rocket if you choose. GitHub, Copy and Save are there too, and after a crash Bowshock offers the form with the crash log
+attached.
