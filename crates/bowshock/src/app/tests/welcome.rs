@@ -63,3 +63,24 @@ fn the_welcome_takes_a_custom_unit_mix() {
     assert_eq!(settings::Settings::load(Some(&file)).units, mix);
     let _ = std::fs::remove_file(&file);
 }
+
+/// Blank rocket starts a new rocket as File > New does (so a session already open is not what you get); Skip and Escape keep
+/// whatever is open.
+#[test]
+fn blank_rocket_is_file_new_and_skip_keeps_what_is_open() {
+    use bowshock_app_core::Request;
+    assert!(matches!(Start::Blank.request(), Some(Request::New)));
+    assert!(Start::Skip.request().is_none());
+    assert!(matches!(Start::Open.request(), Some(Request::Open)));
+    // Escape on the welcome skips it: the rocket behind stays.
+    let forced = env::Env { welcome: env::Welcome::Forced, ..env::Env::for_tests() };
+    let mut app = App::launch_in(forced, true);
+    let parts = app.ctx.doc.rocket().parts().len();
+    let _ = app.update(Message::Cancel);
+    assert!(!app.welcome.is_open());
+    assert_eq!(app.ctx.doc.rocket().parts().len(), parts);
+    assert!(parts > 0);
+    // The request Blank rocket sends, as the app routes it, empties a clean rocket.
+    let _ = app.update(Message::New);
+    assert!(app.ctx.doc.rocket().parts().is_empty());
+}

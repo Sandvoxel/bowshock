@@ -47,10 +47,24 @@ fn per_quantity<'a>(units: UnitSystem) -> Element<'a, Message> {
 pub enum Start {
     /// The default example rocket.
     Example,
-    /// The empty rocket already open.
+    /// A new empty rocket (File > New: unsaved changes to what is open are asked about first).
     Blank,
     /// The file dialog.
     Open,
+    /// Nothing: whatever is open stays (Skip and Escape).
+    Skip,
+}
+
+impl Start {
+    /// What the app is asked to do as the welcome closes: nothing for [`Start::Skip`].
+    pub fn request(self) -> Option<Request> {
+        match self {
+            Start::Example => Some(Request::OpenExample(examples::DEFAULT)),
+            Start::Open => Some(Request::Open),
+            Start::Blank => Some(Request::New),
+            Start::Skip => None,
+        }
+    }
 }
 
 /// The welcome's messages.
@@ -66,7 +80,7 @@ pub enum Message {
     Updates(bool),
     /// Open the guide's Getting started chapter in the browser.
     Guide,
-    /// Close, keeping the choices, and start with this (Skip and Escape: [`Start::Blank`]).
+    /// Close, keeping the choices, and start with this (Skip and Escape: [`Start::Skip`]).
     Start(Start),
     Nothing,
 }
@@ -104,11 +118,7 @@ impl State {
             Message::Start(start) => {
                 self.open = false;
                 ctx.save_settings();
-                return match start {
-                    Start::Example => Task::done(Action::Request(Request::OpenExample(examples::DEFAULT))),
-                    Start::Open => Task::done(Action::Request(Request::Open)),
-                    Start::Blank => Task::none(),
-                };
+                return start.request().map_or_else(Task::none, |r| Task::done(Action::Request(r)));
             }
             Message::Nothing => {}
         }
@@ -154,7 +164,7 @@ impl State {
         .spacing(SPACE_2)
         .align_y(Center);
         let intro = text("A few basics before you start. Every one of them can be changed later in Preferences.").size(TEXT_BODY).style(theme::muted);
-        let skip: Element<'a, Message> = push("Skip", Weight::Ghost).key("Esc").on_press(Message::Start(Start::Blank)).into();
+        let skip: Element<'a, Message> = push("Skip", Weight::Ghost).key("Esc").on_press(Message::Start(Start::Skip)).into();
         let guide = button("Getting started guide", Weight::Ghost, Message::Guide);
         let buttons = row![guide, Space::new().width(Fill), skip].align_y(Center);
         let body = column![

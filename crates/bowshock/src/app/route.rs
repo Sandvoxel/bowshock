@@ -24,7 +24,7 @@ impl App {
         let enter = matches!(message, Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers, .. }) if modifiers.is_empty());
         if self.welcome.is_open() {
             match message {
-                Message::Cancel => *message = Message::Welcome(prefs::welcome::Message::Start(prefs::welcome::Start::Blank)),
+                Message::Cancel => *message = Message::Welcome(prefs::welcome::Message::Start(prefs::welcome::Start::Skip)),
                 Message::Frame(_)
                 | Message::Cursor(_)
                 | Message::Resized(_)
