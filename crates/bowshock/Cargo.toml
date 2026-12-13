@@ -83,3 +83,6 @@ installer-mode = "currentUser"
 
 [package.metadata.packager.macos]
 minimum-system-version = "11.0"
+# Ad-hoc ("-"): the whole bundle is signed, so a downloaded copy opens through Privacy & Security > Open Anyway instead of reading
+# as damaged. A Developer ID here (with APPLE_CERTIFICATE and the notarization variables set) signs and notarizes it for real.
+signing-identity = "-"

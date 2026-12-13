@@ -12,7 +12,7 @@ Download the installer for your computer from the [releases page](https://github
 
 The installers are not signed yet, so the first launch needs one extra step:
 
-- **macOS:** right-click Bowshock in Applications, choose **Open**, then **Open** again. After that it opens normally.
+- **macOS:** open Bowshock once and close the message that Apple could not verify it. Then go to **System Settings › Privacy & Security**, scroll to the message about Bowshock and click **Open Anyway**, then confirm with your password. After that it opens normally. (On macOS 14 and earlier, right-click Bowshock in Applications and choose **Open** instead.)
 - **Windows:** if SmartScreen says it protected your PC, click **More info**, then **Run anyway**.
 
 Bowshock checks for a newer release when it starts and shows an **UPDATE** chip in the top bar when there is one. See [Preferences](preferences.md#about-and-updates).

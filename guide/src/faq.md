@@ -14,7 +14,7 @@ When a newer version is out, an **UPDATE** chip appears in the top bar. Click it
 
 ## macOS says Bowshock "cannot be opened"
 
-The installers are not signed yet. Right-click Bowshock in Applications, choose **Open**, then **Open** again. You only need to do this once.
+The installers are not signed with an Apple Developer ID yet. Open Bowshock once and close the message, then go to **System Settings › Privacy & Security** and click **Open Anyway** next to the message about Bowshock. You only need to do this once. (On macOS 14 and earlier, right-click Bowshock in Applications and choose **Open**.)
 
 ## Windows says it "protected your PC"
 

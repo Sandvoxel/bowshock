@@ -17,7 +17,7 @@ Already use OpenRocket? Bowshock opens `.ork` files and can save them back, so y
 
 ## Install
 
-Download the installer for your computer from the [releases page](https://github.com/Sandvoxel/bowshock/releases): a `.dmg` for macOS (Apple silicon and Intel), a setup `.exe` or `.msi` for Windows, a `.deb` for Debian and Ubuntu. The installers are not signed yet: on macOS open Bowshock the first time with right-click > **Open**; on Windows choose **More info > Run anyway**.
+Download the installer for your computer from the [releases page](https://github.com/Sandvoxel/bowshock/releases): a `.dmg` for macOS (Apple silicon and Intel), a setup `.exe` or `.msi` for Windows, a `.deb` for Debian and Ubuntu. The installers are not signed yet: on macOS, the first time, use **System Settings › Privacy & Security › Open Anyway**; on Windows choose **More info > Run anyway**.
 
 To build from source you need a recent stable [Rust](https://rustup.rs) toolchain:
 
