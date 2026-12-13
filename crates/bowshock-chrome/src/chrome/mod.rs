@@ -22,7 +22,7 @@ use bowshock_ui::widgets::tip::Tip;
 pub use menu_bar::overlay as menu_overlay;
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
-pub use top_bar::top_bar;
+pub use top_bar::{top_bar, MIN_WIDTH};
 
 /// Id of the rename field, so it can take focus when it appears.
 const RENAME_ID: iced::widget::Id = iced::widget::Id::new("rename-configuration");

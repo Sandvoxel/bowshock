@@ -22,8 +22,10 @@ pub const BAR_PAD: f32 = SPACE_3;
 pub const BAR_SPACING: f32 = SPACE_3;
 /// Width of a hairline rule in the bar.
 pub const RULE_W: f32 = 1.0;
-/// Left edge of the first label.
-const LABELS_X: f32 = BAR_PAD + LOGO_W + BAR_SPACING + RULE_W + BAR_SPACING;
+/// Left edge of the first label, after a logo `logo_w` wide.
+fn labels_x(logo_w: f32) -> f32 {
+    BAR_PAD + logo_w + BAR_SPACING + RULE_W + BAR_SPACING
+}
 
 /// Width of a menu panel.
 const MENU_W: f32 = 300.0;
@@ -38,8 +40,8 @@ const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
 const SHIFT: &str = if cfg!(target_os = "macos") { "⇧" } else { "Shift+" };
 
 /// Left edge of the label of `menu`, and of its panel.
-fn menu_x(menu: TopMenu) -> f32 {
-    LABELS_X + TopMenu::ALL.iter().position(|m| *m == menu).unwrap_or(0) as f32 * LABEL_W
+fn menu_x(menu: TopMenu, logo_w: f32) -> f32 {
+    labels_x(logo_w) + TopMenu::ALL.iter().position(|m| *m == menu).unwrap_or(0) as f32 * LABEL_W
 }
 
 /// One selectable row.
@@ -205,15 +207,25 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
     // Every row of a menu with check marks leaves room for them.
     let gutter = menu == TopMenu::View;
 
-    let mut col = column![];
-    for r in rows {
-        col = col.push(row_view(r, gutter));
-    }
-    let panel = container(mouse_area(col).on_press(Message::Nothing)).width(MENU_W).style(theme::overlay);
-    let scrim = bowshock_ui::widgets::modal::scrim(Message::Request(Request::Menu(None)));
-    let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: menu_x(menu), ..Padding::ZERO });
-    let bar = container(label_row(Some(menu), true)).width(Fill).height(TOPBAR_H).padding(Padding { left: LABELS_X, ..Padding::ZERO }).align_y(Center);
-    Some(Stack::with_children([scrim, placed.boxed(), bar.boxed()]).boxed())
+    Some(
+        iced::widget::responsive(move |size| {
+            let logo_w = super::top_bar::fit(ctx, size.width).logo_w();
+            let mut col = column![];
+            for r in rows.iter().cloned() {
+                col = col.push(row_view(r, gutter));
+            }
+            let panel = container(mouse_area(col).on_press(Message::Nothing)).width(MENU_W).style(theme::overlay);
+            let scrim = bowshock_ui::widgets::modal::scrim(Message::Request(Request::Menu(None)));
+            let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: menu_x(menu, logo_w), ..Padding::ZERO });
+            let bar = container(label_row(Some(menu), true))
+                .width(Fill)
+                .height(TOPBAR_H)
+                .padding(Padding { left: labels_x(logo_w), ..Padding::ZERO })
+                .align_y(Center);
+            Stack::with_children([scrim, placed.boxed(), bar.boxed()]).boxed()
+        })
+        .boxed(),
+    )
 }
 
 fn row_view<'a>(row_: Row, gutter: bool) -> Element<'a, Message> {

@@ -1,14 +1,15 @@
 //! The top bar (design/components/Navigation): logo, menu labels, the rocket's title with its dirty marker, undo and redo,
 //! the Build / Simulate / Analyze switch, Preferences and the one Run control (F5; its caret only when there is a choice).
 
-use iced::widget::{canvas, container, row, stack, text, text_input, Space};
+use iced::widget::{canvas, container, responsive, row, stack, text, text_input, Space};
 use iced::{Background, Center, Color, Element, Fill, Theme, Widget};
 
-use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LOGO_W, RULE_W};
+use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LABEL_W, LOGO_W, RULE_W};
 use super::Message;
 use crate::prefs::about;
 use bowshock_app_core::document::{EXTENSION, UNTITLED};
 use bowshock_app_core::menu::PrefsSection;
+use bowshock_app_core::menu::TopMenu;
 use bowshock_app_core::update::{self, UpdateStatus};
 use bowshock_app_core::{Ctx, Mode, Request};
 use bowshock_ui::logo;
@@ -23,11 +24,77 @@ const UNDO_TIP: &str = if cfg!(target_os = "macos") { "⌘Z" } else { "Ctrl+Z" }
 /// Redo's shortcut as the platform writes it.
 const REDO_TIP: &str = if cfg!(target_os = "macos") { "⇧⌘Z" } else { "Ctrl+Shift+Z" };
 
+/// The logo without its wordmark: the mark and the pre-alpha chip, px.
+const LOGO_COMPACT_W: f32 = 104.0;
+/// Measured widths, px: one mode tab, and the Run control with its caret (`Run flights` is about as wide).
+const MODE_TAB_W: f32 = 62.0;
+const RUN_W: f32 = 150.0;
+/// The update chip and its gap, while one shows.
+const UPDATE_W: f32 = 110.0;
+/// The window's minimum width, px: the bar fits at its tightest with a short title.
+pub const MIN_WIDTH: f32 = 1120.0;
+
+/// How the bar fits a window `width` px wide: the mode switch stays on the centre line while both sides fit beside it; then
+/// the faint file name goes, then the wordmark, and last the title field narrows.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fit {
+    pub centred: bool,
+    pub full_logo: bool,
+    pub file_name: bool,
+    pub title_w: f32,
+}
+
+impl Fit {
+    pub fn logo_w(self) -> f32 {
+        if self.full_logo {
+            LOGO_W
+        } else {
+            LOGO_COMPACT_W
+        }
+    }
+}
+
+pub fn fit(ctx: &Ctx, width: f32) -> Fit {
+    let title = title_natural_w(ctx);
+    let file = file_name_label(ctx).map_or(0.0, |l| l.chars().count() as f32 * TITLE_CHAR_W + TITLE_GAP);
+    let left =
+        |logo: f32, file: f32, title: f32| logo + 2.0 * RULE_W + TopMenu::ALL.len() as f32 * LABEL_W + 4.0 * BAR_SPACING + title + file + TITLE_GAP + 7.0;
+    let modes = MODE_COUNT as f32 * MODE_TAB_W;
+    let right = 3.0 * CONTROL_H + RULE_W + RUN_W + 5.0 * BAR_SPACING + if matches!(ctx.update, UpdateStatus::Available { .. }) { UPDATE_W } else { 0.0 };
+    let inner = width - 2.0 * BAR_PAD;
+    let half = (inner - modes) / 2.0 - BAR_SPACING;
+    if left(LOGO_W, file, title) <= half && right <= half {
+        return Fit { centred: true, full_logo: true, file_name: file > 0.0, title_w: title };
+    }
+    let room = inner - modes - right - 4.0 * BAR_SPACING;
+    if left(LOGO_W, file, title) <= room {
+        return Fit { centred: false, full_logo: true, file_name: file > 0.0, title_w: title };
+    }
+    if left(LOGO_W, 0.0, title) <= room {
+        return Fit { centred: false, full_logo: true, file_name: false, title_w: title };
+    }
+    let spare = room - left(LOGO_COMPACT_W, 0.0, 0.0);
+    Fit { centred: false, full_logo: false, file_name: false, title_w: spare.min(title).max(TITLE_MIN_W) }
+}
+
+#[cfg(feature = "parts")]
+const MODE_COUNT: usize = 4;
+#[cfg(not(feature = "parts"))]
+const MODE_COUNT: usize = 3;
+
 /// The bar.
 pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
-    let mark = row![canvas(logo::Mark).width(20).height(20), text("BOWSHOCK").font(SANS_SEMIBOLD).size(TEXT_BODY)].spacing(SPACE_2).align_y(Center);
+    container(responsive(move |size| bar(ctx, fit(ctx, size.width)))).height(TOPBAR_H).boxed()
+}
+
+fn bar(ctx: &Ctx, fit: Fit) -> Element<'_, Message> {
+    let mark: Element<'_, Message> = if fit.full_logo {
+        row![canvas(logo::Mark).width(20).height(20), text("BOWSHOCK").font(SANS_SEMIBOLD).size(TEXT_BODY)].spacing(SPACE_2).align_y(Center).boxed()
+    } else {
+        canvas(logo::Mark).width(20).height(20).boxed()
+    };
     // The pre-alpha chip is part of the logo's fixed width, so the menu labels sit where the open menu's overlay redraws them.
-    let logo = container(row![mark, stage_chip()].spacing(SPACE_2 + 2.0).align_y(Center)).width(LOGO_W);
+    let logo = container(row![mark, stage_chip()].spacing(SPACE_2 + 2.0).align_y(Center)).width(fit.logo_w());
 
     let dirty: Element<'_, Message> = if ctx.doc.is_dirty() {
         container(Space::new())
@@ -38,7 +105,8 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
     } else {
         Space::new().width(7).boxed()
     };
-    let title = row![title_field(ctx), file_name(ctx), dirty].spacing(SPACE_1 + 2.0).align_y(Center);
+    let file: Element<'_, Message> = if fit.file_name { file_name(ctx) } else { Space::new().boxed() };
+    let title = row![title_field(ctx, fit.title_w), file, dirty].spacing(TITLE_GAP).align_y(Center);
 
     let step = |verb: &'static str, label: Option<&str>| -> std::borrow::Cow<'static, str> {
         label.map_or(std::borrow::Cow::Borrowed(verb), |s| std::borrow::Cow::Owned(format!("{verb} {}", s.to_lowercase())))
@@ -57,36 +125,41 @@ pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
 
     let simulate = run_control(ctx);
 
-    // The two sides take equal shares of the bar, whatever they hold, so the mode switch sits on the window's centre line. Undo
-    // and redo sit on the right, where there is room, so the title never pushes them out of the left half.
+    // Centred, the sides take equal shares so the switch sits on the window's centre line; otherwise it sits between them.
     let left = row![logo, rule(), menu_bar::labels(ctx.menu), rule(), title].spacing(BAR_SPACING).align_y(Center);
     let right = row![update_chip(ctx), undo, redo, rule(), prefs_button(), simulate].spacing(BAR_SPACING).align_y(Center);
-    container(
+    let line = if fit.centred {
         row![container(left).width(Fill).clip(true), modes, container(right).width(Fill).align_right(Fill)]
-            .spacing(BAR_SPACING)
-            .padding([0.0, BAR_PAD])
-            .align_y(Center),
-    )
-    .height(TOPBAR_H)
-    .center_y(TOPBAR_H)
-    .style(theme::bar)
-    .boxed()
+    } else {
+        row![container(left).clip(true), Space::new().width(Fill), modes, Space::new().width(Fill), right]
+    };
+    container(line.spacing(BAR_SPACING).padding([0.0, BAR_PAD]).align_y(Center)).height(TOPBAR_H).center_y(TOPBAR_H).style(theme::bar).boxed()
 }
 
 /// Widest and narrowest the title field gets, px: it fits its text between them.
 const TITLE_MAX_W: f32 = 300.0;
 const TITLE_MIN_W: f32 = 84.0;
-/// Advance of one character of the title's mono 13 px text, and the field's side padding, px.
+/// Advance of one character of the title's mono 13 px text, the field's side padding, and the gap after it, px.
 const TITLE_CHAR_W: f32 = 7.9;
 const TITLE_PAD: f32 = 8.0;
+const TITLE_GAP: f32 = SPACE_1 + 2.0;
 
-/// The rocket's name as an inline field, the one place to rename it. Typing is one undo step; an empty name shows the file's
-/// name (or `untitled`) as placeholder. The field is as wide as its text.
-fn title_field<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
+fn title_placeholder(ctx: &Ctx) -> &str {
+    ctx.doc.path().and_then(|p| p.file_stem()).and_then(|s| s.to_str()).unwrap_or(UNTITLED)
+}
+
+/// The width that fits the title's text.
+fn title_natural_w(ctx: &Ctx) -> f32 {
     let name = ctx.doc.rocket().name.as_str();
-    let placeholder: &'a str = ctx.doc.path().and_then(|p| p.file_stem()).and_then(|s| s.to_str()).unwrap_or(UNTITLED);
-    let chars = if name.is_empty() { placeholder.chars().count() } else { name.chars().count() };
-    let width = (chars as f32 * TITLE_CHAR_W + 2.0 * TITLE_PAD + 6.0).clamp(TITLE_MIN_W, TITLE_MAX_W);
+    let chars = if name.is_empty() { title_placeholder(ctx).chars().count() } else { name.chars().count() };
+    (chars as f32 * TITLE_CHAR_W + 2.0 * TITLE_PAD + 6.0).clamp(TITLE_MIN_W, TITLE_MAX_W)
+}
+
+/// The rocket's name as an inline field `width` px wide, the one place to rename it. Typing is one undo step; an empty name
+/// shows the file's name (or `untitled`) as placeholder.
+fn title_field(ctx: &Ctx, width: f32) -> Element<'_, Message> {
+    let name = ctx.doc.rocket().name.as_str();
+    let placeholder = title_placeholder(ctx);
     let field = text_input(placeholder, name)
         .on_input(Message::RenameRocket)
         .on_submit(Message::TitleDone)
@@ -117,12 +190,17 @@ fn title_style(theme: &Theme, status: text_input::Status) -> text_input::Style {
     }
 }
 
-/// The saved file's name after the title (`.bowshock` when the title is the file's name), faint; nothing for an unsaved document.
-fn file_name<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
-    let Some(path) = ctx.doc.path() else { return Space::new().boxed() };
+/// The saved file's name after the title (`.bowshock` when the title is the file's name); none for an unsaved document.
+fn file_name_label(ctx: &Ctx) -> Option<String> {
+    let path = ctx.doc.path()?;
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let name = &ctx.doc.rocket().name;
-    let label = if name.is_empty() || *name == stem { format!(".{EXTENSION}") } else { format!("{stem}.{EXTENSION}") };
+    Some(if name.is_empty() || *name == stem { format!(".{EXTENSION}") } else { format!("{stem}.{EXTENSION}") })
+}
+
+/// [`file_name_label`] in faint mono.
+fn file_name(ctx: &Ctx) -> Element<'_, Message> {
+    let Some(label) = file_name_label(ctx) else { return Space::new().boxed() };
     text(label).font(MONO).size(TEXT_BODY).style(theme::faint).wrapping(iced::widget::text::Wrapping::None).boxed()
 }
 
@@ -222,5 +300,40 @@ impl canvas::Program<Message> for SlidersGlyph {
             frame.stroke(&knob, stroke);
         }
         vec![frame.into_geometry()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx_named(name: &str) -> Ctx {
+        let mut ctx = Ctx::new();
+        let name = name.to_string();
+        ctx.doc.edit("Rename rocket", move |r| r.name = name);
+        ctx
+    }
+
+    /// A wide window keeps the switch centred; the default 1280 px window shows a long name in full by moving it aside.
+    #[test]
+    fn the_title_wins_over_centring() {
+        let short = fit(&ctx_named("Lark"), 1440.0);
+        assert!(short.centred && short.full_logo);
+        let long = ctx_named("Minimum-diameter Mach 2");
+        let at_default = fit(&long, 1280.0);
+        assert!(!at_default.centred);
+        assert_eq!(at_default.title_w, title_natural_w(&long), "the whole name shows");
+    }
+
+    /// At the minimum window width, with the longest name and an update chip, the bar compacts but its title keeps its floor.
+    #[test]
+    fn the_minimum_width_still_fits() {
+        let mut ctx = ctx_named(&"x".repeat(80));
+        ctx.update = UpdateStatus::Available { version: "0.10.0".into(), url: String::new() };
+        let f = fit(&ctx, MIN_WIDTH);
+        assert!(!f.full_logo && !f.file_name);
+        assert!(f.title_w >= TITLE_MIN_W && f.title_w < TITLE_MAX_W);
+        let wide = fit(&ctx, 1600.0);
+        assert!(wide.full_logo && wide.title_w > f.title_w, "the name gets its room back");
     }
 }

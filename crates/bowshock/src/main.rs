@@ -245,6 +245,7 @@ fn app(example: bool, interactive: bool) -> iced::Application<impl iced::Program
     .font(SANS)
     .window(iced::window::Settings {
         size: Size::new(1280.0, 800.0),
+        min_size: Some(Size::new(bowshock_chrome::chrome::MIN_WIDTH, 640.0)),
         icon: bowshock_ui::logo::window_icon(),
         // A close request goes through the app, which asks about unsaved changes before exiting.
         exit_on_close_request: false,
