@@ -15,7 +15,8 @@ the apogee with another method before you fly.
 - **Recovery**: deployment events, where the rocket splits, ejection charges sized with shear pins and vent holes.
 - **Simulate** six-degree-of-freedom flights for your launch site, rail and wind: plots, a map of where every section lands, a 3D replay
   and a per-phase table, with uncertainty ranges.
-- **Analyze** stability and drag against Mach number and angle of attack, the drag breakdown, fin flutter, and Monte Carlo dispersion.
+- **Analyze** stability and drag against Mach number and angle of attack, the drag breakdown, fin flutter and Monte Carlo dispersion, and
+  **Optimize** dimensions or the motor for a goal such as a target apogee.
 - **Files**: one `.bowshock` document per rocket with its undo history, crash recovery, OpenRocket `.ork` import and export, OBJ/STL
   models, a PDF design report with full-size templates, CSV, and RASAero II `.CDX1` export.
 - **Eight example rockets** under File > Examples, from a low-power Lark to a minimum-diameter Mach 2 rocket.
