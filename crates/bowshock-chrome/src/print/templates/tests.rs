@@ -323,23 +323,38 @@ fn the_marking_table_gives_each_copy_round_the_tube() {
     assert_eq!(text.iter().filter(|t| *t == "79.6 mm").count(), 4, "three gaps of 79.6 mm and the second fin's position");
 }
 
+/// The paths of `d`: `(points, dashed)`.
+fn paths(d: &Drawing) -> Vec<(Vec<(f64, f64)>, bool)> {
+    d.items.iter().filter_map(|i| if let Item::Path { pts, dash, .. } = i { Some((pts.clone(), dash.is_some())) } else { None }).collect()
+}
+
 #[test]
-fn tiled_sheets_carry_matching_targets_in_the_overlap() {
+fn neighbouring_sheets_share_a_cut_line_and_ticks_in_their_overlap() {
     let mut rocket = Rocket::default();
     let tube = rocket.insert(0, PartKind::BodyTube { length: 0.9, diameter: 0.2 }).unwrap();
     let _ = rocket.attach_radial(tube, 0.7, 0.0, 4, RadialKind::FinSet { root_chord: 0.2, tip_chord: 0.1, span: 0.15, sweep: 0.1, thickness: 0.004 });
     let d = &marking_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL)[0];
     let (_, _, aw, ah) = area(PageSize::A4, true);
     let (cols, rows) = tiles(d, aw, ah);
-    let marks = join_marks(d, (cols, rows), (aw - OVERLAP, ah - OVERLAP));
-    let centres: Vec<(f64, f64)> = marks.items.iter().filter_map(|i| if let Item::Circle { c, .. } = i { Some(*c) } else { None }).collect();
-    assert!(centres.len() >= 2 * (cols - 1 + rows - 1));
-    // Every target lies in an overlap: inside the area two neighbouring tiles share.
-    for (x, y) in centres {
-        let in_col = (1..cols).any(|k| (x - (k as f64 * (aw - OVERLAP) + OVERLAP / 2.0)).abs() < 1e-9);
-        let in_row = (1..rows).any(|k| (y - (k as f64 * (ah - OVERLAP) + OVERLAP / 2.0)).abs() < 1e-9);
-        assert!(in_col || in_row, "({x}, {y})");
-    }
+    assert!(cols >= 2);
+    let step = (aw - OVERLAP, ah - OVERLAP);
+    let (left, right) = (join_marks(d, (cols, rows), step, (0, 0)), join_marks(d, (cols, rows), step, (0, 1)));
+    let seam = step.0 + OVERLAP / 2.0;
+    // In the overlap both sheets print: the right edge of the first sheet's area and the left of the second's.
+    assert!(seam > step.0 && seam < aw);
+    let on_seam = |d: &Drawing, dashed: bool| paths(d).into_iter().filter(|(p, dash)| *dash == dashed && p.iter().all(|q| (q.0 - seam).abs() < 1e-9)).count();
+    assert_eq!(on_seam(&left, false), 1, "the sheet on top has a solid line to cut along");
+    assert_eq!(on_seam(&right, true), 1, "the sheet beneath has a dashed line to lay the edge on");
+    // The ticks across the seam are at the same heights on both sheets.
+    let ticks = |d: &Drawing| -> Vec<f64> {
+        paths(d)
+            .into_iter()
+            .filter(|(p, _)| p.len() == 2 && (p[0].0 - seam + 4.0).abs() < 1e-9 && (p[1].0 - seam - 4.0).abs() < 1e-9)
+            .map(|(p, _)| p[0].1)
+            .collect()
+    };
+    assert!(ticks(&left).len() >= 2);
+    assert_eq!(ticks(&left), ticks(&right));
 }
 
 #[test]

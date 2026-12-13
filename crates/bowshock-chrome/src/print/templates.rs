@@ -730,34 +730,67 @@ fn crop_marks(page: &mut Page, origin: (f64, f64), size: (f64, f64)) {
     }
 }
 
-/// Numbered targets in the middle of each overlap between tiles of `d` (`grid` columns and rows, `step` apart): each prints on both
-/// neighbouring sheets, so laying one sheet's targets over the other's lines them up.
-fn join_marks(d: &Drawing, grid: (usize, usize), step: (f64, f64)) -> Drawing {
-    const EVERY: f64 = 70.0;
+/// A seam between two tiles of a drawing: the line in the middle of their overlap, in drawing millimetres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Seam {
+    /// Between columns, at this x.
+    Column(f64),
+    /// Between rows, at this y.
+    Row(f64),
+}
+
+/// The marks tile `(row, col)` of `d` (`grid` columns and rows, `step` apart) carries at its seams. A sheet is laid over the one to its
+/// right and below: on its right and bottom seams it has a solid line to cut along; on its left and top seams the next sheet's cut
+/// edge is laid on a dashed line. Numbered ticks cross each seam on both sheets, so the cut edge's ticks meet the ones below.
+fn join_marks(d: &Drawing, grid: (usize, usize), step: (f64, f64), tile: (usize, usize)) -> Drawing {
+    const EVERY: f64 = 40.0;
+    let (row, col) = tile;
     let mut m = Drawing::new();
-    let mut n = 0;
-    let mut target = |m: &mut Drawing, c: (f64, f64)| {
-        n += 1;
-        m.items.push(Item::Circle { c, r: 2.0, width: 0.2 });
-        m.path(vec![(c.0 - 3.5, c.1), (c.0 + 3.5, c.1)], false, 0.15, None);
-        m.path(vec![(c.0, c.1 - 3.5), (c.0, c.1 + 3.5)], false, 0.15, None);
-        m.text((c.0 + 2.3, c.1 - 2.3), 5.5, true, n.to_string());
-    };
-    let along = |extent: f64| {
+    let ticks = |extent: f64| {
         let k = ((extent / EVERY).ceil() as usize).max(2);
-        (0..k).map(move |j| extent * (j as f64 + 0.5) / k as f64)
+        (0..k).map(move |j| (j + 1, extent * (j as f64 + 0.5) / k as f64))
     };
-    for col in 1..grid.0 {
-        let x = col as f64 * step.0 + OVERLAP / 2.0;
-        for y in along(d.h) {
-            target(&mut m, (x, y));
+    let seam = |m: &mut Drawing, s: Seam, cut: bool| {
+        let (from, to, pos) = match s {
+            Seam::Column(x) => (0.0, d.h, x),
+            Seam::Row(y) => (0.0, d.w, y),
+        };
+        let at = |along: f64, across: f64| match s {
+            Seam::Column(_) => (pos + across, along),
+            Seam::Row(_) => (along, pos + across),
+        };
+        m.path(vec![at(from, 0.0), at(to, 0.0)], false, if cut { 0.35 } else { 0.25 }, (!cut).then_some(2.0));
+        let label = if cut { "cut along this line" } else { "lay the cut edge here" };
+        // Text goes where it stays in sight: before the seam on the sheet that is cut, after it on the one beneath.
+        let column = matches!(s, Seam::Column(_));
+        let put = |m: &mut Drawing, t: f64, size: f64, bold: bool, text: String| {
+            let p = match (column, cut) {
+                (true, true) => (pos - 1.0 - Page::text_width(size, bold, &text), t),
+                (true, false) => (pos + 1.0, t),
+                (false, true) => (t, pos - 1.5),
+                (false, false) => (t, pos + 3.5),
+            };
+            m.text(p, size, bold, text);
+        };
+        for (n, t) in ticks(to - from) {
+            m.path(vec![at(t, -4.0), at(t, 4.0)], false, 0.3, None);
+            put(m, t - 1.0, 6.0, true, n.to_string());
+            if n == 1 {
+                put(m, t + 5.0, 5.5, false, label.to_string());
+            }
         }
+    };
+    if col + 1 < grid.0 {
+        seam(&mut m, Seam::Column((col + 1) as f64 * step.0 + OVERLAP / 2.0), true);
     }
-    for row in 1..grid.1 {
-        let y = row as f64 * step.1 + OVERLAP / 2.0;
-        for x in along(d.w) {
-            target(&mut m, (x, y));
-        }
+    if col > 0 {
+        seam(&mut m, Seam::Column(col as f64 * step.0 + OVERLAP / 2.0), false);
+    }
+    if row + 1 < grid.1 {
+        seam(&mut m, Seam::Row((row + 1) as f64 * step.1 + OVERLAP / 2.0), true);
+    }
+    if row > 0 {
+        seam(&mut m, Seam::Row(row as f64 * step.1 + OVERLAP / 2.0), false);
     }
     m
 }
@@ -814,9 +847,9 @@ pub fn emit(pdf: &mut Pdf, size: PageSize, title: &str, drawings: &[Drawing]) ->
         let landscape = sideways.0 * sideways.1 < upright.0 * upright.1;
         let ((x0, y0, aw, ah), (cols, rows)) = if landscape { ((lx0, ly0, law, lah), sideways) } else { ((x0, y0, aw, ah), upright) };
         let step = (aw - OVERLAP, ah - OVERLAP);
-        let marks = join_marks(d, (cols, rows), step);
         for r in 0..rows {
             for c in 0..cols {
+                let marks = join_marks(d, (cols, rows), step, (r, c));
                 let shift = (c as f64 * step.0, r as f64 * step.1);
                 let clip = ((d.w - shift.0).min(aw), (d.h - shift.1).min(ah));
                 let page = if landscape { pdf.landscape_page(size) } else { pdf.page(size) };
@@ -824,7 +857,7 @@ pub fn emit(pdf: &mut Pdf, size: PageSize, title: &str, drawings: &[Drawing]) ->
                     (1, true) => Some("Landscape page".to_string()),
                     (1, false) => None,
                     (n, _) => Some(format!(
-                        "Tile {}/{n} (row {} of {rows}, column {} of {cols}): line up the numbered targets in the 10 mm overlap{}",
+                        "Tile {}/{n} (row {} of {rows}, column {} of {cols}): cut along the solid seam, lay the edge on the next sheet's dashed seam, ticks matching{}",
                         r * cols + c + 1,
                         r + 1,
                         c + 1,
