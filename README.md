@@ -17,7 +17,17 @@ Already use OpenRocket? Bowshock opens `.ork` files and can save them back, so y
 
 ## Install
 
-Download the installer for your computer from the [releases page](https://github.com/Sandvoxel/bowshock/releases): a `.dmg` for macOS (Apple silicon and Intel), a setup `.exe` or `.msi` for Windows, a `.deb` for Debian and Ubuntu. The installers are not signed yet: on macOS, the first time, use **System Settings › Privacy & Security › Open Anyway**; on Windows choose **More info > Run anyway**.
+Download the installer for your computer from the [releases page](https://github.com/Sandvoxel/bowshock/releases): a `.dmg` for macOS (Apple silicon and Intel), a setup `.exe` or `.msi` for Windows, a `.deb` for Debian and Ubuntu.
+
+### The installers are not signed yet
+
+Signing an installer proves to your operating system who made it. That takes a paid Apple Developer ID and a Windows code-signing certificate, which Bowshock does not have yet, so the first launch shows a warning. The installers are built straight from this repository by the [release workflow](.github/workflows/release.yml), so you can check what goes into them.
+
+- **macOS** says Apple could not verify Bowshock. Close the message, open **System Settings › Privacy & Security**, click **Open Anyway** next to the message about Bowshock and confirm with your password. You only do this once. (On macOS 14 and earlier, right-click Bowshock in Applications and choose **Open** instead.)
+- **Windows** SmartScreen says it protected your PC. Click **More info**, then **Run anyway**.
+- **Linux** `.deb` packages install as usual with `sudo apt install ./bowshock_<version>_amd64.deb`.
+
+Signed and notarized installers are planned; once the macOS app is notarized, Bowshock can also go into Homebrew's official casks.
 
 To build from source you need a recent stable [Rust](https://rustup.rs) toolchain:
 
@@ -36,7 +46,7 @@ cargo run --release -p bowshock
 - **Plan recovery:** drogue and main deployment, which joint opens, black-powder charges sized for your shear pins, a ground-test plan and log.
 - **Simulate** flights at real launch sites with wind profiles or a forecast; plots, a map of where every piece lands, a 3D replay, 90 % ranges on every result, and a Monte Carlo dispersion study.
 - **Analyze** stability and drag against Mach number and angle of attack, a drag breakdown, fin flutter, and the effect of altitude; overlay a CSV from another tool.
-- **Files** that carry their own motors and materials, crash recovery, undo that survives reopening a file, OpenRocket import and export, 3D model and image export, and a PDF report with full-size templates for fins, rings and cones.
+- **Files** that carry their own motors and materials, crash recovery, undo that survives reopening a file, OpenRocket import and export, 3D model export, and a PDF report with full-size templates for fins, rings and cones.
 
 Eight example rockets ship with the app (**File > Examples**), from a low-power Lark to a Mach 2 minimum-diameter rocket.
 
