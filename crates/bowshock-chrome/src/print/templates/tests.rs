@@ -321,6 +321,19 @@ fn the_marking_table_gives_each_copy_round_the_tube() {
         assert!(text.iter().any(|t| t == s), "{s} in {text:?}");
     }
     assert_eq!(text.iter().filter(|t| *t == "79.6 mm").count(), 4, "three gaps of 79.6 mm and the second fin's position");
+
+    // Fins turned 30° off the +Y side: fin A is still 0, and the rest are measured from it.
+    let mut r = Rocket::default();
+    let tube = r.insert(0, PartKind::BodyTube { length: 0.6, diameter: 0.076 }).unwrap();
+    let _ =
+        r.attach_radial(tube, 0.45, 30f64.to_radians(), 3, RadialKind::FinSet { root_chord: 0.12, tip_chord: 0.05, span: 0.08, sweep: 0.06, thickness: 0.004 });
+    let table = &marking_table_drawings(&r, UnitSystem::MM_G_S, Only::ALL)[0];
+    let cells: Vec<String> = table.items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.clone()) } else { None }).collect();
+    let row = |label: &str| cells.iter().position(|s| s == label).map(|i| cells[i + 1..i + 3].to_vec()).unwrap();
+    assert_eq!(row("Fin set A"), ["0.0°", "0.0 mm"]);
+    assert_eq!(row("Fin set B"), ["120.0°", "79.6 mm"]);
+    assert_eq!(row("Fin set C"), ["240.0°", "159.2 mm"]);
+    assert!(cells.iter().any(|s| s == "Round from Fin set A"));
 }
 
 /// The paths of `d`: `(points, dashed)`.

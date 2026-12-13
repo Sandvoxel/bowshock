@@ -638,16 +638,23 @@ pub fn marking_drawings(rocket: &Rocket, units: UnitSystem, only: Only) -> Vec<D
     out
 }
 
-/// A table for each marking guide, for a flexible tape measure: each copy's angle, the distance round the tube from the 0° line and
-/// to the next mark, and where its slot or root lies from the tube's aft end.
+/// A table for each marking guide, for a flexible tape measure: every mark measured round the tube from the first fin (its copy A,
+/// at 0), the distance to the next mark, and where its slot or root lies from the tube's aft end.
 pub fn marking_table_drawings(rocket: &Rocket, units: UnitSystem, only: Only) -> Vec<Drawing> {
-    const COLS: [&str; 6] = ["Mark", "Angle", "Round from 0°", "To next", "From aft end", "Width"];
     let mut out = Vec::new();
     for g in guides(rocket, only) {
         let c = g.circumference();
-        let mut rows: Vec<[String; 6]> = vec![COLS.map(str::to_string)];
-        for (i, m) in g.marks.iter().enumerate() {
-            let next = g.marks.get(i + 1).map_or(g.marks[0].x + c, |n| n.x);
+        let zero = g.marks.iter().find(|m| m.kind != MarkKind::Tick && m.label.ends_with(" A")).or(g.marks.first()).map_or(0.0, |m| m.x);
+        let round = |m: &Mark| (m.x - zero).rem_euclid(c);
+        let mut marks: Vec<&Mark> = g.marks.iter().collect();
+        // The first fin first; a button on its line after it.
+        marks.sort_by(|a, b| round(a).total_cmp(&round(b)).then((a.kind == MarkKind::Tick).cmp(&(b.kind == MarkKind::Tick))));
+        let first = marks.first().map_or(String::new(), |m| m.label.clone());
+        let cols =
+            ["Mark".to_string(), "Angle".to_string(), format!("Round from {first}"), "To next".to_string(), "From aft end".to_string(), "Width".to_string()];
+        let mut rows: Vec<[String; 6]> = vec![cols];
+        for (i, m) in marks.iter().enumerate() {
+            let next = marks.get(i + 1).map_or(c, |n| round(n));
             let along = match m.kind {
                 MarkKind::Tick => len(g.aft - m.span.0, units),
                 _ => format!("{} to {}", len(g.aft - m.span.1, units), len(g.aft - m.span.0, units)),
@@ -657,16 +664,17 @@ pub fn marking_table_drawings(rocket: &Rocket, units: UnitSystem, only: Only) ->
                 MarkKind::Root => format!("root {}", len(m.width / 1000.0, units)),
                 MarkKind::Tick => String::new(),
             };
-            rows.push([m.label.clone(), format!("{:.1}°", m.angle), len(m.x / 1000.0, units), len((next - m.x) / 1000.0, units), along, width]);
+            let angle = round(m) / c * 360.0;
+            rows.push([m.label.clone(), format!("{angle:.1}°"), len(round(m) / 1000.0, units), len((next - round(m)) / 1000.0, units), along, width]);
         }
         let mut d = Drawing::new();
         let lines = [
             format!("Fin marking table · {}", g.name),
-            format!("Measured round the outside of the tube (circumference {}) from the 0° line on the +Y side.", len(c / 1000.0, units)),
+            format!("Measured round the outside of the tube (circumference {}) from {first}, which is 0.", len(c / 1000.0, units)),
         ];
         let top = label_lines(&mut d, 0.0, &lines) + 2.0;
         let widths: Vec<f64> =
-            (0..COLS.len()).map(|k| rows.iter().enumerate().map(|(r, row)| Page::text_width(7.5, r == 0, &row[k])).fold(0.0, f64::max) + 4.0).collect();
+            (0..6).map(|k| rows.iter().enumerate().map(|(r, row)| Page::text_width(7.5, r == 0, &row[k])).fold(0.0, f64::max) + 4.0).collect();
         for (r, row) in rows.iter().enumerate() {
             let mut x = 0.0;
             for (k, cell) in row.iter().enumerate() {
