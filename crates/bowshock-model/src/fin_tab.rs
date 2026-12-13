@@ -135,6 +135,21 @@ impl Rocket {
         self.set_fin_tab(id, Some(tab))
     }
 
+    /// After an edit from `before`: every fin whose tab the edit left alone but which now runs through a ring (a ring placed or
+    /// moved, the fins moved) is fitted between the rings again. A tab set by the edit itself is the user's and stays.
+    pub fn refit_fin_tabs(&mut self, before: &Rocket) {
+        let stale: Vec<PartId> = self
+            .radials
+            .iter()
+            .filter(|r| r.tab.is_some() && before.radial(r.id).is_some_and(|b| b.tab == r.tab))
+            .map(|r| r.id)
+            .filter(|&id| self.fin_tab_issues(id).iter().any(|i| matches!(i, TabIssue::HitsRing(_))))
+            .collect();
+        for id in stale {
+            self.set_fin_tab_to_motor_mount(id);
+        }
+    }
+
     /// Gives fin group `id` a tab if it has none: onto the motor mount under it ([`TabTarget::tab`]), else a quarter of the body
     /// radius deep and half the root long, centred. Returns whether the fin has a tab afterwards.
     pub fn add_fin_tab(&mut self, id: PartId) -> bool {
@@ -357,6 +372,24 @@ mod tests {
         let tube = r.parent_of(fins).unwrap();
         r.attach_internal(tube, 0.2, InternalKind::Bulkhead(Bulkhead::new(0.2).with_hole(Hole::Custom(0.054)))).unwrap();
         assert!(r.fin_tab_target(fins).is_none());
+    }
+
+    #[test]
+    fn a_ring_placed_across_a_tab_moves_the_tab_but_a_tab_set_through_one_stays() {
+        let (mut r, fins, _) = rocket();
+        assert!(r.add_fin_tab(fins));
+        let tube = r.parent_of(fins).unwrap();
+        let before = r.clone();
+        r.attach_internal(tube, 0.33, InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Custom(0.054)))).unwrap();
+        r.refit_fin_tabs(&before);
+        assert!(r.fin_tab_issues(fins).is_empty(), "{:?}", r.radial(fins).unwrap().tab);
+        // The root runs 200..400 mm: the ring at 330..333 leaves 200..330 as the longest stretch.
+        let tab = r.radial(fins).unwrap().tab.unwrap();
+        assert!(tab.position.abs() < 1e-9 && (tab.length - 0.13).abs() < 1e-9, "{tab:?}");
+        let before = r.clone();
+        assert!(r.set_fin_tab(fins, Some(FinTab { length: 0.2, ..tab })));
+        r.refit_fin_tabs(&before);
+        assert_eq!(r.radial(fins).unwrap().tab.unwrap().length, 0.2, "the user's own tab stays");
     }
 
     #[test]

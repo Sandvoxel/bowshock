@@ -64,7 +64,7 @@ With nothing selected, the inspector shows the **rocket**: its name, designer, d
 
 ### Fins
 
-Fin sets can be trapezoidal, elliptical or freeform; a freeform outline can be traced from a photo or drawing (**Outline from image…**). Each fin set has a **cross-section** (square, rounded, airfoil, double wedge, hexagonal), an optional **fillet** along the root, and optional **through-the-wall tabs**. The cross-section changes drag; fillets and tabs change mass and CG only. A new tab reaches down to the motor mount and runs along the longest stretch of the root that's clear of the centering rings; **To mount** in the **Tab** section does the same for an existing tab that runs through a ring, and otherwise keeps its length and position.
+Fin sets can be trapezoidal, elliptical or freeform; a freeform outline can be traced from a photo or drawing (**Outline from image…**). Each fin set has a **cross-section** (square, rounded, airfoil, double wedge, hexagonal), an optional **fillet** along the root, and optional **through-the-wall tabs**. The cross-section changes drag; fillets and tabs change mass and CG only. A new tab reaches down to the motor mount and runs along the longest stretch of the root that's clear of the centering rings. Place or move a ring across a tab, or move the fins onto one, and the tab moves between the rings. A tab you type in yourself stays where you put it; if it runs through a ring, **To mount** in the **Tab** section moves it between them.
 
 The **Flutter** section gathers everything that sets the fins' flutter margin in one place: the margin from the last flight, the thickness and height, the material, its shear modulus (which you can override), and whether the fins are laminated tip to tip.
 

@@ -248,8 +248,9 @@ impl Document {
 
     /// After an edit: the formulas (see `bowshock_model::Formula`) are evaluated again so every dependant follows its source, and
     /// the formulas of parts that are gone are dropped (not while a drag carries parts out of the rocket).
-    fn settle(&mut self) {
+    fn settle(&mut self, before: &Rocket) {
         self.rocket.apply_formulas();
+        self.rocket.refit_fin_tabs(before);
         if self.drag.is_none() {
             self.rocket.prune_formulas();
         }
@@ -261,7 +262,7 @@ impl Document {
         self.seal();
         let before = Arc::new(self.rocket.clone());
         let out = f(&mut self.rocket);
-        self.settle();
+        self.settle(&before);
         if self.rocket != *before {
             self.push_undo(HistoryStep { rocket: before, label: label.to_string(), shift: 0.0 });
             self.changed();
@@ -275,7 +276,7 @@ impl Document {
         if self.merging.as_deref() == Some(key) && !self.undo.is_empty() {
             let before = self.rocket.clone();
             let out = f(&mut self.rocket);
-            self.settle();
+            self.settle(&before);
             if self.rocket != before {
                 self.changed();
             }
