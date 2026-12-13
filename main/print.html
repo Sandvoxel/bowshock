@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5e5fd1c3.js";
+            window.path_to_searchindex_js = "searchindex-7a62c8e8.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -254,7 +254,7 @@ cargo run --release -p bowshock
 </code></pre>
 <p>The motor and parts catalogues come from the <code>data/</code> submodule; in an existing checkout without it, run <code>git submodule update --init</code>.</p>
 <h2 id="the-first-launch"><a class="header" href="#the-first-launch">The first launch</a></h2>
-<p>The first time you start Bowshock, a welcome window asks for the basics: units (a named set, or <strong>Custom</strong> to pick a unit for each quantity), theme, how the Build view opens (2D or 3D, and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket, the new-rocket wizard or a file of your own. <strong>Skip</strong> (Esc) keeps the defaults. Everything it asks can be changed later in <a href="#preferences">Preferences</a>.</p>
+<p>The first time you start Bowshock, a welcome window asks for the basics: units (a named set, or <strong>Custom</strong> to pick a unit for each quantity), theme, how the Build view opens (2D or 3D, and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket or a file of your own. <strong>Skip</strong> (Esc) keeps the defaults. Everything it asks can be changed later in <a href="#preferences">Preferences</a>.</p>
 <h2 id="your-first-five-minutes"><a class="header" href="#your-first-five-minutes">Your first five minutes</a></h2>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"><span class="img-wrapper"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"></span></label></p>
 <ol>
@@ -264,7 +264,7 @@ cargo run --release -p bowshock
 <li><strong>Fly it.</strong> Switch to <strong>Simulate</strong> and press <strong>F5</strong>. Each stored flight is flown and its apogee, speeds and landing appear on the right.</li>
 <li><strong>Save.</strong> <strong>Cmd/Ctrl+S</strong> saves a <code>.bowshock</code> file.</li>
 </ol>
-<p>To start your own rocket, use <strong>File &gt; New from wizard…</strong> to set its diameter and motor tube, or <strong>File &gt; New</strong> for a blank sheet, then drag parts from the parts bin on the left. <a href="#building-a-rocket">Building a rocket</a> explains the rest.</p>
+<p>To start your own rocket, use <strong>File &gt; New</strong> for a blank sheet and drag a body tube from the parts bin on the left; the inspector then offers its starting size and a motor tube in one click. <a href="#building-a-rocket">Building a rocket</a> explains the rest.</p>
 <p>Settings such as units and theme belong to you, not to the rocket file: see <a href="#preferences">Preferences</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="building-a-rocket"><a class="header" href="#building-a-rocket">Building a rocket</a></h1>
@@ -304,7 +304,7 @@ cargo run --release -p bowshock
 </div>
 <p>Drag a part onto the rocket and let go where it belongs. If you prefer, <strong>Preferences &gt; Editor &gt; Click to place</strong> lets you click a part, then click where it goes (<strong>Esc</strong> puts it back). While you hold a part, the bin turns into a drop zone: drop on it to delete the part, or on the shelf at its foot to save it as an <a href="#assemblies-and-the-library">assembly</a>.</p>
 <p>New parts take the rocket’s diameter, so a tube dropped behind a nose fits it.</p>
-<p>To start from a size rather than a blank sheet, <strong>File &gt; New from wizard…</strong> (also on the empty Build view and the welcome screen) asks for the airframe diameter (with stock sizes such as BT-60, 54 mm and 3 in), the body length, and a motor tube: none, a size that fits, or minimum diameter. It makes the body tube and motor tube; you add the rest.</p>
+<p>The first part you place on an empty rocket opens a <strong>Starting size</strong> card at the top of the inspector: click a stock diameter (BT-50, BT-60, BT-80, 3 in, 4 in, or the 38 mm and 54 mm motor sizes for a minimum-diameter build) or type your own, and the part takes that size with its proportions kept. For a body tube it also offers a motor tube: none, a size that fits, or minimum diameter. Parts you add next match the size. <strong>Done</strong>, or selecting anything else, closes the card; one <strong>Undo</strong> goes back to the size you dropped.</p>
 <h2 id="the-3d-view"><a class="header" href="#the-3d-view">The 3D view</a></h2>
 <ul>
 <li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, the <strong>scroll wheel</strong> zooms toward the pointer, <strong>Alt + right-drag</strong> rolls. On a trackpad, two-finger scrolling orbits, <strong>Shift</strong> pans and a pinch zooms.</li>
