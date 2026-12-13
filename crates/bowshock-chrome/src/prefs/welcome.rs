@@ -1,7 +1,7 @@
 //! The first-launch welcome: the basics (units, theme, Build view, update check) and what to start with. Shown once, while no
 //! settings file exists; every choice is saved as Preferences saves it.
 
-use iced::widget::{column, row, text, Space};
+use iced::widget::{column, container, row, text, Space};
 use iced::{Center, Element, Fill, Task, Widget};
 
 use super::{card, group, setting};
@@ -20,6 +20,19 @@ pub const GETTING_STARTED: &str = "https://sandvoxel.github.io/bowshock/getting-
 
 const CARD_W: f32 = 660.0;
 
+/// The per-quantity unit choices in two columns, so the welcome stays short.
+fn per_quantity<'a>(units: UnitSystem) -> Element<'a, Message> {
+    let strips = super::units::unit_strips(units, Message::Units);
+    let half = strips.len().div_ceil(2);
+    let cell = |(label, strip): (&'static str, Element<'a, Message>)| -> Element<'a, Message> {
+        row![text(label).size(TEXT_BODY).style(theme::muted).width(86), strip].spacing(SPACE_2).align_y(Center).boxed()
+    };
+    let mut strips = strips.into_iter();
+    let left: Vec<_> = strips.by_ref().take(half).map(cell).collect();
+    let right: Vec<_> = strips.map(cell).collect();
+    container(row![column(left).spacing(SPACE_2), column(right).spacing(SPACE_2)].spacing(SPACE_3 + 4.0)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
+}
+
 /// What the user starts with when the welcome closes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Start {
@@ -37,6 +50,8 @@ pub enum Start {
 #[derive(Debug, Clone)]
 pub enum Message {
     Units(UnitSystem),
+    /// Show the per-quantity unit choices.
+    CustomUnits,
     /// Dark (`true`) or light.
     Theme(bool),
     StartView(StartView),
@@ -49,16 +64,17 @@ pub enum Message {
     Nothing,
 }
 
-/// Whether the welcome is up.
+/// Whether the welcome is up, and whether its per-quantity unit choices are shown.
 #[derive(Debug, Default)]
 pub struct State {
     open: bool,
+    custom: bool,
 }
 
 impl State {
     /// Up when `open`.
     pub fn new(open: bool) -> State {
-        State { open }
+        State { open, custom: false }
     }
 
     /// Whether the welcome is up.
@@ -70,6 +86,7 @@ impl State {
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
             Message::Units(units) => ctx.set_units(units),
+            Message::CustomUnits => self.custom = true,
             Message::Theme(dark) => ctx.set_dark(dark),
             Message::StartView(start) => ctx.set_start_view(start),
             Message::Updates(on) => ctx.set_check_updates(on),
@@ -97,14 +114,21 @@ impl State {
         if !self.open {
             return None;
         }
-        let units: Vec<(UnitSystem, String, Option<String>)> = UnitSystem::PRESETS.iter().map(|u| (*u, u.label(), None)).collect();
-        let units = segmented_dense_tips(units, ctx.units, Message::Units, Dense { height: 22.0, pad: 6.0, size: 11.5 });
+        // The named sets and Custom (`None`), which shows a selector per quantity; a mix already chosen shows them too.
+        let custom = self.custom || ctx.units.preset().is_none();
+        let mut sets: Vec<(Option<UnitSystem>, String, Option<String>)> = UnitSystem::PRESETS.iter().map(|u| (Some(*u), u.label(), None)).collect();
+        sets.push((None, "Custom".to_string(), Some("A unit for each quantity".to_string())));
+        let chosen = if custom { None } else { Some(ctx.units) };
+        let units = segmented_dense_tips(sets, chosen, |s| s.map_or(Message::CustomUnits, Message::Units), Dense { height: 22.0, pad: 6.0, size: 11.5 });
         let start = ctx.start_view;
         let projection = segmented(&[(false, "2D"), (true, "3D")], start.three_d, move |three_d| Message::StartView(StartView { three_d, ..start }));
         let shells = [(InsideView::Solid, "Solid"), (InsideView::Cutaway, "Cutaway"), (InsideView::XRay, "X-ray")];
         let shell = segmented(&shells, start.shell, move |shell| Message::StartView(StartView { shell, ..start }));
-        let basics = card(vec![
-            setting("Units", Some("What lengths and masses read in. Files always store SI units."), units),
+        let mut rows = vec![setting("Units", Some("What lengths and masses read in. Files always store SI units."), units)];
+        if custom {
+            rows.push(per_quantity(ctx.units));
+        }
+        rows.extend([
             setting("Theme", None, segmented(&[(true, "Dark"), (false, "Light")], ctx.dark, Message::Theme)),
             setting("Build view", Some("How the Build view opens: 2D or 3D."), projection),
             setting("Shell", Some("Solid, cut in half, or see-through."), shell),
@@ -114,14 +138,13 @@ impl State {
                 segmented(&[(true, "On"), (false, "Off")], ctx.check_updates, Message::Updates),
             ),
         ]);
+        let basics = card(rows);
         let button = |label: &'static str, weight: Weight, message: Message| -> Element<'a, Message> { push(label, weight).on_press(message).into() };
         let starts = row![
             button("Open the example rocket", Weight::Primary, Message::Start(Start::Example)),
             button("Blank rocket", Weight::Secondary, Message::Start(Start::Blank)),
             button("New from wizard…", Weight::Secondary, Message::Start(Start::Wizard)),
             button("Open a file…", Weight::Secondary, Message::Start(Start::Open)),
-            Space::new().width(Fill),
-            button("Getting started guide", Weight::Ghost, Message::Guide),
         ]
         .spacing(SPACE_2)
         .align_y(Center);
@@ -131,7 +154,8 @@ impl State {
                 .spacing(SPACE_3 + 4.0)
                 .boxed();
         let skip: Element<'a, Message> = push("Skip", Weight::Ghost).key("Esc").on_press(Message::Start(Start::Blank)).into();
-        let buttons = row![Space::new().width(Fill), skip].align_y(Center).boxed();
+        let guide = button("Getting started guide", Weight::Ghost, Message::Guide);
+        let buttons = row![guide, Space::new().width(Fill), skip].align_y(Center).boxed();
         Some(modal("Welcome to Bowshock", body, buttons, CARD_W, Message::Nothing, Message::Nothing))
     }
 }

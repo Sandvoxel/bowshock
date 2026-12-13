@@ -50,3 +50,16 @@ fn the_welcome_s_choices_are_kept_and_apply_at_once() {
     assert_eq!(kept.start_view, StartView { three_d: true, shell: InsideView::Cutaway });
     let _ = std::fs::remove_file(&file);
 }
+
+#[test]
+fn the_welcome_takes_a_custom_unit_mix() {
+    use bowshock_ui::units::Family;
+    let (mut app, file) = first_start("custom-units", false);
+    let _ = app.update(Message::Welcome(Welcome::CustomUnits));
+    assert_eq!(app.ctx.units, UnitSystem::default(), "choosing Custom changes nothing until a unit is picked");
+    let mix = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg");
+    let _ = app.update(Message::Welcome(Welcome::Units(mix)));
+    let _ = app.update(Message::Welcome(Welcome::Start(Start::Blank)));
+    assert_eq!(settings::Settings::load(Some(&file)).units, mix);
+    let _ = std::fs::remove_file(&file);
+}

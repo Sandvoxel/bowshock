@@ -44,18 +44,23 @@ fn units_select<'a>(current: UnitSystem) -> Element<'a, Message> {
     })
 }
 
-/// One selector per quantity family (`mm cm m in ft`…), a row of a card each, so lengths can be in inches and masses in kilograms
-/// at once.
-fn unit_rows<'a>(units: UnitSystem) -> Element<'a, Message> {
+/// One selector per quantity family (`mm cm m in ft`…) with its label, so lengths can be in inches and masses in kilograms at once;
+/// `on` turns the chosen set into a message (Preferences and the welcome both use them).
+pub fn unit_strips<'a, M: Clone + 'a>(units: UnitSystem, on: impl Fn(UnitSystem) -> M + Copy + 'a) -> Vec<(&'static str, Element<'a, M>)> {
     let dense = Dense { height: 22.0, pad: 6.0, size: 11.5 };
-    let mut rows = Vec::new();
-    for family in Family::ALL {
-        let options: Vec<(usize, &'static str)> = family.quantity().units().iter().enumerate().map(|(i, u)| (i, u.symbol)).collect();
-        let current = family.quantity().unit_index(units.unit(family));
-        let strip = segmented_dense(&options, current, |i| Message::Units(units.with(family, family.quantity().units()[i].symbol)), dense, false);
-        rows.push(setting(family.label(), None, strip));
-    }
-    card(rows)
+    Family::ALL
+        .into_iter()
+        .map(|family| {
+            let options: Vec<(usize, &'static str)> = family.quantity().units().iter().enumerate().map(|(i, u)| (i, u.symbol)).collect();
+            let current = family.quantity().unit_index(units.unit(family));
+            (family.label(), segmented_dense(&options, current, move |i| on(units.with(family, family.quantity().units()[i].symbol)), dense, false))
+        })
+        .collect()
+}
+
+/// The per-quantity selectors, a row of a card each.
+fn unit_rows<'a>(units: UnitSystem) -> Element<'a, Message> {
+    card(unit_strips(units, Message::Units).into_iter().map(|(label, strip)| setting(label, None, strip)).collect())
 }
 
 /// How values read in the current set: a length, a mass, a speed and a pressure.
