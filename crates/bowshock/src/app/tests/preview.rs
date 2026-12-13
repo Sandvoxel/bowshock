@@ -7,7 +7,7 @@ fn the_wheel_mid_radial_drag_steps_the_count_and_does_not_zoom() {
     let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
     let _ = app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
     let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
-    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 3))));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 0))));
     let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
     assert_eq!(app.drag.radial.as_ref().map(|d| d.count), Some(3));
 

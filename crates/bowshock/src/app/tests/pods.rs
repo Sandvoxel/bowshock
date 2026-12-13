@@ -24,11 +24,11 @@ fn dragging_a_radial_part_onto_the_surface_creates_a_group_with_the_live_count()
     let (mut app, [_, tube, _]) = app();
     let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
     let _ = app.update(Message::PartsBin(parts_bin::Message::Symmetry(3)));
-    // Press the lug row and move beyond the slop: the drag starts with the footer's count.
+    // Press a fin set's row and move beyond the slop: the drag starts with the footer's count.
     let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
-    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 3))));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Fins, 0))));
     let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
-    assert!(app.drag.radial.as_ref().is_some_and(|d| d.count == 3 && d.row == Some(3)));
+    assert!(app.drag.radial.as_ref().is_some_and(|d| d.count == 3 && d.row == Some(0)));
     // X cycles the count (and the footer's, for the next one); Shift+X goes back.
     let _ = app.update(Message::PartsBin(parts_bin::Message::CycleSymmetry(true)));
     assert_eq!((app.drag.radial.as_ref().unwrap().count, app.drag.symmetry), (4, 4));
@@ -38,8 +38,8 @@ fn dragging_a_radial_part_onto_the_surface_creates_a_group_with_the_live_count()
     vp(&mut app, Vp::Surface(Some(target(tube, 0.1, 1.0)), false));
     assert!(app.drag.radial.as_ref().is_some_and(|d| d.target == Some(target(tube, 0.1, 1.0))));
     vp(&mut app, Vp::DropRadial);
-    let [lug] = app.ctx.doc.rocket().radials() else { panic!("one radial part") };
-    assert_eq!((lug.parent, lug.count, lug.offset, lug.angle), (tube, 2, 0.1, 1.0));
+    let [group] = app.ctx.doc.rocket().radials() else { panic!("one radial part") };
+    assert_eq!((group.parent, group.count, group.offset, group.angle), (tube, 2, 0.1, 1.0));
     assert!(app.drag.radial.is_none());
 
     // No target: cancelled. Escape: cancelled.

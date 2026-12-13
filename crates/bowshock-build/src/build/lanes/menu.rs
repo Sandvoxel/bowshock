@@ -100,7 +100,7 @@ pub fn add(ctx: &mut BuildCtx<'_>, system: System, station: f64, index: usize) {
                 ctx.notify("Nothing to attach it to");
                 return;
             };
-            let count = ctx.drag.symmetry;
+            let count = crate::drag::new_count(&kind, ctx.drag.symmetry);
             let label = format!("Add {}", name.to_lowercase());
             if let Some(id) = ctx.doc.edit(&label, |r| r.attach_radial(parent, offset, r.rail_snapped(&kind, 0.0), count, kind).ok()) {
                 ctx.selection = Selection::Part(id);

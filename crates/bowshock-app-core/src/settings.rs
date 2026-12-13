@@ -49,6 +49,42 @@ struct Stored {
     /// Preferences > Editor > Build view: `"solid"`, `"cutaway"` or `"xray"` (loose, like `compute`).
     #[serde(default)]
     shell: Option<serde_json::Value>,
+    /// Copies a new radial part gets at start-up (loose, like `compute`).
+    #[serde(default)]
+    symmetry: Option<serde_json::Value>,
+    /// Angle snap at start-up, degrees (loose, like `compute`).
+    #[serde(default)]
+    angle_snap: Option<serde_json::Value>,
+}
+
+/// How parts are placed in Build at start-up (Preferences > Editor): the symmetry count of a new radial part and the angle snap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    /// One of [`Placement::SYMMETRY`].
+    pub symmetry: u8,
+    /// One of [`Placement::ANGLE_SNAP`], degrees (0 for none).
+    pub angle_snap: u8,
+}
+
+impl Default for Placement {
+    fn default() -> Self {
+        Placement { symmetry: 3, angle_snap: 0 }
+    }
+}
+
+impl Placement {
+    /// The symmetry counts on offer, with their labels.
+    pub const SYMMETRY: [(u8, &'static str); 6] = [(1, "1"), (2, "2"), (3, "3"), (4, "4"), (6, "6"), (8, "8")];
+    /// The angle snaps on offer, degrees, with their labels.
+    pub const ANGLE_SNAP: [(u8, &'static str); 3] = [(0, "off"), (15, "15°"), (45, "45°")];
+
+    fn load(symmetry: Option<&serde_json::Value>, angle_snap: Option<&serde_json::Value>) -> Placement {
+        let pick = |v: Option<&serde_json::Value>, options: &[(u8, &str)], default: u8| {
+            v.and_then(serde_json::Value::as_u64).and_then(|n| options.iter().find(|(o, _)| u64::from(*o) == n)).map_or(default, |(o, _)| *o)
+        };
+        let d = Placement::default();
+        Placement { symmetry: pick(symmetry, &Self::SYMMETRY, d.symmetry), angle_snap: pick(angle_snap, &Self::ANGLE_SNAP, d.angle_snap) }
+    }
 }
 
 /// How the Build view starts: 2D or 3D, and the shell view.
@@ -342,6 +378,8 @@ pub struct Settings {
     pub check_updates: bool,
     /// Preferences > Editor > Build view: how the Build view starts.
     pub start_view: StartView,
+    /// Preferences > Editor > Placing: the symmetry count and angle snap Build starts with.
+    pub placement: Placement,
 }
 
 impl Default for Settings {
@@ -358,6 +396,7 @@ impl Default for Settings {
             checks: crate::checks::Checks::default(),
             check_updates: true,
             start_view: StartView::default(),
+            placement: Placement::default(),
         }
     }
 }
@@ -377,6 +416,7 @@ impl Settings {
         let checks = stored.checks.as_ref().map(crate::checks::Checks::from_json).unwrap_or_default();
         let check_updates = stored.check_updates.as_ref().and_then(|v| v.as_bool()) != Some(false);
         let start_view = StartView::load(stored.view.as_ref(), stored.shell.as_ref());
+        let placement = Placement::load(stored.symmetry.as_ref(), stored.angle_snap.as_ref());
         Settings {
             units: UnitSystem::from_symbols(stored.units.iter().map(|(k, v)| (k.as_str(), v.as_str()))),
             compute,
@@ -389,6 +429,7 @@ impl Settings {
             checks,
             check_updates,
             start_view,
+            placement,
         }
     }
 
@@ -411,6 +452,8 @@ impl Settings {
             check_updates: Some(self.check_updates.into()),
             view: Some(if self.start_view.three_d { "3d" } else { "2d" }.into()),
             shell: Some(self.start_view.shell_key().into()),
+            symmetry: Some(self.placement.symmetry.into()),
+            angle_snap: Some(self.placement.angle_snap.into()),
         };
         let text = serde_json::to_string_pretty(&stored).map_err(std::io::Error::other)?;
         std::fs::write(file, text)
@@ -432,6 +475,7 @@ impl crate::Ctx {
             checks: self.checks.clone(),
             check_updates: self.check_updates,
             start_view: self.start_view,
+            placement: self.placement,
         }
     }
 
@@ -447,6 +491,7 @@ impl crate::Ctx {
         self.terrain = settings.terrain;
         self.check_updates = settings.check_updates;
         self.start_view = settings.start_view;
+        self.placement = settings.placement;
         self.set_checks_unsaved(settings.checks);
     }
 
@@ -561,6 +606,12 @@ impl crate::Ctx {
     /// Chooses how the Build view starts (Preferences > Editor > Build view); the open view keeps its own until the next start.
     pub fn set_start_view(&mut self, start: StartView) {
         self.start_view = start;
+        self.save_settings();
+    }
+
+    /// Chooses the symmetry count and angle snap Build starts with (Preferences > Editor > Placing).
+    pub fn set_placement(&mut self, placement: Placement) {
+        self.placement = placement;
         self.save_settings();
     }
 }

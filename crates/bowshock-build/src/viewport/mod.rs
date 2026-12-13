@@ -358,7 +358,7 @@ impl View {
                 if let Some(drag) = ctx.drag.radial.as_mut() {
                     // Pulling a group free of the rocket hands it the Symmetry selection: it lands with that many copies.
                     if detached && !drag.detached {
-                        drag.count = symmetry;
+                        drag.count = crate::drag::new_count(&drag.kind, symmetry);
                     }
                     (drag.target, drag.detached) = (target, detached);
                 }

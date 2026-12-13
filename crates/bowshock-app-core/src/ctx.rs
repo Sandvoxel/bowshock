@@ -172,6 +172,8 @@ pub struct Ctx {
     pub click_to_place: bool,
     /// How the Build view starts (Preferences > Editor > Build view). Kept in the user's settings.
     pub start_view: crate::settings::StartView,
+    /// The symmetry count and angle snap Build starts with (Preferences > Editor).
+    pub placement: crate::settings::Placement,
     /// The cursor is over the parts bin (the bin reports it): a carried part released or clicked there is deleted or put back.
     pub over_bin: bool,
     /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
@@ -258,6 +260,7 @@ impl Ctx {
             run: None,
             click_to_place: false,
             start_view: crate::settings::StartView::default(),
+            placement: crate::settings::Placement::default(),
             over_bin: false,
             over_shelf: false,
             bin_bounds: std::cell::Cell::new(None),

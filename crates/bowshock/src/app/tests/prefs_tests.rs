@@ -61,6 +61,21 @@ fn the_build_view_starts_as_preferences_say() {
 }
 
 #[test]
+fn build_starts_with_the_symmetry_and_angle_snap_preferences_set() {
+    use bowshock_app_core::settings::Placement;
+    let (mut app, file) = open_app("placement");
+    assert_eq!((app.drag.symmetry, app.drag.angle_snap), (3, 0), "the defaults");
+    let _ = app.update(Message::Prefs(Prefs::Placement(Placement { symmetry: 4, angle_snap: 45 })));
+    assert_eq!((app.drag.symmetry, app.drag.angle_snap), (4, 45), "at once");
+    let next = App::launch_in(env::Env { settings_file: Some(file.clone()), ..env::Env::for_tests() }, true);
+    assert_eq!((next.drag.symmetry, next.drag.angle_snap), (4, 45), "and at the next start");
+    // A count or snap the bin does not offer is the default.
+    std::fs::write(&file, r#"{"symmetry":5,"angle_snap":"x"}"#).unwrap();
+    assert_eq!(Settings::load(Some(&file)).placement, Placement::default());
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
 fn the_checks_page_switches_checks_sets_thresholds_and_resets_them() {
     let (mut app, file) = open_app("checks");
     let _ = app.update(Message::Prefs(Prefs::Open(PrefsSection::Checks)));

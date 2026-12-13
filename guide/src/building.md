@@ -70,7 +70,7 @@ The **Flutter** section gathers everything that sets the fins' flutter margin in
 
 Fins, lugs and rail buttons are groups of identical copies around the tube. The fin count edits the group; **Unlink for this fin** and **Detach** take one copy out, **Rejoin group** puts it back.
 
-Rail buttons and launch lugs snap in line: the first one goes where you drop it, and every one you add or move after that lands at the same angle round the tube, so they all ride the rail. To put the line somewhere else, change a button's angle in the inspector.
+Rail buttons and launch lugs go on one at a time, whatever the symmetry count, and snap in line: the first one goes where you drop it, and every one you add or move after that lands at the same angle round the tube, so they all ride the rail. To put the line somewhere else, change a button's angle in the inspector.
 
 ### Materials
 

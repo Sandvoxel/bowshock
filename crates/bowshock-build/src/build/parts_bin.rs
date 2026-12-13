@@ -27,6 +27,7 @@ use rows::{RowState, RowView};
 
 use crate::build::{BuildCtx, BuildRef};
 use crate::{assembly, drag};
+use bowshock_app_core::settings::Placement;
 use bowshock_app_core::{Action, Ctx};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
@@ -43,12 +44,6 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 pub const INSPECTOR_FIRST_FIELD: &str = "inspector-first-field";
 /// The id of the search field.
 const SEARCH_ID: &str = "parts-search";
-
-/// Symmetry counts for radial parts (design/components/Symmetry).
-pub const SYMMETRY: [(u8, &str); 6] = [(1, "1"), (2, "2"), (3, "3"), (4, "4"), (6, "6"), (8, "8")];
-
-/// Angle snap choices for radial parts, in degrees.
-pub const ANGLE_SNAP: [(u8, &str); 3] = [(0, "off"), (15, "15°"), (45, "45°")];
 
 /// The cue over the bin: letting go deletes a part picked up off the rocket, or discards one from the catalogue.
 pub const DROP_TO_DELETE: &str = "Drop to delete";
@@ -354,7 +349,7 @@ impl State {
                 ctx.drag.symmetry = n;
                 // A group pulled free of the rocket is a new one again: it takes the count as it lands.
                 if let Some(drag) = ctx.drag.radial.as_mut().filter(|d| d.detached) {
-                    drag.count = n;
+                    drag.count = drag::new_count(&drag.kind, n);
                 }
             }
             Message::AngleSnap(degrees) => ctx.drag.angle_snap = degrees,
@@ -714,8 +709,9 @@ impl State {
 /// the count of the next part placed.
 pub fn cycle_symmetry(ctx: &mut BuildCtx<'_>, forward: bool) {
     let step = |n: u8| {
-        let at = SYMMETRY.iter().position(|(c, _)| *c == n).unwrap_or(0);
-        SYMMETRY[(at + if forward { 1 } else { SYMMETRY.len() - 1 }) % SYMMETRY.len()].0
+        let counts = Placement::SYMMETRY;
+        let at = counts.iter().position(|(c, _)| *c == n).unwrap_or(0);
+        counts[(at + if forward { 1 } else { counts.len() - 1 }) % counts.len()].0
     };
     // A part carried over a tube's side (it would become a pod) takes the count as its copies.
     if let Some(drag) = ctx.drag.axial.as_mut() {

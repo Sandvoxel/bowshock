@@ -31,6 +31,15 @@ fn new_fins_over_a_motor_mount_get_a_through_the_wall_tab_to_it() {
     assert!(r.radials().last().unwrap().tab.is_none());
 }
 
+/// A rail button or lug always comes as one copy, whatever the Symmetry selection; fins take it.
+#[test]
+fn rail_guides_come_one_at_a_time() {
+    let button = RadialKind::RailButton { height: 0.008, diameter: 0.011 };
+    assert_eq!(new_count(&button, 3), 1);
+    assert_eq!(new_count(&RadialKind::LaunchLug { length: 0.05, diameter: 0.01 }, 4), 1);
+    assert_eq!(new_count(&RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.05, sweep: 0.03, thickness: 0.003 }, 4), 4);
+}
+
 /// A rail button or lug dropped anywhere round the tube lands in line with the rail guides already there; fins land where dropped.
 #[test]
 fn rail_buttons_land_in_line_with_the_others() {

@@ -142,6 +142,7 @@ impl App {
         let settings = settings::Settings::load(app.ctx.settings_file.as_deref());
         app.ctx.apply_settings(settings);
         app.viewport.start_as(app.ctx.start_view);
+        (app.drag.symmetry, app.drag.angle_snap) = (app.ctx.placement.symmetry, app.ctx.placement.angle_snap);
         // A first launch welcomes only on a plain start: one that opens a file or the example leaves it for the next.
         let welcome = match app.ctx.env.welcome {
             env::Welcome::Forced => true,

@@ -89,12 +89,22 @@ pub fn start_axial(ctx: &mut BuildCtx<'_>, row: usize, name: &'static str, kind:
     ctx.drag.axial = Some(Drag { row: Some(row), origin: None, name, kind, snap: None, pod_snap: None, surface: None, count, hold });
 }
 
+/// How many copies a new radial part of `kind` gets with the Symmetry selection at `symmetry`: one for a rail button or lug, which
+/// rides the rail alone.
+pub fn new_count(kind: &RadialKind, symmetry: u8) -> u8 {
+    if kind.is_rail_guide() {
+        1
+    } else {
+        symmetry
+    }
+}
+
 /// Starts carrying a new radial part from bin row `row`.
 pub fn start_radial(ctx: &mut BuildCtx<'_>, row: usize, kind: RadialKind) {
     ctx.doc.begin_drag(&format!("Add {}", kind.name().to_lowercase()));
     // A pod from the bin is sized for this rocket.
     let kind = if kind.is_pod() { ctx.doc.rocket().default_pod() } else { kind };
-    let count = ctx.drag.symmetry;
+    let count = new_count(&kind, ctx.drag.symmetry);
     ctx.drag.radial = Some(RadialDrag { row: Some(row), kind, count, origin: None, target: None, detached: false });
 }
 

@@ -1,7 +1,8 @@
 //! The parts bin's small widgets: drop zones, the copies block, size lines and canvas glyphs.
 
-use super::{Message, ANGLE_SNAP, SYMMETRY};
+use super::Message;
 use crate::build::BuildRef;
+use bowshock_app_core::settings::Placement;
 use bowshock_model::InternalKind;
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
 use iced::widget::{button, canvas as canvas_widget, column, container, row, stack, text, Space};
@@ -64,14 +65,14 @@ pub(super) fn copies_block<'a>(ctx: BuildRef<'a>) -> Element<'a, Message> {
     let shown = ctx.drag.radial.as_ref().map_or(ctx.drag.symmetry, |d| d.count);
     let count = row![
         canvas_widget(SymmetryGlyph { count: shown }).width(22).height(22),
-        segmented_dense(&SYMMETRY, shown, Message::Symmetry, Dense { height: 26.0, pad: 7.0, size: 12.0 }, true)
+        segmented_dense(&Placement::SYMMETRY, shown, Message::Symmetry, Dense { height: 26.0, pad: 7.0, size: 12.0 }, true)
     ]
     .spacing(SPACE_2)
     .align_y(iced::Center);
     let snap = row![
         text("Angle snap").size(TEXT_BODY).style(theme::muted),
         Space::new().width(Fill),
-        segmented_dense(&ANGLE_SNAP, ctx.drag.angle_snap, Message::AngleSnap, Dense { height: 22.0, pad: 6.0, size: 11.0 }, false)
+        segmented_dense(&Placement::ANGLE_SNAP, ctx.drag.angle_snap, Message::AngleSnap, Dense { height: 22.0, pad: 6.0, size: 11.0 }, false)
     ]
     .align_y(iced::Center);
     container(column![head, count, snap].spacing(SPACE_2)).padding(theme::PAD_PANEL).width(Fill).boxed()

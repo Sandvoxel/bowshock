@@ -81,6 +81,8 @@ pub enum Message {
     Placing(bool),
     /// Editor: how the Build view starts.
     StartView(bowshock_app_core::settings::StartView),
+    /// Editor: the symmetry count and angle snap Build starts with.
+    Placement(bowshock_app_core::settings::Placement),
     /// Units: the unit set.
     Units(UnitSystem),
     /// Checks: a check on or off.
@@ -223,6 +225,7 @@ impl State {
             Message::Theme(dark) => ctx.set_dark(dark),
             Message::Placing(click) => ctx.set_click_to_place(click),
             Message::StartView(start) => ctx.set_start_view(start),
+            Message::Placement(placement) => ctx.set_placement(placement),
             Message::Imagery(on) => ctx.set_satellite_imagery(on),
             Message::Terrain(on) => ctx.set_terrain(on),
             Message::Units(units) => ctx.set_units(units),

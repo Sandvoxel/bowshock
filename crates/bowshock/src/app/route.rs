@@ -509,6 +509,10 @@ impl App {
                 if matches!(m, prefs::Message::Show | prefs::Message::Open(_)) || matches!(m, prefs::Message::Placing(click) if click != ctx.click_to_place) {
                     drag::cancel(&mut BuildCtx::new(ctx, carry));
                 }
+                // A new default takes effect at once, as well as at the next start.
+                if let prefs::Message::Placement(p) = m {
+                    (carry.symmetry, carry.angle_snap) = (p.symmetry, p.angle_snap);
+                }
                 return self.prefs.update(m, ctx).map(lift(Message::Prefs));
             }
             Message::Welcome(m) => {
