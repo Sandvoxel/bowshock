@@ -5,7 +5,7 @@ use iced::widget::{button, column, container, mouse_area, row, text, Space, Stac
 use iced::{Background, Center, Element, Fill, Padding, Theme, Widget};
 
 use super::Message;
-use bowshock_app_core::menu::{ExportKind, MenuGroup, PrefsSection, TopMenu};
+use bowshock_app_core::menu::{MenuGroup, PrefsSection, TopMenu};
 use bowshock_app_core::{Ctx, Mode, Request, Selection};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
@@ -129,8 +129,9 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
     }
     rows.push(group(ctx, true, "Export", MenuGroup::Export));
     if open(MenuGroup::Export) {
-        rows.push(sub("3D model (OBJ, STL)…", "", Some(Message::Request(Request::ExportOpen(ExportKind::Model)))));
-        rows.push(sub("Image (PNG)…", "", Some(Message::Request(Request::ExportOpen(ExportKind::Image)))));
+        rows.push(sub("3D model (OBJ, STL)…", "", Some(Message::Request(Request::ExportModel))));
+        let cutouts = bowshock_app_core::cutouts::any_cutout(ctx.doc.rocket(), &ctx.selected_parts());
+        rows.push(sub("Cutouts of selection (PDF)…", "", cutouts.then_some(Message::Request(Request::PrintSelection))));
         rows.push(sub("OpenRocket (.ork)…", "", Some(Message::Request(Request::ExportOrk))));
     }
     rows.push(item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)));
@@ -316,12 +317,12 @@ mod tests {
         assert_eq!(shown[at + 1..at + 3], ["OpenRocket (.ork)…", "Assemblies (.bowasm)…"]);
         assert!(matches!(message(&rows, "OpenRocket (.ork)…"), Some(Message::Request(Request::ImportOrk))));
         assert!(matches!(message(&rows, "Assemblies (.bowasm)…"), Some(Message::Request(Request::ImportPick))));
-        assert!(!shown.iter().any(|l| l == "Image (PNG)…"), "only one group folds out");
+        assert!(!shown.iter().any(|l| l == "3D model (OBJ, STL)…"), "only one group folds out");
         let (rows, shown, _) = unfolded(MenuGroup::Export);
         let at = shown.iter().position(|l| l == "Export").unwrap();
-        assert_eq!(shown[at + 1..at + 4], ["3D model (OBJ, STL)…", "Image (PNG)…", "OpenRocket (.ork)…"]);
-        assert!(matches!(message(&rows, "3D model (OBJ, STL)…"), Some(Message::Request(Request::ExportOpen(ExportKind::Model)))));
-        assert!(matches!(message(&rows, "Image (PNG)…"), Some(Message::Request(Request::ExportOpen(ExportKind::Image)))));
+        assert_eq!(shown[at + 1..at + 4], ["3D model (OBJ, STL)…", "Cutouts of selection (PDF)…", "OpenRocket (.ork)…"]);
+        assert!(matches!(message(&rows, "3D model (OBJ, STL)…"), Some(Message::Request(Request::ExportModel))));
+        assert!(message(&rows, "Cutouts of selection (PDF)…").is_none(), "greyed with nothing selected");
         assert!(matches!(message(&rows, "OpenRocket (.ork)…"), Some(Message::Request(Request::ExportOrk))));
         let Some(Row::Item(save)) = rows.iter().find(|r| matches!(r, Row::Item(i) if i.label == "Save")) else { panic!() };
         assert_eq!(save.hint, format!("{MOD}S"));

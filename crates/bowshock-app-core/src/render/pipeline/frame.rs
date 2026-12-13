@@ -176,21 +176,14 @@ impl Pipeline {
         };
         let view = |texture: &wgpu::Texture| texture.create_view(&wgpu::TextureViewDescriptor::default());
         let msaa_view = view(&texture("viewport.msaa", self.format, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT));
-        // COPY_SRC: an image export reads the resolved pixels back.
-        let resolve = texture(
-            "viewport.resolve",
-            self.format,
-            1,
-            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
-        );
-        let resolve_view = view(&resolve);
+        let resolve_view = view(&texture("viewport.resolve", self.format, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING));
         let depth_view = view(&texture("viewport.depth", DEPTH_FORMAT, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT));
         let blit_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("viewport.blit_group"),
             layout: &self.blit_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&resolve_view) }],
         });
-        Offscreen { size, msaa_view, resolve, resolve_view, depth_view, blit_group }
+        Offscreen { size, msaa_view, resolve_view, depth_view, blit_group }
     }
 
     pub fn render(&self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, clip: &Rectangle<u32>) {

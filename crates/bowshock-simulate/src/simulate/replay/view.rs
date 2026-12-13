@@ -96,7 +96,6 @@ impl Replay {
             explode: 0.0,
             cut: Cut::default(),
             fade_from: None,
-            capture: None,
             environment: Some(Environment { ground: 0.0, origin }),
             imagery: ground,
             terrain: self.rig.ground.0.clone(),

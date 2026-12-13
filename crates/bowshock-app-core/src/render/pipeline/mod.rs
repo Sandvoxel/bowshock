@@ -3,7 +3,6 @@
 
 mod create;
 mod frame;
-mod readback;
 mod resources;
 #[cfg(test)]
 mod tests;
@@ -110,7 +109,6 @@ pub struct DrawPlan {
 struct Offscreen {
     size: (u32, u32),
     msaa_view: wgpu::TextureView,
-    resolve: wgpu::Texture,
     resolve_view: wgpu::TextureView,
     depth_view: wgpu::TextureView,
     blit_group: wgpu::BindGroup,
@@ -156,7 +154,6 @@ pub struct Pipeline {
     blit: wgpu::RenderPipeline,
     uniforms: wgpu::Buffer,
     uniform_group: wgpu::BindGroup,
-    uniform_layout: wgpu::BindGroupLayout,
     instance_layout: wgpu::BindGroupLayout,
     /// The instances of the last prepared frame, grown as needed.
     instances: InstanceBuffer,

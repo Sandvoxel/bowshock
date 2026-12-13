@@ -293,7 +293,6 @@ impl shader::Pipeline for Pipeline {
             blit,
             uniforms,
             uniform_group,
-            uniform_layout,
             instance_layout,
             instances,
             instance_count: 0,

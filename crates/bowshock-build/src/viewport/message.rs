@@ -1,6 +1,5 @@
 //! The viewport's messages and the choices they carry.
 
-use std::sync::Arc;
 use std::time::Instant;
 
 use bowshock_model::PartId;
@@ -9,7 +8,6 @@ use iced::{Rectangle, Size, Vector};
 
 use crate::viewport::manipulate::{self, Hover};
 use crate::viewport::pick::{Pick, SurfaceTarget};
-use bowshock_app_core::render::capture::Capture;
 use bowshock_app_core::render::mesh::Cut;
 use bowshock_app_core::render::scene::InsideView;
 
@@ -113,8 +111,6 @@ pub enum Message {
     SnapPodNode(Option<(PartId, usize)>),
     /// The dragged axial part is over a tube's side: it would attach radially there (it becomes a pod).
     AxialSurface(Option<SurfaceTarget>),
-    /// An image export: render the model once with this request (see [`bowshock_app_core::render::capture`]); `None` ends it.
-    Capture(Option<Arc<Capture>>),
     /// Open the New Rocket Wizard from the empty-viewport prompt.
     NewWizard,
 }

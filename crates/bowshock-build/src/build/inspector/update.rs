@@ -160,6 +160,10 @@ impl State {
                 self.menu = None;
                 return Task::done(Action::Request(Request::ScaleOpenWhole));
             }
+            Message::PrintCutouts => {
+                self.menu = None;
+                return Task::done(Action::Request(Request::PrintSelection));
+            }
             Message::OutlineFromImage => {
                 if let Selection::Part(id) = ctx.selection {
                     return app::dialogs::pick_bytes("Fin outline from image", ("Image", &["png", "jpg", "jpeg"]), move |res| {

@@ -1,5 +1,5 @@
-//! File > *Print / export PDF…*: the dialog and the PDF build. The design report ([`report`]) and templates ([`templates`]) are
-//! drawn with a small writer ([`pdf`]) on a worker thread. `BOWSHOCK_EXPORT_FILE=<path>` skips the file dialog.
+//! File > *Print / export PDF…* and *Print cutouts…* of the selection: the dialog and the PDF build, drawn with a small writer
+//! ([`pdf`]) on a worker thread. `BOWSHOCK_EXPORT_FILE=<path>` skips the file dialog.
 
 pub mod pdf;
 pub mod report;
@@ -7,7 +7,7 @@ pub mod templates;
 
 use std::path::PathBuf;
 
-use bowshock_model::Rocket;
+use bowshock_model::{PartId, Rocket};
 use iced::widget::{column, row, text, Space};
 use iced::{Element, Fill, Task, Widget};
 
@@ -21,6 +21,7 @@ use bowshock_ui::widgets::modal::modal;
 use bowshock_ui::widgets::segmented::segmented;
 use bowshock_ui::widgets::spinner::spinner;
 use pdf::{PageSize, Pdf};
+use templates::Only;
 
 /// What goes into the file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +46,43 @@ impl Default for Options {
     }
 }
 
+impl Options {
+    /// The sections ticked in both.
+    fn and(self, o: Options) -> Options {
+        Options {
+            report: self.report && o.report,
+            parts: self.parts && o.parts,
+            fins: self.fins && o.fins,
+            rings: self.rings && o.rings,
+            wraps: self.wraps && o.wraps,
+            marking: self.marking && o.marking,
+        }
+    }
+
+    fn any(self) -> bool {
+        self.report || self.parts || self.fins || self.rings || self.wraps || self.marking
+    }
+
+    /// The template sections the parts `ids` of `rocket` have something in.
+    fn of_selection(rocket: &Rocket, ids: &[PartId]) -> Options {
+        use bowshock_model::{InternalKind, PartKind};
+        let mut o = Options { report: false, parts: false, fins: false, rings: false, wraps: false, marking: false };
+        for &id in ids.iter().filter(|&&id| bowshock_app_core::cutouts::has_cutout(rocket, id)) {
+            if rocket.radial(id).is_some() {
+                (o.fins, o.marking) = (true, true);
+            } else if rocket.internal(id).is_some_and(|p| p.kind.bay().is_some() || matches!(p.kind, InternalKind::Bulkhead(_))) {
+                o.rings = true;
+            } else if let Some(p) = rocket.part(id) {
+                match p.kind {
+                    PartKind::BodyTube { .. } => o.marking = true,
+                    _ => o.wraps = true,
+                }
+            }
+        }
+        o
+    }
+}
+
 /// One checkbox of the dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
@@ -65,8 +103,10 @@ pub enum Section {
 /// The dialog's messages.
 #[derive(Debug, Clone)]
 pub enum Message {
-    /// Open the dialog.
+    /// Open the dialog for the whole rocket.
     Open,
+    /// Open it for the cutouts of the selected parts.
+    OpenSelection,
     /// Close it (Esc).
     Close,
     /// A click inside the card.
@@ -88,6 +128,10 @@ pub enum Message {
 /// The dialog's state.
 pub struct State {
     open: bool,
+    /// The selected parts whose cutouts print, `None` for the whole rocket.
+    only: Option<Vec<PartId>>,
+    /// The sections offered: all for the whole rocket, those the selection has for a selection.
+    shown: Options,
     options: Options,
     size: PageSize,
     working: bool,
@@ -103,7 +147,15 @@ impl Default for State {
 impl State {
     /// Closed, everything on, Letter.
     pub fn new() -> State {
-        State { open: false, options: Options::default(), size: PageSize::Letter, working: false, infos: Default::default() }
+        State {
+            open: false,
+            only: None,
+            shown: Options::default(),
+            options: Options::default(),
+            size: PageSize::Letter,
+            working: false,
+            infos: Default::default(),
+        }
     }
 
     /// Whether the dialog is up.
@@ -119,15 +171,20 @@ impl State {
     /// Handles a message.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
-            Message::Open => {
+            Message::Open | Message::OpenSelection => {
+                let only = matches!(message, Message::OpenSelection).then(|| ctx.selected_parts());
                 if ctx.doc.rocket().parts().is_empty() {
                     ctx.notify("Nothing to print: the rocket has no parts");
+                } else if only.as_ref().is_some_and(|ids| !bowshock_app_core::cutouts::any_cutout(ctx.doc.rocket(), ids)) {
+                    ctx.notify("The selection has no cutouts: select fins, a nose, a transition, a bulkhead or a bay");
                 } else if self.working {
                     ctx.notify("A PDF is still being built");
                 } else {
                     // Letter where the length unit is imperial, A4 elsewhere.
                     let imperial = matches!(Quantity::Length.unit_for(ctx.units).symbol, "in" | "ft");
                     self.size = if imperial { PageSize::Letter } else { PageSize::A4 };
+                    self.shown = only.as_deref().map_or_else(Options::default, |ids| Options::of_selection(ctx.doc.rocket(), ids));
+                    self.only = only;
                     self.open = true;
                 }
             }
@@ -147,10 +204,10 @@ impl State {
             },
             Message::Size(size) => self.size = size,
             Message::Save => {
-                if self.options == (Options { report: false, parts: false, fins: false, rings: false, wraps: false, marking: false }) {
+                if !self.options.and(self.shown).any() {
                     return Task::none();
                 }
-                let name = format!("{}.pdf", ctx.doc.title());
+                let name = if self.only.is_some() { format!("{} cutouts.pdf", ctx.doc.title()) } else { format!("{}.pdf", ctx.doc.title()) };
                 return bowshock_app_core::dialogs::save_file(ctx.env.export_file.clone(), "Print / export PDF", name, ("PDF", &["pdf"]), |path| {
                     Action::Own(Message::Path(path))
                 });
@@ -158,14 +215,15 @@ impl State {
             Message::Path(None) => {}
             Message::Path(Some(path)) => {
                 self.working = true;
-                let (rocket, options, size) = (ctx.doc.rocket().clone(), self.options, self.size);
+                let (rocket, size, only) = (ctx.doc.rocket().clone(), self.size, self.only.clone());
+                let options = self.options.and(self.shown);
                 let inputs = report::gather(ctx, options.report);
                 let title = ctx.doc.title();
                 ctx.notify("Building the PDF…");
                 return bowshock_app_core::worker::perform(
                     move || {
                         let flown = options.report.then(|| report::Flown::fly(&rocket, &inputs));
-                        let pdf = build(&rocket, &inputs, flown.as_ref(), options, size, &title);
+                        let pdf = build(&rocket, &inputs, flown.as_ref(), options, size, &title, Only(only.as_deref()));
                         let pages = pdf.page_count();
                         if pages == 0 {
                             return Err("There is nothing to print for these choices".to_string());
@@ -191,34 +249,38 @@ impl State {
         if !self.open {
             return None;
         }
-        let o = self.options;
-        let box_ = |label: &'static str, on: bool, s: Section| checkbox(label, on, move |v| Message::Toggle(s, v));
+        let (o, shown) = (self.options, self.shown);
         let sizes = segmented(&[(PageSize::Letter, "Letter"), (PageSize::A4, "A4")], self.size, Message::Size);
-        let body = column![
-            box_("Design report", o.report, Section::Report),
-            box_("Parts list", o.parts, Section::Parts),
-            box_("Fin templates", o.fins, Section::Fins),
-            box_("Rings & bulkheads", o.rings, Section::Rings),
-            box_("Cone & transition wraps", o.wraps, Section::Wraps),
-            box_("Fin marking guide", o.marking, Section::Marking),
-            labeled(
-                "Paper",
-                row![
-                    sizes,
-                    self.infos.view(
-                        "print_scale",
-                        "Templates print at full size: set the printer to 100 % (no scaling). Pages with a 25 mm and a 1 in square check it.",
-                        Message::Info
-                    )
-                ]
-                .spacing(SPACE_2)
-                .align_y(iced::Center)
-                .boxed()
-            ),
-        ]
-        .spacing(SPACE_2 + 2.0)
-        .boxed();
-        let none = o == (Options { report: false, parts: false, fins: false, rings: false, wraps: false, marking: false });
+        let mut items: Vec<Element<'_, Message>> = Vec::new();
+        if let Some(ids) = &self.only {
+            let n = ids.len();
+            items.push(text(format!("Cutouts of the {n} selected part{}", if n == 1 { "" } else { "s" })).size(TEXT_BODY).boxed());
+        }
+        let boxes = [
+            ("Design report", o.report, shown.report, Section::Report),
+            ("Parts list", o.parts, shown.parts, Section::Parts),
+            ("Fin templates", o.fins, shown.fins, Section::Fins),
+            ("Rings & bulkheads", o.rings, shown.rings, Section::Rings),
+            ("Cone & transition wraps", o.wraps, shown.wraps, Section::Wraps),
+            ("Fin marking guide", o.marking, shown.marking, Section::Marking),
+        ];
+        items.extend(boxes.into_iter().filter(|b| b.2).map(|(label, on, _, s)| checkbox(label, on, move |v| Message::Toggle(s, v)).boxed()));
+        items.extend([labeled(
+            "Paper",
+            row![
+                sizes,
+                self.infos.view(
+                    "print_scale",
+                    "Templates print at full size: set the printer to 100 % (no scaling). Pages with a 25 mm and a 1 in square check it.",
+                    Message::Info
+                )
+            ]
+            .spacing(SPACE_2)
+            .align_y(iced::Center)
+            .boxed(),
+        )]);
+        let body = column(items).spacing(SPACE_2 + 2.0).boxed();
+        let none = !o.and(shown).any();
         let save = button("Save PDF…", Weight::Primary).key("↵");
         let save: Element<'_, Message> = if none {
             save.disabled("Choose something to print").into()
@@ -234,12 +296,13 @@ impl State {
         };
         let cancel: Element<'_, Message> = button("Cancel", Weight::Secondary).key("Esc").on_press(Message::Close).into();
         let buttons = row![working, Space::new().width(Fill), cancel, save].spacing(SPACE_2).align_y(iced::Center).boxed();
-        Some(modal("Print / export PDF", body, buttons, 440.0, Message::Nothing, Message::Nothing))
+        let title = if self.only.is_some() { "Print cutouts" } else { "Print / export PDF" };
+        Some(modal(title, body, buttons, 440.0, Message::Nothing, Message::Nothing))
     }
 }
 
-/// The whole PDF for `rocket`: the chosen sections in order (report, parts list, fins, rings, wraps, marking guide).
-pub fn build(rocket: &Rocket, inputs: &report::Inputs, flown: Option<&report::Flown>, options: Options, size: PageSize, title: &str) -> Pdf {
+/// The PDF for `rocket`: the chosen sections in order (report, parts list, fins, rings, wraps, marking guide), templates for `only`.
+pub fn build(rocket: &Rocket, inputs: &report::Inputs, flown: Option<&report::Flown>, options: Options, size: PageSize, title: &str, only: Only) -> Pdf {
     let units = inputs.units;
     let name = if rocket.name.trim().is_empty() { title.to_string() } else { rocket.name.trim().to_string() };
     let mut pdf = Pdf::new(&name);
@@ -250,18 +313,18 @@ pub fn build(rocket: &Rocket, inputs: &report::Inputs, flown: Option<&report::Fl
         report::parts_list(&mut pdf, rocket, units, size);
     }
     if options.fins {
-        templates::emit(&mut pdf, size, &format!("{name} - Fin templates"), &templates::fin_drawings(rocket, units));
+        templates::emit(&mut pdf, size, &format!("{name} - Fin templates"), &templates::fin_drawings(rocket, units, only));
     }
     if options.rings {
-        templates::emit(&mut pdf, size, &format!("{name} - Rings and bulkheads"), &templates::ring_drawings(rocket, units));
+        templates::emit(&mut pdf, size, &format!("{name} - Rings and bulkheads"), &templates::ring_drawings(rocket, units, only));
     }
     if options.wraps {
-        let (mut drawings, notes) = templates::wrap_drawings(rocket, units);
+        let (mut drawings, notes) = templates::wrap_drawings(rocket, units, only);
         drawings.extend(templates::notes_drawing(&notes));
         templates::emit(&mut pdf, size, &format!("{name} - Cone and transition wraps"), &drawings);
     }
     if options.marking {
-        templates::emit(&mut pdf, size, &format!("{name} - Fin marking guide"), &templates::marking_drawings(rocket, units));
+        templates::emit(&mut pdf, size, &format!("{name} - Fin marking guide"), &templates::marking_drawings(rocket, units, only));
     }
     pdf
 }
@@ -286,7 +349,7 @@ mod tests {
             flights: Vec::new(),
             motors: Default::default(),
         };
-        let all = build(&rocket, &inputs, None, Options::default(), PageSize::Letter, "x");
+        let all = build(&rocket, &inputs, None, Options::default(), PageSize::Letter, "x", Only::ALL);
         let report_only = build(
             &rocket,
             &inputs,
@@ -294,6 +357,7 @@ mod tests {
             Options { parts: false, fins: false, rings: false, wraps: false, marking: false, ..Options::default() },
             PageSize::A4,
             "x",
+            Only::ALL,
         );
         assert_eq!(report_only.page_count(), 2);
         assert!(all.page_count() > report_only.page_count());
@@ -304,13 +368,45 @@ mod tests {
     }
 
     #[test]
+    fn a_selection_prints_only_its_own_cutouts() {
+        let rocket = example();
+        let units = UnitSystem::MM_G_S;
+        let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).expect("the example has fins").id;
+        let nose = rocket.parts()[0].id;
+        let tube = rocket.radials().iter().find(|r| r.id == fins).unwrap().parent;
+        let only_fins = [fins];
+        let only = Only(Some(&only_fins));
+        assert_eq!(templates::fin_drawings(&rocket, units, only).len(), templates::fin_drawings(&rocket, units, Only::ALL).len());
+        assert!(templates::ring_drawings(&rocket, units, only).is_empty());
+        assert!(templates::wrap_drawings(&rocket, units, only).0.is_empty());
+        assert_eq!(templates::marking_drawings(&rocket, units, only).len(), 1, "the fins' tube gets its marking guide");
+        let only_nose = [nose];
+        let only = Only(Some(&only_nose));
+        assert!(templates::fin_drawings(&rocket, units, only).is_empty() && templates::marking_drawings(&rocket, units, only).is_empty());
+        assert_eq!(templates::wrap_drawings(&rocket, units, only).0.len(), 1);
+        assert!(!templates::ring_drawings(&rocket, units, Only::ALL).is_empty());
+
+        use bowshock_app_core::cutouts::{any_cutout, has_cutout};
+        assert!(has_cutout(&rocket, fins) && has_cutout(&rocket, nose) && has_cutout(&rocket, tube));
+        let mut finless = Rocket::default();
+        let bare = finless.insert(0, bowshock_model::PartKind::BodyTube { length: 0.6, diameter: 0.076 }).unwrap();
+        assert!(!has_cutout(&finless, bare), "a tube without fins has no cutout");
+        assert!(!any_cutout(&finless, &[bare]) && any_cutout(&rocket, &[tube, fins]));
+
+        let none = Options { report: false, parts: false, fins: false, rings: false, wraps: false, marking: false };
+        assert_eq!(Options::of_selection(&rocket, &[fins]), Options { fins: true, marking: true, ..none });
+        assert_eq!(Options::of_selection(&rocket, &[nose, tube]), Options { wraps: true, marking: true, ..none });
+        assert!(!Options::of_selection(&finless, &[bare]).any());
+    }
+
+    #[test]
     fn the_example_wraps_page_shows_the_nose_and_the_guide_is_one_sideways_page() {
         let rocket = example();
-        let (drawings, notes) = templates::wrap_drawings(&rocket, UnitSystem::MM_G_S);
+        let (drawings, notes) = templates::wrap_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
         assert!(notes.is_empty(), "{notes:?}");
         assert_eq!(drawings.len(), 1, "the example's ogive nose is drawn as gores");
         assert!(drawings[0].path_bbox().is_some_and(|(x0, y0, x1, y1)| y1 - y0 > 10.0 && x1 - x0 > 100.0));
-        let guide = templates::marking_drawings(&rocket, UnitSystem::MM_G_S);
+        let guide = templates::marking_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
         assert_eq!(guide.len(), 1);
         let mut pdf = Pdf::new("t");
         assert_eq!(templates::emit(&mut pdf, PageSize::Letter, "Guide", &guide), 1, "the whole guide on one page");
@@ -330,7 +426,7 @@ mod tests {
             flights: Vec::new(),
             motors: Default::default(),
         };
-        let pdf = build(&rocket, &inputs, None, Options::default(), PageSize::Letter, "x");
+        let pdf = build(&rocket, &inputs, None, Options::default(), PageSize::Letter, "x", Only::ALL);
         let out = std::env::var("BOWSHOCK_PDF_OUT").unwrap_or_else(|_| "/tmp/bowshock-example.pdf".into());
         std::fs::write(out, pdf.to_bytes()).unwrap();
     }

@@ -147,6 +147,8 @@ pub enum Message {
     Duplicate,
     /// Overflow menu: delete the part.
     Delete,
+    /// Overflow menu: print the cutouts of the selected parts.
+    PrintCutouts,
     /// Rocket inspector's More menu: open the Scale overlay for the whole rocket.
     ScaleRocket,
     /// Fin GEOMETRY: pick an image to trace the fin outline from.

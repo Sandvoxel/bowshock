@@ -70,9 +70,6 @@ pub struct Env {
     /// Where downloaded imagery tiles are cached: `BOWSHOCK_IMAGERY_CACHE`, else the platform cache directory's `bowshock/imagery` when
     /// [`Env::fetch_imagery`] is on. `None` with fetching off (no imagery; a headless drive draws the procedural ground).
     pub imagery_cache: Option<PathBuf>,
-    /// `BOWSHOCK_CAPTURE_PNG`: where the 4K capture is written.
-    #[cfg(any(test, feature = "test-support"))]
-    pub capture_png: Option<PathBuf>,
 }
 
 /// A document named on the command line (`bowshock <file>`; how a second window is started on an assembly to edit). It wins over
@@ -227,8 +224,6 @@ impl Env {
                     None
                 }
             }),
-            #[cfg(any(test, feature = "test-support"))]
-            capture_png: var("BOWSHOCK_CAPTURE_PNG").map(PathBuf::from),
         }
     }
 
@@ -265,8 +260,6 @@ impl Env {
             spawn_windows: false,
             fetch_imagery: false,
             imagery_cache: None,
-            #[cfg(any(test, feature = "test-support"))]
-            capture_png: None,
         }
     }
 }
@@ -285,7 +278,7 @@ mod tests {
         assert!(env.open_path.is_none() && env.export_file.is_none() && env.compare_file.is_none());
         assert!(env.recent_file.is_none() && env.settings_file.is_none() && env.motors_dir.is_none() && env.presets_dir.is_none());
         assert!(env.update_url.is_none());
-        assert!(env.thrustcurve_api.is_none() && env.parts_server.is_none() && !env.fetch_motors && env.capture_png.is_none());
+        assert!(env.thrustcurve_api.is_none() && env.parts_server.is_none() && !env.fetch_motors);
         assert!(env.assemblies_dir.is_none() && env.sites_file.is_none() && env.import_file.is_none() && !env.spawn_windows);
         assert!(!env.fetch_imagery && env.imagery_cache.is_none());
         assert!(env.recovery_dir.is_none() && env.history_dir.is_none());

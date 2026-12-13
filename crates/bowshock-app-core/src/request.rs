@@ -65,12 +65,14 @@ pub enum Request {
     PrefsShow,
     /// Open the Scale overlay on the whole rocket.
     ScaleOpenWhole,
-    /// Open an export dialog.
-    ExportOpen(crate::menu::ExportKind),
+    /// Open the 3D model export dialog.
+    ExportModel,
     /// Export the rocket as an OpenRocket `.ork` (shows the save dialog).
     ExportOrk,
     /// Open the print dialog.
     PrintOpen,
+    /// Open the print dialog on the cutouts of the selected parts.
+    PrintSelection,
 
     // Requested by analyze/ (add here).
 

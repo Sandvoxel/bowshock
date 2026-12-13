@@ -501,7 +501,7 @@ impl App {
             Message::Parts(m) => return self.parts.update(m, ctx).map(lift(Message::Parts)),
             Message::Analyze(m) => return self.analyze.update(m, ctx).map(lift(Message::Analyze)),
             Message::Chrome(m) => return self.chrome.update(m, ctx).map(lift(Message::Chrome)),
-            Message::Export(m) => return self.export.update(m, &mut BuildCtx::new(ctx, carry), &mut self.viewport).map(lift(Message::Export)),
+            Message::Export(m) => return self.export.update(m, ctx).map(lift(Message::Export)),
             Message::Print(m) => return self.print.update(m, ctx).map(lift(Message::Print)),
             Message::Prefs(m) => {
                 // The window takes the screen: a part in hand goes back first. So does one when the way parts are placed changes, so
@@ -630,9 +630,10 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::PrefsOpen(section) => Message::Prefs(prefs::Message::Open(section)),
         Request::PrefsShow => Message::Prefs(prefs::Message::Show),
         Request::ScaleOpenWhole => Message::Scale(scale::Message::OpenWhole),
-        Request::ExportOpen(kind) => Message::Export(export::Message::Open(kind)),
+        Request::ExportModel => Message::Export(export::Message::Open),
         Request::ExportOrk => Message::ExportOrk,
         Request::PrintOpen => Message::Print(print::Message::Open),
+        Request::PrintSelection => Message::Print(print::Message::OpenSelection),
         // analyze/ (add here)
 
         // build/, viewport/, export/ (add here)

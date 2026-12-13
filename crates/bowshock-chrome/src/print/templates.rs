@@ -4,12 +4,25 @@
 use std::f64::consts::{PI, TAU};
 
 use bowshock_model::{
-    hardware_wire, instance_letter, Face, FinTab, InternalKind, InternalPart, NoseShape, Part, PartKind, Piece, PieceKind, RadialKind, Rocket,
+    hardware_wire, instance_letter, Face, FinTab, InternalKind, InternalPart, NoseShape, Part, PartId, PartKind, Piece, PieceKind, RadialKind, Rocket,
 };
 
 use super::pdf::{Page, PageSize, Pdf};
 use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
+
+/// Which parts get templates: every part, or only the listed ones (the selection).
+#[derive(Clone, Copy, Debug)]
+pub struct Only<'a>(pub Option<&'a [PartId]>);
+
+impl Only<'_> {
+    /// Every part.
+    pub const ALL: Only<'static> = Only(None);
+
+    fn has(self, id: PartId) -> bool {
+        self.0.is_none_or(|ids| ids.contains(&id))
+    }
+}
 
 /// Page margin, mm (half an inch).
 pub const MARGIN: f64 = 12.7;
@@ -124,9 +137,9 @@ fn label_lines(d: &mut Drawing, top: f64, lines: &[String]) -> f64 {
 }
 
 /// The fin templates: one per fin group, and one more for every copy whose planform differs from the group's.
-pub fn fin_drawings(rocket: &Rocket, units: UnitSystem) -> Vec<Drawing> {
+pub fn fin_drawings(rocket: &Rocket, units: UnitSystem, only: Only) -> Vec<Drawing> {
     let mut out = Vec::new();
-    for radial in rocket.radials().iter().filter(|r| r.kind.is_fin()) {
+    for radial in rocket.radials().iter().filter(|r| r.kind.is_fin() && only.has(r.id)) {
         // Copies sharing a planform share a template.
         let mut kinds: Vec<(RadialKind, Vec<usize>)> = Vec::new();
         for i in 0..usize::from(radial.count.max(1)) {
@@ -190,9 +203,9 @@ fn fin_drawing(name: &str, kind: &RadialKind, count: usize, material: &str, tab:
 
 /// The centering rings and bulkheads with their caps, and the closures of avionics bays, largest first: the outer and inner circle, a
 /// centre cross, the holes of the rods and bolts through them and the dimensions.
-pub fn ring_drawings(rocket: &Rocket, units: UnitSystem) -> Vec<Drawing> {
+pub fn ring_drawings(rocket: &Rocket, units: UnitSystem, only: Only) -> Vec<Drawing> {
     let mut out = Vec::new();
-    for part in rocket.internals() {
+    for part in rocket.internals().iter().filter(|p| only.has(p.id)) {
         if part.kind.bay().is_some() || matches!(part.kind, InternalKind::Bulkhead(_)) {
             out.extend(disc_drawings(rocket, part, units));
         }
@@ -435,10 +448,10 @@ fn gore_drawing(name: &str, part: &Part, units: UnitSystem) -> Result<Drawing, S
 
 /// The flat patterns of the transitions and conical noses, the gores of the other noses, and a note for each part whose
 /// pattern is too large.
-pub fn wrap_drawings(rocket: &Rocket, units: UnitSystem) -> (Vec<Drawing>, Vec<String>) {
+pub fn wrap_drawings(rocket: &Rocket, units: UnitSystem, only: Only) -> (Vec<Drawing>, Vec<String>) {
     let mut drawings = Vec::new();
     let mut notes = Vec::new();
-    for part in rocket.parts() {
+    for part in rocket.parts().iter().filter(|p| only.has(p.id)) {
         let name = part.display_name();
         let pattern = match part.kind {
             PartKind::Transition { length, fore_diameter, aft_diameter } => {
@@ -468,8 +481,8 @@ pub fn wrap_drawings(rocket: &Rocket, units: UnitSystem) -> (Vec<Drawing>, Vec<S
 }
 
 /// A strip for each body tube that carries radial parts: lines at each copy's angle round the tube, from the left edge (0°, the
-/// +Y side) to the seam.
-pub fn marking_drawings(rocket: &Rocket, units: UnitSystem) -> Vec<Drawing> {
+/// +Y side) to the seam. With a selection, a tube's strip prints when the tube or one of its radial parts is selected.
+pub fn marking_drawings(rocket: &Rocket, units: UnitSystem, only: Only) -> Vec<Drawing> {
     const LABEL_ROWS: usize = 3;
     const ROW: f64 = 3.6;
     const STRIP_H: f64 = 40.0;
@@ -477,7 +490,7 @@ pub fn marking_drawings(rocket: &Rocket, units: UnitSystem) -> Vec<Drawing> {
     for part in rocket.parts() {
         let PartKind::BodyTube { diameter, .. } = part.kind else { continue };
         let carried: Vec<_> = rocket.radials().iter().filter(|r| r.parent == part.id && !r.kind.is_pod()).collect();
-        if carried.is_empty() {
+        if carried.is_empty() || !(only.has(part.id) || carried.iter().any(|r| only.has(r.id))) {
             continue;
         }
         let circumference = PI * diameter * 1000.0;

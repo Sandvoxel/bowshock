@@ -165,7 +165,6 @@ impl View {
                     self.fit(false);
                 }
             }
-            Message::Capture(capture) => self.capture = capture,
             Message::Snap(dir) if !self.profile => {
                 let mut to = self.goal();
                 (to.yaw, to.pitch) = to.facing(dir.as_vec3());

@@ -108,12 +108,3 @@ impl PrefsSection {
         }
     }
 }
-
-/// Which export dialog is open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ExportKind {
-    /// Export 3D model.
-    Model,
-    /// Export image.
-    Image,
-}

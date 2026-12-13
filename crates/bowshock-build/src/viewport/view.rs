@@ -209,7 +209,6 @@ impl View {
             explode: self.explode,
             cut: self.cut,
             fade_from,
-            capture: self.capture.clone(),
             environment: None,
             imagery: None,
             terrain: None,

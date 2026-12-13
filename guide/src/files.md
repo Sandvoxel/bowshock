@@ -29,11 +29,13 @@ From a terminal: `bowshock import design.ork rocket.bowshock`.
 | --- | --- |
 | **File > Export > OpenRocket (.ork)…** | the rocket as an OpenRocket design (what OpenRocket cannot hold is listed) |
 | **File > Export > 3D model…** | an OBJ or STL model in millimetres, optionally with the internal parts |
-| **File > Export > Image…** | a PNG render of the 3D view, up to 4K, optionally on a transparent background |
 | **File > Print / export PDF…** (**Cmd/Ctrl+P**) | a design report and full-size templates |
+| **File > Export > Cutouts of selection (PDF)…** | full-size templates of the selected parts only |
 | Analyze: **Export** | the curves on screen as CSV, or the rocket as a RASAero II `.CDX1` file |
 
 The PDF has the parts list, a side view with the CG and CP, the configurations and flights, and the health warnings, followed by **templates at 1:1**: fin outlines, centering rings and bulkheads, flat patterns for cones and transitions, and a fin-marking guide for the tube. Large templates are split across pages with an overlap, and every page has a 25 mm and a 1 in square so you can check the scale. Print at 100 %.
+
+To print only some templates, select those parts (Shift-click to add more) and choose **File > Export > Cutouts of selection (PDF)…**, or **Print cutouts…** in the part's **⋯** menu in the inspector. Fins, a nose, a tapered transition, a bulkhead or a bay's closures each have a cutout; selecting fins also prints the marking guide of the tube they're on. The option is greyed out when nothing selected has a cutout.
 
 ## Where Bowshock keeps things
 

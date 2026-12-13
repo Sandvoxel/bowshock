@@ -77,6 +77,9 @@ impl State {
                 if can_copy && !ctx.is_multi() {
                     items.push(menu_item("Duplicate", Message::Duplicate));
                 }
+                if bowshock_app_core::cutouts::any_cutout(rocket, &ctx.selected_parts()) {
+                    items.push(menu_item("Print cutouts…", Message::PrintCutouts));
+                }
                 items.push(menu_item("Delete", Message::Delete));
                 menu_overlay(panel.boxed(), items)
             }

@@ -10,7 +10,6 @@ use iced::time::{Duration, Instant};
 use iced::widget::shader::{self, Action};
 use iced::{keyboard, mouse, Point, Rectangle, Size, Vector};
 
-use super::capture::Capture;
 use super::dynamic::DynamicGeometry;
 use super::mesh::{Cut, Mesh};
 use super::pipeline::{DrawPlan, InstanceUniforms, Pipeline, Uniforms};
@@ -119,8 +118,6 @@ pub struct Scene {
     pub cut: Cut,
     /// Parts aft of this station have dropped away in the phase on show: drawn faint.
     pub fade_from: Option<f32>,
-    /// An image export in progress (see [`super::capture`]).
-    pub capture: Option<Arc<Capture>>,
     /// The surroundings drawn behind the mesh: `None` in Build (the model alone over the sheet), `Some` in the Simulate replay.
     pub environment: Option<Environment>,
     /// Satellite imagery over the environment's ground (the replay of a site with a latitude and longitude); `None` draws the
@@ -345,14 +342,6 @@ impl shader::Program<Nav> for Scene {
             imagery: ground,
             focus,
         };
-        // An image export frames the model like the viewport does (the same field of view, the same share of the height) at its
-        // own size. Its pixels are final: the device pixel ratio is 1.
-        let capture = self.capture.clone().filter(|c| !c.is_done()).map(|c| {
-            let scaled = Camera { scale: camera.scale * c.height as f32 / bounds.height.max(1.0), ..*camera };
-            let mut u = uniforms(&scaled, Size::new(c.width as f32, c.height as f32));
-            u.screen = [scaled.scale, 1.0, 0.0, 0.0];
-            (c, u)
-        });
         Primitive {
             uniforms: uniforms(camera, size),
             instances: self.instances.iter().map(Instance::uniforms).collect(),
@@ -361,7 +350,6 @@ impl shader::Program<Nav> for Scene {
             dynamic: self.dynamic.clone(),
             imagery,
             terrain,
-            capture,
         }
     }
 
@@ -400,8 +388,6 @@ pub struct Primitive {
     imagery: Option<Arc<GroundImagery>>,
     /// The site's terrain, when the environment is drawn over some.
     terrain: Option<Arc<Terrain>>,
-    /// An image export waiting for its render, with the uniforms for its size.
-    capture: Option<(Arc<Capture>, Uniforms)>,
 }
 
 impl shader::Primitive for Primitive {
@@ -420,76 +406,9 @@ impl shader::Primitive for Primitive {
             bounds,
             viewport,
         );
-        if let Some((capture, uniforms)) = &self.capture {
-            if capture.claim() {
-                capture.finish(pipeline.capture(device, queue, uniforms, &self.instances, self.plan, capture));
-            }
-        }
     }
 
     fn render(&self, pipeline: &Pipeline, encoder: &mut iced::wgpu::CommandEncoder, target: &iced::wgpu::TextureView, clip_bounds: &Rectangle<u32>) {
         pipeline.render(encoder, target, clip_bounds);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::super::mesh::Marks;
-    use super::*;
-    use iced::futures::executor::block_on;
-    use iced::wgpu;
-    use iced::widget::shader::Pipeline as _;
-    use iced::widget::shader::Program as _;
-
-    /// The real capture path on a real device (skipped where there is no adapter): a 640 × 360 transparent render of the example
-    /// has the model in it and clear corners. `BOWSHOCK_CAPTURE_PNG=<file>` also writes it out to look at.
-    #[test]
-    fn a_capture_renders_the_model_at_its_own_size() {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let Ok(adapter) = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
-            eprintln!("no graphics adapter: capture test skipped");
-            return;
-        };
-        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).expect("a device");
-        let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads");
-        let mesh = Arc::new(Mesh::from_rocket(&rocket, Marks::default()));
-        let pipeline = Pipeline::new(&device, &queue, wgpu::TextureFormat::Bgra8UnormSrgb);
-        for (w, h) in [(640u32, 360u32), (3840, 2160)] {
-            let (capture, _pixels) = Capture::new(w, h, true, [0.0; 4], mesh.clone());
-            let camera = Camera { target: (mesh.min + mesh.max) / 2.0, scale: 600.0, ..Camera::upright() };
-            let scene = Scene {
-                camera,
-                tokens: bowshock_ui::tokens::DARK,
-                mesh: mesh.clone(),
-                instances: vec![Instance::whole(glam::Mat4::IDENTITY)],
-                interaction: mouse::Interaction::default(),
-                orbit: true,
-                inside: InsideView::Solid,
-                reveal: false,
-                explode: 0.0,
-                cut: Cut::default(),
-                fade_from: None,
-                capture: Some(capture),
-                environment: None,
-                imagery: None,
-                terrain: None,
-                dynamic: None,
-            };
-            let primitive = scene.draw(&Input::default(), mouse::Cursor::Unavailable, Rectangle::new(Point::ORIGIN, iced::Size::new(800.0, 450.0)));
-            let (request, uniforms) = primitive.capture.as_ref().expect("the scene carries the capture");
-            assert!(request.claim());
-            let rgba = pipeline.capture(&device, &queue, uniforms, &primitive.instances, primitive.plan, request).expect("rendered");
-            let (w, h) = (w as usize, h as usize);
-            assert_eq!(rgba.len(), w * h * 4);
-            let alpha = |x: usize, y: usize| rgba[(y * w + x) * 4 + 3];
-            assert!([(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)].iter().all(|&(x, y)| alpha(x, y) == 0), "corners are clear");
-            let solid = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] == 255).count();
-            assert!(solid > 2000, "{solid} opaque pixels");
-            if let Some(file) = crate::env::Env::from_process(false).capture_png.filter(|_| w == 3840) {
-                let mut encoder = png::Encoder::new(std::fs::File::create(file).unwrap(), w as u32, h as u32);
-                encoder.set_color(png::ColorType::Rgba);
-                encoder.write_header().unwrap().write_image_data(&rgba).unwrap();
-            }
-        }
     }
 }

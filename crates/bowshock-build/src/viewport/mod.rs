@@ -34,7 +34,6 @@ use crate::build::{BuildCtx, BuildRef};
 use crate::drag;
 use crate::viewport::manipulate::Hover;
 use crate::viewport::pick::Pick;
-use bowshock_app_core::render::capture::{self, Capture};
 use bowshock_app_core::render::mesh::{Cut, Marks, Mesh};
 use bowshock_app_core::render::scene::InsideView;
 use bowshock_app_core::{Action, Ctx, Request, Selection};
@@ -99,8 +98,6 @@ pub struct View {
     reframed: Option<u64>,
     /// An edit left part of the rocket outside a view the user had set: the hint bar offers `F fit` while it stays that way.
     stray: bool,
-    /// An image export waiting for its render.
-    capture: Option<Arc<Capture>>,
 }
 
 impl Default for View {
@@ -139,7 +136,6 @@ impl View {
             navigated: false,
             reframed: None,
             stray: false,
-            capture: None,
         };
         view.set_profile(true, false);
         view
@@ -172,23 +168,6 @@ impl View {
     #[cfg(any(test, feature = "test-support"))]
     pub fn inside(&self) -> InsideView {
         self.inside
-    }
-
-    /// Asks for one render of the model at `width` × `height` px, framed like the viewport and without hover, selection or flash marks.
-    /// The pixels arrive on the receiver after the next frame; end the request with [`Message::Capture`]`(None)`.
-    pub fn start_capture(
-        &mut self,
-        ctx: &Ctx,
-        width: u32,
-        height: u32,
-        transparent: bool,
-        background: [f32; 4],
-    ) -> iced::futures::channel::oneshot::Receiver<capture::Pixels> {
-        let marks = Marks { motors: Some(ctx.physics.motors()), cut: self.cut, ..Marks::default() };
-        let mesh = Arc::new(Mesh::from_rocket(ctx.doc.rocket(), marks));
-        let (request, pixels) = Capture::new(width, height, transparent, background, mesh);
-        self.capture = Some(request);
-        pixels
     }
 
     /// Fits the model into the viewport at its last known size.

@@ -27,7 +27,7 @@ fn the_export_and_print_dialogs_are_modal() {
     use bowshock_build::export;
     use bowshock_chrome::print;
     let mut app = App::with_example();
-    let _ = app.update(Message::Export(export::Message::Open(crate::app::menu::ExportKind::Image)));
+    let _ = app.update(Message::Export(export::Message::Open));
     assert!(app.export.is_open());
     let _ = app.update(Message::New);
     assert!(!app.ctx().doc.rocket().parts().is_empty(), "New is swallowed while the dialog is up");
@@ -38,7 +38,7 @@ fn the_export_and_print_dialogs_are_modal() {
     let _ = app.update(Message::Cancel);
     assert!(!app.print.is_open());
     let _ = app.update(Message::New);
-    let _ = app.update(Message::Export(export::Message::Open(crate::app::menu::ExportKind::Model)));
+    let _ = app.update(Message::Export(export::Message::Open));
     assert!(!app.export.is_open(), "nothing to export from an empty rocket");
 }
 
