@@ -18,7 +18,7 @@ pub struct TabTarget {
     pub outer_radius: f64,
     /// Tab height that just reaches its outer surface: the body's outer radius under the fin less [`TabTarget::outer_radius`], m.
     pub height: f64,
-    /// The tab to set when the fin has none: along the part of the root that lies over the mount.
+    /// The tab to set when the fin has none: the longest stretch of root over the mount clear of centering rings.
     pub tab: FinTab,
 }
 
@@ -45,7 +45,7 @@ impl TabIssue {
             TabIssue::LongerThanRoot(tab, root) => format!("Fin tab is {} long, longer than the {} root chord", mm(*tab), mm(*root)),
             TabIssue::PastRootEnds => "Fin tab runs past the ends of the root chord".to_string(),
             TabIssue::PastAxis => "Fin tab is deeper than the body's radius".to_string(),
-            TabIssue::HitsRing(ring) => format!("Fin tab hits {ring}: slot the ring or move the tab"),
+            TabIssue::HitsRing(ring) => format!("Fin tab hits {ring}: To mount in the fin's Tab section fits it between the rings"),
             TabIssue::IntoMount(tube, by) => format!("Fin tab is {} deeper than the surface of {tube}", mm(*by)),
         }
     }
@@ -81,8 +81,20 @@ impl Rocket {
             .unwrap_or(mount);
         let height = base - outer_radius;
         (height > EPS).then_some(())?;
-        let (from, to) = (fore.max(root_fore), aft.min(root_aft));
+        let (from, to) = longest_gap(fore.max(root_fore), aft.min(root_aft), &self.ring_spans(fin.parent, base, outer_radius))?;
         Some(TabTarget { mount: tube, outer_radius, height, tab: FinTab { height, length: to - from, position: from - root_fore } })
+    }
+
+    /// Station spans `(fore, aft)` of the rings and bulkheads in body tube `parent` that a tab from the surface (radius `base`)
+    /// down to radius `bottom` would pass through.
+    fn ring_spans(&self, parent: PartId, base: f64, bottom: f64) -> Vec<(f64, f64)> {
+        self.internals_of(parent)
+            .filter(|p| matches!(p.kind, InternalKind::Bulkhead(_)))
+            .filter_map(|p| {
+                let (fore, size) = (self.part_station(p.id)?, self.resolved(p.id)?);
+                (bottom < size.outer_diameter / 2.0 - EPS && base > size.inner_diameter / 2.0 + EPS).then_some((fore, fore + p.kind.extent()))
+            })
+            .collect()
     }
 
     /// Sets the through-the-wall tab of fin group `id` (`None` removes it). Returns whether it was applied; a tab of a non-finite or
@@ -104,14 +116,21 @@ impl Rocket {
     }
 
     /// Reaches fin group `id`'s tab to the motor mount under it ([`fin_tab_target`](Self::fin_tab_target)): an existing tab keeps its
-    /// length and position and gets the height that meets the mount; a fin without one gets the root over the mount. Returns whether a mount was found.
+    /// length and position unless that runs through a centering ring; otherwise, or without a tab, it gets the target's.
+    /// Returns whether a mount with room between its rings was found.
     pub fn set_fin_tab_to_motor_mount(&mut self, id: PartId) -> bool {
         let Some(target) = self.fin_tab_target(id) else {
             return false;
         };
+        let clear = |own: FinTab| {
+            let (Some(fin), Some((root_fore, _))) = (self.radial(id), self.part_span(id)) else { return false };
+            let (fore, aft) = own.span(root_fore);
+            let base = target.outer_radius + target.height;
+            self.ring_spans(fin.parent, base, target.outer_radius).iter().all(|&(f, a)| aft.min(a) - fore.max(f) <= EPS)
+        };
         let tab = match self.radial(id).and_then(|r| r.tab) {
-            Some(own) => FinTab { height: target.height, ..own },
-            None => target.tab,
+            Some(own) if clear(own) => FinTab { height: target.height, ..own },
+            _ => target.tab,
         };
         self.set_fin_tab(id, Some(tab))
     }
@@ -176,6 +195,21 @@ impl Rocket {
         }
         out
     }
+}
+
+/// The longest part of `[from, to]` not covered by any of `blocked`, `None` if nothing is left.
+fn longest_gap(from: f64, to: f64, blocked: &[(f64, f64)]) -> Option<(f64, f64)> {
+    let mut cuts: Vec<(f64, f64)> = blocked.iter().copied().filter(|&(f, a)| a > from + EPS && f < to - EPS).collect();
+    cuts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let (mut best, mut at) = (None::<(f64, f64)>, from);
+    for (f, a) in cuts.into_iter().chain([(to, to)]) {
+        let end = f.min(to);
+        if end - at > EPS && best.is_none_or(|(bf, ba)| end - at > ba - bf) {
+            best = Some((at, end));
+        }
+        at = at.max(a);
+    }
+    best
 }
 
 #[cfg(test)]
@@ -297,5 +331,39 @@ mod tests {
         // Moved ahead of the ring the tab is clear.
         set(&mut r, 0.023, 0.04, 0.0);
         assert!(r.fin_tab_issues(fins).is_empty());
+    }
+
+    #[test]
+    fn the_tab_fits_between_the_centering_rings() {
+        // The root runs 200..400 mm into the tube; rings 3 mm thick at 230 and 330 mm leave 233..330, the longest gap.
+        let (mut r, fins, _) = rocket();
+        let tube = r.parent_of(fins).unwrap();
+        let ring = || InternalKind::Bulkhead(Bulkhead::new(0.003).with_hole(Hole::Custom(0.054)));
+        r.attach_internal(tube, 0.23, ring()).unwrap();
+        r.attach_internal(tube, 0.33, ring()).unwrap();
+        let tab = r.fin_tab_target(fins).unwrap().tab;
+        assert!((tab.position - 0.033).abs() < 1e-9 && (tab.length - 0.097).abs() < 1e-9, "{tab:?}");
+        assert!(r.add_fin_tab(fins) && r.fin_tab_issues(fins).is_empty());
+        // A tab through a ring is refitted between them; one already clear keeps its size.
+        assert!(r.set_fin_tab(fins, Some(FinTab { height: 0.01, length: 0.1, position: 0.0 })));
+        assert!(r.set_fin_tab_to_motor_mount(fins));
+        assert_eq!(r.radial(fins).unwrap().tab, Some(tab));
+        assert!(r.set_fin_tab(fins, Some(FinTab { height: 0.01, length: 0.02, position: 0.05 })));
+        assert!(r.set_fin_tab_to_motor_mount(fins));
+        let kept = r.radial(fins).unwrap().tab.unwrap();
+        assert!(kept.length == 0.02 && kept.position == 0.05 && (kept.height - 0.023).abs() < 1e-12 && r.fin_tab_issues(fins).is_empty());
+        // A ring under the whole root leaves no room.
+        let (mut r, fins, _) = rocket();
+        let tube = r.parent_of(fins).unwrap();
+        r.attach_internal(tube, 0.2, InternalKind::Bulkhead(Bulkhead::new(0.2).with_hole(Hole::Custom(0.054)))).unwrap();
+        assert!(r.fin_tab_target(fins).is_none());
+    }
+
+    #[test]
+    fn longest_gap_skips_overlapping_and_outside_blocks() {
+        assert_eq!(longest_gap(0.0, 1.0, &[]), Some((0.0, 1.0)));
+        assert_eq!(longest_gap(0.0, 1.0, &[(0.5, 0.6), (0.55, 0.7), (-1.0, 0.1)]), Some((0.1, 0.5)));
+        assert_eq!(longest_gap(0.0, 1.0, &[(0.2, 0.3), (1.0, 2.0)]), Some((0.3, 1.0)));
+        assert_eq!(longest_gap(0.0, 1.0, &[(-0.1, 1.1)]), None);
     }
 }

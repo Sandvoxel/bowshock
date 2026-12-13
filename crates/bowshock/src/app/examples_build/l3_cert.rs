@@ -60,7 +60,7 @@ pub(super) fn build_l3_cert() -> Rocket {
     let bulkhead = r.attach_internal(booster, 0.55 - 0.0127, InternalKind::Bulkhead(shield)).unwrap();
     name(&mut r, bulkhead, "Drogue bay bulkhead");
     assert!(r.set_material(bulkhead, MaterialId::AIRCRAFT_PLYWOOD));
-    tab_to_mount(&mut r, fins, 0.015);
+    assert!(r.set_fin_tab_to_motor_mount(fins));
 
     // Avionics: two altimeters, two batteries and a GPS transmitter in the bay.
     av_bay(

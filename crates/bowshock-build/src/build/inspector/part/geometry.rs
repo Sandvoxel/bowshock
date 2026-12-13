@@ -205,14 +205,14 @@ fn fillet_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
 }
 
 /// A fin set's through-the-wall tab behind a `Tab` disclosure row: a toggle, the tab's height, length and position from the root's
-/// leading edge, and *To motor mount* (the height that just meets the mount under the fins). Closed it shows `off` or `on`.
+/// leading edge, and *To motor mount* (meets the mount under the fins, between its centering rings). Closed it shows `off` or `on`.
 fn tab_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>> {
     let f = &p.form;
     let units = f.ctx.units;
     let length = |v: f64| ui::with_unit(v, Quantity::Length, units);
     let target = p.rocket.fin_tab_target(p.id);
     let to_mount = || -> Element<'a, Message> {
-        button("To mount", Weight::Ghost).small().tooltip("Set the tab height to meet the motor mount").on_press(Message::TabToMotor).into()
+        button("To mount", Weight::Ghost).small().tooltip("Reach the motor mount, between the centering rings").on_press(Message::TabToMotor).into()
     };
     let mut rows: Vec<Element<'a, Message>> =
         vec![labeled("Fin tab", bowshock_ui::widgets::field::checkbox("Through the wall", radial.tab.is_some(), Message::TabOn))];
@@ -230,15 +230,22 @@ fn tab_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>
             match target {
                 Some(t) => {
                     let gap = t.height - tab.height;
-                    if gap.abs() < 1.0e-4 {
+                    let ring = p.rocket.fin_tab_issues(p.id).iter().any(|i| matches!(i, bowshock_model::TabIssue::HitsRing(_)));
+                    if gap.abs() < 1.0e-4 && !ring {
                         rows.push(text_row("Motor mount", "reached".to_string()));
                     } else {
-                        let state = if gap > 0.0 { format!("{} short", length(gap)) } else { format!("{} too deep", length(-gap)) };
+                        let state = if ring {
+                            "through a ring".to_string()
+                        } else if gap > 0.0 {
+                            format!("{} short", length(gap))
+                        } else {
+                            format!("{} too deep", length(-gap))
+                        };
                         let status = text(state).font(MONO).size(12.5).style(theme::muted);
                         rows.push(labeled("Motor mount", row![status, Space::new().width(Fill), to_mount()].spacing(SPACE_2).align_y(iced::Center).boxed()));
                     }
                 }
-                None => rows.push(text_row("Motor mount", "none under the fins".to_string())),
+                None => rows.push(text_row("Motor mount", "none under the fins, or rings fill the root".to_string())),
             }
         }
     }

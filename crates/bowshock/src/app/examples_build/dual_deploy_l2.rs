@@ -59,7 +59,7 @@ pub(super) fn build_dual_deploy_l2() -> Rocket {
     let bulkhead = r.attach_internal(booster, 0.37 - 0.012, InternalKind::Bulkhead(shield)).unwrap();
     name(&mut r, bulkhead, "Drogue bay bulkhead");
     assert!(r.set_material(bulkhead, MaterialId::AIRCRAFT_PLYWOOD));
-    tab_to_mount(&mut r, fins, 0.014);
+    assert!(r.set_fin_tab_to_motor_mount(fins));
 
     // The avionics bay: two altimeters, two batteries and the arming switches in a fiberglass coupler.
     av_bay(

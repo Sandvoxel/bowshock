@@ -115,14 +115,6 @@ fn log_ground_tests(r: &mut Rocket, date: &str) {
     }
 }
 
-/// Reaches fin `fins`' through-the-wall tab to the motor mount, stopping `clear` short of the aft end of the root (a centering ring
-/// stands there, slotted for nothing).
-fn tab_to_mount(r: &mut Rocket, fins: PartId, clear: f64) {
-    let target = r.fin_tab_target(fins).expect("a motor mount under the fins");
-    let tab = bowshock_model::FinTab { length: target.tab.length - clear, ..target.tab };
-    assert!(r.set_fin_tab(fins, Some(tab)));
-}
-
 /// An avionics bay: a coupler through the switch band `band` (`band_len` long), reaching `reach` into the tube each side, with `items`
 /// (name, mass, length, role) laid end to end in the band; closed stepped ends, U-bolts, all-thread rods, static ports. Returns the coupler.
 fn av_bay(r: &mut Rocket, band: PartId, band_len: f64, reach: f64, bore: f64, items: &[(&str, f64, f64, MassRole)], diameter: Option<f64>) -> PartId {

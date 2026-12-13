@@ -55,7 +55,7 @@ pub(super) fn build_min_diameter_mach2() -> Rocket {
         name(&mut r, ring, label);
         assert!(r.set_material(ring, MaterialId::AIRCRAFT_PLYWOOD));
     }
-    tab_to_mount(&mut r, fins, 0.010);
+    assert!(r.set_fin_tab_to_motor_mount(fins));
     let shield = Bulkhead::new(0.006).with_hole(bowshock_model::Hole::Solid).with_hardware(bowshock_model::Hardware::Eyebolt, bowshock_model::Face::Fore);
     let bulkhead = r.attach_internal(booster, 0.10, InternalKind::Bulkhead(shield)).unwrap();
     name(&mut r, bulkhead, "Cord bulkhead");

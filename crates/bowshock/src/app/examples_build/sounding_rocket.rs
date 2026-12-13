@@ -64,7 +64,7 @@ pub(super) fn build_sounding_rocket() -> Rocket {
     let bulkhead = r.attach_internal(booster, 0.37 - 0.0127, InternalKind::Bulkhead(shield)).unwrap();
     name(&mut r, bulkhead, "Drogue bay bulkhead");
     assert!(r.set_material(bulkhead, MaterialId::AIRCRAFT_PLYWOOD));
-    tab_to_mount(&mut r, fins, 0.015);
+    assert!(r.set_fin_tab_to_motor_mount(fins));
 
     // Payload: a science package and a tracker in the nose, a camera and sensor board in the payload section.
     let tracker = r.attach_internal(nose, 0.020, mass(0.090, 0.080, Some(0.045), MassRole::Tracker)).unwrap();
