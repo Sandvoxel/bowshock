@@ -102,7 +102,7 @@ pub fn add(ctx: &mut BuildCtx<'_>, system: System, station: f64, index: usize) {
             };
             let count = ctx.drag.symmetry;
             let label = format!("Add {}", name.to_lowercase());
-            if let Some(id) = ctx.doc.edit(&label, |r| r.attach_radial(parent, offset, 0.0, count, kind).ok()) {
+            if let Some(id) = ctx.doc.edit(&label, |r| r.attach_radial(parent, offset, r.rail_snapped(&kind, 0.0), count, kind).ok()) {
                 ctx.selection = Selection::Part(id);
             }
         }

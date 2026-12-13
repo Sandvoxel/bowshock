@@ -382,7 +382,7 @@ fn carry_at(ctx: &mut BuildCtx<'_>, start: f64) {
             d.snap = node;
         }
     } else if let Some(d) = &ctx.drag.radial {
-        let angle = d.origin.as_ref().map(|o| o.angle).or(d.target.map(|t| t.angle)).unwrap_or(0.0);
+        let angle = rocket.rail_snapped(&d.kind, d.origin.as_ref().map(|o| o.angle).or(d.target.map(|t| t.angle)).unwrap_or(0.0));
         let target = edit::radial_landing(rocket, &d.kind, start).map(|(parent, offset)| SurfaceTarget { parent, offset, angle, copy: 0 });
         if let Some(d) = ctx.drag.radial.as_mut() {
             d.target = target;

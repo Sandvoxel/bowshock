@@ -15,6 +15,20 @@ impl Rocket {
         self.radials.iter().find(|r| r.id == id).or_else(|| self.pod_radials().find(|r| r.id == id))
     }
 
+    /// The angle the rocket's rail buttons and lugs stand at (the first one's), so another lines up with them; `None` without any.
+    pub fn rail_angle(&self) -> Option<f64> {
+        self.radials.iter().find(|r| r.kind.is_rail_guide()).and_then(|r| r.angles().first().copied())
+    }
+
+    /// `angle` for a radial part of `kind`: a rail button or lug takes the angle of the ones already on the rocket, in line with them.
+    pub fn rail_snapped(&self, kind: &RadialKind, angle: f64) -> f64 {
+        if kind.is_rail_guide() {
+            self.rail_angle().unwrap_or(angle)
+        } else {
+            angle
+        }
+    }
+
     /// Where a radial part of `kind` may start on `parent`: `offset` limited so enough of it
     /// ([`min_attached`](RadialKind::min_attached)) lies on the parent, so a fin may trail past the aft end.
     pub fn clamp_offset(&self, parent: PartId, offset: f64, kind: &RadialKind) -> Option<f64> {

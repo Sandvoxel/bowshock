@@ -49,6 +49,8 @@ pub(super) fn land_in_pod(r: &mut Rocket, drag: &Drag, pod: PartId, node: usize)
 
 /// Lands the carried radial part on `t`.
 pub(super) fn land_radial(r: &mut Rocket, drag: &RadialDrag, t: SurfaceTarget) -> bool {
+    // Rail buttons and lugs land in line with the ones already there (the carried one is out of the rocket).
+    let t = SurfaceTarget { angle: r.rail_snapped(&drag.kind, t.angle), ..t };
     match &drag.origin {
         Some(origin) => {
             let moved = bowshock_model::RadialPart { kind: drag.kind.clone(), parent: t.parent, offset: t.offset, angle: t.angle, ..origin.clone() };

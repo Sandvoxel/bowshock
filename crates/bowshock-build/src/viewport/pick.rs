@@ -198,6 +198,7 @@ fn surface_core(rocket: &Rocket, camera: &Camera, at: Point, size: Size, kind: &
         let step = f64::from(snap.angle).to_radians();
         ((angle / step).round() * step).rem_euclid(std::f64::consts::TAU)
     };
+    let angle = rocket.rail_snapped(kind, angle);
     Some((SurfaceTarget { parent, offset, angle, copy }, t))
 }
 

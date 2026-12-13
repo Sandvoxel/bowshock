@@ -549,9 +549,9 @@ pub fn attach_radial(ctx: &mut BuildCtx<'_>, name: &str, kind: RadialKind) -> Op
     let len = rocket.part(host)?.kind.length();
     let offset = if kind.is_fin() || kind.is_pod() { (len - kind.extent()).max(0.0) } else { (len - kind.extent()) / 2.0 };
     let count = ctx.drag.symmetry;
-    let id = ctx
-        .doc
-        .edit(&format!("Add {}", name.to_lowercase()), |r| r.attach_radial(host, offset, 0.0, count, kind).ok().inspect(|&id| drag::number_new(r, id)))?;
+    let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| {
+        r.attach_radial(host, offset, r.rail_snapped(&kind, 0.0), count, kind).ok().inspect(|&id| drag::number_new(r, id))
+    })?;
     ctx.selection = Selection::Part(id);
     Some(id)
 }

@@ -151,6 +151,11 @@ impl RadialKind {
         }
     }
 
+    /// Whether this rides the launch rail: a rail button or a launch lug.
+    pub fn is_rail_guide(&self) -> bool {
+        matches!(self, RadialKind::RailButton { .. } | RadialKind::LaunchLug { .. })
+    }
+
     /// Whether this is a pod set.
     pub fn is_pod(&self) -> bool {
         matches!(self, RadialKind::Pod { .. })

@@ -30,3 +30,21 @@ fn new_fins_over_a_motor_mount_get_a_through_the_wall_tab_to_it() {
     assert!(land_radial(&mut r, &drag(RadialKind::LaunchLug { length: 0.05, diameter: 0.01 }), over));
     assert!(r.radials().last().unwrap().tab.is_none());
 }
+
+/// A rail button or lug dropped anywhere round the tube lands in line with the rail guides already there; fins land where dropped.
+#[test]
+fn rail_buttons_land_in_line_with_the_others() {
+    let (mut r, tube) = rocket();
+    let button = RadialKind::RailButton { height: 0.008, diameter: 0.011 };
+    let one = |kind: RadialKind| RadialDrag { count: 1, ..drag(kind) };
+    let at = |offset: f64, angle: f64| SurfaceTarget { parent: tube, offset, angle, copy: 0 };
+    assert!(land_radial(&mut r, &one(button.clone()), at(0.05, 1.0)));
+    assert_eq!(r.radials().last().unwrap().angle, 1.0, "the first one goes where it is dropped");
+    assert!(land_radial(&mut r, &one(button), at(0.3, 2.5)));
+    assert_eq!(r.radials().last().unwrap().angle, 1.0);
+    assert!(land_radial(&mut r, &one(RadialKind::LaunchLug { length: 0.05, diameter: 0.01 }), at(0.2, 4.0)));
+    assert_eq!(r.radials().last().unwrap().angle, 1.0, "a lug lines up too");
+    let fin = RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.05, sweep: 0.03, thickness: 0.003 };
+    assert!(land_radial(&mut r, &drag(fin), at(0.3, 2.0)));
+    assert_eq!(r.radials().last().unwrap().angle, 2.0);
+}
