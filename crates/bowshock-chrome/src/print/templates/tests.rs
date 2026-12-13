@@ -267,18 +267,78 @@ fn a_conical_nose_is_a_sector_and_a_rocket_without_cones_has_no_wraps() {
     assert_eq!(emit(&mut Pdf::new("t"), PageSize::A4, "Wraps", &drawings), 0);
 }
 
+/// The closed paths of `d` that are `w` mm wide, as `(x0, y0, x1, y1)`.
+fn rects_of_width(d: &Drawing, w: f64) -> Vec<(f64, f64, f64, f64)> {
+    d.items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Path { pts, closed: true, dash: None, .. } if pts.len() == 4 => {
+                let xs = pts.iter().map(|p| p.0);
+                let ys = pts.iter().map(|p| p.1);
+                let b = (xs.clone().fold(f64::MAX, f64::min), ys.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max), ys.fold(f64::MIN, f64::max));
+                ((b.2 - b.0 - w).abs() < 1e-6).then_some(b)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 #[test]
-fn the_marking_guide_of_a_76_mm_tube_fits_one_landscape_page() {
+fn the_marking_guide_is_a_cutting_guide_with_a_slot_per_tabbed_fin() {
+    // A 76 mm tube 600 mm long; three 4 mm fins whose 120 mm roots end 30 mm from the aft end, each with a 100 mm tab 10 mm aft
+    // of the leading edge.
+    let mut rocket = rocket_with_fin(0.120, 0.050, 0.080, 0.060);
+    let fins = rocket.radials()[0].id;
+    assert!(rocket.set_fin_tab(fins, Some(bowshock_model::FinTab { height: 0.01, length: 0.1, position: 0.01 })));
+    let d = &marking_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL)[0];
+    let c = PI * 76.0;
+    // Slots: one per fin, 4 mm wide and 100 mm long (the one at 0° is split across the seam into two halves).
+    let slots = rects_of_width(d, 4.0);
+    assert_eq!(slots.len(), 2, "{slots:?}");
+    assert!(slots.iter().all(|s| (s.3 - s.1 - 100.0).abs() < 1e-6));
+    let halves = rects_of_width(d, 2.0);
+    assert_eq!(halves.len(), 2, "the 0° slot at both ends of the band");
+    // The band runs from 10 mm ahead of the root to the aft end: 10 + 120 + 30 mm. Each slot ends 40 mm above its aft edge.
+    let band = rects_of_width(d, c)[0];
+    assert!((band.3 - band.1 - 160.0).abs() < 1e-6, "{band:?}");
+    assert!(slots.iter().all(|s| (band.3 - s.3 - 40.0).abs() < 1e-6));
+    let text: Vec<&str> = d.items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.as_str()) } else { None }).collect();
+    assert!(text.iter().any(|s| s.contains("bottom edge on the aft end")) && text.iter().any(|s| s.contains("Cut out the solid slots")), "{text:?}");
+    // Without a tab the fins' roots are dashed, not cut.
+    assert!(rocket.set_fin_tab(fins, None));
+    let d = &marking_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL)[0];
+    assert!(rects_of_width(d, 4.0).is_empty());
+}
+
+#[test]
+fn the_marking_table_gives_each_copy_round_the_tube() {
     let rocket = rocket_with_fin(0.120, 0.050, 0.080, 0.060);
-    let strips = marking_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
-    assert_eq!(strips.len(), 1);
-    // 239 mm round: wider than an upright page's printable width, not than a sideways page's.
-    for size in [PageSize::Letter, PageSize::A4] {
-        assert!(strips[0].w > area(size, false).2 && fits_a_page(&strips[0], size), "{size:?}: {} x {}", strips[0].w, strips[0].h);
-        let mut pdf = Pdf::new("t");
-        assert_eq!(emit(&mut pdf, size, "Guide", &strips), 1);
-        assert_eq!(pages_in(&pdf, size, true), 1);
-        assert_eq!(pages_in(&pdf, size, false), 0);
+    let tables = marking_table_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
+    assert_eq!(tables.len(), 1);
+    let text: Vec<String> = tables[0].items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.clone()) } else { None }).collect();
+    // Three fins 120° apart on a 238.8 mm circumference: 0, 79.6 and 159.2 mm round, 79.6 mm to the next.
+    for s in ["0.0°", "120.0°", "240.0°", "79.6 mm", "159.2 mm", "root 4.0 mm", "30.0 mm to 150.0 mm"] {
+        assert!(text.iter().any(|t| t == s), "{s} in {text:?}");
+    }
+    assert_eq!(text.iter().filter(|t| *t == "79.6 mm").count(), 4, "three gaps of 79.6 mm and the second fin's position");
+}
+
+#[test]
+fn tiled_sheets_carry_matching_targets_in_the_overlap() {
+    let mut rocket = Rocket::default();
+    let tube = rocket.insert(0, PartKind::BodyTube { length: 0.9, diameter: 0.2 }).unwrap();
+    let _ = rocket.attach_radial(tube, 0.7, 0.0, 4, RadialKind::FinSet { root_chord: 0.2, tip_chord: 0.1, span: 0.15, sweep: 0.1, thickness: 0.004 });
+    let d = &marking_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL)[0];
+    let (_, _, aw, ah) = area(PageSize::A4, true);
+    let (cols, rows) = tiles(d, aw, ah);
+    let marks = join_marks(d, (cols, rows), (aw - OVERLAP, ah - OVERLAP));
+    let centres: Vec<(f64, f64)> = marks.items.iter().filter_map(|i| if let Item::Circle { c, .. } = i { Some(*c) } else { None }).collect();
+    assert!(centres.len() >= 2 * (cols - 1 + rows - 1));
+    // Every target lies in an overlap: inside the area two neighbouring tiles share.
+    for (x, y) in centres {
+        let in_col = (1..cols).any(|k| (x - (k as f64 * (aw - OVERLAP) + OVERLAP / 2.0)).abs() < 1e-9);
+        let in_row = (1..rows).any(|k| (y - (k as f64 * (ah - OVERLAP) + OVERLAP / 2.0)).abs() < 1e-9);
+        assert!(in_col || in_row, "({x}, {y})");
     }
 }
 
@@ -295,12 +355,12 @@ fn a_wide_tube_tiles_the_guide_with_overlap_and_covers_all_of_it() {
     assert!(!fits_a_page(d, PageSize::A4));
     let (_, _, aw, ah) = area(PageSize::A4, true);
     let (cols, rows) = tiles(d, aw, ah);
-    assert_eq!(rows, 1);
     assert!(cols as f64 * (aw - OVERLAP) + OVERLAP >= d.w, "{cols} tiles of {aw} mm cover {} mm", d.w);
     assert!((cols - 1) as f64 * (aw - OVERLAP) + OVERLAP < d.w, "no tile is empty");
+    assert!(rows as f64 * (ah - OVERLAP) + OVERLAP >= d.h && (rows - 1) as f64 * (ah - OVERLAP) + OVERLAP < d.h);
     let mut pdf = Pdf::new("t");
-    assert_eq!(emit(&mut pdf, PageSize::A4, "Guide", &strips), cols);
-    assert_eq!(pages_in(&pdf, PageSize::A4, true), cols, "tiled on sideways pages, which need fewer");
+    assert_eq!(emit(&mut pdf, PageSize::A4, "Guide", &strips), cols * rows);
+    assert_eq!(pages_in(&pdf, PageSize::A4, true), cols * rows, "tiled on sideways pages, which need fewer");
 }
 
 #[test]

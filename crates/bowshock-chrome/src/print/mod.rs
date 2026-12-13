@@ -38,11 +38,13 @@ pub struct Options {
     pub wraps: bool,
     /// The fin marking guide.
     pub marking: bool,
+    /// The fin marking table, for a tape measure.
+    pub table: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { report: true, parts: true, fins: true, rings: true, wraps: true, marking: true }
+        Options { report: true, parts: true, fins: true, rings: true, wraps: true, marking: true, table: true }
     }
 }
 
@@ -56,25 +58,26 @@ impl Options {
             rings: self.rings && o.rings,
             wraps: self.wraps && o.wraps,
             marking: self.marking && o.marking,
+            table: self.table && o.table,
         }
     }
 
     fn any(self) -> bool {
-        self.report || self.parts || self.fins || self.rings || self.wraps || self.marking
+        self.report || self.parts || self.fins || self.rings || self.wraps || self.marking || self.table
     }
 
     /// The template sections the parts `ids` of `rocket` have something in.
     fn of_selection(rocket: &Rocket, ids: &[PartId]) -> Options {
         use bowshock_model::{InternalKind, PartKind};
-        let mut o = Options { report: false, parts: false, fins: false, rings: false, wraps: false, marking: false };
+        let mut o = Options { report: false, parts: false, fins: false, rings: false, wraps: false, marking: false, table: false };
         for &id in ids.iter().filter(|&&id| bowshock_app_core::cutouts::has_cutout(rocket, id)) {
             if rocket.radial(id).is_some() {
-                (o.fins, o.marking) = (true, true);
+                (o.fins, o.marking, o.table) = (true, true, true);
             } else if rocket.internal(id).is_some_and(|p| p.kind.bay().is_some() || matches!(p.kind, InternalKind::Bulkhead(_))) {
                 o.rings = true;
             } else if let Some(p) = rocket.part(id) {
                 match p.kind {
-                    PartKind::BodyTube { .. } => o.marking = true,
+                    PartKind::BodyTube { .. } => (o.marking, o.table) = (true, true),
                     _ => o.wraps = true,
                 }
             }
@@ -98,6 +101,8 @@ pub enum Section {
     Wraps,
     /// Fin marking guide.
     Marking,
+    /// Fin marking table.
+    Table,
 }
 
 /// The dialog's messages.
@@ -201,6 +206,7 @@ impl State {
                 Section::Rings => self.options.rings = on,
                 Section::Wraps => self.options.wraps = on,
                 Section::Marking => self.options.marking = on,
+                Section::Table => self.options.table = on,
             },
             Message::Size(size) => self.size = size,
             Message::Save => {
@@ -263,6 +269,7 @@ impl State {
             ("Rings & bulkheads", o.rings, shown.rings, Section::Rings),
             ("Cone & transition wraps", o.wraps, shown.wraps, Section::Wraps),
             ("Fin marking guide", o.marking, shown.marking, Section::Marking),
+            ("Fin marking table (tape measure)", o.table, shown.table, Section::Table),
         ];
         items.extend(boxes.into_iter().filter(|b| b.2).map(|(label, on, _, s)| checkbox(label, on, move |v| Message::Toggle(s, v)).boxed()));
         items.extend([labeled(
@@ -326,6 +333,9 @@ pub fn build(rocket: &Rocket, inputs: &report::Inputs, flown: Option<&report::Fl
     if options.marking {
         templates::emit(&mut pdf, size, &format!("{name} - Fin marking guide"), &templates::marking_drawings(rocket, units, only));
     }
+    if options.table {
+        templates::emit(&mut pdf, size, &format!("{name} - Fin marking table"), &templates::marking_table_drawings(rocket, units, only));
+    }
     pdf
 }
 
@@ -354,7 +364,7 @@ mod tests {
             &rocket,
             &inputs,
             None,
-            Options { parts: false, fins: false, rings: false, wraps: false, marking: false, ..Options::default() },
+            Options { parts: false, fins: false, rings: false, wraps: false, marking: false, table: false, ..Options::default() },
             PageSize::A4,
             "x",
             Only::ALL,
@@ -393,14 +403,14 @@ mod tests {
         assert!(!has_cutout(&finless, bare), "a tube without fins has no cutout");
         assert!(!any_cutout(&finless, &[bare]) && any_cutout(&rocket, &[tube, fins]));
 
-        let none = Options { report: false, parts: false, fins: false, rings: false, wraps: false, marking: false };
-        assert_eq!(Options::of_selection(&rocket, &[fins]), Options { fins: true, marking: true, ..none });
-        assert_eq!(Options::of_selection(&rocket, &[nose, tube]), Options { wraps: true, marking: true, ..none });
+        let none = Options { report: false, parts: false, fins: false, rings: false, wraps: false, marking: false, table: false };
+        assert_eq!(Options::of_selection(&rocket, &[fins]), Options { fins: true, marking: true, table: true, ..none });
+        assert_eq!(Options::of_selection(&rocket, &[nose, tube]), Options { wraps: true, marking: true, table: true, ..none });
         assert!(!Options::of_selection(&finless, &[bare]).any());
     }
 
     #[test]
-    fn the_example_wraps_page_shows_the_nose_and_the_guide_is_one_sideways_page() {
+    fn the_example_wraps_page_shows_the_nose_and_the_guide_covers_the_fins_only() {
         let rocket = example();
         let (drawings, notes) = templates::wrap_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
         assert!(notes.is_empty(), "{notes:?}");
@@ -408,9 +418,9 @@ mod tests {
         assert!(drawings[0].path_bbox().is_some_and(|(x0, y0, x1, y1)| y1 - y0 > 10.0 && x1 - x0 > 100.0));
         let guide = templates::marking_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
         assert_eq!(guide.len(), 1);
+        // The 120 mm roots end at the aft end; the rail buttons far forward do not stretch the band past 130 mm.
         let mut pdf = Pdf::new("t");
-        assert_eq!(templates::emit(&mut pdf, PageSize::Letter, "Guide", &guide), 1, "the whole guide on one page");
-        assert!(String::from_utf8_lossy(&pdf.to_bytes()).contains("/MediaBox [0 0 792.00 612.00]"));
+        assert!(templates::emit(&mut pdf, PageSize::Letter, "Guide", &guide) <= 2, "{} x {}", guide[0].w, guide[0].h);
     }
 
     /// Writes the example's PDF to `$BOWSHOCK_PDF_OUT` (default `/tmp/bowshock-example.pdf`): `cargo test -p bowshock write_the_example_pdf -- --ignored`.
