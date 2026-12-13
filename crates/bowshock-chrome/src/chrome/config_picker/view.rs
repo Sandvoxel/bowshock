@@ -15,8 +15,8 @@ use bowshock_ui::widgets::button::{button as action, icon_button, Weight};
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::segmented::{segmented_dense_tips, Dense};
 
-/// Smallest the card gets, px (the window may be smaller: the card then fills it).
-const MIN_W: f32 = 900.0;
+/// Smallest the card gets, px (the window may be smaller: the card then fills it). Narrower, the table drops its names' room.
+const MIN_W: f32 = 1100.0;
 const MIN_H: f32 = 600.0;
 /// The card's share of the window.
 const SHARE: f32 = 0.8;

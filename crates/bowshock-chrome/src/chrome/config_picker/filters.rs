@@ -9,7 +9,7 @@ use bowshock_motors::MotorDb;
 use iced::widget::{button, column, container, row, text, text_input, Space};
 use iced::{Center, Element, Fill, Length, Widget};
 
-use super::{default_filter, Message, Picker, SEARCH_ID};
+use super::{default_filter, Message, Picker, SizeChoice, SEARCH_ID};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui::label;
@@ -61,6 +61,15 @@ fn range_text(p: &Picker) -> String {
     }
 }
 
+/// What the size choice means, under its label.
+fn size_hint(p: &Picker) -> String {
+    match p.size {
+        SizeChoice::Fits => "mount bore".to_string(),
+        SizeChoice::Adapter => "AeroPack adapter".to_string(),
+        SizeChoice::Any => "every size".to_string(),
+    }
+}
+
 /// The motor count, with the data credit (source and snapshot date) in its tooltip.
 fn credit_tip<'a>(count: String, credit: String) -> Element<'a, Message> {
     let tip = container(text(credit).size(TEXT_LABEL)).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
@@ -83,13 +92,19 @@ pub(super) fn view<'a>(p: &'a Picker) -> Element<'a, Message> {
         .padding([2.0, 0.0])
         .style(theme::ghost)
         .on_press_maybe(query.then_some(Message::SearchOnline));
-    let fit = segmented_dense(&[(false, "Fits mount"), (true, "Any size")], p.any_size, Message::AnySize, Dense { height: 24.0, pad: 6.0, size: 12.0 }, true);
+    let fit = segmented_dense(
+        &[(SizeChoice::Fits, "Fits"), (SizeChoice::Adapter, "+ Adapter"), (SizeChoice::Any, "Any")],
+        p.size,
+        Message::Size,
+        Dense { height: 24.0, pad: 6.0, size: 12.0 },
+        true,
+    );
     let mut makers = vec![MakerChoice(None)];
     makers.extend(p.makers.iter().cloned().map(|m| MakerChoice(Some(m))));
     let maker = select(makers, Some(MakerChoice(p.filter.maker.clone())), |c: MakerChoice| Message::Maker(c.0));
     let kind = select(Kind::ALL.to_vec(), Some(p.filter.kind), Message::Kind);
 
-    let narrowed = p.filter != default_filter() || p.any_size;
+    let narrowed = p.filter != default_filter() || p.size != SizeChoice::Fits;
     let clear: Element<'a, Message> = if narrowed {
         button(text("Clear filters").size(TEXT_LABEL).style(theme::colored(|t| t.accent)))
             .padding([2.0, 0.0])
@@ -108,7 +123,7 @@ pub(super) fn view<'a>(p: &'a Picker) -> Element<'a, Message> {
     column![
         column![search, online].spacing(SPACE_1),
         labeled("CLASS", range_text(p), classes(p)),
-        labeled("SIZE", String::new(), fit),
+        labeled("SIZE", size_hint(p), fit),
         labeled("MAKER", String::new(), maker),
         labeled("TYPE", String::new(), kind),
         column![

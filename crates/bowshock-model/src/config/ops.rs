@@ -283,6 +283,7 @@ impl Rocket {
                     inner_diameter: (outer_diameter - 2.0 * thickness).max(0.0),
                     length,
                     blocked: self.mount_blocked(p.id),
+                    ahead: self.mount_ahead(p.id),
                     pod: pod.map(|p| p.id),
                     copies: pod.map_or(1, |p| p.count.max(1)),
                     outer_diameter,

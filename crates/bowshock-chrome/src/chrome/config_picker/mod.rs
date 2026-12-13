@@ -92,8 +92,8 @@ pub enum Message {
     Confirm,
     /// A class letter of the range selector was clicked.
     Class(char),
-    /// The table lists motors of every size (`true`), or only those that fit the mount.
-    AnySize(bool),
+    /// Which motors the table lists by size.
+    Size(SizeChoice),
     /// The maker filter (`None`: every maker).
     Maker(Option<String>),
     /// The motor type filter.
@@ -225,12 +225,14 @@ pub struct Picker {
     pub order: Order,
     /// The user clicked a header: the order is theirs, so the recent motors no longer lead.
     order_chosen: bool,
-    /// Every size is listed, those that do not fit faint with the reason; otherwise only motors that fit the mount.
-    any_size: bool,
+    /// Which motors are listed by size: those that fit the mount, also those an adapter fits, or every size (the misfits faint).
+    size: SizeChoice,
     /// The motor and delay picked for each mount.
     pub choices: BTreeMap<PartId, Choice>,
-    /// Why each motor of the database (by index) does not fit the stage's mount, if it does not.
+    /// Why each motor of the database (by index) does not fit the stage's mount under the size choice, if it does not.
     pub problems: Vec<Option<&'static str>>,
+    /// The adapter each motor needs in the stage's mount, `(motor, mount)` in mm, when it sits in one.
+    pub adapters: Vec<Option<(u32, u32)>>,
     /// The motors the table lists, in order: the recent ones first when `n_recent` says so.
     pub listed: Vec<usize>,
     pub n_recent: usize,
@@ -281,12 +283,81 @@ pub fn default_filter() -> Filter {
     Filter { hide_discontinued: true, ..Filter::default() }
 }
 
-/// Where a row sorts by fit: motors that fit first, then the ones a longer mount would take, then the ones a wider mount would.
+/// Which motors the table lists by size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SizeChoice {
+    /// Motors of the mount's diameter that are short enough.
+    #[default]
+    Fits,
+    /// Those, and motors one size down that an AeroPack adapter holds.
+    Adapter,
+    /// Every size; the ones that do not fit are faint with the reason.
+    Any,
+}
+
+/// The motor adapters AeroPack makes, `(motor, mount)` diameters in mm.
+pub const ADAPTERS: [(u32, u32); 5] = [(24, 29), (29, 38), (38, 54), (54, 75), (75, 98)];
+/// The standard motor diameters, mm.
+const STANDARD_MM: [u32; 8] = [13, 18, 24, 29, 38, 54, 75, 98];
+/// How much wider than its motor a mount's bore may be for the motor to sit in it directly, m.
+const LOOSE: f64 = 0.0025;
+
+/// How a motor goes into a mount.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    /// Straight in: the bore is its size.
+    Direct,
+    /// In an adapter, `(motor, mount)` in mm.
+    Adapter(u32, u32),
+    /// Narrower than the bore, with no adapter for it.
+    Narrow,
+    /// Wider than the bore.
+    Wide,
+    /// Longer than the mount has room for.
+    Long,
+}
+
+impl Fit {
+    /// Motor of size `diameter` × `length` (m) in `mount`, `tolerance` (m) over the bore or the room allowed.
+    pub fn of(mount: &MotorMount, diameter: f64, length: f64, tolerance: f64) -> Fit {
+        let bore = mount.inner_diameter;
+        if diameter > bore + tolerance {
+            return Fit::Wide;
+        }
+        if length > mount.room() + tolerance {
+            return Fit::Long;
+        }
+        if bore - diameter <= LOOSE {
+            return Fit::Direct;
+        }
+        let nominal = |mm: f64, slack: f64| STANDARD_MM.into_iter().find(|&s| mm >= f64::from(s) - 1.0 && mm - f64::from(s) <= slack);
+        match (nominal(diameter * 1000.0, 1.0), nominal(bore * 1000.0, LOOSE * 1000.0)) {
+            (Some(motor), Some(tube)) if ADAPTERS.contains(&(motor, tube)) => Fit::Adapter(motor, tube),
+            _ => Fit::Narrow,
+        }
+    }
+
+    /// Why it is not listed under `size`, if it is not.
+    fn problem(self, size: SizeChoice) -> Option<&'static str> {
+        match self {
+            Fit::Direct => None,
+            Fit::Adapter(..) if size == SizeChoice::Fits => Some("Needs an adapter"),
+            Fit::Adapter(..) => None,
+            Fit::Narrow => Some("Too narrow for mount"),
+            Fit::Wide => Some("Too wide for mount"),
+            Fit::Long => Some("Too long for mount"),
+        }
+    }
+}
+
+/// Where a row sorts by fit: motors that fit first, then those that need an adapter, then the ones a longer mount would take, then
+/// the rest.
 fn tier(problem: Option<&'static str>) -> u32 {
     match problem {
         None => 0,
-        Some("Too long for mount") => 1,
-        Some(_) => 2,
+        Some("Needs an adapter") => 1,
+        Some("Too long for mount") => 2,
+        Some(_) => 3,
     }
 }
 
@@ -340,9 +411,10 @@ impl Picker {
             classes_auto: false,
             order: Order::default(),
             order_chosen: false,
-            any_size: false,
+            size: SizeChoice::Fits,
             choices,
             problems: Vec::new(),
+            adapters: Vec::new(),
             listed: Vec::new(),
             n_recent: 0,
             hidden: 0,
@@ -364,6 +436,7 @@ impl Picker {
             effects: vec![Effect::FocusSearch],
         };
         picker.rebuild(ctx);
+        picker.size_for_current(ctx);
         picker.narrow_to_current(ctx);
         picker.relist(ctx);
         picker.rebuild_curve(ctx);
@@ -408,7 +481,7 @@ impl Picker {
     /// Whether the table has a motor of class `c` for the stage (before any filter narrows it).
     fn present_class(&self, ctx: &Ctx, c: char) -> bool {
         let motors = &ctx.physics.motors().motors;
-        self.problems.iter().enumerate().any(|(i, p)| (self.any_size || p.is_none()) && motor_search::class_of(&motors[i]) == c)
+        self.candidates().any(|i| motor_search::class_of(&motors[i]) == c)
     }
 
     /// The motor mount the table is for: the first of the stage (a cluster flies its first motor).
@@ -441,31 +514,37 @@ impl Picker {
         self.remote == Remote::Searching || self.downloading.is_some() || self.quick.busy()
     }
 
-    /// Why motor of size `diameter` × `length` does not fit `mount`, if it does not.
-    fn problem(mount: &MotorMount, diameter: f64, length: f64, tolerance: f64) -> Option<&'static str> {
-        if diameter > mount.inner_diameter + tolerance {
-            Some("Too wide for mount")
-        } else if length > mount.room() + tolerance {
-            Some("Too long for mount")
-        } else {
-            None
+    /// Why motor of size `diameter` × `length` is not listed in `mount` under the size choice, if it is not.
+    pub fn problem(&self, mount: &MotorMount, diameter: f64, length: f64, tolerance: f64) -> Option<&'static str> {
+        Fit::of(mount, diameter, length, tolerance).problem(self.size)
+    }
+
+    /// Lists by `+ Adapter` when the motor already in the stage's mount sits in an adapter, so the table shows it.
+    fn size_for_current(&mut self, ctx: &Ctx) {
+        let needs = self.chosen_motor(ctx).is_some_and(|m| self.adapters.get(m).copied().flatten().is_some());
+        if needs && self.size == SizeChoice::Fits {
+            self.size = SizeChoice::Adapter;
+            self.rebuild(ctx);
         }
     }
 
-    /// Recomputes which motors fit the stage's mount, and the makers that can be listed.
+    /// Recomputes how each motor fits the stage's mount, and the makers that can be listed.
     fn rebuild(&mut self, ctx: &Ctx) {
         let motors = &ctx.physics.motors().motors;
-        self.problems = match self.mount(ctx) {
-            Some(mount) => motors.iter().map(|m| Self::problem(&mount, m.diameter, m.length, ctx.effective_checks().fit_tolerance())).collect(),
+        let fits: Vec<Fit> = match self.mount(ctx) {
+            Some(mount) => motors.iter().map(|m| Fit::of(&mount, m.diameter, m.length, ctx.effective_checks().fit_tolerance())).collect(),
             None => Vec::new(),
         };
-        let listable = (0..motors.len()).filter(|&i| self.problems.get(i).is_some_and(|p| self.any_size || p.is_none()));
+        self.problems = fits.iter().map(|f| f.problem(self.size)).collect();
+        self.adapters = fits.iter().map(|f| if let Fit::Adapter(a, b) = f { Some((*a, *b)) } else { None }).collect();
+        let listable = self.candidates().collect::<Vec<_>>();
         self.makers = motor_search::makers(motors, listable);
     }
 
     /// The motors that pass the size choice, as candidates for a search.
     fn candidates(&self) -> impl Iterator<Item = usize> + '_ {
-        self.problems.iter().enumerate().filter(|(_, p)| self.any_size || p.is_none()).map(|(i, _)| i)
+        let any = self.size == SizeChoice::Any;
+        self.problems.iter().enumerate().filter(move |(_, p)| any || p.is_none()).map(|(i, _)| i)
     }
 
     /// Recomputes the listed motors for the text, filters, size and order.
@@ -482,7 +561,7 @@ impl Picker {
             0
         };
         // What a text that finds nothing would find among the motors of other sizes.
-        self.elsewhere = if found.is_empty() && !self.any_size {
+        self.elsewhere = if found.is_empty() && self.size != SizeChoice::Any {
             let every = (0..motors.len()).filter(|&m| self.problems.get(m).is_some());
             motor_search::search(motors, every, &query, &self.filter, self.order, group).len()
         } else {

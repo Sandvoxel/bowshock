@@ -236,6 +236,8 @@ pub struct MotorMount {
     pub length: f64,
     /// How much of the bore's fore end the hardware of a cup over the mount takes up ([`Rocket::mount_blocked`](crate::Rocket::mount_blocked)).
     pub blocked: f64,
+    /// Clear length ahead of the tube's fore end a motor can stick out into ([`Rocket::mount_ahead`](crate::Rocket::mount_ahead)).
+    pub ahead: f64,
     /// The pod set the mount is in; `None` for the core. A pod's mount holds one motor per pod copy, flying with the stage of
     /// the core part the pod stands on (strap-on boosters).
     pub pod: Option<PartId>,
@@ -248,9 +250,10 @@ pub struct MotorMount {
 }
 
 impl MotorMount {
-    /// The longest motor the mount takes: its tube and what the motor sticks out behind it, less the room a cup's hardware takes.
+    /// The longest motor the mount takes: its tube, what the motor sticks out behind it and the clear space ahead of the tube, less
+    /// the room a cup's hardware takes (a capped mount has nothing ahead).
     pub fn room(&self) -> f64 {
-        self.length + self.overhang - self.blocked
+        self.length + self.overhang + self.ahead - self.blocked
     }
 
     /// Motors in each copy of the mount: the cluster's tubes, 1 for a lone tube.

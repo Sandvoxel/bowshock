@@ -413,3 +413,22 @@ fn a_ring_on_a_clustered_tube_has_a_hole_for_each_tube() {
     r.set_cluster(mount, None);
     assert_eq!(r.ring_holes(ring).len(), 1);
 }
+
+/// A motor may stick out of the top of its tube into the clear airframe ahead: up to a bulkhead it cannot pass, or the nose.
+#[test]
+fn a_mount_has_the_clear_airframe_ahead_of_it_as_room() {
+    let mut r = Rocket::default();
+    r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 }).unwrap();
+    let tube = r.insert(1, PartKind::BodyTube { length: 0.8, diameter: 0.1 }).unwrap();
+    let mount = r
+        .attach_internal(tube, 0.5, InternalKind::InnerTube { outer_diameter: 0.056, thickness: 0.001, length: 0.3, motor_mount: true, overhang: 0.0 })
+        .unwrap();
+    // Nothing ahead but the nose: the whole tube ahead of the mount (500 mm) is room.
+    assert!((r.mount_ahead(mount) - 0.5).abs() < 1e-9, "{}", r.mount_ahead(mount));
+    assert!((r.motor_mounts()[0].room() - 0.8).abs() < 1e-9);
+    // A centering ring the motor passes through does not stop it; a solid bulkhead 200 mm ahead does.
+    r.attach_internal(tube, 0.45, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Custom(0.056)))).unwrap();
+    assert!((r.mount_ahead(mount) - 0.5).abs() < 1e-9);
+    r.attach_internal(tube, 0.294, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap();
+    assert!((r.mount_ahead(mount) - 0.2).abs() < 1e-9, "{}", r.mount_ahead(mount));
+}

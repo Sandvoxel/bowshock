@@ -12,6 +12,12 @@ use bowshock_sim::{simulate, BodyKind, Deploy, EventKind, Launch, NoseShape as S
 const BODY: f64 = 0.0762;
 const NOSE: f64 = 0.2286;
 
+/// A 6 mm solid bulkhead at the fore end of the single stage's lower tube, 50 mm ahead of its mount: the motor can stick out 44 mm.
+fn block_ahead(r: &mut Rocket, mount_id: PartId) {
+    let lower = r.internal(mount_id).unwrap().parent;
+    r.attach_internal(lower, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(bowshock_model::Hole::Solid))).unwrap();
+}
+
 fn mount(motor_od: f64, length: f64) -> InternalKind {
     InternalKind::InnerTube { outer_diameter: motor_od, thickness: 0.0015, length, motor_mount: true, overhang: 0.0 }
 }
@@ -187,11 +193,12 @@ fn warnings_report_what_is_wrong() {
     let neg = bowshock_sim::from_model::Balance { margin_cal: -0.3, ..b };
     assert!(warnings(&r, &db, &neg).iter().any(|w| w.level == Level::Err && w.message == "Unstable · \u{2212}0.30 cal (min 1.0)"));
 
-    // A motor longer than its mount, then wider than it, then an unknown one.
+    // A motor longer than its mount and the 44 mm clear ahead of it, then wider than it, then an unknown one.
+    block_ahead(&mut r, mount_id);
     r.set_motor(cfg, mount_id, Some(MotorRef::new("J420R", "AeroTech"))).unwrap();
     let w = warnings(&r, &db, &b);
     let long = w.iter().find(|w| w.message.contains("long")).unwrap_or_else(|| panic!("{w:?}"));
-    assert_eq!((long.level, long.part, long.message.as_str()), (Level::Warn, Some(mount_id), "Motor too long · 337.0 mm (mount 250.0)"));
+    assert_eq!((long.level, long.part, long.message.as_str()), (Level::Warn, Some(mount_id), "Motor too long · 337.0 mm (mount 294.0)"));
     r.set_internal_kind(mount_id, mount(0.0301, 0.25));
     let w = warnings(&r, &db, &b);
     let wide = w.iter().find(|w| w.message.contains("wide")).unwrap_or_else(|| panic!("{w:?}"));
@@ -610,6 +617,7 @@ fn stability_warnings_follow_the_documents_thresholds() {
     let fins = at(1.2, &r).unwrap();
     assert!(fins.part.is_some() && fins.field == Some(bowshock_model::Dim::Span), "{fins:?}");
     let cfg = r.active_config_id();
+    block_ahead(&mut r, mount_id);
     r.set_motor(cfg, mount_id, Some(MotorRef::new("J420R", "AeroTech"))).unwrap();
     let w = warnings(&r, &db, &b);
     let long = w.iter().find(|w| w.message.contains("too long")).unwrap();

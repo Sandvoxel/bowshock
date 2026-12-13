@@ -4,10 +4,10 @@
 use bowshock_model::StabilityBands;
 use bowshock_motors::search::{self as motor_search, Sort};
 use bowshock_motors::thrustcurve::RemoteMotor;
-use iced::widget::{button, column, container, mouse_area, row, scrollable, text, Space};
+use iced::widget::{button, column, container, mouse_area, responsive, row, scrollable, text, Space};
 use iced::{Background, Center, Element, Fill, Length, Theme, Widget};
 
-use super::{coarse, err_text, number, rail_speed, symbol, Message, Picker, Remote, HEAD_H, MAX_ROWS, ROW_H, TABLE_ID};
+use super::{coarse, err_text, number, rail_speed, symbol, Message, Picker, Remote, SizeChoice, HEAD_H, MAX_ROWS, ROW_H, TABLE_ID};
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::physics::MotorOrigin;
 use bowshock_app_core::Ctx;
@@ -16,16 +16,42 @@ use bowshock_ui::tokens::{Tokens, SPACE_2, SPACE_3, TEXT_BODY};
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::spinner::spinner;
 
-/// Column widths, px (the motor column takes the rest).
-const W_IMPULSE: f32 = 76.0;
-const W_THRUST: f32 = 52.0;
+/// Column widths, px, each holding its longest value in metric or imperial units (`M 1500 lbf·s`, `1863 lbf`, `52.3 ft/s`).
+const W_IMPULSE: f32 = 92.0;
+const W_THRUST: f32 = 62.0;
 const W_BURN: f32 = 50.0;
-const W_DELAYS: f32 = 46.0;
-const W_APOGEE: f32 = 58.0;
-const W_RAIL: f32 = 76.0;
-const W_STAB: f32 = 72.0;
+const W_DELAYS: f32 = 50.0;
+const W_APOGEE: f32 = 66.0;
+const W_RAIL: f32 = 72.0;
+const W_STAB: f32 = 62.0;
+/// Gap between columns, px.
+const GAP: f32 = 10.0;
 /// Width of the three performance columns together (where a row that does not fit gives its reason).
-const W_PERF: f32 = W_APOGEE + W_RAIL + W_STAB;
+const W_PERF: f32 = W_APOGEE + W_RAIL + W_STAB + 2.0 * GAP;
+/// The motor column's least width, px: a long designation (`1190J355-17A`) and its maker.
+const MOTOR_MIN: f32 = 150.0;
+
+/// The optional columns the table has room for; the motor column and the performance never go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Cols {
+    thrust: bool,
+    burn: bool,
+    delays: bool,
+}
+
+impl Cols {
+    /// The columns a table `width` px wide shows: burn time goes first, then thrust, then delays (the detail pane has them all).
+    fn for_width(width: f32) -> Cols {
+        let room = |c: Cols| {
+            let optional = [(c.thrust, W_THRUST), (c.burn, W_BURN), (c.delays, W_DELAYS)].iter().filter(|(on, _)| *on).map(|(_, w)| w + GAP).sum::<f32>();
+            MOTOR_MIN + GAP + W_IMPULSE + GAP + optional + W_PERF + 2.0 * SPACE_3 <= width
+        };
+        [Cols { thrust: true, burn: true, delays: true }, Cols { thrust: true, burn: false, delays: true }, Cols { thrust: false, burn: false, delays: true }]
+            .into_iter()
+            .find(|&c| room(c))
+            .unwrap_or(Cols { thrust: false, burn: false, delays: false })
+    }
+}
 /// Table text sizes: designations, numbers, the second line and the column heads.
 const NAME_SIZE: f32 = 12.5;
 const NUM_SIZE: f32 = 11.5;
@@ -54,21 +80,25 @@ fn tinted<'a>(label: String, pick: Option<fn(&Tokens) -> iced::Color>) -> Elemen
     }
 }
 
-/// The table: heads over a scrolling list.
+/// The table: heads over a scrolling list, with the columns its width has room for.
 pub(super) fn view<'a>(p: &'a Picker, ctx: &'a Ctx) -> Element<'a, Message> {
-    let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline);
-    let list = scrollable(list(p, ctx))
-        .id(TABLE_ID)
-        .on_scroll(|s| Message::Scrolled(s.viewport.absolute_offset().y, s.viewport.bounds.height))
-        .direction(theme::thin_scrollbar())
-        .style(theme::scroll)
-        .width(Fill)
-        .height(Fill);
-    column![head(p), rule(), list].width(Fill).height(Fill).boxed()
+    responsive(move |size| {
+        let cols = Cols::for_width(size.width);
+        let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline);
+        let list = scrollable(list(p, ctx, cols))
+            .id(TABLE_ID)
+            .on_scroll(|s| Message::Scrolled(s.viewport.absolute_offset().y, s.viewport.bounds.height))
+            .direction(theme::thin_scrollbar())
+            .style(theme::scroll)
+            .width(Fill)
+            .height(Fill);
+        column![head(p, cols), rule(), list].width(Fill).height(Fill).boxed()
+    })
+    .boxed()
 }
 
 /// The column heads: the ones that sort show an arrow on the column the list is ordered by.
-fn head<'a>(p: &Picker) -> Element<'a, Message> {
+fn head<'a>(p: &Picker, cols: Cols) -> Element<'a, Message> {
     let sortable = |label: &'static str, sort: Sort, width: Length| -> Element<'a, Message> {
         let active = p.order.by == sort;
         let arrow = match (active, p.order.descending) {
@@ -83,18 +113,18 @@ fn head<'a>(p: &Picker) -> Element<'a, Message> {
     let plain = |label: &'static str, width: Length| -> Element<'a, Message> {
         container(text(label).font(MONO).size(HEAD_SIZE).style(theme::faint).wrapping(iced::widget::text::Wrapping::None)).width(width).boxed()
     };
-    let content = row![
-        sortable("MOTOR", Sort::Name, Fill),
-        sortable("IMPULSE", Sort::Impulse, W_IMPULSE.into()),
-        sortable("THRUST", Sort::Thrust, W_THRUST.into()),
-        sortable("BURN", Sort::Burn, W_BURN.into()),
-        sortable("DELAYS", Sort::Delay, W_DELAYS.into()),
-        plain("APOGEE", W_APOGEE.into()),
-        plain("RAIL EXIT", W_RAIL.into()),
-        plain("STABILITY", W_STAB.into()),
-    ]
-    .align_y(Center);
-    container(content).padding([0.0, SPACE_3]).height(26).center_y(26).boxed()
+    let mut cells = vec![sortable("MOTOR", Sort::Name, Fill), sortable("IMPULSE", Sort::Impulse, W_IMPULSE.into())];
+    if cols.thrust {
+        cells.push(sortable("THRUST", Sort::Thrust, W_THRUST.into()));
+    }
+    if cols.burn {
+        cells.push(sortable("BURN", Sort::Burn, W_BURN.into()));
+    }
+    if cols.delays {
+        cells.push(sortable("DELAYS", Sort::Delay, W_DELAYS.into()));
+    }
+    cells.extend([plain("APOGEE", W_APOGEE.into()), plain("RAIL EXIT", W_RAIL.into()), plain("STABILITY", W_STAB.into())]);
+    container(row(cells).spacing(GAP).align_y(Center)).padding([0.0, SPACE_3]).height(26).center_y(26).boxed()
 }
 
 /// The text of a group heading (`RECENT`, `THRUSTCURVE.ORG`): faint mono capitals.
@@ -122,7 +152,7 @@ fn action_row<'a>(label: String, quiet: bool, hint: &'static str, on_press: Mess
 }
 
 /// Everything under the heads, in order: the recent motors, the listed ones, what is held back or cut off, and the online search.
-fn list<'a>(p: &'a Picker, ctx: &'a Ctx) -> Element<'a, Message> {
+fn list<'a>(p: &'a Picker, ctx: &'a Ctx, cols: Cols) -> Element<'a, Message> {
     let bands = ctx.doc.rocket().stability_bands();
     let shown = p.shown(ctx);
     let mut lines: Vec<Element<'a, Message>> = Vec::new();
@@ -133,33 +163,35 @@ fn list<'a>(p: &'a Picker, ctx: &'a Ctx) -> Element<'a, Message> {
         if p.n_recent > 0 && position == p.n_recent {
             lines.push(group_head("ALL MOTORS"));
         }
-        lines.push(motor_row(p, ctx, motor, &shown, bands));
+        lines.push(motor_row(p, ctx, motor, &shown, bands, cols));
     }
     let more = p.listed.len().saturating_sub(MAX_ROWS);
     if more > 0 {
         lines.push(note(format!("{more} more · narrow by class, maker or search"), theme::faint));
     }
     if p.listed.is_empty() {
-        let message = match (p.any_size, p.elsewhere) {
-            (false, n) if n > 0 => format!("No motor that fits the mount matches · {n} at other sizes"),
-            _ => "No motors match".to_string(),
+        let any = p.size == SizeChoice::Any;
+        let message = if !any && p.elsewhere > 0 {
+            format!("No motor that fits the mount matches · {} at other sizes", p.elsewhere)
+        } else {
+            "No motors match".to_string()
         };
         lines.push(note(message, theme::faint));
-        if !p.any_size && p.elsewhere > 0 {
-            lines.push(action_row("Show motors of every size".to_string(), false, "any size", Message::AnySize(true)));
+        if !any && p.elsewhere > 0 {
+            lines.push(action_row("Show motors of every size".to_string(), false, "any size", Message::Size(SizeChoice::Any)));
         }
     }
     if p.hidden > 0 {
         let plural = if p.hidden == 1 { "" } else { "s" };
         lines.push(action_row(format!("{} discontinued motor{plural} hidden", p.hidden), true, "show", Message::Discontinued(true)));
     }
-    lines.extend(online(p, ctx));
+    lines.extend(online(p, ctx, cols));
     column(lines).width(Fill).boxed()
 }
 
 /// The online part: the offer to search ThrustCurve.org (when the local results are few), the search running, why it failed, or
 /// what it found that is not already listed.
-fn online<'a>(p: &'a Picker, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
+fn online<'a>(p: &'a Picker, ctx: &'a Ctx, cols: Cols) -> Vec<Element<'a, Message>> {
     let query = p.search.trim();
     let asked = p.online_asked();
     if !p.offers_online() && !asked {
@@ -190,9 +222,9 @@ fn online<'a>(p: &'a Picker, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
                 if known.is_some_and(|k| listed.contains(&k)) {
                     continue;
                 }
-                let fits = mount.as_ref().is_none_or(|m| Picker::problem(m, remote.diameter, remote.length, ctx.effective_checks().fit_tolerance()).is_none());
+                let fits = mount.as_ref().is_none_or(|m| p.problem(m, remote.diameter, remote.length, ctx.effective_checks().fit_tolerance()).is_none());
                 let downloading = p.downloading.as_deref() == Some(remote.motor_id.as_str());
-                lines.push(remote_row(i, remote, known.map(|k| ctx.physics.motor_origin(k)), downloading, fits, ctx));
+                lines.push(remote_row(i, remote, known.map(|k| ctx.physics.motor_origin(k)), downloading, fits, ctx, cols));
                 shown += 1;
             }
             if shown == 0 {
@@ -276,7 +308,7 @@ fn performance<'a>(p: &Picker, ctx: &Ctx, motor: usize, bands: StabilityBands) -
             };
             let margin = format!("{} cal", number(q.stability, 1));
             let stability = tinted(margin, ctx.effective_checks().on(Id::Stability).then(|| margin_chip(bands, q.stability)).flatten());
-            row![apogee, container(rail).width(W_RAIL), container(stability).width(W_STAB)].align_y(Center).boxed()
+            row![apogee, container(rail).width(W_RAIL), container(stability).width(W_STAB)].spacing(GAP).align_y(Center).boxed()
         }
     }
 }
@@ -286,7 +318,9 @@ fn performance<'a>(p: &Picker, ctx: &Ctx, motor: usize, bands: StabilityBands) -
 fn subline(p: &Picker, ctx: &Ctx, motor: usize) -> String {
     let m = &ctx.physics.motors().motors[motor];
     let mut parts = vec![m.manufacturer.clone()];
-    if p.any_size || p.problems.get(motor).copied().flatten().is_some() {
+    if let Some((from, to)) = p.adapters.get(motor).copied().flatten() {
+        parts.push(format!("{from}→{to} mm adapter"));
+    } else if p.size == SizeChoice::Any || p.problems.get(motor).copied().flatten().is_some() {
         parts.push(format!("{} {}", coarse(m.diameter, Quantity::Length, ctx.units), symbol(Quantity::Length, ctx.units)));
     }
     match ctx.physics.motor_origin(motor) {
@@ -301,7 +335,7 @@ fn subline(p: &Picker, ctx: &Ctx, motor: usize) -> String {
 }
 
 /// One motor of the list.
-fn motor_row<'a>(p: &'a Picker, ctx: &'a Ctx, motor: usize, shown: &[usize], bands: StabilityBands) -> Element<'a, Message> {
+fn motor_row<'a>(p: &'a Picker, ctx: &'a Ctx, motor: usize, shown: &[usize], bands: StabilityBands, cols: Cols) -> Element<'a, Message> {
     let m = &ctx.physics.motors().motors[motor];
     let units = ctx.units;
     let dim = p.problems.get(motor).copied().flatten().is_some();
@@ -327,21 +361,24 @@ fn motor_row<'a>(p: &'a Picker, ctx: &'a Ctx, motor: usize, shown: &[usize], ban
     let second = text(subline(p, ctx, motor)).size(SUB_SIZE).style(theme::faint).wrapping(iced::widget::text::Wrapping::None);
     let motor_cell = container(column![first, second].spacing(1)).width(Fill).clip(true);
     let impulse = format!("{} {} {}", motor_search::class_of(m), coarse(m.total_impulse(), Quantity::Impulse, units), symbol(Quantity::Impulse, units));
-    let content = row![
-        motor_cell,
-        cell(impulse, W_IMPULSE, dim),
-        cell(format!("{} {}", coarse(m.average_thrust(), Quantity::Force, units), symbol(Quantity::Force, units)), W_THRUST, dim),
-        cell(format!("{} {}", coarse(m.burn_time(), Quantity::Time, units), symbol(Quantity::Time, units)), W_BURN, dim),
-        cell(motor_search::delays_label(m).trim_end_matches(" adj").to_string(), W_DELAYS, dim),
-        performance(p, ctx, motor, bands),
-    ]
-    .align_y(Center);
+    let mut cells: Vec<Element<'a, Message>> = vec![motor_cell.boxed(), cell(impulse, W_IMPULSE, dim)];
+    if cols.thrust {
+        cells.push(cell(format!("{} {}", coarse(m.average_thrust(), Quantity::Force, units), symbol(Quantity::Force, units)), W_THRUST, dim));
+    }
+    if cols.burn {
+        cells.push(cell(format!("{} {}", coarse(m.burn_time(), Quantity::Time, units), symbol(Quantity::Time, units)), W_BURN, dim));
+    }
+    if cols.delays {
+        cells.push(cell(motor_search::delays_label(m).trim_end_matches(" adj").to_string(), W_DELAYS, dim));
+    }
+    cells.push(performance(p, ctx, motor, bands));
+    let content = row(cells).spacing(GAP).align_y(Center);
     framed(content.boxed(), picked, Message::Select(motor), Some(Message::Pin(motor)), (!dim).then_some(Message::Confirm))
 }
 
 /// One live search result: the same columns as a local row, and its status where the performance goes (to download, already
 /// here, downloading, discontinued, or no curve to download). A result that would not fit the mount is faint.
-fn remote_row<'a>(index: usize, m: &RemoteMotor, known: Option<MotorOrigin>, downloading: bool, fits: bool, ctx: &Ctx) -> Element<'a, Message> {
+fn remote_row<'a>(index: usize, m: &RemoteMotor, known: Option<MotorOrigin>, downloading: bool, fits: bool, ctx: &Ctx, cols: Cols) -> Element<'a, Message> {
     let dim = !fits || m.data_files == 0;
     let units = ctx.units;
     let status: Element<'a, Message> = if downloading {
@@ -361,16 +398,18 @@ fn remote_row<'a>(index: usize, m: &RemoteMotor, known: Option<MotorOrigin>, dow
     let sub = format!("{} · {} × {}", m.manufacturer, coarse(m.diameter, Quantity::Length, units), coarse(m.length, Quantity::Length, units));
     let second = text(sub).size(SUB_SIZE).style(theme::faint).wrapping(iced::widget::text::Wrapping::None);
     let impulse = format!("{} {} {}", m.impulse_class, coarse(m.total_impulse, Quantity::Impulse, units), symbol(Quantity::Impulse, units));
-    let content = row![
-        container(column![name, second].spacing(1)).width(Fill).clip(true),
-        cell(impulse, W_IMPULSE, dim),
-        cell(format!("{} {}", coarse(m.average_thrust, Quantity::Force, units), symbol(Quantity::Force, units)), W_THRUST, dim),
-        cell(format!("{} {}", coarse(m.burn_time, Quantity::Time, units), symbol(Quantity::Time, units)), W_BURN, dim),
-        cell(remote_delays(m), W_DELAYS, dim),
-        container(status).width(W_PERF),
-    ]
-    .align_y(Center);
-    framed(content.boxed(), false, Message::Pick(index), None, None)
+    let mut cells: Vec<Element<'a, Message>> = vec![container(column![name, second].spacing(1)).width(Fill).clip(true).boxed(), cell(impulse, W_IMPULSE, dim)];
+    if cols.thrust {
+        cells.push(cell(format!("{} {}", coarse(m.average_thrust, Quantity::Force, units), symbol(Quantity::Force, units)), W_THRUST, dim));
+    }
+    if cols.burn {
+        cells.push(cell(format!("{} {}", coarse(m.burn_time, Quantity::Time, units), symbol(Quantity::Time, units)), W_BURN, dim));
+    }
+    if cols.delays {
+        cells.push(cell(remote_delays(m), W_DELAYS, dim));
+    }
+    cells.push(container(status).width(W_PERF).boxed());
+    framed(row(cells).spacing(GAP).align_y(Center).boxed(), false, Message::Pick(index), None, None)
 }
 
 /// A live result's delays in a few characters, as the table writes a local motor's: `P`, `7`, `4–10`.

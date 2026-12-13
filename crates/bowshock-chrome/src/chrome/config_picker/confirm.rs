@@ -18,9 +18,12 @@ impl Picker {
         let motors = &ctx.physics.motors().motors;
         let misfit = changed.iter().any(|id| {
             let (mount, choice) = (mounts.iter().find(|m| m.id == *id), self.choices.get(id));
-            mount
-                .zip(choice)
-                .is_some_and(|(m, c)| Self::problem(m, motors[c.motor].diameter, motors[c.motor].length, ctx.effective_checks().fit_tolerance()).is_some())
+            mount.zip(choice).is_some_and(|(m, c)| {
+                matches!(
+                    super::Fit::of(m, motors[c.motor].diameter, motors[c.motor].length, ctx.effective_checks().fit_tolerance()),
+                    super::Fit::Wide | super::Fit::Long
+                )
+            })
         });
         if misfit {
             Some("That motor does not fit the mount")

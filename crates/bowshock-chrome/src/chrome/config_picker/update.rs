@@ -27,8 +27,8 @@ impl Picker {
                 self.click_class(c);
                 relist = true;
             }
-            Message::AnySize(any) => {
-                self.any_size = any;
+            Message::Size(size) => {
+                self.size = size;
                 self.rebuild(ctx);
                 relist = true;
             }
@@ -51,7 +51,7 @@ impl Picker {
             Message::ClearFilters => {
                 self.filter = default_filter();
                 self.classes_auto = false;
-                self.any_size = false;
+                self.size = SizeChoice::Fits;
                 self.rebuild(ctx);
                 relist = true;
             }
@@ -65,6 +65,7 @@ impl Picker {
                 self.filter.classes.clear();
                 self.classes_auto = false;
                 self.rebuild(ctx);
+                self.size_for_current(ctx);
                 self.narrow_to_current(ctx);
                 relist = true;
                 self.rebuild_curve(ctx);

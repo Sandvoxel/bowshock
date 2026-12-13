@@ -169,13 +169,13 @@ fn margin_chip<'a>(ctx: &Ctx, margin: f64) -> Option<Element<'a, Message>> {
     }
 }
 
-/// A value with an optional chip after it.
+/// A value with an optional chip after it; the chip goes under the value when the pane is too narrow for both.
 fn with_chip<'a>(content: String, chip: Option<Element<'a, Message>>) -> Element<'a, Message> {
     let mut line = row![value(content)].spacing(SPACE_2).align_y(Center);
     if let Some(chip) = chip {
         line = line.push(chip);
     }
-    line.boxed()
+    line.wrap().vertical_spacing(SPACE_1).boxed()
 }
 
 /// What this rocket does with the motor: the quick flight's numbers, a spinner while it is on its way, or why it cannot fly.
@@ -184,7 +184,7 @@ fn rocket<'a>(p: &Picker, ctx: &Ctx, motor: usize) -> Element<'a, Message> {
     if let Some(problem) = p.problems.get(motor).copied().flatten() {
         return section("THIS ROCKET", vec![text(format!("{problem}: it cannot be used in this mount.")).size(TEXT_BODY).style(super::err_text).boxed()]);
     }
-    let lines: Vec<Element<'a, Message>> = match p.quick_of(ctx, motor) {
+    let mut lines: Vec<Element<'a, Message>> = match p.quick_of(ctx, motor) {
         None => vec![row![spinner(12.0), text("Flying it…").size(TEXT_BODY).style(theme::faint)].spacing(SPACE_2).align_y(Center).boxed()],
         Some(None) => vec![text("This rocket cannot fly with it.").size(TEXT_BODY).style(theme::muted).boxed()],
         Some(Some(q)) => {
@@ -200,6 +200,9 @@ fn rocket<'a>(p: &Picker, ctx: &Ctx, motor: usize) -> Element<'a, Message> {
             ]
         }
     };
+    if let Some((from, to)) = p.adapters.get(motor).copied().flatten() {
+        lines.insert(0, kv("Adapter", value(format!("{from}→{to} mm (AeroPack)"))));
+    }
     section("THIS ROCKET", lines)
 }
 

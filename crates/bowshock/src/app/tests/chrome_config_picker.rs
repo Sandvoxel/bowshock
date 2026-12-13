@@ -10,7 +10,7 @@ use iced::keyboard::{key::Named, Key, Modifiers};
 use crate::app::physics::MotorOrigin;
 use crate::app::{App, Ctx};
 use bowshock_chrome::chrome::config_picker::{
-    default_filter, detail, quick, Effect, Message, Outcome, Picker, Remote, FEW_LOCAL, MAX_PINS, MAX_ROWS, QUICK_BATCH, QUICK_PENDING, ROW_H,
+    default_filter, detail, quick, Effect, Message, Outcome, Picker, Remote, SizeChoice, FEW_LOCAL, MAX_PINS, MAX_ROWS, QUICK_BATCH, QUICK_PENDING, ROW_H,
 };
 
 /// A rocket with a nose, a tube and a 38 mm motor mount.
@@ -108,9 +108,9 @@ fn search_and_filters_narrow_the_table_and_the_class_strip_picks_a_range() {
     picker.update(Message::Search("98mm".into()), ctx);
     assert!(picker.listed.is_empty());
     assert!(picker.elsewhere > 0, "the 98 mm motors are there for another size");
-    picker.update(Message::AnySize(true), ctx);
+    picker.update(Message::Size(SizeChoice::Any), ctx);
     assert!(picker.problems[picker.listed[0]].is_some());
-    picker.update(Message::AnySize(false), ctx);
+    picker.update(Message::Size(SizeChoice::Fits), ctx);
     picker.update(Message::Search(String::new()), ctx);
     // The classes are one range: a click, a second click, a third starts over, the same one again clears.
     picker.update(Message::Class('H'), ctx);
@@ -140,7 +140,7 @@ fn discontinued_motors_are_hidden_until_asked_for() {
     let (mut app, mut picker, _) = chooser();
     let ctx = app.ctx_mut();
     let motors = ctx.physics.motors().motors.clone();
-    picker.update(Message::AnySize(true), ctx);
+    picker.update(Message::Size(SizeChoice::Any), ctx);
     assert!(picker.hidden > 0, "the catalogue holds out-of-production motors");
     assert!(picker.listed.iter().all(|&m| !motors[m].discontinued()));
     let listed = picker.listed.len();
@@ -413,7 +413,7 @@ fn quick_flights_are_asked_for_the_rows_on_screen_and_cached_by_revision_and_mot
 fn a_motor_that_does_not_fit_is_dimmed_with_its_reason_and_cannot_be_used() {
     let (mut app, mut picker, mount) = chooser();
     let ctx = app.ctx_mut();
-    picker.update(Message::AnySize(true), ctx);
+    picker.update(Message::Size(SizeChoice::Any), ctx);
     picker.update(Message::Search("98mm".into()), ctx);
     let wide = picker.listed[0];
     assert_eq!(picker.problems[wide], Some("Too wide for mount"));
@@ -644,4 +644,29 @@ fn the_chooser_shows_a_motor_as_it_flies_and_names_the_files_own_impulse() {
     picker.update(Message::Select(j570), ctx);
     let peak = picker.curve.0.panels[0].series[0].points.iter().map(|p| p.1).fold(0.0, f64::max);
     assert!((peak - motors[j570].max_thrust()).abs() < 1e-6 && (peak - 0.9413 * 1149.795).abs() < 0.1, "{peak}");
+}
+
+/// In a 38 mm mount: Fits lists 38 mm motors only, + Adapter adds the 29 mm ones an AeroPack 29→38 adapter holds (never 24 mm),
+/// and Any lists every size.
+#[test]
+fn fits_means_the_bore_and_adapter_adds_one_size_down() {
+    let (mut app, mut picker, _) = chooser();
+    let ctx = app.ctx_mut();
+    let motors = ctx.physics.motors().motors.clone();
+    // The size class: catalogue diameters run a little under the nominal (28.7 mm for a 29 mm motor).
+    let mm = |m: usize| [24, 29, 38, 54, 75, 98].into_iter().find(|&s| (motors[m].diameter * 1000.0 - f64::from(s)).abs() <= 1.5).unwrap_or(0);
+    picker.update(Message::Discontinued(true), ctx);
+    assert!(!picker.listed.is_empty());
+    assert!(picker.listed.iter().all(|&m| mm(m) == 38), "Fits: only 38 mm");
+    picker.update(Message::Size(SizeChoice::Adapter), ctx);
+    let sizes: std::collections::BTreeSet<u32> = picker.listed.iter().map(|&m| mm(m)).collect();
+    assert_eq!(sizes.into_iter().collect::<Vec<_>>(), [29, 38]);
+    let small = picker.listed.iter().copied().find(|&m| mm(m) == 29).unwrap();
+    assert_eq!(picker.adapters[small], Some((29, 38)));
+    assert!(picker.problems[small].is_none(), "flown and usable");
+    picker.update(Message::Size(SizeChoice::Any), ctx);
+    let tiny = picker.listed.iter().copied().find(|&m| mm(m) == 24).expect("24 mm motors under Any");
+    assert_eq!(picker.problems[tiny], Some("Too narrow for mount"));
+    picker.update(Message::Size(SizeChoice::Fits), ctx);
+    assert_eq!(picker.problems[small], Some("Needs an adapter"));
 }

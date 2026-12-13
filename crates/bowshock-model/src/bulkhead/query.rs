@@ -1,5 +1,6 @@
 use super::pieces::{hardware_wire, DiscBuild, NUT_THICKNESS, THREAD_PAST};
 use super::{Bulkhead, Cup, CupShape, Disc, Face, Hardware, Hole, Piece, PieceKind, Step, Stepped};
+use crate::geometry::PartKind;
 use crate::internal::InternalKind;
 use crate::material::MaterialKind;
 use crate::rocket::Rocket;
@@ -122,6 +123,46 @@ impl Rocket {
             .filter(|c| self.bulkhead_cup(c.id).is_some_and(|cup| cup.mount == mount))
             .map(|c| self.cup_intrusion(c.id))
             .fold(0.0, f64::max)
+    }
+
+    /// Clear length ahead of motor mount `mount`'s fore end, m: how far a motor can stick out of the top of the tube before it meets
+    /// a bulkhead or ring with a hole narrower than the bore, an avionics bay, or an axial part narrower than the bore (a nose, a
+    /// narrowing transition). Nothing for a capped mount or one in a pod.
+    pub fn mount_ahead(&self, mount: PartId) -> f64 {
+        const EPS: f64 = 1e-6;
+        let Some(tube) = self.internal(mount) else { return 0.0 };
+        let InternalKind::InnerTube { outer_diameter, thickness, .. } = tube.kind else { return 0.0 };
+        let Some(index) = self.index_of(tube.parent) else { return 0.0 };
+        if self.mount_blocked(mount) > 0.0 {
+            return 0.0;
+        }
+        let bore = (outer_diameter - 2.0 * thickness).max(0.0);
+        let stations = self.stations();
+        let fore = stations[index] + tube.offset;
+        // The aft end of the first axial part ahead (or the mount's own) whose inside is narrower than the bore.
+        let mut limit = 0.0;
+        for i in (0..=index).rev() {
+            let part = &self.parts[i];
+            let narrow = !matches!(part.kind, PartKind::BodyTube { .. }) || part.inner_diameter_at(0.0) < bore - EPS;
+            if narrow && i < index {
+                limit = stations[i + 1];
+                break;
+            }
+        }
+        // Bulkheads and rings the motor cannot pass, and avionics bays, between that and the tube.
+        for p in self.internals.iter().filter(|p| self.index_of(p.parent).is_some_and(|j| j <= index)) {
+            let stop = match p.kind {
+                InternalKind::Bulkhead(_) => self.resolved(p.id).is_some_and(|s| s.inner_diameter < bore - EPS),
+                _ => p.kind.bay().is_some(),
+            };
+            if !stop {
+                continue;
+            }
+            if let Some((_, aft)) = self.part_span(p.id).filter(|(_, aft)| *aft <= fore + EPS) {
+                limit = f64::max(limit, aft);
+            }
+        }
+        (fore - limit).max(0.0)
     }
 
     /// The step of bulkhead `id` against the coupler it sits flush inside the end of: its fore face on the coupler's fore end (the cap
