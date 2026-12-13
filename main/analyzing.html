@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b622dbad.js";
+            window.path_to_searchindex_js = "searchindex-a8406618.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -198,6 +198,7 @@ crosshair, and the values under it are listed on the right. Any change to the ro
 <tr><td><strong>Altitude</strong></td><td>the same Mach sweep at several altitudes, to show how thinner air changes drag and stability</td></tr>
 <tr><td><strong>Fin flutter</strong></td><td>the margin against fin flutter along the flight, for each fin set</td></tr>
 <tr><td><strong>Dispersion</strong></td><td>where 50, 100 or 200 slightly different flights land, and the spread of apogee and speed</td></tr>
+<tr><td><strong>Optimize</strong></td><td>searches the rocket’s dimensions, and optionally its motor, for the design that best meets a goal (see below)</td></tr>
 </tbody>
 </table>
 </div>
@@ -217,6 +218,24 @@ crosshair, and the values under it are listed on the right. Any change to the ro
 </div>
 <p>The conditions set the Mach range, the angle of attack, the altitude, whether the CG is taken at lift-off or burnout, and a surface
 <strong>finish</strong> that overrides every part’s own (from polished to unfinished).</p>
+<h2 id="optimize"><a class="header" href="#optimize">Optimize</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"><span class="img-wrapper"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"></span></label></p>
+<p>Optimize flies many variations of your rocket and finds the one that best meets a goal. Every design it tries is flown in full, as the
+flight chosen under <strong>Flight</strong> (at first, the one selected in Simulate).</p>
+<ol>
+<li><strong>Goal:</strong> maximize or minimize apogee, a target apogee, maximize or minimize top speed, a target stability margin, the
+shortest landing distance, or the lowest mass.</li>
+<li><strong>Variables:</strong> the dimensions it may change, each a part, a dimension and a range (up to 12). It starts with the fin height, the
+fin sweep and the nose length. <strong>Common sizes</strong> keeps tube diameters and lengths, motor diameters and fin thicknesses to stock
+sizes.</li>
+<li><strong>Motor:</strong> tick <strong>Optimize motor</strong> to also try every motor that fits the mount, filtered by impulse class (A–G, H–J, K–L).</li>
+<li><strong>Constraints:</strong> limits every design must meet: minimum and maximum margin, minimum rail-exit speed, maximum Mach, minimum
+flutter margin and maximum apogee. A design that breaks one is shown but never picked.</li>
+<li><strong>Run.</strong> A broad sweep comes first, then a polish around the best designs, up to the number of <strong>Evaluations</strong> you allow.</li>
+</ol>
+<p>The plot shows every design tried, apogee against mass (or landing drift, or the goal’s score), with the best trade-offs marked.
+The table ranks them; click one to compare it with your rocket on the right. <strong>Apply</strong> changes the rocket to that design in one
+undo step.</p>
 <h2 id="comparing-with-other-tools"><a class="header" href="#comparing-with-other-tools">Comparing with other tools</a></h2>
 <p><strong>Compare</strong> overlays a CSV exported from OpenRocket (its simulation export or its aerodynamic tables) or from RASAero II (Aero
 Plots). <strong>Export &gt; RASAero .CDX1</strong> writes the rocket as a RASAero II file, so you can run the same design in both. <strong>Export &gt; CSV</strong>

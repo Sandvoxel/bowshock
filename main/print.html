@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b622dbad.js";
+            window.path_to_searchindex_js = "searchindex-a8406618.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -262,8 +262,8 @@ cargo run --release -p bowshock
 <p>The motor and parts catalogues come from the <code>data/</code> submodule; in an existing checkout without it, run <code>git submodule update --init</code>.</p>
 <h2 id="the-first-launch"><a class="header" href="#the-first-launch">The first launch</a></h2>
 <p>The first time you start Bowshock, a welcome window asks for the basics: units, theme, how the Build view opens (2D or 3D,
-and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket
-or a file of your own. <strong>Skip</strong> (Esc) keeps the defaults. Everything it asks can be changed later in <a href="#preferences">Preferences</a>.</p>
+and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket,
+the new-rocket wizard or a file of your own. <strong>Skip</strong> (Esc) keeps the defaults. Everything it asks can be changed later in <a href="#preferences">Preferences</a>.</p>
 <h2 id="your-first-five-minutes"><a class="header" href="#your-first-five-minutes">Your first five minutes</a></h2>
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"><span class="img-wrapper"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"></span></label></p>
 <ol>
@@ -278,8 +278,8 @@ both change the same dimension. Watch the margin move.</li>
 right.</li>
 <li><strong>Save.</strong> <strong>Cmd/Ctrl+S</strong> saves a <code>.bowshock</code> file.</li>
 </ol>
-<p>To start your own rocket, use <strong>File &gt; New</strong> and drag parts from the parts bin on the left: a nose cone first, then body tubes,
-then fins. <a href="#building-a-rocket">Building a rocket</a> explains the rest.</p>
+<p>To start your own rocket, use <strong>File &gt; New from wizard…</strong> to set its diameter and motor tube, or <strong>File &gt; New</strong> for a blank sheet,
+then drag parts from the parts bin on the left. <a href="#building-a-rocket">Building a rocket</a> explains the rest.</p>
 <p>Settings such as units and theme belong to you, not to the rocket file: see <a href="#preferences">Preferences</a>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="building-a-rocket"><a class="header" href="#building-a-rocket">Building a rocket</a></h1>
@@ -323,6 +323,9 @@ the bin). <strong>/</strong> searches all of them.</p>
 a part, then click where it goes (<strong>Esc</strong> puts it back). While you hold a part, the bin turns into a drop zone: drop on it to delete
 the part, or on the shelf at its foot to save it as an <a href="#assemblies-and-the-library">assembly</a>.</p>
 <p>New parts take the rocket’s diameter, so a tube dropped behind a nose fits it.</p>
+<p>To start from a size rather than a blank sheet, <strong>File &gt; New from wizard…</strong> (also on the empty Build view and the welcome screen)
+asks for the airframe diameter (with stock sizes such as BT-60, 54 mm and 3 in), the body length, and a motor tube: none, a size
+that fits, or minimum diameter. It makes the body tube and motor tube; you add the rest.</p>
 <h2 id="the-3d-view"><a class="header" href="#the-3d-view">The 3D view</a></h2>
 <ul>
 <li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, the <strong>scroll wheel</strong> zooms toward the pointer, <strong>Alt + right-drag</strong> rolls. On a
@@ -350,7 +353,7 @@ Structure, Aero, Propulsion, Recovery and Avionics. The CG and CP lines run acro
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"><span class="img-wrapper"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"></span></label></p>
 <p>With nothing selected, the inspector shows the <strong>rocket</strong>: its name, designer, description and tags, its reference diameter and
 length, the stability limits it is judged against, and its health. With a part selected it shows that part in numbered sections:
-<strong>Geometry</strong>, <strong>Position</strong>, <strong>Material &amp; finish</strong>, <strong>Mass</strong> and <strong>Notes</strong>.</p>
+<strong>Geometry</strong>, <strong>Position</strong>, <strong>Material &amp; finish</strong>, <strong>Mass</strong> and <strong>Notes</strong>, and for fins <strong>Flutter</strong>.</p>
 <ul>
 <li>Number fields take a value, a value with a unit (<code>3 in</code>, <code>76.2 mm</code>), or a short expression (<code>3*25.4</code>). Drag the grip on the left
 of a field to scrub it.</li>
@@ -361,6 +364,8 @@ of a field to scrub it.</li>
 <p>Fin sets can be trapezoidal, elliptical or freeform; a freeform outline can be traced from a photo or drawing (<strong>Outline from
 image…</strong>). Each fin set has a <strong>cross-section</strong> (square, rounded, airfoil, double wedge, hexagonal), an optional <strong>fillet</strong> along the
 root, and optional <strong>through-the-wall tabs</strong>. The cross-section changes drag; fillets and tabs change mass and CG only.</p>
+<p>The <strong>Flutter</strong> section gathers everything that sets the fins’ flutter margin in one place: the margin from the last flight, the
+thickness and height, the material, its shear modulus (which you can override), and whether the fins are laminated tip to tip.</p>
 <p>Fins, lugs and rail buttons are groups of identical copies around the tube. The fin count edits the group; <strong>Unlink for this
 fin</strong> and <strong>Detach</strong> take one copy out, <strong>Rejoin group</strong> puts it back.</p>
 <h3 id="materials"><a class="header" href="#materials">Materials</a></h3>
@@ -571,6 +576,7 @@ crosshair, and the values under it are listed on the right. Any change to the ro
 <tr><td><strong>Altitude</strong></td><td>the same Mach sweep at several altitudes, to show how thinner air changes drag and stability</td></tr>
 <tr><td><strong>Fin flutter</strong></td><td>the margin against fin flutter along the flight, for each fin set</td></tr>
 <tr><td><strong>Dispersion</strong></td><td>where 50, 100 or 200 slightly different flights land, and the spread of apogee and speed</td></tr>
+<tr><td><strong>Optimize</strong></td><td>searches the rocket’s dimensions, and optionally its motor, for the design that best meets a goal (see below)</td></tr>
 </tbody>
 </table>
 </div>
@@ -590,6 +596,24 @@ crosshair, and the values under it are listed on the right. Any change to the ro
 </div>
 <p>The conditions set the Mach range, the angle of attack, the altitude, whether the CG is taken at lift-off or burnout, and a surface
 <strong>finish</strong> that overrides every part’s own (from polished to unfinished).</p>
+<h2 id="optimize"><a class="header" href="#optimize">Optimize</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"><span class="img-wrapper"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"></span></label></p>
+<p>Optimize flies many variations of your rocket and finds the one that best meets a goal. Every design it tries is flown in full, as the
+flight chosen under <strong>Flight</strong> (at first, the one selected in Simulate).</p>
+<ol>
+<li><strong>Goal:</strong> maximize or minimize apogee, a target apogee, maximize or minimize top speed, a target stability margin, the
+shortest landing distance, or the lowest mass.</li>
+<li><strong>Variables:</strong> the dimensions it may change, each a part, a dimension and a range (up to 12). It starts with the fin height, the
+fin sweep and the nose length. <strong>Common sizes</strong> keeps tube diameters and lengths, motor diameters and fin thicknesses to stock
+sizes.</li>
+<li><strong>Motor:</strong> tick <strong>Optimize motor</strong> to also try every motor that fits the mount, filtered by impulse class (A–G, H–J, K–L).</li>
+<li><strong>Constraints:</strong> limits every design must meet: minimum and maximum margin, minimum rail-exit speed, maximum Mach, minimum
+flutter margin and maximum apogee. A design that breaks one is shown but never picked.</li>
+<li><strong>Run.</strong> A broad sweep comes first, then a polish around the best designs, up to the number of <strong>Evaluations</strong> you allow.</li>
+</ol>
+<p>The plot shows every design tried, apogee against mass (or landing drift, or the goal’s score), with the best trade-offs marked.
+The table ranks them; click one to compare it with your rocket on the right. <strong>Apply</strong> changes the rocket to that design in one
+undo step.</p>
 <h2 id="comparing-with-other-tools"><a class="header" href="#comparing-with-other-tools">Comparing with other tools</a></h2>
 <p><strong>Compare</strong> overlays a CSV exported from OpenRocket (its simulation export or its aerodynamic tables) or from RASAero II (Aero
 Plots). <strong>Export &gt; RASAero .CDX1</strong> writes the rocket as a RASAero II file, so you can run the same design in both. <strong>Export &gt; CSV</strong>
@@ -714,18 +738,19 @@ under its canopy or tumbling.</li>
 </ul>
 <h2 id="how-it-compares"><a class="header" href="#how-it-compares">How it compares</a></h2>
 <p>Bowshock is checked against a registry of published wind-tunnel and free-flight measurements, and against flights with recorded
-apogees. Against the tunnel data its lift slope is within about 9 % and its centre of pressure within about 0.6 calibers on data it
-was not tuned on. Where the centre of pressure is off, it is usually too far forward: Bowshock reports <strong>less</strong> stability than the
-rocket has, the safe direction. Flight apogees read high on average, partly because design files are usually lighter than the rocket
-that flew. <a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md">docs/accuracy.md</a> has the tables.</p>
+apogees. On data it was not tuned on, its lift slope is within about 8 % and its centre of pressure within about 0.5 calibers of
+the tunnel data. Where the centre of pressure is off, it is usually too far forward: Bowshock reports <strong>less</strong> stability than the
+rocket has, the safe direction. On 35 flights it was not tuned on, apogee reads about 11 % high on average (6 % on the 21 it was
+tuned on), partly because design files are usually lighter than the rocket that flew. <a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md">docs/accuracy.md</a> has the tables.</p>
 <h2 id="what-this-means-for-you"><a class="header" href="#what-this-means-for-you">What this means for you</a></h2>
 <ul>
 <li><strong>Stability:</strong> comparing two designs of your own is where Bowshock is strongest. A margin difference between two fin sets is
 reliable even where the absolute margin is off by a few tenths of a caliber. Keep a healthy margin (the default limits are 1 to 3
 calibers) and check the margin at your top speed, not just on the pad: the <strong>Analyze &gt; Aerodynamics</strong> plot shows it.</li>
-<li><strong>Apogee:</strong> expect the real flight within about ±10 %, and wider for supersonic flights. A rough or bumpy finish, rail guides, and
-anything not in the design (camera shrouds, tape, decals) add drag the model cannot see. The <strong>90 % range</strong> under each result is
-the honest spread to plan with.</li>
+<li><strong>Apogee:</strong> expect the real flight to come in somewhat lower than predicted, typically by around 10 %, and occasionally by a third.
+Weigh the finished rocket and put the real mass in the design: it is the biggest single improvement. A rough finish, rail guides,
+and anything not in the design (camera shrouds, tape, decals) add drag the model cannot see. The <strong>90 % range</strong> under each result
+is the spread to plan with; it held 87 % of the measured apogees Bowshock was not tuned on.</li>
 <li><strong>Descent and drift:</strong> simpler than the ascent. Parachute drag varies from canopy to canopy by about 20 %; the descent-rate ranges
 show that.</li>
 </ul>

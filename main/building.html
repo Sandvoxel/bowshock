@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b622dbad.js";
+            window.path_to_searchindex_js = "searchindex-a8406618.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -222,6 +222,9 @@ the bin). <strong>/</strong> searches all of them.</p>
 a part, then click where it goes (<strong>Esc</strong> puts it back). While you hold a part, the bin turns into a drop zone: drop on it to delete
 the part, or on the shelf at its foot to save it as an <a href="assemblies.html">assembly</a>.</p>
 <p>New parts take the rocket’s diameter, so a tube dropped behind a nose fits it.</p>
+<p>To start from a size rather than a blank sheet, <strong>File &gt; New from wizard…</strong> (also on the empty Build view and the welcome screen)
+asks for the airframe diameter (with stock sizes such as BT-60, 54 mm and 3 in), the body length, and a motor tube: none, a size
+that fits, or minimum diameter. It makes the body tube and motor tube; you add the rest.</p>
 <h2 id="the-3d-view"><a class="header" href="#the-3d-view">The 3D view</a></h2>
 <ul>
 <li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, the <strong>scroll wheel</strong> zooms toward the pointer, <strong>Alt + right-drag</strong> rolls. On a
@@ -249,7 +252,7 @@ Structure, Aero, Propulsion, Recovery and Avionics. The CG and CP lines run acro
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"><span class="img-wrapper"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"></span></label></p>
 <p>With nothing selected, the inspector shows the <strong>rocket</strong>: its name, designer, description and tags, its reference diameter and
 length, the stability limits it is judged against, and its health. With a part selected it shows that part in numbered sections:
-<strong>Geometry</strong>, <strong>Position</strong>, <strong>Material &amp; finish</strong>, <strong>Mass</strong> and <strong>Notes</strong>.</p>
+<strong>Geometry</strong>, <strong>Position</strong>, <strong>Material &amp; finish</strong>, <strong>Mass</strong> and <strong>Notes</strong>, and for fins <strong>Flutter</strong>.</p>
 <ul>
 <li>Number fields take a value, a value with a unit (<code>3 in</code>, <code>76.2 mm</code>), or a short expression (<code>3*25.4</code>). Drag the grip on the left
 of a field to scrub it.</li>
@@ -260,6 +263,8 @@ of a field to scrub it.</li>
 <p>Fin sets can be trapezoidal, elliptical or freeform; a freeform outline can be traced from a photo or drawing (<strong>Outline from
 image…</strong>). Each fin set has a <strong>cross-section</strong> (square, rounded, airfoil, double wedge, hexagonal), an optional <strong>fillet</strong> along the
 root, and optional <strong>through-the-wall tabs</strong>. The cross-section changes drag; fillets and tabs change mass and CG only.</p>
+<p>The <strong>Flutter</strong> section gathers everything that sets the fins’ flutter margin in one place: the margin from the last flight, the
+thickness and height, the material, its shear modulus (which you can override), and whether the fins are laminated tip to tip.</p>
 <p>Fins, lugs and rail buttons are groups of identical copies around the tube. The fin count edits the group; <strong>Unlink for this
 fin</strong> and <strong>Detach</strong> take one copy out, <strong>Rejoin group</strong> puts it back.</p>
 <h3 id="materials"><a class="header" href="#materials">Materials</a></h3>
