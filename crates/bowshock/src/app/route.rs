@@ -164,7 +164,7 @@ impl App {
             self.ctx.part_menu = None;
         }
         // Folding a File-menu group out keeps the menu open.
-        if !passive && !matches!(message, Message::Menu(_) | Message::Chrome(chrome::Message::Nothing | chrome::Message::ToggleGroup(_))) {
+        if !passive && !matches!(message, Message::Menu(_) | Message::Chrome(chrome::Message::Nothing | chrome::Message::SetGroup(_))) {
             self.ctx.menu = None;
         }
         // A part held with no button down (click to place) is out of the rocket: a command that reads or replaces the document

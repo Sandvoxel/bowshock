@@ -53,16 +53,6 @@ fn flyout_width(group: MenuGroup) -> f32 {
     }
 }
 
-fn panel_style(theme: &Theme) -> container::Style {
-    let t = theme::tokens(theme);
-    container::Style {
-        background: Some(Background::Color(t.bg_200)),
-        border: iced::Border { color: t.line_200, width: 1.0, radius: 6.0.into() },
-        shadow: iced::Shadow { color: iced::Color { a: 0.42, ..iced::Color::BLACK }, offset: iced::Vector::new(0.0, 8.0), blur_radius: 20.0 },
-        ..container::Style::default()
-    }
-}
-
 /// The modifier a shortcut hint is written with.
 const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
 /// Shift's glyph in a hint.
@@ -269,10 +259,10 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
                 col = col.push(view);
             }
             let width = menu_width(menu);
-            let panel = container(mouse_area(col).on_press(Message::Nothing)).width(width).padding([PANEL_PAD_V, PANEL_PAD_H]).style(panel_style);
+            let panel = container(mouse_area(col).on_press(Message::Nothing)).width(width).padding([PANEL_PAD_V, PANEL_PAD_H]).style(theme::overlay);
             let scrim = bowshock_ui::widgets::modal::scrim(Message::Request(Request::Menu(None)));
             let x = menu_x(menu, logo_w);
-            let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H + 3.0, left: x, ..Padding::ZERO });
+            let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: x, ..Padding::ZERO });
             let bar = container(label_row(Some(menu), true))
                 .width(Fill)
                 .height(TOPBAR_H)
@@ -285,9 +275,8 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
                     scol = scol.push(row_view(sr, false, false));
                 }
                 let spanel =
-                    container(mouse_area(scol).on_press(Message::Nothing)).width(flyout_width(*g)).padding([PANEL_PAD_V, PANEL_PAD_H]).style(panel_style);
-                let splaced =
-                    container(spanel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H + 3.0 + flyout_y, left: x + width + 4.0, ..Padding::ZERO });
+                    container(mouse_area(scol).on_press(Message::Nothing)).width(flyout_width(*g)).padding([PANEL_PAD_V, PANEL_PAD_H]).style(theme::overlay);
+                let splaced = container(spanel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H + flyout_y, left: x + width - 1.0, ..Padding::ZERO });
                 layers.push(splaced.boxed());
             }
             layers.push(bar.boxed());
@@ -318,7 +307,7 @@ fn row_view<'a>(row_: Row, gutter: bool, active: bool) -> Element<'a, Message> {
                 let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
                 let background = (hovered || active).then_some(Background::Color(t.bg_400));
                 let text_color = if matches!(status, button::Status::Disabled) { t.ink_faint } else { t.ink };
-                button::Style { background, text_color, border: iced::Border { radius: 4.0.into(), ..iced::Border::default() }, ..button::Style::default() }
+                button::Style { background, text_color, border: iced::Border::default(), ..button::Style::default() }
             };
             let mut b = button(line).width(Fill).height(ROW_H).padding([0.0, 9.0]).style(style);
             if let Some(message) = it.message {
