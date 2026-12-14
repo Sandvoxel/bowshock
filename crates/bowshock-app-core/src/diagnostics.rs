@@ -154,10 +154,25 @@ pub fn context() -> String {
 /// Logs one line into the in-memory ring buffer and, when initialized, the rotating log file.
 pub fn log(level: Level, target: &str, msg: impl fmt::Display) {
     let raw = msg.to_string().replace(['\r', '\n'], " ");
+    let trimmed = raw.trim_end();
     let (secs, millis) = epoch_millis();
-    let line = format!("{} [{}] {}: {}", format_utc_ms(secs, millis), level.as_str(), target, raw.trim_end());
+    let ts = format_utc_ms(secs, millis);
+    let line = format!("{ts} [{}] {target}: {trimmed}", level.as_str());
     #[cfg(not(test))]
-    eprintln!("{line}");
+    {
+        use std::io::IsTerminal;
+        if std::io::stderr().is_terminal() {
+            let lvl_color = match level {
+                Level::Error => "\x1b[31;1m",
+                Level::Warn => "\x1b[33;1m",
+                Level::Info => "\x1b[32m",
+                Level::Debug => "\x1b[36m",
+            };
+            eprintln!("\x1b[2m{ts}\x1b[0m {lvl_color}[{}]\x1b[0m \x1b[1;34m{target}\x1b[0m: {trimmed}", level.as_str());
+        } else {
+            eprintln!("{line}");
+        }
+    }
     let mut state = LOGGER.lock().unwrap_or_else(|e| e.into_inner());
     if state.ring.len() >= RING_CAPACITY {
         state.ring.pop_front();

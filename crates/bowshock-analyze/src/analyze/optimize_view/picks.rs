@@ -191,9 +191,26 @@ pub(super) fn mount_motors<'a>(db: &'a MotorDb, mount: &MotorMount) -> Vec<&'a M
     fits
 }
 
-/// Candidate motors fitting `mount` and passing `filter`, deduplicated by `(designation, manufacturer)` and sorted by total impulse.
-pub(super) fn fitting_motors(db: &MotorDb, mount: &MotorMount, filter: ImpulseFilter) -> Vec<MotorRef> {
-    let mut fits: Vec<&Motor> = mount_motors(db, mount).into_iter().filter(|m| filter.matches(m.impulse_class())).collect();
+/// Longest motor length that fits `mount` without encroaching on recovery hardware or other internals ahead of the mount.
+pub(super) fn clear_motor_room(rocket: &Rocket, mount: &MotorMount) -> f64 {
+    let mut room = mount.room();
+    for p in rocket.internals() {
+        if p.id == mount.id {
+            continue;
+        }
+        let Some(fore) = rocket.part_station(p.id) else { continue };
+        let aft = fore + p.kind.extent();
+        if aft <= mount.fore_station + 1e-6 {
+            room = room.min((mount.motor_aft_station - aft).max(0.0));
+        }
+    }
+    room.max(mount.length + mount.overhang - mount.blocked)
+}
+
+/// Candidate motors fitting `mount` (and clear of recovery hardware / forward internals) and passing `filter`, deduplicated and sorted by total impulse.
+pub(super) fn fitting_motors(rocket: &Rocket, db: &MotorDb, mount: &MotorMount, filter: ImpulseFilter) -> Vec<MotorRef> {
+    let max_len = clear_motor_room(rocket, mount);
+    let mut fits: Vec<&Motor> = mount_motors(db, mount).into_iter().filter(|m| m.length <= max_len + 1e-9 && filter.matches(m.impulse_class())).collect();
     fits.sort_by(|a, b| {
         a.total_impulse().total_cmp(&b.total_impulse()).then_with(|| a.discontinued().cmp(&b.discontinued())).then_with(|| a.designation.cmp(&b.designation))
     });
@@ -598,9 +615,9 @@ mod tests {
         let before = rocket.clone();
         let mount = bowshock_app_core::flight::first_mount_of(&rocket).unwrap();
         let db = MotorDb::bundled();
-        let hj = fitting_motors(&db, &mount, ImpulseFilter::HJ);
-        let ag = fitting_motors(&db, &mount, ImpulseFilter::AG);
-        let mplus = fitting_motors(&db, &mount, ImpulseFilter::MPlus);
+        let hj = fitting_motors(&rocket, &db, &mount, ImpulseFilter::HJ);
+        let ag = fitting_motors(&rocket, &db, &mount, ImpulseFilter::AG);
+        let mplus = fitting_motors(&rocket, &db, &mount, ImpulseFilter::MPlus);
         assert!(!hj.is_empty() && mplus.is_empty(), "38 mm mount has H–J motors and no M+ motors");
         assert!(hj.iter().all(|r| ImpulseFilter::HJ.matches(from_model::find_motor(&db, r).unwrap().impulse_class())));
         assert!(ag.iter().all(|r| ImpulseFilter::AG.matches(from_model::find_motor(&db, r).unwrap().impulse_class())));

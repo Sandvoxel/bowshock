@@ -223,7 +223,7 @@ impl State {
             Some(FlightMotorChoice::Config(id)) if rocket.configuration(id).is_some() => id,
             _ => rocket.active_config_id(),
         };
-        let choices = fitting_motors(ctx.physics.motors(), &mount, self.impulse_filter);
+        let choices = fitting_motors(rocket, ctx.physics.motors(), &mount, self.impulse_filter);
         Some((config, mount, choices))
     }
 
