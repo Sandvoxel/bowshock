@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["MAX_TIP_FRACTION"],"fn":["cone","solve","solve_cached","tangency","tip_range"],"struct":["BluntNose"],"type":["Key"]};

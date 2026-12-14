@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["LOW_MACH_UINF_CUTOFF","LOW_MACH_UREF_EPS"],"enum":["DtMode","LineSolve3"],"struct":["ImplicitParams","KCap"]};

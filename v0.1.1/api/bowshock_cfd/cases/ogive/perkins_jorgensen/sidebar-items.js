@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CP","CP_UNCERTAINTY","FINENESS","MACH","X_OVER_D"],"fn":["forebody_cd"]};

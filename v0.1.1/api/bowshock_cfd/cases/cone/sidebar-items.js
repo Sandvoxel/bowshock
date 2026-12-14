@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["build_grid","build_solver","run_cone","run_cone_wedge"],"struct":["ConeCase","ConeResult"]};

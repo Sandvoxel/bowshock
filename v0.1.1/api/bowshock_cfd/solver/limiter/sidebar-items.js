@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["LOW_MACH_FLOOR","SHOCK_SENSOR_HI","SHOCK_SENSOR_LO"],"enum":["Limiter"],"fn":["limited_slope","shock_weight"]};

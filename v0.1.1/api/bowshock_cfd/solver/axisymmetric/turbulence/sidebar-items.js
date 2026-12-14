@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["wall_distances"]};

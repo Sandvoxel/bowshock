@@ -1,0 +1,346 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/bowshock-cfd/src/engine/three_d/grid/build.rs`."><title>build.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../../../" data-static-root-path="../../../../../static.files/" data-current-crate="bowshock_cfd" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../../src-files.js"></script><script defer src="../../../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">bowshock_cfd/engine/three_d/grid/</div>build.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Builds the 3-D grid: the revolved meridian grid with the fin layers in `k`, solid parts marked, or the finless grid on the base-wake meridian grid.
+<a href=#2 id=2 data-nosnippet>2</a>
+<a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">use </span><span class="kw">crate</span>::engine::axisymmetric::body_grid::{axial_nodes, base_axial_nodes, base_domain_grid, base_rows_below, radial_fractions, BaseGridParams};
+<a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span><span class="kw">crate</span>::engine::three_d::grid::fin_rows::{shape_fin_layer, FinShape};
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span><span class="kw">crate</span>::engine::three_d::grid::layers::{fill_theta, layers, sector_layers, stacked_layers};
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span><span class="kw">crate</span>::engine::three_d::grid::params::{Domain3, Grid3Params};
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span><span class="kw">crate</span>::engine::three_d::grid::plan::{plan_fins, wide_swept_flat, Host, SWEPT_FLAT_ACROSS};
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::error::Error;
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span><span class="kw">crate</span>::solver::three_d::grid::{polygon_scale_where, revolve, AxisRun, Grid3, Part, SolidBox, Symmetry};
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span>std::f64::consts::PI;
+<a href=#11 id=11 data-nosnippet>11</a>
+<a href=#12 id=12 data-nosnippet>12</a><span class="doccomment">/// Azimuth span and symmetry of the domain of `p`.
+<a href=#13 id=13 data-nosnippet>13</a></span><span class="kw">fn </span>domain_span(p: <span class="kw-2">&amp;</span>Grid3Params) -&gt; <span class="prelude-ty">Result</span>&lt;(f64, Symmetry), Error&gt; {
+<a href=#14 id=14 data-nosnippet>14</a>    <span class="prelude-val">Ok</span>(<span class="kw">match </span>(p.domain, <span class="kw-2">&amp;</span>p.fins) {
+<a href=#15 id=15 data-nosnippet>15</a>        (Domain3::Half { .. }, <span class="kw">_</span>) =&gt; (PI, Symmetry::Half),
+<a href=#16 id=16 data-nosnippet>16</a>        (Domain3::Sector, <span class="prelude-val">Some</span>(f)) <span class="kw">if </span>f.count &gt;= <span class="number">1 </span>=&gt; (PI / f64::from(f.count), Symmetry::Sector { n: f.count }),
+<a href=#17 id=17 data-nosnippet>17</a>        (Domain3::Sector, <span class="kw">_</span>) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="string">"a sector needs fins"</span>.to_string())),
+<a href=#18 id=18 data-nosnippet>18</a>        (Domain3::Wedge { dtheta }, <span class="prelude-val">None</span>) <span class="kw">if </span>dtheta &gt; <span class="number">0.0 </span>&amp;&amp; dtheta &lt; PI =&gt; (dtheta, Symmetry::Wedge),
+<a href=#19 id=19 data-nosnippet>19</a>        (Domain3::Wedge { .. }, <span class="kw">_</span>) =&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="string">"a wedge needs 0 &lt; dtheta &lt; pi and no fins"</span>.to_string())),
+<a href=#20 id=20 data-nosnippet>20</a>    })
+<a href=#21 id=21 data-nosnippet>21</a>}
+<a href=#22 id=22 data-nosnippet>22</a>
+<a href=#23 id=23 data-nosnippet>23</a><span class="doccomment">/// Build the 3D grid: with fins, the meridian grid's axial count changes by the rebuilt fin segment and a node row lies on the fin tip. On the base-wake grid the fins stand on the rows
+<a href=#24 id=24 data-nosnippet>24</a>/// above the body surface; a flush trailing edge ends on the base plane (coplanar with the base face) and the layer behind it tapers to the nominal width, keeping its surface angle below the base radius.
+<a href=#25 id=25 data-nosnippet>25</a></span><span class="kw">pub fn </span>body_grid3(p: <span class="kw-2">&amp;</span>Grid3Params) -&gt; <span class="prelude-ty">Result</span>&lt;Grid3, Error&gt; {
+<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">let </span>first = body_grid3_inner(p);
+<a href=#27 id=27 data-nosnippet>27</a>    <span class="kw">let </span><span class="prelude-val">Err</span>(Error::Grid(m)) = <span class="kw-2">&amp;</span>first <span class="kw">else </span>{ <span class="kw">return </span>first };
+<a href=#28 id=28 data-nosnippet>28</a>    <span class="kw">if </span>!(m.starts_with(<span class="string">"negative cell volume"</span>) || m.starts_with(<span class="string">"non-positive fluid cell volume"</span>)) || p.fins.is_none() || p.fin_stack.is_some() || p.nk &lt; <span class="number">2 </span>{
+<a href=#29 id=29 data-nosnippet>29</a>        <span class="kw">return </span>first;
+<a href=#30 id=30 data-nosnippet>30</a>    }
+<a href=#31 id=31 data-nosnippet>31</a>    <span class="comment">// uniform azimuthal cells beside a fin that fold: name the cause and the smallest `nk` that does not (a negative volume is never the reason the caller sees)
+<a href=#32 id=32 data-nosnippet>32</a>    </span><span class="kw">let </span>(span, <span class="kw">_</span>) = domain_span(p)<span class="question-mark">?</span>;
+<a href=#33 id=33 data-nosnippet>33</a>    <span class="kw">let </span>cell = span.to_degrees() / p.nk <span class="kw">as </span>f64;
+<a href=#34 id=34 data-nosnippet>34</a>    <span class="kw">let </span>f = p.fins.as_ref().expect(<span class="string">"fins"</span>);
+<a href=#35 id=35 data-nosnippet>35</a>    <span class="kw">let </span>valid = (p.nk + <span class="number">1</span>..=(<span class="number">3 </span>* p.nk).max(p.nk + <span class="number">8</span>)).find(|<span class="kw-2">&amp;</span>nk| body_grid3_inner(<span class="kw-2">&amp;</span>Grid3Params { nk, ..p.clone() }).is_ok());
+<a href=#36 id=36 data-nosnippet>36</a>    <span class="prelude-val">Err</span>(Error::Grid(<span class="macro">format!</span>(
+<a href=#37 id=37 data-nosnippet>37</a>        <span class="string">"the {} azimuthal cells of the domain are {cell:.1} degrees wide, too wide for the fins ({:.3} d thick, {:.2} d exposed span): a cell beside a fin folds ({m}): the gap cells on the two sides of the fin differ in width (the counts are rounded), so the polygon scale puts its two faces at different radii and shears the thin layer{}"</span>,
+<a href=#38 id=38 data-nosnippet>38</a>        p.nk,
+<a href=#39 id=39 data-nosnippet>39</a>        f.thickness,
+<a href=#40 id=40 data-nosnippet>40</a>        f.span,
+<a href=#41 id=41 data-nosnippet>41</a>        valid.map_or(<span class="string">", and no nk up to three times as large builds either: check the fins"</span>.to_string(), |n| <span class="macro">format!</span>(<span class="string">"; use nk &gt;= {n} ({:.1} degree cells)"</span>, span.to_degrees() / n <span class="kw">as </span>f64))
+<a href=#42 id=42 data-nosnippet>42</a>    )))
+<a href=#43 id=43 data-nosnippet>43</a>}
+<a href=#44 id=44 data-nosnippet>44</a>
+<a href=#45 id=45 data-nosnippet>45</a><span class="doccomment">/// [`body_grid3`] without the explanation of a fold.
+<a href=#46 id=46 data-nosnippet>46</a></span><span class="kw">fn </span>body_grid3_inner(p: <span class="kw-2">&amp;</span>Grid3Params) -&gt; <span class="prelude-ty">Result</span>&lt;Grid3, Error&gt; {
+<a href=#47 id=47 data-nosnippet>47</a>    <span class="kw">if let </span>(<span class="prelude-val">Some</span>(bp), <span class="prelude-val">None</span>) = (<span class="kw-2">&amp;</span>p.base, <span class="kw-2">&amp;</span>p.fins) {
+<a href=#48 id=48 data-nosnippet>48</a>        <span class="kw">return </span>base_grid3(p, bp);
+<a href=#49 id=49 data-nosnippet>49</a>    }
+<a href=#50 id=50 data-nosnippet>50</a>    <span class="kw">let </span>(span, sym) = domain_span(p)<span class="question-mark">?</span>;
+<a href=#51 id=51 data-nosnippet>51</a>    <span class="kw">let </span>wedge = sym == Symmetry::Wedge;
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">let </span>nk_req = <span class="kw">if </span>wedge { <span class="number">1 </span>} <span class="kw">else </span>{ p.nk };
+<a href=#53 id=53 data-nosnippet>53</a>    <span class="kw">if </span>nk_req &lt; <span class="number">2 </span>&amp;&amp; !wedge &amp;&amp; p.fin_stack.is_none() {
+<a href=#54 id=54 data-nosnippet>54</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Grid(<span class="string">"nk &gt;= 2 is required"</span>.to_string()));
+<a href=#55 id=55 data-nosnippet>55</a>    }
+<a href=#56 id=56 data-nosnippet>56</a>    <span class="kw">let </span>n_fin = p.fin_cells_across;
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">if </span>n_fin == <span class="number">0 </span>&amp;&amp; p.fins.is_some() {
+<a href=#58 id=58 data-nosnippet>58</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidInput(<span class="string">"fin_cells_across &gt;= 1 is required"</span>.to_string()));
+<a href=#59 id=59 data-nosnippet>59</a>    }
+<a href=#60 id=60 data-nosnippet>60</a>    <span class="comment">// the meridian grid the fins stand on: its axial nodes, the host data of `plan_fins`, the first row above the body surface
+<a href=#61 id=61 data-nosnippet>61</a>    </span><span class="kw">let </span>(<span class="kw-2">mut </span>xs, host, j_off) = <span class="kw">match </span><span class="kw-2">&amp;</span>p.base {
+<a href=#62 id=62 data-nosnippet>62</a>        <span class="prelude-val">None </span>=&gt; {
+<a href=#63 id=63 data-nosnippet>63</a>            <span class="kw">let </span>sp = <span class="kw-2">&amp;</span>p.sting;
+<a href=#64 id=64 data-nosnippet>64</a>            <span class="kw">if </span>!(sp.nj &gt;= <span class="number">1 </span>&amp;&amp; sp.dr_wall &gt; <span class="number">0.0 </span>&amp;&amp; sp.r_far &gt; <span class="number">0.0</span>) {
+<a href=#65 id=65 data-nosnippet>65</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Grid(<span class="string">"nj &gt;= 1, dr_wall &gt; 0 and r_far &gt; 0 are required"</span>.to_string()));
+<a href=#66 id=66 data-nosnippet>66</a>            }
+<a href=#67 id=67 data-nosnippet>67</a>            <span class="kw">let </span>host = Host {
+<a href=#68 id=68 data-nosnippet>68</a>                body: <span class="kw-2">&amp;</span>sp.body,
+<a href=#69 id=69 data-nosnippet>69</a>                n_up: sp.n_up,
+<a href=#70 id=70 data-nosnippet>70</a>                n_nose: sp.n_nose,
+<a href=#71 id=71 data-nosnippet>71</a>                n_seg: <span class="kw-2">&amp;</span>sp.n_seg,
+<a href=#72 id=72 data-nosnippet>72</a>                r_far: sp.r_far,
+<a href=#73 id=73 data-nosnippet>73</a>                sj0: radial_fractions(sp.dr_wall, sp.r_far, sp.nj),
+<a href=#74 id=74 data-nosnippet>74</a>                keep_wake: <span class="bool-val">false</span>,
+<a href=#75 id=75 data-nosnippet>75</a>            };
+<a href=#76 id=76 data-nosnippet>76</a>            (axial_nodes(sp)<span class="question-mark">?</span>, host, <span class="number">0</span>)
+<a href=#77 id=77 data-nosnippet>77</a>        }
+<a href=#78 id=78 data-nosnippet>78</a>        <span class="prelude-val">Some</span>(bp) =&gt; {
+<a href=#79 id=79 data-nosnippet>79</a>            <span class="kw">let </span>host = Host {
+<a href=#80 id=80 data-nosnippet>80</a>                body: <span class="kw-2">&amp;</span>bp.body,
+<a href=#81 id=81 data-nosnippet>81</a>                n_up: bp.n_up,
+<a href=#82 id=82 data-nosnippet>82</a>                n_nose: bp.n_nose,
+<a href=#83 id=83 data-nosnippet>83</a>                n_seg: <span class="kw-2">&amp;</span>bp.n_seg,
+<a href=#84 id=84 data-nosnippet>84</a>                r_far: bp.r_far,
+<a href=#85 id=85 data-nosnippet>85</a>                sj0: radial_fractions(bp.dr_wall, bp.r_far - bp.body.base_radius(), bp.nj_out),
+<a href=#86 id=86 data-nosnippet>86</a>                keep_wake: <span class="bool-val">true</span>,
+<a href=#87 id=87 data-nosnippet>87</a>            };
+<a href=#88 id=88 data-nosnippet>88</a>            (base_axial_nodes(bp)<span class="question-mark">?</span>.<span class="number">0</span>, host, bp.n_sting + bp.n_gap)
+<a href=#89 id=89 data-nosnippet>89</a>        }
+<a href=#90 id=90 data-nosnippet>90</a>    };
+<a href=#91 id=91 data-nosnippet>91</a>    <span class="kw">let </span>r_far = host.r_far;
+<a href=#92 id=92 data-nosnippet>92</a>    <span class="kw">let </span>plan = <span class="kw">match </span><span class="kw-2">&amp;</span>p.fins {
+<a href=#93 id=93 data-nosnippet>93</a>        <span class="prelude-val">Some</span>(f) =&gt; <span class="prelude-val">Some</span>((plan_fins(p, f, <span class="kw-2">&amp;mut </span>xs, <span class="kw-2">&amp;</span>host)<span class="question-mark">?</span>, f)),
+<a href=#94 id=94 data-nosnippet>94</a>        <span class="prelude-val">None </span>=&gt; <span class="prelude-val">None</span>,
+<a href=#95 id=95 data-nosnippet>95</a>    };
+<a href=#96 id=96 data-nosnippet>96</a>    <span class="comment">// a wide flat face on a swept edge gets more cells across and a longer needle ahead of it; the grids of every other fin are unchanged
+<a href=#97 id=97 data-nosnippet>97</a>    </span><span class="kw">let </span>wide_flat = p.fin_across_swept &amp;&amp; plan.as_ref().is_some_and(|(pl, f)| wide_swept_flat(f, pl.edge));
+<a href=#98 id=98 data-nosnippet>98</a>    <span class="kw">let </span>n_fin = <span class="kw">if </span>wide_flat { n_fin.max(SWEPT_FLAT_ACROSS) } <span class="kw">else </span>{ n_fin };
+<a href=#99 id=99 data-nosnippet>99</a>    <span class="kw">let </span>root = plan.as_ref().map(|(pl, f)| (pl.r_t, <span class="number">0.5 </span>* f.thickness));
+<a href=#100 id=100 data-nosnippet>100</a>    <span class="kw">let </span>lay = <span class="kw">match </span>(p.domain, <span class="kw-2">&amp;</span>p.fins, <span class="kw-2">&amp;</span>p.fin_stack, root) {
+<a href=#101 id=101 data-nosnippet>101</a>        (Domain3::Half { phase }, <span class="prelude-val">Some</span>(f), <span class="prelude-val">None</span>, <span class="kw">_</span>) =&gt; <span class="prelude-val">Some</span>(layers(f.count, nk_req, phase, n_fin)<span class="question-mark">?</span>),
+<a href=#102 id=102 data-nosnippet>102</a>        (Domain3::Sector, <span class="prelude-val">Some</span>(<span class="kw">_</span>), <span class="prelude-val">None</span>, <span class="kw">_</span>) =&gt; <span class="prelude-val">Some</span>(sector_layers(nk_req, span, n_fin)<span class="question-mark">?</span>),
+<a href=#103 id=103 data-nosnippet>103</a>        (Domain3::Half { phase }, <span class="prelude-val">Some</span>(f), <span class="prelude-val">Some</span>(st), <span class="prelude-val">Some</span>((r, h))) =&gt; <span class="prelude-val">Some</span>(stacked_layers(<span class="prelude-val">Some</span>((f.count, phase)), st, r, h, span, n_fin)<span class="question-mark">?</span>),
+<a href=#104 id=104 data-nosnippet>104</a>        (Domain3::Sector, <span class="prelude-val">Some</span>(<span class="kw">_</span>), <span class="prelude-val">Some</span>(st), <span class="prelude-val">Some</span>((r, h))) =&gt; <span class="prelude-val">Some</span>(stacked_layers(<span class="prelude-val">None</span>, st, r, h, span, n_fin)<span class="question-mark">?</span>),
+<a href=#105 id=105 data-nosnippet>105</a>        <span class="kw">_ </span>=&gt; <span class="prelude-val">None</span>,
+<a href=#106 id=106 data-nosnippet>106</a>    };
+<a href=#107 id=107 data-nosnippet>107</a>    <span class="comment">// with a stack the cells of the gaps, not `nk`, set the azimuthal count
+<a href=#108 id=108 data-nosnippet>108</a>    </span><span class="kw">let </span>nk = <span class="kw">match </span>(<span class="kw-2">&amp;</span>lay, <span class="kw-2">&amp;</span>p.fin_stack) {
+<a href=#109 id=109 data-nosnippet>109</a>        (<span class="prelude-val">Some</span>(l), <span class="prelude-val">Some</span>(<span class="kw">_</span>)) =&gt; l.n_f.iter().sum::&lt;usize&gt;() + l.gaps.iter().sum::&lt;usize&gt;(),
+<a href=#110 id=110 data-nosnippet>110</a>        <span class="kw">_ </span>=&gt; nk_req,
+<a href=#111 id=111 data-nosnippet>111</a>    };
+<a href=#112 id=112 data-nosnippet>112</a>    <span class="kw">let </span>ni = xs.len() - <span class="number">1</span>;
+<a href=#113 id=113 data-nosnippet>113</a>    <span class="comment">// the base plane among the nodes (the rebuilt fin segment keeps it)
+<a href=#114 id=114 data-nosnippet>114</a>    </span><span class="kw">let </span>i_end = p.base.as_ref().map(|bp| {
+<a href=#115 id=115 data-nosnippet>115</a>        <span class="kw">let </span>xb = bp.body.x_base();
+<a href=#116 id=116 data-nosnippet>116</a>        xs.partition_point(|<span class="kw-2">&amp;</span>v| v &lt; xb - <span class="number">1e-9 </span>* (<span class="number">1.0 </span>+ xb.abs()))
+<a href=#117 id=117 data-nosnippet>117</a>    });
+<a href=#118 id=118 data-nosnippet>118</a>    <span class="kw">let </span>sj = <span class="kw">match </span><span class="kw-2">&amp;</span>plan {
+<a href=#119 id=119 data-nosnippet>119</a>        <span class="prelude-val">Some</span>((pl, <span class="kw">_</span>)) =&gt; pl.sj.clone(),
+<a href=#120 id=120 data-nosnippet>120</a>        <span class="prelude-val">None </span>=&gt; host.sj0.clone(),
+<a href=#121 id=121 data-nosnippet>121</a>    };
+<a href=#122 id=122 data-nosnippet>122</a>    <span class="kw">let </span>nj = j_off + sj.len() - <span class="number">1</span>;
+<a href=#123 id=123 data-nosnippet>123</a>    <span class="kw">let </span>n2 = (ni + <span class="number">1</span>) * (nj + <span class="number">1</span>);
+<a href=#124 id=124 data-nosnippet>124</a>    <span class="kw">let </span>below = <span class="kw">match </span>(<span class="kw-2">&amp;</span>p.base, i_end) {
+<a href=#125 id=125 data-nosnippet>125</a>        (<span class="prelude-val">Some</span>(bp), <span class="prelude-val">Some</span>(ie)) =&gt; base_rows_below(bp, <span class="kw-2">&amp;</span>xs, ie)<span class="question-mark">?</span>,
+<a href=#126 id=126 data-nosnippet>126</a>        <span class="kw">_ </span>=&gt; Vec::new(),
+<a href=#127 id=127 data-nosnippet>127</a>    };
+<a href=#128 id=128 data-nosnippet>128</a>
+<a href=#129 id=129 data-nosnippet>129</a>    <span class="comment">// (x, r) of every (i, j) node
+<a href=#130 id=130 data-nosnippet>130</a>    </span><span class="kw">let </span><span class="kw-2">mut </span>xn = <span class="macro">vec!</span>[<span class="number">0.0</span>; n2];
+<a href=#131 id=131 data-nosnippet>131</a>    <span class="kw">let </span><span class="kw-2">mut </span>rn = <span class="macro">vec!</span>[<span class="number">0.0</span>; n2];
+<a href=#132 id=132 data-nosnippet>132</a>    <span class="kw">let </span>r_in: Vec&lt;f64&gt; = xs.iter().map(|<span class="kw-2">&amp;</span>x| host.body.r(x)).collect();
+<a href=#133 id=133 data-nosnippet>133</a>    <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..=nj {
+<a href=#134 id=134 data-nosnippet>134</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=ni {
+<a href=#135 id=135 data-nosnippet>135</a>            xn[j * (ni + <span class="number">1</span>) + i] = xs[i];
+<a href=#136 id=136 data-nosnippet>136</a>            rn[j * (ni + <span class="number">1</span>) + i] = <span class="kw">if </span>j &lt; j_off { below[j * (ni + <span class="number">1</span>) + i] } <span class="kw">else </span>{ r_in[i] + sj[j - j_off] * (r_far - r_in[i]) };
+<a href=#137 id=137 data-nosnippet>137</a>        }
+<a href=#138 id=138 data-nosnippet>138</a>    }
+<a href=#139 id=139 data-nosnippet>139</a>    <span class="kw">let </span>(alpha, half_w) = <span class="kw">match </span><span class="kw-2">&amp;</span>plan {
+<a href=#140 id=140 data-nosnippet>140</a>        <span class="prelude-val">Some</span>((pl, f)) =&gt; {
+<a href=#141 id=141 data-nosnippet>141</a>            <span class="kw">let </span>cell_ang = lay.as_ref().map_or(span / nk <span class="kw">as </span>f64, |l| l.cell_ang);
+<a href=#142 id=142 data-nosnippet>142</a>            <span class="kw">let </span>shape = FinShape { plan: pl, fins: f, xs: <span class="kw-2">&amp;</span>xs, r_in: <span class="kw-2">&amp;</span>r_in, r_far, ni, nj, j_off, cell_ang, n_fin, wide_flat };
+<a href=#143 id=143 data-nosnippet>143</a>            shape_fin_layer(<span class="kw-2">&amp;</span>shape, <span class="kw-2">&amp;mut </span>xn, <span class="kw-2">&amp;mut </span>rn)<span class="question-mark">?
+<a href=#144 id=144 data-nosnippet>144</a>        </span>}
+<a href=#145 id=145 data-nosnippet>145</a>        <span class="prelude-val">None </span>=&gt; (Vec::new(), Vec::new()),
+<a href=#146 id=146 data-nosnippet>146</a>    };
+<a href=#147 id=147 data-nosnippet>147</a>
+<a href=#148 id=148 data-nosnippet>148</a>    <span class="kw">let </span>nn = (ni + <span class="number">1</span>) * (nj + <span class="number">1</span>) * (nk + <span class="number">1</span>);
+<a href=#149 id=149 data-nosnippet>149</a>    <span class="kw">let </span>(<span class="kw-2">mut </span>x, <span class="kw-2">mut </span>y, <span class="kw-2">mut </span>z) = (<span class="macro">vec!</span>[<span class="number">0.0</span>; nn], <span class="macro">vec!</span>[<span class="number">0.0</span>; nn], <span class="macro">vec!</span>[<span class="number">0.0</span>; nn]);
+<a href=#150 id=150 data-nosnippet>150</a>    <span class="kw">let </span><span class="kw-2">mut </span>theta = <span class="macro">vec!</span>[<span class="number">0.0</span>; nk + <span class="number">1</span>];
+<a href=#151 id=151 data-nosnippet>151</a>    <span class="comment">// nodes across the fin layers (not the symmetry planes) as `(k, azimuth of the layer, place between the faces)`: the place is -1 / +1 at the two faces, uniform between,
+<a href=#152 id=152 data-nosnippet>152</a>    // as a fraction of the half-thickness from the mid-plane
+<a href=#153 id=153 data-nosnippet>153</a>    </span><span class="kw">let </span><span class="kw-2">mut </span>sides: Vec&lt;(usize, f64, f64)&gt; = Vec::new();
+<a href=#154 id=154 data-nosnippet>154</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(l) = <span class="kw-2">&amp;</span>lay {
+<a href=#155 id=155 data-nosnippet>155</a>        <span class="kw">let </span>nl = l.theta_f.len();
+<a href=#156 id=156 data-nosnippet>156</a>        <span class="kw">for </span>m <span class="kw">in </span><span class="number">0</span>..nl {
+<a href=#157 id=157 data-nosnippet>157</a>            <span class="kw">let </span>(hf, hl) = (l.half_first &amp;&amp; m == <span class="number">0</span>, l.half_last &amp;&amp; m + <span class="number">1 </span>== nl);
+<a href=#158 id=158 data-nosnippet>158</a>            <span class="kw">let </span>c = l.n_f[m];
+<a href=#159 id=159 data-nosnippet>159</a>            <span class="kw">let </span>(f_lo, f_hi) = (<span class="kw">if </span>hf { <span class="number">0.0 </span>} <span class="kw">else </span>{ -<span class="number">1.0 </span>}, <span class="kw">if </span>hl { <span class="number">0.0 </span>} <span class="kw">else </span>{ <span class="number">1.0 </span>});
+<a href=#160 id=160 data-nosnippet>160</a>            <span class="kw">for </span>q <span class="kw">in </span><span class="number">0</span>..=c {
+<a href=#161 id=161 data-nosnippet>161</a>                <span class="kw">if </span>(q == <span class="number">0 </span>&amp;&amp; hf) || (q == c &amp;&amp; hl) {
+<a href=#162 id=162 data-nosnippet>162</a>                    <span class="kw">continue</span>;
+<a href=#163 id=163 data-nosnippet>163</a>                }
+<a href=#164 id=164 data-nosnippet>164</a>                <span class="kw">let </span>frac = <span class="kw">if </span>q == <span class="number">0 </span>{
+<a href=#165 id=165 data-nosnippet>165</a>                    f_lo
+<a href=#166 id=166 data-nosnippet>166</a>                } <span class="kw">else if </span>q == c {
+<a href=#167 id=167 data-nosnippet>167</a>                    f_hi
+<a href=#168 id=168 data-nosnippet>168</a>                } <span class="kw">else </span>{
+<a href=#169 id=169 data-nosnippet>169</a>                    f_lo + (f_hi - f_lo) * q <span class="kw">as </span>f64 / c <span class="kw">as </span>f64
+<a href=#170 id=170 data-nosnippet>170</a>                };
+<a href=#171 id=171 data-nosnippet>171</a>                sides.push((l.k_f[m] + q, l.theta_f[m], frac));
+<a href=#172 id=172 data-nosnippet>172</a>            }
+<a href=#173 id=173 data-nosnippet>173</a>        }
+<a href=#174 id=174 data-nosnippet>174</a>    }
+<a href=#175 id=175 data-nosnippet>175</a>    <span class="comment">// cells of the fin layers, solid inside the planform: they do not set the scale of the lines at their sides
+<a href=#176 id=176 data-nosnippet>176</a>    </span><span class="kw">let </span><span class="kw-2">mut </span>layer_cell = <span class="macro">vec!</span>[<span class="bool-val">false</span>; nk];
+<a href=#177 id=177 data-nosnippet>177</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(l) = <span class="kw-2">&amp;</span>lay {
+<a href=#178 id=178 data-nosnippet>178</a>        <span class="kw">for </span>(<span class="kw-2">&amp;</span>kf, <span class="kw-2">&amp;</span>c) <span class="kw">in </span>l.k_f.iter().zip(<span class="kw-2">&amp;</span>l.n_f) {
+<a href=#179 id=179 data-nosnippet>179</a>            layer_cell[kf..kf + c].fill(<span class="bool-val">true</span>);
+<a href=#180 id=180 data-nosnippet>180</a>        }
+<a href=#181 id=181 data-nosnippet>181</a>    }
+<a href=#182 id=182 data-nosnippet>182</a>    <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..=nj {
+<a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..=ni {
+<a href=#184 id=184 data-nosnippet>184</a>            <span class="kw">let </span>c = j * (ni + <span class="number">1</span>) + i;
+<a href=#185 id=185 data-nosnippet>185</a>            <span class="comment">// rows below the body surface (the solid body block; behind the base the wake rows down to the axis) take the node angles and scales of the surface row `j_off`:
+<a href=#186 id=186 data-nosnippet>186</a>            // the lines are planes through the axis there, so no cell shears where the layer is wide and the layer tapering behind the trailing edge is a thin sector to the axis
+<a href=#187 id=187 data-nosnippet>187</a>            </span><span class="kw">let </span>cr = <span class="kw">if </span>plan.is_some() &amp;&amp; j &lt; j_off { j_off * (ni + <span class="number">1</span>) + i } <span class="kw">else </span>{ c };
+<a href=#188 id=188 data-nosnippet>188</a>            <span class="comment">// the rows of the body block upstream of the nose tip lie below the axis: clamped onto it as in `revolve`, their cells are dead
+<a href=#189 id=189 data-nosnippet>189</a>            </span><span class="kw">let </span>(xc, r, r_ref) = (xn[c], rn[c].max(<span class="number">0.0</span>), rn[cr].max(<span class="number">0.0</span>));
+<a href=#190 id=190 data-nosnippet>190</a>            <span class="kw">let </span>in_plan = plan.as_ref().is_some_and(|(pl, <span class="kw">_</span>)| (pl.i_le..=pl.i_te).contains(<span class="kw-2">&amp;</span>i) &amp;&amp; cr &gt;= j_off * (ni + <span class="number">1</span>) &amp;&amp; cr / (ni + <span class="number">1</span>) - j_off &lt;= pl.j_tip);
+<a href=#191 id=191 data-nosnippet>191</a>            <span class="kw">let </span>scale_of = |theta: <span class="kw-2">&amp;</span>[f64]| polygon_scale_where(theta, |k| !(in_plan &amp;&amp; layer_cell[k]));
+<a href=#192 id=192 data-nosnippet>192</a>            <span class="kw">match </span><span class="kw-2">&amp;</span>lay {
+<a href=#193 id=193 data-nosnippet>193</a>                <span class="prelude-val">Some</span>(l) =&gt; {
+<a href=#194 id=194 data-nosnippet>194</a>                    fill_theta(<span class="kw-2">&amp;mut </span>theta, l, alpha[cr], span);
+<a href=#195 id=195 data-nosnippet>195</a>                    <span class="kw">if </span>!half_w[cr].is_nan() {
+<a href=#196 id=196 data-nosnippet>196</a>                        <span class="comment">// the nodes of a line are scaled by `polygon_scale` (the rings keep the circle's area), which moves the fin faces out: put every side node
+<a href=#197 id=197 data-nosnippet>197</a>                        // where its scaled offset is the half-thickness (the scale depends on the neighbouring angles: a few passes)
+<a href=#198 id=198 data-nosnippet>198</a>                        </span><span class="kw">for _ in </span><span class="number">0</span>..<span class="number">8 </span>{
+<a href=#199 id=199 data-nosnippet>199</a>                            <span class="kw">let </span>s = scale_of(<span class="kw-2">&amp;</span>theta);
+<a href=#200 id=200 data-nosnippet>200</a>                            <span class="kw">for </span><span class="kw-2">&amp;</span>(k, th, frac) <span class="kw">in </span><span class="kw-2">&amp;</span>sides {
+<a href=#201 id=201 data-nosnippet>201</a>                                theta[k] = th + frac.signum() * (frac.abs() * half_w[cr] / (r_ref * s[k])).min(<span class="number">0.99</span>).asin();
+<a href=#202 id=202 data-nosnippet>202</a>                            }
+<a href=#203 id=203 data-nosnippet>203</a>                        }
+<a href=#204 id=204 data-nosnippet>204</a>                    }
+<a href=#205 id=205 data-nosnippet>205</a>                }
+<a href=#206 id=206 data-nosnippet>206</a>                <span class="prelude-val">None </span>=&gt; {
+<a href=#207 id=207 data-nosnippet>207</a>                    <span class="kw">for </span>(k, t) <span class="kw">in </span>theta.iter_mut().enumerate() {
+<a href=#208 id=208 data-nosnippet>208</a>                        <span class="kw-2">*</span>t = span * k <span class="kw">as </span>f64 / nk <span class="kw">as </span>f64;
+<a href=#209 id=209 data-nosnippet>209</a>                    }
+<a href=#210 id=210 data-nosnippet>210</a>                }
+<a href=#211 id=211 data-nosnippet>211</a>            }
+<a href=#212 id=212 data-nosnippet>212</a>            <span class="kw">let </span>scale = scale_of(<span class="kw-2">&amp;</span>theta);
+<a href=#213 id=213 data-nosnippet>213</a>            <span class="kw">for </span>k <span class="kw">in </span><span class="number">0</span>..=nk {
+<a href=#214 id=214 data-nosnippet>214</a>                <span class="kw">let </span>id = (k * (nj + <span class="number">1</span>) + j) * (ni + <span class="number">1</span>) + i;
+<a href=#215 id=215 data-nosnippet>215</a>                x[id] = xc;
+<a href=#216 id=216 data-nosnippet>216</a>                y[id] = r * scale[k] * theta[k].sin();
+<a href=#217 id=217 data-nosnippet>217</a>                z[id] = r * scale[k] * theta[k].cos();
+<a href=#218 id=218 data-nosnippet>218</a>            }
+<a href=#219 id=219 data-nosnippet>219</a>        }
+<a href=#220 id=220 data-nosnippet>220</a>    }
+<a href=#221 id=221 data-nosnippet>221</a>    <span class="kw">let </span><span class="kw-2">mut </span>g = Grid3::try_from_nodes(ni, nj, nk, x, y, z).map_err(Error::Grid)<span class="question-mark">?</span>;
+<a href=#222 id=222 data-nosnippet>222</a>    g.sym = sym;
+<a href=#223 id=223 data-nosnippet>223</a>    g.theta_span = span;
+<a href=#224 id=224 data-nosnippet>224</a>    g.roughness = p.roughness;
+<a href=#225 id=225 data-nosnippet>225</a>    <span class="kw">let </span>col = |x: f64| xs.partition_point(|<span class="kw-2">&amp;</span>v| v &lt; x - <span class="number">1e-9 </span>* (<span class="number">1.0 </span>+ x.abs())).min(ni);
+<a href=#226 id=226 data-nosnippet>226</a>    <span class="kw">let </span>bb = host.body;
+<a href=#227 id=227 data-nosnippet>227</a>    <span class="kw">match </span>(<span class="kw-2">&amp;</span>p.base, i_end) {
+<a href=#228 id=228 data-nosnippet>228</a>        (<span class="prelude-val">Some</span>(bp), <span class="prelude-val">Some</span>(ie)) =&gt; {
+<a href=#229 id=229 data-nosnippet>229</a>            <span class="comment">// the body is a solid block under row `j_off` from the nose tip to the base plane (its cells upstream of the tip are dead, see `revolve`), split by segment,
+<a href=#230 id=230 data-nosnippet>230</a>            // with the sting block behind the base; the axis rows are the line `j_off` upstream and the rows `j = 0` in the wake
+<a href=#231 id=231 data-nosnippet>231</a>            </span><span class="kw">let </span>n_up = bp.n_up;
+<a href=#232 id=232 data-nosnippet>232</a>            g.axis.push(AxisRun { j: j_off, i: <span class="number">0</span>..n_up });
+<a href=#233 id=233 data-nosnippet>233</a>            <span class="kw">if </span>bp.n_sting == <span class="number">0 </span>{
+<a href=#234 id=234 data-nosnippet>234</a>                g.axis.push(AxisRun { j: <span class="number">0</span>, i: ie..ni });
+<a href=#235 id=235 data-nosnippet>235</a>            }
+<a href=#236 id=236 data-nosnippet>236</a>            <span class="kw">let </span>(rows, ks) = (<span class="number">0</span>..j_off, <span class="number">0</span>..nk);
+<a href=#237 id=237 data-nosnippet>237</a>            g.mark_solid(SolidBox { i: <span class="number">0</span>..n_up, j: rows.clone(), k: ks.clone() }, <span class="prelude-val">None</span>);
+<a href=#238 id=238 data-nosnippet>238</a>            <span class="kw">let </span><span class="kw-2">mut </span>i0 = n_up;
+<a href=#239 id=239 data-nosnippet>239</a>            <span class="kw">for </span>s <span class="kw">in </span><span class="number">0</span>..=bb.segments.len() {
+<a href=#240 id=240 data-nosnippet>240</a>                <span class="kw">let </span>x_end = <span class="kw">if </span>s == <span class="number">0 </span>{ bb.body.nose_length() } <span class="kw">else </span>{ bb.station(s).<span class="number">0 </span>};
+<a href=#241 id=241 data-nosnippet>241</a>                <span class="kw">let </span>i1 = col(x_end).max(i0);
+<a href=#242 id=242 data-nosnippet>242</a>                g.mark_solid(SolidBox { i: i0..i1, j: rows.clone(), k: ks.clone() }, <span class="prelude-val">Some</span>(Part::Body(s <span class="kw">as </span>u16)));
+<a href=#243 id=243 data-nosnippet>243</a>                i0 = i1;
+<a href=#244 id=244 data-nosnippet>244</a>            }
+<a href=#245 id=245 data-nosnippet>245</a>            <span class="kw">if </span>i0 != ie {
+<a href=#246 id=246 data-nosnippet>246</a>                <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Grid(<span class="macro">format!</span>(<span class="string">"the body block ends at {i0} but the base plane is node {ie}"</span>)));
+<a href=#247 id=247 data-nosnippet>247</a>            }
+<a href=#248 id=248 data-nosnippet>248</a>            <span class="kw">if </span>bp.n_sting &gt; <span class="number">0 </span>{
+<a href=#249 id=249 data-nosnippet>249</a>                g.mark_solid(SolidBox { i: ie..ni, j: <span class="number">0</span>..bp.n_sting, k: ks }, <span class="prelude-val">Some</span>(Part::Sting));
+<a href=#250 id=250 data-nosnippet>250</a>            }
+<a href=#251 id=251 data-nosnippet>251</a>            mark_jet(<span class="kw-2">&amp;mut </span>g, bp, ie, nk);
+<a href=#252 id=252 data-nosnippet>252</a>        }
+<a href=#253 id=253 data-nosnippet>253</a>        <span class="kw">_ </span>=&gt; {
+<a href=#254 id=254 data-nosnippet>254</a>            g.axis = <span class="macro">vec!</span>[AxisRun { j: <span class="number">0</span>, i: <span class="number">0</span>..host.n_up }];
+<a href=#255 id=255 data-nosnippet>255</a>            <span class="comment">// the body is the `j = 0` wall: its runs by body segment (the nose, each aft segment, then the sting extension)
+<a href=#256 id=256 data-nosnippet>256</a>            </span><span class="kw">let </span><span class="kw-2">mut </span>i0 = host.n_up;
+<a href=#257 id=257 data-nosnippet>257</a>            <span class="kw">for </span>s <span class="kw">in </span><span class="number">0</span>..=bb.segments.len() {
+<a href=#258 id=258 data-nosnippet>258</a>                <span class="kw">let </span>x_end = <span class="kw">if </span>s == <span class="number">0 </span>{ bb.body.nose_length() } <span class="kw">else </span>{ bb.station(s).<span class="number">0 </span>};
+<a href=#259 id=259 data-nosnippet>259</a>                <span class="kw">let </span>i1 = col(x_end).max(i0);
+<a href=#260 id=260 data-nosnippet>260</a>                g.wall_j0.push((i0..i1, Part::Body(s <span class="kw">as </span>u16)));
+<a href=#261 id=261 data-nosnippet>261</a>                i0 = i1;
+<a href=#262 id=262 data-nosnippet>262</a>            }
+<a href=#263 id=263 data-nosnippet>263</a>            g.wall_j0.push((i0..ni, Part::Sting));
+<a href=#264 id=264 data-nosnippet>264</a>        }
+<a href=#265 id=265 data-nosnippet>265</a>    }
+<a href=#266 id=266 data-nosnippet>266</a>    <span class="kw">if let </span>(<span class="prelude-val">Some</span>((pl, <span class="kw">_</span>)), <span class="prelude-val">Some</span>(l)) = (<span class="kw-2">&amp;</span>plan, <span class="kw-2">&amp;</span>lay) {
+<a href=#267 id=267 data-nosnippet>267</a>        <span class="kw">for </span>(<span class="kw-2">&amp;</span>kf, <span class="kw-2">&amp;</span>c) <span class="kw">in </span>l.k_f.iter().zip(<span class="kw-2">&amp;</span>l.n_f) {
+<a href=#268 id=268 data-nosnippet>268</a>            g.mark_solid(SolidBox { i: pl.i_le..pl.i_te, j: j_off..j_off + pl.j_tip, k: kf..kf + c }, <span class="prelude-val">Some</span>(Part::Fin(<span class="number">0</span>)));
+<a href=#269 id=269 data-nosnippet>269</a>        }
+<a href=#270 id=270 data-nosnippet>270</a>    }
+<a href=#271 id=271 data-nosnippet>271</a>    <span class="kw">for </span>k <span class="kw">in </span><span class="number">0</span>..nk {
+<a href=#272 id=272 data-nosnippet>272</a>        <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..nj {
+<a href=#273 id=273 data-nosnippet>273</a>            <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..ni {
+<a href=#274 id=274 data-nosnippet>274</a>                <span class="kw">if </span>!g.is_solid(i, j, k) &amp;&amp; g.vol[g.cell(i, j, k)] &lt;= <span class="number">0.0 </span>&amp;&amp; (p.base.is_some() || i &gt;= host.n_up) {
+<a href=#275 id=275 data-nosnippet>275</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Grid(<span class="macro">format!</span>(<span class="string">"non-positive fluid cell volume at ({i},{j},{k})"</span>)));
+<a href=#276 id=276 data-nosnippet>276</a>                }
+<a href=#277 id=277 data-nosnippet>277</a>            }
+<a href=#278 id=278 data-nosnippet>278</a>        }
+<a href=#279 id=279 data-nosnippet>279</a>    }
+<a href=#280 id=280 data-nosnippet>280</a>    <span class="prelude-val">Ok</span>(g)
+<a href=#281 id=281 data-nosnippet>281</a>}
+<a href=#282 id=282 data-nosnippet>282</a>
+<a href=#283 id=283 data-nosnippet>283</a><span class="doccomment">/// A single-cell wedge of angle `dtheta` on a 2D grid whose `j = 0` boundary is the body wall behind `n_axis` columns on the axis (the cone and ogive validation grids):
+<a href=#284 id=284 data-nosnippet>284</a>/// area-preserving nodes, the axis run, the wall a body part.
+<a href=#285 id=285 data-nosnippet>285</a></span><span class="kw">pub fn </span>wedge_of_meridian(g2: <span class="kw-2">&amp;</span><span class="kw">crate</span>::solver::axisymmetric::grid::Grid, dtheta: f64, n_axis: usize) -&gt; <span class="prelude-ty">Result</span>&lt;Grid3, Error&gt; {
+<a href=#286 id=286 data-nosnippet>286</a>    <span class="kw">let </span><span class="kw-2">mut </span>g = revolve(g2, <span class="number">1</span>, <span class="kw-2">&amp;</span>[<span class="number">0.0</span>, dtheta]).map_err(Error::Grid)<span class="question-mark">?</span>;
+<a href=#287 id=287 data-nosnippet>287</a>    g.axis = <span class="macro">vec!</span>[AxisRun { j: <span class="number">0</span>, i: <span class="number">0</span>..n_axis }];
+<a href=#288 id=288 data-nosnippet>288</a>    g.sym = Symmetry::Wedge;
+<a href=#289 id=289 data-nosnippet>289</a>    g.theta_span = dtheta;
+<a href=#290 id=290 data-nosnippet>290</a>    g.wall_j0.push((n_axis..g.ni, Part::Body(<span class="number">0</span>)));
+<a href=#291 id=291 data-nosnippet>291</a>    <span class="prelude-val">Ok</span>(g)
+<a href=#292 id=292 data-nosnippet>292</a>}
+<a href=#293 id=293 data-nosnippet>293</a>
+<a href=#294 id=294 data-nosnippet>294</a><span class="doccomment">/// Motor-on grids: the nozzle rows of the 2D base grid as a face patch on the base: the two body-block cell columns ahead of the base plane in those rows become `Part::Jet`,
+<a href=#295 id=295 data-nosnippet>295</a>/// their `+i` faces the exit (`Wall::Jet`); the rest of the base stays `Wall::Base`.
+<a href=#296 id=296 data-nosnippet>296</a></span><span class="kw">fn </span>mark_jet(g: <span class="kw-2">&amp;mut </span>Grid3, bp: <span class="kw-2">&amp;</span>BaseGridParams, i_end: usize, nk: usize) {
+<a href=#297 id=297 data-nosnippet>297</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(nz) = <span class="kw-2">&amp;</span>bp.nozzle {
+<a href=#298 id=298 data-nosnippet>298</a>        g.mark_solid(SolidBox { i: i_end - <span class="number">2</span>..i_end, j: <span class="number">0</span>..nz.n_jet, k: <span class="number">0</span>..nk }, <span class="prelude-val">Some</span>(Part::Jet));
+<a href=#299 id=299 data-nosnippet>299</a>    }
+<a href=#300 id=300 data-nosnippet>300</a>}
+<a href=#301 id=301 data-nosnippet>301</a>
+<a href=#302 id=302 data-nosnippet>302</a><span class="doccomment">/// A finless grid on the base-wake meridian grid `bp` (`base_domain_grid`): the body block (nose tip to base plane) is solid, split by segment, its cells upstream of the nose tip are dead
+<a href=#303 id=303 data-nosnippet>303</a>/// (see `revolve`), a sting is its own part; axis runs: the line `j_end` upstream of the nose and, without a sting, the rows `j = 0` behind the base.
+<a href=#304 id=304 data-nosnippet>304</a></span><span class="kw">fn </span>base_grid3(p: <span class="kw-2">&amp;</span>Grid3Params, bp: <span class="kw-2">&amp;</span>BaseGridParams) -&gt; <span class="prelude-ty">Result</span>&lt;Grid3, Error&gt; {
+<a href=#305 id=305 data-nosnippet>305</a>    <span class="kw">let </span>(span, sym) = domain_span(p)<span class="question-mark">?</span>;
+<a href=#306 id=306 data-nosnippet>306</a>    <span class="kw">let </span>nk = <span class="kw">if </span>sym == Symmetry::Wedge { <span class="number">1 </span>} <span class="kw">else </span>{ p.nk };
+<a href=#307 id=307 data-nosnippet>307</a>    <span class="kw">if </span>nk &lt; <span class="number">2 </span>&amp;&amp; sym != Symmetry::Wedge {
+<a href=#308 id=308 data-nosnippet>308</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Grid(<span class="string">"nk &gt;= 2 is required"</span>.to_string()));
+<a href=#309 id=309 data-nosnippet>309</a>    }
+<a href=#310 id=310 data-nosnippet>310</a>    <span class="kw">let </span>(g2, blk) = base_domain_grid(bp)<span class="question-mark">?</span>;
+<a href=#311 id=311 data-nosnippet>311</a>    <span class="kw">let </span>theta: Vec&lt;f64&gt; = (<span class="number">0</span>..=nk).map(|k| span * k <span class="kw">as </span>f64 / nk <span class="kw">as </span>f64).collect();
+<a href=#312 id=312 data-nosnippet>312</a>    <span class="kw">let </span><span class="kw-2">mut </span>g = revolve(<span class="kw-2">&amp;</span>g2, nk, <span class="kw-2">&amp;</span>theta).map_err(Error::Grid)<span class="question-mark">?</span>;
+<a href=#313 id=313 data-nosnippet>313</a>    <span class="kw">let </span>(ni, n_up) = (g.ni, bp.n_up);
+<a href=#314 id=314 data-nosnippet>314</a>    g.axis.push(AxisRun { j: blk.j_end, i: <span class="number">0</span>..n_up });
+<a href=#315 id=315 data-nosnippet>315</a>    <span class="kw">if </span>blk.j_sting == <span class="number">0 </span>{
+<a href=#316 id=316 data-nosnippet>316</a>        g.axis.push(AxisRun { j: <span class="number">0</span>, i: blk.i_end..ni });
+<a href=#317 id=317 data-nosnippet>317</a>    }
+<a href=#318 id=318 data-nosnippet>318</a>    g.sym = sym;
+<a href=#319 id=319 data-nosnippet>319</a>    g.theta_span = span;
+<a href=#320 id=320 data-nosnippet>320</a>    g.roughness = p.roughness;
+<a href=#321 id=321 data-nosnippet>321</a>    <span class="kw">let </span>(rows, ks) = (<span class="number">0</span>..blk.j_end, <span class="number">0</span>..nk);
+<a href=#322 id=322 data-nosnippet>322</a>    g.mark_solid(SolidBox { i: <span class="number">0</span>..n_up, j: rows.clone(), k: ks.clone() }, <span class="prelude-val">None</span>);
+<a href=#323 id=323 data-nosnippet>323</a>    <span class="kw">let </span><span class="kw-2">mut </span>i0 = n_up;
+<a href=#324 id=324 data-nosnippet>324</a>    <span class="kw">for </span>(s, n) <span class="kw">in </span>std::iter::once(bp.n_nose).chain(bp.n_seg.iter().copied()).enumerate() {
+<a href=#325 id=325 data-nosnippet>325</a>        g.mark_solid(SolidBox { i: i0..i0 + n, j: rows.clone(), k: ks.clone() }, <span class="prelude-val">Some</span>(Part::Body(s <span class="kw">as </span>u16)));
+<a href=#326 id=326 data-nosnippet>326</a>        i0 += n;
+<a href=#327 id=327 data-nosnippet>327</a>    }
+<a href=#328 id=328 data-nosnippet>328</a>    <span class="kw">if </span>i0 != blk.i_end {
+<a href=#329 id=329 data-nosnippet>329</a>        <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Grid(<span class="macro">format!</span>(<span class="string">"the body block ends at {} but its segments at {i0}"</span>, blk.i_end)));
+<a href=#330 id=330 data-nosnippet>330</a>    }
+<a href=#331 id=331 data-nosnippet>331</a>    <span class="kw">if </span>blk.j_sting &gt; <span class="number">0 </span>{
+<a href=#332 id=332 data-nosnippet>332</a>        g.mark_solid(SolidBox { i: blk.i_end..ni, j: <span class="number">0</span>..blk.j_sting, k: ks }, <span class="prelude-val">Some</span>(Part::Sting));
+<a href=#333 id=333 data-nosnippet>333</a>    }
+<a href=#334 id=334 data-nosnippet>334</a>    mark_jet(<span class="kw-2">&amp;mut </span>g, bp, blk.i_end, nk);
+<a href=#335 id=335 data-nosnippet>335</a>    <span class="kw">for </span>k <span class="kw">in </span><span class="number">0</span>..nk {
+<a href=#336 id=336 data-nosnippet>336</a>        <span class="kw">for </span>j <span class="kw">in </span><span class="number">0</span>..g.nj {
+<a href=#337 id=337 data-nosnippet>337</a>            <span class="kw">for </span>i <span class="kw">in </span><span class="number">0</span>..ni {
+<a href=#338 id=338 data-nosnippet>338</a>                <span class="kw">if </span>!g.is_solid(i, j, k) &amp;&amp; g.vol[g.cell(i, j, k)] &lt;= <span class="number">0.0 </span>{
+<a href=#339 id=339 data-nosnippet>339</a>                    <span class="kw">return </span><span class="prelude-val">Err</span>(Error::Grid(<span class="macro">format!</span>(<span class="string">"non-positive fluid cell volume at ({i},{j},{k})"</span>)));
+<a href=#340 id=340 data-nosnippet>340</a>                }
+<a href=#341 id=341 data-nosnippet>341</a>            }
+<a href=#342 id=342 data-nosnippet>342</a>        }
+<a href=#343 id=343 data-nosnippet>343</a>    }
+<a href=#344 id=344 data-nosnippet>344</a>    <span class="prelude-val">Ok</span>(g)
+<a href=#345 id=345 data-nosnippet>345</a>}
+</code></pre></div></section></main></body></html>
