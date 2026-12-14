@@ -6,6 +6,65 @@ The aerodynamic model has its own, more detailed research log: [`docs/aero-chang
 
 ## [Unreleased](changelog.d/)
 
+## v0.1.1 (2026-12-14)
+
+### Added
+
+#### Build
+
+- Hold Ctrl (Cmd on macOS) when you start dragging a part in the 3D view or Station Lanes to carry a copy: the original stays, the copy lands where you drop it (with its fins, rings and other carried parts), and letting go of it in empty space parks the copy there. Fins, lugs, pods and internal parts copy the same way; Esc cancels. A copy keeps everything set on the original, including a motor mount's motor and delay in every configuration, so Duplicate in the part menu now does the same.
+- Cross-window `Cmd+C`/`Cmd+V` and `Edit > Copy`/`Edit > Paste` for parts and stacks using custom OS clipboard type `org.bowshock.fragment` (with a short plain-text summary fallback). Pasting puts the fragment in your hand for click-to-place or ghost parking.
+- Rearrange a stack without losing parts: drag a part off the rocket, or a new part, preset or saved assembly out of the parts bin, and let go in empty space and it is parked as a ghost exactly where you let go, keeping all its settings (each configuration's motors, delays and recovery timing, notes, formulas), listed as a bar in a Parked strip under Station Lanes and saved with the file. A Ctrl-drag copy parks the copy and leaves the original; Ctrl-drag a ghost to carry a copy of it. Drag a ghost back onto the rocket to place it, let go in empty space to move it, or use Unpark at end / Delete in the inspector. Dropping a part on the parts bin still deletes it.
+- A motor that sticks out of the front of its mount now raises an error when the part of it inside the airframe runs into a bulkhead or ring with a smaller hole, another tube, an avionics bay, a ballast or other mass, the narrowing wall of the nose, or another mount's motor. The line names the mount and what it hits, selects the mount when clicked, and can be turned off in Preferences > Checks (Motor against solid parts).
+- Tip-to-tip fin layup now uses Classical Lamination Theory (`None`, `Fiberglass 6 oz`, or `Carbon 5.7 oz`, `1–6` plies/side, `0/90°` or `±45°` weave) for flutter thickness/shear and cured mass, and generates 1:1 stepped butterfly cloth templates in PDF cutouts.
+
+#### Analyze
+
+- `Optimize` now supports discrete nose-cone shape optimization (`NoseShape::LIST`) in both `Best` and `TradeOff` modes, and caps candidate motors to stay clear of recovery hardware and forward internals.
+- Optimize can look for trade-offs and robust designs. **Trade-off** evolves the designs that best balance the goal against liftoff mass or landing drift (NSGA-II), so you can pick your own compromise. **Robust** scores each design over 8, 16 or 32 dispersed flights: a design counts by what 90 % of its flights reach, and each constraint has to hold in 90 % of them.
+
+### Changes
+
+#### General
+
+- On Windows and Linux the top bar is the window's title bar: the operating system's bar above it is gone. Drag an empty part of the bar to move the window, double-click it to maximize, right-click it for the window menu; Minimize, Maximize and Close sit at its right end, and the window resizes from its edges. In a narrow window the wordmark, then the pre-alpha chip, then the long Run label give way before the rocket's name is cut.
+- `File > Export > RASAero II (.CDX1)…` moved to the global `File` menu, `File` submenus pop out as right-side flyouts, right-panel accordions allow multiple sections open at once, plot titles sit in `PANEL_TOP` above curves, empty Station Lanes keep the base ruler, click-to-place supports ghost parking, centering-ring eyebolts rotate 90° to `+Y`, parachutes default to motor ejection, `hpr_l1_cert.bowshock` binds `"Bigger motor"` to a real `I284W` configuration, and logs mirror to ANSI-colored `stderr`.
+
+#### Build
+
+- The parts bin offers one Coupler tile, now under INTERNAL (it is still sized to join a nose cone and the tube behind it when dropped there; search "tube coupler" finds it), and the Avionics bay moved from AIRFRAME to INTERNAL.
+- Presets in the parts bin now drag and drop onto the rocket like every other tile (a click still adds them), and the bin's tiles are bigger in two columns.
+- The configuration menu (bottom left) shows **Edit** and **Delete** in each configuration's row instead of behind an Actions dropdown; the last configuration's Delete is greyed, and its tooltip says why.
+
+#### Simulate
+
+- Simulate's flights and conditions are easier to manage. Right-click a flight to rename, duplicate or delete it (Delete works too, on the selected flights), and a rename is kept when you click away. The conditions are grouped as Rocket, then Site, Weather (wind, wind profile, turbulence, temperature) and Launch rail, each of which folds away and shows a one-line summary while folded, and the remove button that sat over them is gone. The wind profile card has a Done button at its foot, and its forecast closes with Cancel instead of a second ×.
+- Simulate's conditions are easier to read. The section no longer folds away, since it is the only one under the flights. The rail has its own **Launch rail** heading: **Rail tilt** (was Launch angle, the rail's angle from vertical), **Rail leans**, which shows the bearing the rail leans toward (into the wind), and **Rail length**. Pad or air start is now **Launch from: Pad | In the air**, with a note that it is for a rocket released from a balloon or an aircraft; staging comes from the rocket's stages.
+
+#### Analyze
+
+- Analyze merges `Stability` into `Aerodynamics` (`Sweep: Mach | Angle (α)`), replaces `Cd` on `Aerodynamics` with `CNα`/`Cmq` (Mach) and `CN`/`Cm` (α) stability and pitch-dynamics panels, and uses plain multi-select top legend toggles with `Show all`.
+- `Dispersion` now runs per Simulate flight (each flight's own weather, wind, rail, and bound configuration) with multi-select flight toggles and a `"Flight"` column in CSV/table exports; Analyze `Export` is now a direct `Export CSV` button.
+- Optimize polishes with CMA-ES instead of Nelder-Mead, and a motor search flies every fitting motor first, then searches the dimensions for the best few. On the L1 example, the top speed found with a motor search rose from 396 to 564 m/s for the same 1000 designs. The plot's vertical axis now follows the goal (top speed, margin, drift or mass) instead of always showing apogee.
+
+#### Motors
+
+- In the motor picker (Edit configuration), the mount is chosen with a Stage 1 | Stage 2 switch, like Build | Simulate | Analyze, instead of a dropdown; a stage with several mounts shows Stage 1 · 1, Stage 1 · 2. The chosen mount and its motor show beside the switch.
+
+### Bug fixes
+
+#### Build
+
+- The ejection-delay warning no longer appears when the motor's delay is already the closest it can give (a drilled or listed delay), says so when no delay setting gets close, and the issues list offers a button to apply the best delay.
+- Clicking a warning now opens the inspector section that holds its fix, scrolls to the field and focuses it: the ejection delay, a fin's thickness for flutter, the motor, cluster, fin tab, deployment, bay or the stability limits. The Build health list rows and the inspector's own health chips do the same when clicked.
+- Dragging a number field's grip works in every field: the Optimize ranges and targets now show the value as you drag, a Shift (fine) drag keeps its precision when released, and dragging no longer lags on Linux with a high-rate mouse (the value goes out once a frame instead of on every pointer event).
+
+### Performance
+
+#### Analyze
+
+- Optimize flies its designs on every core at once: 300 designs of the L1 example take about 0.3 s instead of 2 s on a 32-core computer, and a motor search of 1000 designs 1.7 s instead of 13 s. The default budget is now 600 designs, and up to 5000.
+
 ## v0.1.0 (2026-12-13)
 
 ### Major changes
