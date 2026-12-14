@@ -47,9 +47,11 @@ pub fn end_carry(ctx: &mut BuildCtx<'_>, gesture: Gesture, over: Over) {
         (false, _, Over::Surface) => finish(ctx, true),
         (false, _, Over::Elsewhere) => cancel(ctx),
         (true, _, Over::Surface) => {
-            // A part pulled free over empty space would be parked by a release; a click there does nothing (the bin deletes).
-            let target = ctx.drag.landing().is_some_and(|l| l != Landing::Parked);
-            if target && landed(ctx.view()).is_some() {
+            let landing = ctx.drag.landing();
+            let target = landing.as_ref().is_some_and(|l| *l != Landing::Parked);
+            let parks = landing == Some(Landing::Parked)
+                || (landing.is_none() && ctx.drag.free_at.is_some() && (ctx.drag.instance.as_ref().is_none_or(|c| c.parked.is_some() || c.moving.is_none())));
+            if (target && landed(ctx.view()).is_some()) || parks {
                 finish(ctx, true);
             }
         }

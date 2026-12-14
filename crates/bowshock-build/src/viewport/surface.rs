@@ -230,11 +230,11 @@ impl canvas::Program<Message> for Overlay<'_> {
                 }
             }
             // Pulled free of the rocket over empty space: the group is drawn in the air by the model mesh; releasing removes it.
-            None if (self.drag.detached || self.drag.origin.is_none()) && !self.click => {
+            None if self.drag.detached || self.drag.origin.is_none() => {
                 let times = if self.drag.count > 1 { format!(" ×{}", self.drag.count) } else { String::new() };
-                no_entry(&mut frame, cursor + iced::Vector::new(14.0, 14.0), t.err);
-                let fate = if self.copy { "release to park the copy" } else { "release to park" };
-                tag(&mut frame, cursor, 18.0, &format!("{}{times} · {fate}", self.drag.kind.name()), t.ink, t.line_200, t.bg_200);
+                let action = if self.click { "click" } else { "release" };
+                let fate = if self.copy { format!("{action} to park the copy") } else { format!("{action} to park") };
+                tag(&mut frame, cursor, 0.0, &format!("{}{times} · {fate}", self.drag.kind.name()), t.ink, t.line_200, t.bg_200);
             }
             None => {
                 no_entry(&mut frame, cursor + iced::Vector::new(14.0, 14.0), t.err);
@@ -249,7 +249,7 @@ impl canvas::Program<Message> for Overlay<'_> {
             (false, _) => mouse::Interaction::default(),
             (true, Some(_)) if self.copy => mouse::Interaction::Copy,
             (true, Some(_)) => mouse::Interaction::Grabbing,
-            (true, None) if self.drag.detached => mouse::Interaction::Grabbing,
+            (true, None) if self.drag.detached || self.drag.origin.is_none() => mouse::Interaction::Grabbing,
             (true, None) => mouse::Interaction::NotAllowed,
         }
     }

@@ -69,9 +69,8 @@ impl canvas::Program<Message> for Overlay<'_> {
         };
         let Some(landing) = self.landing_at(cursor, size, keyboard::Modifiers::empty()) else {
             // Over no body part: letting go parks it where it is.
-            if !self.click {
-                tag(&mut frame, cursor, 0.0, &format!("{} · release to park", self.drag.name), t.ink, t.line_200, t.bg_200);
-            }
+            let action = if self.click { "click to park" } else { "release to park" };
+            tag(&mut frame, cursor, 0.0, &format!("{} · {action}", self.drag.name), t.ink, t.line_200, t.bg_200);
             return vec![frame.into_geometry()];
         };
         let rocket = self.rocket;

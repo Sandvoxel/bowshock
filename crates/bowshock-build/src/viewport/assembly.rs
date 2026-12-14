@@ -210,11 +210,10 @@ impl Overlay<'_> {
     /// Whether releasing the part here parks it: anything in hand (a part, a copy, a part, preset or assembly from the bin, a ghost) let
     /// go in the air, off the rocket, is set down there as a ghost; not when clicking to place.
     fn parks(&self) -> bool {
-        !self.click
-            && match self.instance {
-                Some(carry) => carry.parked.is_some() || carry.moving.is_none(),
-                None => true,
-            }
+        match self.instance {
+            Some(carry) => carry.parked.is_some() || carry.moving.is_none(),
+            None => true,
+        }
     }
 
     /// Whether the part carries a pod (a part of the core that has pods on it cannot go into a pod: pods do not nest).
@@ -624,11 +623,15 @@ impl canvas::Program<Message> for Overlay<'_> {
                 frame.stroke(&leader, dashed);
                 self.tag(node.snap)
             }
-            // A part picked up off the rocket and held clear of it is parked where it is let go.
-            None if self.parks() && self.instance.is_some_and(|c| c.parked.is_some() && c.copying) => "Release to park a copy here".to_string(),
-            None if self.parks() && self.instance.is_some_and(|c| c.parked.is_some()) => "Release to move the ghost here".to_string(),
-            None if self.parks() && self.instance.is_some() => "Release to park here".to_string(),
-            None if self.parks() => format!("{} · release to park", self.drag.name),
+            // A part held clear of the rocket is parked where it is dropped (release on drag, click in click-to-place).
+            None if self.parks() && self.instance.is_some_and(|c| c.parked.is_some() && c.copying) => {
+                if self.click { "Click to park a copy here" } else { "Release to park a copy here" }.to_string()
+            }
+            None if self.parks() && self.instance.is_some_and(|c| c.parked.is_some()) => {
+                if self.click { "Click to move the ghost here" } else { "Release to move the ghost here" }.to_string()
+            }
+            None if self.parks() && self.instance.is_some() => if self.click { "Click to park here" } else { "Release to park here" }.to_string(),
+            None if self.parks() => format!("{} · {}", self.drag.name, if self.click { "click to park" } else { "release to park" }),
             None => {
                 no_entry(&mut frame, cursor + iced::Vector::new(14.0, 14.0), t.err);
                 "No attach node".to_string()

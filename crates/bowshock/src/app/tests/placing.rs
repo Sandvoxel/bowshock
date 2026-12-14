@@ -192,12 +192,13 @@ fn click_to_place_with_no_snap_does_nothing_and_escape_puts_a_picked_up_part_bac
     assert!(app.drag.radial.is_none() && app.ctx.doc.rocket().radial(fins).map(|r| r.offset) == Some(0.2));
     let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
-    // A group pulled free over empty space is removed by a release in drag and drop; by a click it is not (the bin deletes).
+    // A group pulled free over empty space parks as a ghost on click in click-to-place too; undo puts it back.
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
     vp(&mut app, Vp::Surface(None, true));
     vp(&mut app, Vp::PlaceHere);
-    assert!(app.drag.radial.is_some() && app.ctx.doc.rocket().radial(fins).is_none());
-    let _ = app.update(Message::Cancel);
+    assert!(app.drag.radial.is_none() && app.ctx.doc.rocket().parked().len() == 1);
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
 
     let ring = InternalKind::Bulkhead(Bulkhead::new(0.006));
     drag::start_internal(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), Some(0), "Centering ring", ring);
