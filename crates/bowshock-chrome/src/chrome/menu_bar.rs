@@ -301,7 +301,7 @@ fn row_view<'a>(row_: Row, gutter: bool, active: bool) -> Element<'a, Message> {
                 .ellipsis(text::Ellipsis::End);
             let body =
                 row![text(it.label).size(12.5).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End), Space::new().width(Fill), hint].align_y(Center);
-            let line = if gutter { row![lead, body].align_y(Center) } else { row![body] };
+            let line = if gutter { row![lead, body].align_y(Center).height(Fill) } else { row![body].align_y(Center).height(Fill) };
             let style = move |theme: &Theme, status: button::Status| {
                 let t = theme::tokens(theme);
                 let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
