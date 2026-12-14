@@ -360,7 +360,7 @@ fn the_charge_inspector_reveals_its_log_and_the_ground_test_footer_stays_clickab
         ui.click(target::id(target::SECTION, "Ground tests")).unwrap();
         let message = ui.into_messages().find(|m| matches!(m, AppMessage::Inspector(Message::Section(_)))).unwrap();
         assert!(
-            matches!(message, AppMessage::Inspector(Message::Section(bowshock_ui::widgets::accordion::Message::Set { open: Some("ground_tests"), .. }))),
+            matches!(message, AppMessage::Inspector(Message::Section(bowshock_ui::widgets::accordion::Message::Toggle { id: "ground_tests", .. }))),
             "{message:?}"
         );
         message

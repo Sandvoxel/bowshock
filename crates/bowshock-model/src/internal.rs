@@ -67,7 +67,7 @@ pub struct Deployment {
 
 impl Default for Deployment {
     fn default() -> Self {
-        Deployment { event: DeployEvent::Apogee, delay: 0.0 }
+        Deployment { event: DeployEvent::Ejection, delay: 0.0 }
     }
 }
 

@@ -12,39 +12,75 @@ use super::glyph::Tone;
 use crate::theme::{self, MONO};
 use crate::tokens::{SPACE_2, SPACE_3, TEXT_LABEL};
 
-/// Which section of which accordion to open.
+/// Which section of which accordion to open or toggle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Message {
-    /// Section `open` of the accordion `key` is the open one now (`None`: every section closed).
+    /// Ensure section `open` of accordion `key` is open (`None`: close all).
     Set {
         /// The accordion (a part type, an analysis).
         key: &'static str,
-        /// The section's id, or `None` to close the open one.
+        /// The section's id, or `None` to close all sections.
         open: Option<&'static str>,
+    },
+    /// Toggle one section of accordion `key` without closing other open sections.
+    Toggle {
+        /// The accordion (a part type, an analysis).
+        key: &'static str,
+        /// The section id to toggle.
+        id: &'static str,
+        /// The default open section used when `key` has no recorded state yet.
+        default: Option<&'static str>,
     },
 }
 
-/// The remembered open section of every accordion key. Plain state (`Accordion::default()` remembers nothing, so every key shows its
-/// default): keep one in the screen and route [`Message`] to [`Accordion::update`].
+/// The remembered open sections of every accordion key. Multiple sections may be open at once.
 #[derive(Debug, Clone, Default)]
 pub struct Accordion {
-    open: HashMap<&'static str, Option<&'static str>>,
+    open: HashMap<&'static str, Vec<&'static str>>,
 }
 
 impl Accordion {
-    /// Applies a press on a section head.
+    /// Applies a press on a section head or programmatic section open.
     pub fn update(&mut self, message: Message) {
-        let Message::Set { key, open } = message;
-        self.open.insert(key, open);
+        match message {
+            Message::Set { key, open } => {
+                let list = self.open.entry(key).or_default();
+                match open {
+                    Some(id) => {
+                        list.retain(|&x| x != id);
+                        list.push(id);
+                    }
+                    None => list.clear(),
+                }
+            }
+            Message::Toggle { key, id, default } => {
+                let list = self.open.entry(key).or_insert_with(|| default.into_iter().collect());
+                if let Some(pos) = list.iter().position(|&x| x == id) {
+                    list.remove(pos);
+                } else {
+                    list.push(id);
+                }
+            }
+        }
     }
 
-    /// The id of the open section of `key`: what the user last chose, else `default`.
+    /// Whether section `id` of `key` is currently open.
+    pub fn is_open(&self, key: &'static str, id: &'static str, default: Option<&'static str>) -> bool {
+        match self.open.get(key) {
+            Some(list) => list.contains(&id),
+            None => default == Some(id),
+        }
+    }
+
+    /// The most recently opened section of `key`, else `default`.
     pub fn open(&self, key: &'static str, default: Option<&'static str>) -> Option<&'static str> {
-        self.open.get(key).copied().unwrap_or(default)
+        match self.open.get(key) {
+            Some(list) => list.last().copied(),
+            None => default,
+        }
     }
 
-    /// The sections as an accordion for `key`: numbered in order, the open one expanded. `default_open` is open until the user
-    /// chooses; `wrap` lifts [`Message`]. Only the open section's `body` closure runs.
+    /// The sections as a multi-open accordion for `key`: numbered in order, every open section expanded.
     pub fn view<'a, M: Clone + 'a>(
         &self,
         key: &'static str,
@@ -52,14 +88,13 @@ impl Accordion {
         sections: Vec<Section<'a, M>>,
         wrap: impl Fn(Message) -> M,
     ) -> Element<'a, M> {
-        let open = self.open(key, default_open);
         let mut out: Vec<Element<'a, M>> = Vec::with_capacity(sections.len() * 3);
         for (i, section) in sections.into_iter().enumerate() {
-            let is_open = open == Some(section.id);
+            let is_open = self.is_open(key, section.id, default_open);
             if i > 0 {
                 out.push(rule());
             }
-            let press = wrap(Message::Set { key, open: if is_open { None } else { Some(section.id) } });
+            let press = wrap(Message::Toggle { key, id: section.id, default: default_open });
             out.push(head(i + 1, &section, is_open, press));
             if is_open {
                 let fields = (section.body)();

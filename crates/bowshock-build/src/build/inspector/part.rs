@@ -85,8 +85,13 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
     let picking = p.form.picking_dim();
     let in_position = matches!(picking, Some(Dim::Position | Dim::Angle | Dim::Cant));
     let key = accordion_key(p.rocket, p.id);
-    let open = p.state.accordion.open(key, Some("geometry"));
-    let rows = |id: &'static str, build: &dyn Fn() -> Vec<Element<'a, Message>>| if open == Some(id) { build() } else { Vec::new() };
+    let rows = |id: &'static str, build: &dyn Fn() -> Vec<Element<'a, Message>>| {
+        if p.state.accordion.is_open(key, id, Some("geometry")) {
+            build()
+        } else {
+            Vec::new()
+        }
+    };
     let units = p.form.ctx.units;
     let checks = health::checks(p.rocket, p.id, p.flight.as_deref(), p.form.ctx);
 
