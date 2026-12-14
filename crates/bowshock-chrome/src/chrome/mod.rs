@@ -75,8 +75,8 @@ pub enum Message {
     DeleteConfig(ConfigId),
     /// "Compare all in lanes".
     ToggleCompare,
-    /// Fold a File-menu group out or in (the menu stays open).
-    ToggleGroup(bowshock_app_core::menu::MenuGroup),
+    /// Open or close a File-menu flyout group (the menu stays open).
+    SetGroup(Option<bowshock_app_core::menu::MenuGroup>),
     /// Start renaming the current configuration (`F2`).
     BeginRename,
     /// The rename field changed.
@@ -215,7 +215,7 @@ impl State {
                 }
             }
             Message::ToggleCompare => ctx.compare_configs = !ctx.compare_configs,
-            Message::ToggleGroup(g) => ctx.menu_group = (ctx.menu_group != Some(g)).then_some(g),
+            Message::SetGroup(g) => ctx.menu_group = g,
             Message::BeginRename => {
                 let rocket = ctx.doc.rocket();
                 self.rename = Some(rocket.configuration_name(rocket.active_config_id()).unwrap_or_default());

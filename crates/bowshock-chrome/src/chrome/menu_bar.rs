@@ -89,8 +89,6 @@ pub struct Item {
 pub enum Row {
     Item(Box<Item>),
     Separator,
-    /// An item indented under a folded-out group (File > Examples).
-    Sub(Box<Item>),
 }
 
 fn item(label: &str, hint: impl Into<String>, message: Message) -> Row {
@@ -117,7 +115,7 @@ pub fn rows(menu: TopMenu, ctx: &Ctx) -> Vec<Row> {
 
 /// A row that opens a right-side flyout `group`; greyed when it would show nothing.
 fn group(enabled: bool, label: &str, group: MenuGroup) -> Row {
-    item_if(enabled, label, "▸", Message::ToggleGroup(group))
+    item_if(enabled, label, "▸", Message::SetGroup(Some(group)))
 }
 
 fn file_rows(ctx: &Ctx) -> Vec<Row> {
@@ -252,7 +250,7 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
             for r in rows.iter().cloned() {
                 let row_group = match &r {
                     Row::Item(it) => match it.message {
-                        Some(Message::ToggleGroup(g)) => Some(g),
+                        Some(Message::SetGroup(Some(g))) => Some(g),
                         _ => None,
                     },
                     _ => None,
@@ -264,7 +262,8 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
                 let active_group = row_group.is_some() && row_group == open_group;
                 let view = row_view(r, gutter, active_group);
                 let view = match row_group {
-                    Some(g) if open_group != Some(g) => mouse_area(view).on_enter(Message::ToggleGroup(g)).boxed(),
+                    Some(g) if open_group != Some(g) => mouse_area(view).on_enter(Message::SetGroup(Some(g))).boxed(),
+                    None if menu == TopMenu::File && open_group.is_some() => mouse_area(view).on_enter(Message::SetGroup(None)).boxed(),
                     _ => view,
                 };
                 col = col.push(view);
@@ -301,7 +300,6 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
 fn row_view<'a>(row_: Row, gutter: bool, active: bool) -> Element<'a, Message> {
     match row_ {
         Row::Separator => container(container(Space::new()).width(Fill).height(1).style(theme::hairline)).width(Fill).padding([4.0, 6.0]).boxed(),
-        Row::Sub(it) => row_view(Row::Item(it), gutter, active),
         Row::Item(it) => {
             let enabled = it.message.is_some();
             let mark: Element<'a, Message> = if it.checked { icon(Mark::Check, Tone::Accent, 13.0) } else { Space::new().boxed() };
@@ -340,7 +338,7 @@ mod tests {
     fn labels_of(rows: &[Row]) -> Vec<String> {
         rows.iter()
             .map(|r| match r {
-                Row::Item(i) | Row::Sub(i) => i.label.clone(),
+                Row::Item(i) => i.label.clone(),
                 Row::Separator => "|".to_string(),
             })
             .collect()
@@ -348,7 +346,7 @@ mod tests {
 
     fn message(rows: &[Row], label: &str) -> Option<Message> {
         rows.iter().find_map(|r| match r {
-            Row::Item(i) | Row::Sub(i) if i.label == label => Some(i.message.clone()),
+            Row::Item(i) if i.label == label => Some(i.message.clone()),
             _ => None,
         })?
     }
@@ -361,7 +359,7 @@ mod tests {
         let expected = ["New", "Open…", "Open recent", "Examples", "|", "Save", "Save as…", "|", "Import", "Export", "Print / export PDF…"];
         assert_eq!(labels_of(&rows), expected, "every group is folded away");
         assert!(message(&rows, "Open recent").is_none(), "nothing to fold out with no recent files");
-        assert!(matches!(message(&rows, "Examples"), Some(Message::ToggleGroup(MenuGroup::Examples))));
+        assert!(matches!(message(&rows, "Examples"), Some(Message::SetGroup(Some(MenuGroup::Examples)))));
         assert!(matches!(message(&rows, "New"), Some(Message::Request(Request::New))));
         assert!(matches!(message(&rows, "Open…"), Some(Message::Request(Request::Open))));
         assert!(matches!(message(&rows, "Save"), Some(Message::Request(Request::Save))));
@@ -397,7 +395,7 @@ mod tests {
         let mut ctx = Ctx::new();
         ctx.recent.push(&temp("gone.bowshock"));
         ctx.recent.push(&real);
-        assert!(matches!(message(&rows(TopMenu::File, &ctx), "Open recent"), Some(Message::ToggleGroup(MenuGroup::Recent))));
+        assert!(matches!(message(&rows(TopMenu::File, &ctx), "Open recent"), Some(Message::SetGroup(Some(MenuGroup::Recent)))));
         let all = submenu_rows(&ctx, MenuGroup::Recent);
         std::fs::remove_file(&real).ok();
         let recents: Vec<&Item> = all.iter().filter_map(|r| if let Row::Item(i) = r { Some(&**i) } else { None }).collect();

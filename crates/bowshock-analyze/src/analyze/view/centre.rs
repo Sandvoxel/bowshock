@@ -10,7 +10,7 @@ use crate::analyze::plots::{Built, LegendRun};
 use crate::analyze::{Message, State};
 use bowshock_app_core::aero::{Analysis, Output};
 use bowshock_app_core::Ctx;
-use bowshock_ui::theme::{self, MONO, SANS, SANS_SEMIBOLD};
+use bowshock_ui::theme::{self, MONO, SANS};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::widgets::button::{button as push, Weight};
