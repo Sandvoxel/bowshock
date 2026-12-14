@@ -13,8 +13,6 @@ use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 
 /// Width of the logo container at the left of the bar (the mark, `BOWSHOCK` and the pre-alpha chip).
 pub const LOGO_W: f32 = 200.0;
-/// How far an expanded row's items are indented, px.
-const SUB_INDENT: f32 = 14.0;
 /// Width of each menu label.
 pub const LABEL_W: f32 = 52.0;
 /// The bar's side padding and the spacing between its regions.
@@ -86,56 +84,59 @@ pub fn rows(menu: TopMenu, ctx: &Ctx) -> Vec<Row> {
     }
 }
 
-fn sub(label: impl Into<String>, hint: impl Into<String>, message: Option<Message>) -> Row {
-    Row::Sub(Box::new(Item { label: label.into(), hint: hint.into(), message, checked: false }))
-}
-
-/// A row that folds `group` out or in; greyed when it would fold out nothing.
-fn group(ctx: &Ctx, enabled: bool, label: &str, group: MenuGroup) -> Row {
-    item_if(enabled, label, if ctx.menu_group == Some(group) { "▾" } else { "▸" }, Message::ToggleGroup(group))
+/// A row that opens a right-side flyout `group`; greyed when it would show nothing.
+fn group(enabled: bool, label: &str, group: MenuGroup) -> Row {
+    item_if(enabled, label, "▸", Message::ToggleGroup(group))
 }
 
 fn file_rows(ctx: &Ctx) -> Vec<Row> {
-    let open = |g: MenuGroup| ctx.menu_group == Some(g);
-    let mut rows = vec![
+    vec![
         item("New", format!("{MOD}N"), Message::Request(Request::New)),
         item("Open…", format!("{MOD}O"), Message::Request(Request::Open)),
-        group(ctx, !ctx.recent.paths().is_empty(), "Open recent", MenuGroup::Recent),
-    ];
-    if open(MenuGroup::Recent) {
-        for p in ctx.recent.paths() {
-            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
-            let dir = p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            rows.push(sub(name, dir, p.exists().then(|| Message::Request(Request::OpenRecent(p.clone())))));
-        }
-    }
-    rows.push(group(ctx, true, "Examples", MenuGroup::Examples));
-    if open(MenuGroup::Examples) {
-        for e in bowshock_app_core::examples::ALL {
-            rows.push(sub(e.name, e.blurb, Some(Message::Request(Request::OpenExample(e.id)))));
-        }
-    }
-    rows.extend([
+        group(!ctx.recent.paths().is_empty(), "Open recent", MenuGroup::Recent),
+        group(true, "Examples", MenuGroup::Examples),
         Row::Separator,
         item("Save", format!("{MOD}S"), Message::Request(Request::Save)),
         item("Save as…", format!("{SHIFT}{MOD}S"), Message::Request(Request::SaveAs)),
         Row::Separator,
-        group(ctx, true, "Import", MenuGroup::Import),
-    ]);
-    if open(MenuGroup::Import) {
-        rows.push(sub("OpenRocket (.ork)…", "", Some(Message::Request(Request::ImportOrk))));
-        rows.push(sub("Assemblies (.bowasm)…", "", Some(Message::Request(Request::ImportPick))));
+        group(true, "Import", MenuGroup::Import),
+        group(true, "Export", MenuGroup::Export),
+        item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)),
+    ]
+}
+
+/// The rows of a right-side flyout submenu under `File`.
+pub fn submenu_rows(ctx: &Ctx, group: MenuGroup) -> Vec<Row> {
+    match group {
+        MenuGroup::Recent => ctx
+            .recent
+            .paths()
+            .iter()
+            .map(|p| {
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
+                let dir = p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                Row::Item(Box::new(Item {
+                    label: name,
+                    hint: dir,
+                    message: p.exists().then(|| Message::Request(Request::OpenRecent(p.clone()))),
+                    checked: false,
+                }))
+            })
+            .collect(),
+        MenuGroup::Examples => bowshock_app_core::examples::ALL.iter().map(|e| item(e.name, e.blurb, Message::Request(Request::OpenExample(e.id)))).collect(),
+        MenuGroup::Import => {
+            vec![item("OpenRocket (.ork)…", "", Message::Request(Request::ImportOrk)), item("Assemblies (.bowasm)…", "", Message::Request(Request::ImportPick))]
+        }
+        MenuGroup::Export => {
+            let cutouts = bowshock_app_core::cutouts::any_cutout(ctx.doc.rocket(), &ctx.selected_parts());
+            vec![
+                item("3D model (OBJ, STL)…", "", Message::Request(Request::ExportModel)),
+                item_if(cutouts, "Cutouts of selection (PDF)…", "", Message::Request(Request::PrintSelection)),
+                item("OpenRocket (.ork)…", "", Message::Request(Request::ExportOrk)),
+                item("RASAero II (.CDX1)…", "", Message::Request(Request::ExportCdx1)),
+            ]
+        }
     }
-    rows.push(group(ctx, true, "Export", MenuGroup::Export));
-    if open(MenuGroup::Export) {
-        rows.push(sub("3D model (OBJ, STL)…", "", Some(Message::Request(Request::ExportModel))));
-        let cutouts = bowshock_app_core::cutouts::any_cutout(ctx.doc.rocket(), &ctx.selected_parts());
-        rows.push(sub("Cutouts of selection (PDF)…", "", cutouts.then_some(Message::Request(Request::PrintSelection))));
-        rows.push(sub("OpenRocket (.ork)…", "", Some(Message::Request(Request::ExportOrk))));
-        rows.push(sub("RASAero II (.CDX1)…", "", Some(Message::Request(Request::ExportCdx1))));
-    }
-    rows.push(item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)));
-    rows
 }
 
 fn edit_rows(ctx: &Ctx) -> Vec<Row> {
@@ -206,6 +207,8 @@ fn label_row<'a>(open: Option<TopMenu>, hover_switches: bool) -> Element<'a, Mes
 pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
     let menu = ctx.menu?;
     let rows = rows(menu, ctx);
+    let open_group = (menu == TopMenu::File).then_some(ctx.menu_group).flatten();
+    let flyout = open_group.map(|g| (g, submenu_rows(ctx, g))).filter(|(_, rs)| !rs.is_empty());
     // Every row of a menu with check marks leaves room for them.
     let gutter = menu == TopMenu::View;
 
@@ -213,30 +216,58 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
         iced::widget::responsive(move |size| {
             let logo_w = super::top_bar::fit(ctx, size.width).logo_w();
             let mut col = column![];
+            let mut y = 0.0f32;
+            let mut flyout_y = 0.0f32;
             for r in rows.iter().cloned() {
-                col = col.push(row_view(r, gutter));
+                let row_group = match &r {
+                    Row::Item(it) => match it.message {
+                        Some(Message::ToggleGroup(g)) => Some(g),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if row_group.is_some() && row_group == open_group {
+                    flyout_y = y;
+                }
+                y += if matches!(r, Row::Separator) { 1.0 } else { ROW_H };
+                let active_group = row_group.is_some() && row_group == open_group;
+                let view = row_view(r, gutter, active_group);
+                let view = match row_group {
+                    Some(g) if open_group != Some(g) => mouse_area(view).on_enter(Message::ToggleGroup(g)).boxed(),
+                    _ => view,
+                };
+                col = col.push(view);
             }
             let panel = container(mouse_area(col).on_press(Message::Nothing)).width(MENU_W).style(theme::overlay);
             let scrim = bowshock_ui::widgets::modal::scrim(Message::Request(Request::Menu(None)));
-            let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: menu_x(menu, logo_w), ..Padding::ZERO });
+            let x = menu_x(menu, logo_w);
+            let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: x, ..Padding::ZERO });
             let bar = container(label_row(Some(menu), true))
                 .width(Fill)
                 .height(TOPBAR_H)
                 .padding(Padding { left: labels_x(logo_w), ..Padding::ZERO })
                 .align_y(Center);
-            Stack::with_children([scrim, placed.boxed(), bar.boxed()]).boxed()
+            let mut layers: Vec<Element<'a, Message>> = vec![scrim, placed.boxed()];
+            if let Some((_, sub_rows)) = &flyout {
+                let mut scol = column![];
+                for sr in sub_rows.iter().cloned() {
+                    scol = scol.push(row_view(sr, false, false));
+                }
+                let spanel = container(mouse_area(scol).on_press(Message::Nothing)).width(MENU_W).style(theme::overlay);
+                let splaced = container(spanel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H + flyout_y, left: x + MENU_W - 1.0, ..Padding::ZERO });
+                layers.push(splaced.boxed());
+            }
+            layers.push(bar.boxed());
+            Stack::with_children(layers).boxed()
         })
         .boxed(),
     )
 }
 
-fn row_view<'a>(row_: Row, gutter: bool) -> Element<'a, Message> {
+fn row_view<'a>(row_: Row, gutter: bool, active: bool) -> Element<'a, Message> {
     match row_ {
         Row::Separator => container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed(),
-        Row::Sub(it) => {
-            let sub = row_view(Row::Item(it), gutter);
-            container(sub).padding(Padding { left: SUB_INDENT, ..Padding::ZERO }).boxed()
-        }
+        Row::Sub(it) => row_view(Row::Item(it), gutter, active),
         Row::Item(it) => {
             let enabled = it.message.is_some();
             let mark: Element<'a, Message> = if it.checked { icon(Mark::Check, Tone::Accent, 13.0) } else { Space::new().boxed() };
@@ -250,10 +281,10 @@ fn row_view<'a>(row_: Row, gutter: bool) -> Element<'a, Message> {
             let body =
                 row![text(it.label).size(12.5).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End), Space::new().width(Fill), hint].align_y(Center);
             let line = if gutter { row![lead, body].align_y(Center) } else { row![body] };
-            let style = |theme: &Theme, status: button::Status| {
+            let style = move |theme: &Theme, status: button::Status| {
                 let t = theme::tokens(theme);
                 let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-                let background = hovered.then_some(Background::Color(t.bg_400));
+                let background = (hovered || active).then_some(Background::Color(t.bg_400));
                 let text_color = if matches!(status, button::Status::Disabled) { t.ink_faint } else { t.ink };
                 button::Style { background, text_color, border: iced::Border::default(), ..button::Style::default() }
             };
@@ -303,33 +334,22 @@ mod tests {
         assert!(matches!(message(&rows, "Save as…"), Some(Message::Request(Request::SaveAs))));
         assert!(matches!(message(&rows, "Print / export PDF…"), Some(Message::Request(Request::PrintOpen))));
 
-        let unfolded = |g: MenuGroup| {
-            let mut ctx = Ctx::new();
-            ctx.menu_group = Some(g);
-            let rows = super::rows(TopMenu::File, &ctx);
-            let shown = labels_of(&rows);
-            let head = shown.iter().position(|l| l == "Examples").unwrap();
-            (rows, shown, head)
-        };
-        let (rows, shown, at) = unfolded(MenuGroup::Examples);
+        let ex = submenu_rows(&ctx, MenuGroup::Examples);
         let names: Vec<String> = bowshock_app_core::examples::ALL.iter().map(|e| e.name.to_string()).collect();
-        assert_eq!(shown[at + 1..at + 1 + names.len()], names[..]);
+        assert_eq!(labels_of(&ex), names);
         for e in bowshock_app_core::examples::ALL {
-            assert!(matches!(message(&rows, e.name), Some(Message::Request(Request::OpenExample(id))) if id == e.id), "{}", e.name);
+            assert!(matches!(message(&ex, e.name), Some(Message::Request(Request::OpenExample(id))) if id == e.id), "{}", e.name);
         }
-        let (rows, shown, _) = unfolded(MenuGroup::Import);
-        let at = shown.iter().position(|l| l == "Import").unwrap();
-        assert_eq!(shown[at + 1..at + 3], ["OpenRocket (.ork)…", "Assemblies (.bowasm)…"]);
-        assert!(matches!(message(&rows, "OpenRocket (.ork)…"), Some(Message::Request(Request::ImportOrk))));
-        assert!(matches!(message(&rows, "Assemblies (.bowasm)…"), Some(Message::Request(Request::ImportPick))));
-        assert!(!shown.iter().any(|l| l == "3D model (OBJ, STL)…"), "only one group folds out");
-        let (rows, shown, _) = unfolded(MenuGroup::Export);
-        let at = shown.iter().position(|l| l == "Export").unwrap();
-        assert_eq!(shown[at + 1..at + 5], ["3D model (OBJ, STL)…", "Cutouts of selection (PDF)…", "OpenRocket (.ork)…", "RASAero II (.CDX1)…"]);
-        assert!(matches!(message(&rows, "3D model (OBJ, STL)…"), Some(Message::Request(Request::ExportModel))));
-        assert!(message(&rows, "Cutouts of selection (PDF)…").is_none(), "greyed with nothing selected");
-        assert!(matches!(message(&rows, "OpenRocket (.ork)…"), Some(Message::Request(Request::ExportOrk))));
-        assert!(matches!(message(&rows, "RASAero II (.CDX1)…"), Some(Message::Request(Request::ExportCdx1))));
+        let imp = submenu_rows(&ctx, MenuGroup::Import);
+        assert_eq!(labels_of(&imp), ["OpenRocket (.ork)…", "Assemblies (.bowasm)…"]);
+        assert!(matches!(message(&imp, "OpenRocket (.ork)…"), Some(Message::Request(Request::ImportOrk))));
+        assert!(matches!(message(&imp, "Assemblies (.bowasm)…"), Some(Message::Request(Request::ImportPick))));
+        let exp = submenu_rows(&ctx, MenuGroup::Export);
+        assert_eq!(labels_of(&exp), ["3D model (OBJ, STL)…", "Cutouts of selection (PDF)…", "OpenRocket (.ork)…", "RASAero II (.CDX1)…"]);
+        assert!(matches!(message(&exp, "3D model (OBJ, STL)…"), Some(Message::Request(Request::ExportModel))));
+        assert!(message(&exp, "Cutouts of selection (PDF)…").is_none(), "greyed with nothing selected");
+        assert!(matches!(message(&exp, "OpenRocket (.ork)…"), Some(Message::Request(Request::ExportOrk))));
+        assert!(matches!(message(&exp, "RASAero II (.CDX1)…"), Some(Message::Request(Request::ExportCdx1))));
         let Some(Row::Item(save)) = rows.iter().find(|r| matches!(r, Row::Item(i) if i.label == "Save")) else { panic!() };
         assert_eq!(save.hint, format!("{MOD}S"));
     }
@@ -344,10 +364,9 @@ mod tests {
         ctx.recent.push(&temp("gone.bowshock"));
         ctx.recent.push(&real);
         assert!(matches!(message(&rows(TopMenu::File, &ctx), "Open recent"), Some(Message::ToggleGroup(MenuGroup::Recent))));
-        ctx.menu_group = Some(MenuGroup::Recent);
-        let all = rows(TopMenu::File, &ctx);
+        let all = submenu_rows(&ctx, MenuGroup::Recent);
         std::fs::remove_file(&real).ok();
-        let recents: Vec<&Item> = all.iter().filter_map(|r| if let Row::Sub(i) = r { Some(&**i) } else { None }).collect();
+        let recents: Vec<&Item> = all.iter().filter_map(|r| if let Row::Item(i) = r { Some(&**i) } else { None }).collect();
         assert_eq!(recents.len(), 2);
         assert!(matches!(recents[0].message, Some(Message::Request(Request::OpenRecent(_)))));
         assert!(recents[1].message.is_none(), "a missing file is greyed");
