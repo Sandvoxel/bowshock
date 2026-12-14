@@ -19,7 +19,8 @@ use bowshock_ui::widgets::tip::Tip as HoverTip;
 impl Lanes<'_> {
     /// The axis in force for a canvas `width` px wide.
     pub fn axis(&self, width: f32) -> Axis {
-        self.framing.axis(width, self.scene.length)
+        let len = if self.scene.length > 0.0 { self.scene.length } else { 1.0 };
+        self.framing.axis(width, len)
     }
 
     /// The pod brackets and their tags for this axis (which may add a row to a lane for a tag with nowhere else to go).

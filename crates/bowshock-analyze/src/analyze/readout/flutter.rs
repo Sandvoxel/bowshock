@@ -93,7 +93,14 @@ pub(super) fn flutter(
             Row::new("D_N", dn, dn_unit),
             Row::new("Sound speed a", vel(i.speed_of_sound).0, vu),
             Row::new("Pressure p/p₀", format!("{:.3}", i.pressure_ratio), ""),
-            Row::new("Shear modulus G", format!("{:.2}", i.shear_modulus / 1e9), if gov.tip_to_tip { "GPa · tip-to-tip ×2" } else { "GPa" }),
+            Row::new(
+                "Shear modulus G",
+                format!("{:.2}", i.shear_modulus / 1e9),
+                match gov.layup {
+                    Some(l) => format!("GPa · {} {}× {}", l.cloth.label(), l.plies, l.weave.label()),
+                    None => "GPa".to_string(),
+                },
+            ),
             Row::new("Stock", gov.g_source.split_once(" · ").map_or("set on the fin".to_string(), |(stock, _)| stock.to_string()), "").muted(),
             Row::new("G from", gov.g_source.split_once(" · ").map_or(gov.g_source.clone(), |(_, source)| source.to_string()), "").muted(),
         ];
