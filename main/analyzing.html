@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-82f3b2a1.js";
+            window.path_to_searchindex_js = "searchindex-0590b809.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -220,13 +220,14 @@
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"><span class="img-wrapper"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"></span></label></p>
 <p>Optimize flies many variations of your rocket and finds the one that best meets a goal. Every design it tries is flown in full, as the flight chosen under <strong>Flight</strong> (at first, the one selected in Simulate).</p>
 <ol>
-<li><strong>Goal:</strong> maximize or minimize apogee, a target apogee, maximize or minimize top speed, a target stability margin, the shortest landing distance, or the lowest mass.</li>
+<li><strong>Goal:</strong> maximize or minimize apogee, a target apogee, maximize or minimize top speed, a target stability margin, the shortest landing distance, or the lowest mass. <strong>Best design</strong> looks for the one design that meets it best; <strong>Trade-off</strong> looks for the best compromises between the goal and liftoff mass (<strong>vs Mass</strong>) or landing drift (<strong>vs Drift</strong>), so you can pick your own.</li>
+<li><strong>Robust:</strong> tick it to score each design over 8, 16 or 32 dispersed flights (the wind, launch angle, thrust, mass and drag spread of Dispersion, the same draws for every design) instead of the flight’s own conditions. A design counts by what 90 % of its flights reach: the low apogee of its flights when maximizing, the long drift when minimizing, and each constraint has to hold in 90 % of them. Every design then costs that many flights.</li>
 <li><strong>Variables:</strong> the dimensions it may change, each a part, a dimension and a range (up to 12). It starts with the fin height, the fin sweep and the nose length. <strong>Common sizes</strong> keeps tube diameters and lengths, motor diameters and fin thicknesses to stock sizes.</li>
-<li><strong>Motor:</strong> tick <strong>Optimize motor</strong> to also try every motor that fits the mount, filtered by impulse class (A–G, H–J, K–L).</li>
+<li><strong>Motor:</strong> tick <strong>Optimize motor</strong> to also try the motors that fit the mount, filtered by impulse class (A–G, H–J, K–L). Each is flown first with the current dimensions, and the dimensions are searched for the best few. In a Trade-off the motor is part of every design the search tries.</li>
 <li><strong>Constraints:</strong> limits every design must meet: minimum and maximum margin, minimum rail-exit speed, maximum Mach, minimum flutter margin and maximum apogee. A design that breaks one is shown but never picked. The minimum margin starts on, at the rocket’s own stable limit (Inspector, Rocket, Stability limits), and so does the minimum flutter margin.</li>
-<li><strong>Run.</strong> A broad sweep comes first, then a polish around the best designs, up to the number of <strong>Evaluations</strong> you allow.</li>
+<li><strong>Run.</strong> For the best design, a broad sweep comes first, then a polish (CMA-ES, which learns how the variables work together) from the best few designs at once. A trade-off evolves a population of designs towards the best compromises (NSGA-II). Either way it stops at the number of <strong>Evaluations</strong> you allow, and the designs are flown on every core of the computer at once.</li>
 </ol>
-<p>The plot shows every design tried, apogee against mass (or landing drift, or the goal’s score), with the best trade-offs marked. The table ranks them; click one to compare it with your rocket on the right. <strong>Apply</strong> changes the rocket to that design in one undo step.</p>
+<p>The plot shows every design tried: the goal’s value (apogee, top speed, margin, drift or mass) against mass or landing drift, or the score of each design in turn. The best trade-offs are marked, the designs that no other design beats on both at once (the Pareto front). The table ranks the designs; click one to compare it with your rocket on the right. <strong>Apply</strong> changes the rocket to that design in one undo step.</p>
 <h2 id="comparing-with-other-tools"><a class="header" href="#comparing-with-other-tools">Comparing with other tools</a></h2>
 <p><strong>Compare</strong> overlays a CSV exported from OpenRocket (its simulation export or its aerodynamic tables) or from RASAero II (Aero Plots). <strong>Export &gt; RASAero .CDX1</strong> writes the rocket as a RASAero II file, so you can run the same design in both. <strong>Export &gt; CSV</strong> writes the curves on screen.</p>
 

@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-82f3b2a1.js";
+            window.path_to_searchindex_js = "searchindex-0590b809.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-291bd33f.js"></script>
@@ -292,19 +292,21 @@ cargo run --release -p bowshock
 <tr><th>Category</th><th>Holds</th></tr>
 </thead>
 <tbody>
-<tr><td>Airframe</td><td>nose cones, body tubes, transitions, boattails, couplers, payload and avionics bays, pods</td></tr>
+<tr><td>Airframe</td><td>nose cones, body tubes, transitions, boattails, payload bays, pods</td></tr>
 <tr><td>Fins &amp; guides</td><td>fin sets, launch lugs, rail buttons</td></tr>
-<tr><td>Internal</td><td>inner tubes and motor mounts, centering rings, bulkheads</td></tr>
+<tr><td>Internal</td><td>inner tubes and motor mounts, centering rings, bulkheads, couplers, avionics bays</td></tr>
 <tr><td>Recovery</td><td>parachutes, streamers, shock cord, ejection charges</td></tr>
 <tr><td>Mass</td><td>altimeters, trackers, batteries, payload, ballast</td></tr>
 <tr><td>Motors</td><td>motors that fit the selected mount</td></tr>
-<tr><td>Presets</td><td>parts you saved for reuse</td></tr>
+<tr><td>Presets</td><td>parts you saved for reuse (drag one onto the rocket, or click it)</td></tr>
 </tbody>
 </table>
 </div>
 <p>Drag a part onto the rocket and let go where it belongs. If you prefer, <strong>Preferences &gt; Editor &gt; Click to place</strong> lets you click a part, then click where it goes (<strong>Esc</strong> puts it back). While you hold a part, the bin turns into a drop zone: drop on it to delete the part, or on the shelf at its foot to save it as an <a href="#assemblies-and-the-library">assembly</a>.</p>
 <p>New parts take the rocket’s diameter, so a tube dropped behind a nose fits it.</p>
 <p>The first part you place on an empty rocket opens a <strong>Starting size</strong> card at the top of the inspector: click a stock diameter (BT-50, BT-60, BT-80, 3 in, 4 in, or the 38 mm and 54 mm motor sizes for a minimum-diameter build) or type your own, and the part takes that size with its proportions kept. For a body tube it also offers a motor tube: none, a size that fits, or minimum diameter. Parts you add next match the size. <strong>Done</strong>, or selecting anything else, closes the card; one <strong>Undo</strong> goes back to the size you dropped.</p>
+<h3 id="parking-parts"><a class="header" href="#parking-parts">Parking parts</a></h3>
+<p>To rearrange a stack without losing anything, drag a part off the rocket (or a new part, preset or saved assembly out of the bin) and let go in empty space: it is <strong>parked</strong> as a ghost exactly where you let go (nudged sideways only if it would overlap the rocket or another ghost), with everything it carries: its fins, rings and mount, and the settings you gave them (each configuration’s motors and delays, recovery timing, notes, formulas inside the group). Parked sections take no part in the design (no mass, stability, flights or exports) but are saved with the file. Drag a ghost, or its bar in the <strong>Parked</strong> strip under Station Lanes, back onto the rocket to place it (let go in empty space instead and the ghost moves there), or click it and use <strong>Unpark at end</strong> or <strong>Delete</strong> in the inspector (<strong>Delete</strong> also works on the selected ghost). <strong>Ctrl</strong>-drag copies: a copy let go in empty space is parked and the original stays, and a <strong>Ctrl</strong>-dragged ghost carries a copy of itself. Drop a part on the parts bin to delete it instead; <strong>Esc</strong> puts a carried part, or ghost, back where it was.</p>
 <h2 id="the-3d-view"><a class="header" href="#the-3d-view">The 3D view</a></h2>
 <ul>
 <li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, the <strong>scroll wheel</strong> zooms toward the pointer, <strong>Alt + right-drag</strong> rolls. On a trackpad, two-finger scrolling orbits, <strong>Shift</strong> pans and a pinch zooms.</li>
@@ -500,13 +502,14 @@ cargo run --release -p bowshock
 <p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"><span class="img-wrapper"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"></span></label></p>
 <p>Optimize flies many variations of your rocket and finds the one that best meets a goal. Every design it tries is flown in full, as the flight chosen under <strong>Flight</strong> (at first, the one selected in Simulate).</p>
 <ol>
-<li><strong>Goal:</strong> maximize or minimize apogee, a target apogee, maximize or minimize top speed, a target stability margin, the shortest landing distance, or the lowest mass.</li>
+<li><strong>Goal:</strong> maximize or minimize apogee, a target apogee, maximize or minimize top speed, a target stability margin, the shortest landing distance, or the lowest mass. <strong>Best design</strong> looks for the one design that meets it best; <strong>Trade-off</strong> looks for the best compromises between the goal and liftoff mass (<strong>vs Mass</strong>) or landing drift (<strong>vs Drift</strong>), so you can pick your own.</li>
+<li><strong>Robust:</strong> tick it to score each design over 8, 16 or 32 dispersed flights (the wind, launch angle, thrust, mass and drag spread of Dispersion, the same draws for every design) instead of the flight’s own conditions. A design counts by what 90 % of its flights reach: the low apogee of its flights when maximizing, the long drift when minimizing, and each constraint has to hold in 90 % of them. Every design then costs that many flights.</li>
 <li><strong>Variables:</strong> the dimensions it may change, each a part, a dimension and a range (up to 12). It starts with the fin height, the fin sweep and the nose length. <strong>Common sizes</strong> keeps tube diameters and lengths, motor diameters and fin thicknesses to stock sizes.</li>
-<li><strong>Motor:</strong> tick <strong>Optimize motor</strong> to also try every motor that fits the mount, filtered by impulse class (A–G, H–J, K–L).</li>
+<li><strong>Motor:</strong> tick <strong>Optimize motor</strong> to also try the motors that fit the mount, filtered by impulse class (A–G, H–J, K–L). Each is flown first with the current dimensions, and the dimensions are searched for the best few. In a Trade-off the motor is part of every design the search tries.</li>
 <li><strong>Constraints:</strong> limits every design must meet: minimum and maximum margin, minimum rail-exit speed, maximum Mach, minimum flutter margin and maximum apogee. A design that breaks one is shown but never picked. The minimum margin starts on, at the rocket’s own stable limit (Inspector, Rocket, Stability limits), and so does the minimum flutter margin.</li>
-<li><strong>Run.</strong> A broad sweep comes first, then a polish around the best designs, up to the number of <strong>Evaluations</strong> you allow.</li>
+<li><strong>Run.</strong> For the best design, a broad sweep comes first, then a polish (CMA-ES, which learns how the variables work together) from the best few designs at once. A trade-off evolves a population of designs towards the best compromises (NSGA-II). Either way it stops at the number of <strong>Evaluations</strong> you allow, and the designs are flown on every core of the computer at once.</li>
 </ol>
-<p>The plot shows every design tried, apogee against mass (or landing drift, or the goal’s score), with the best trade-offs marked. The table ranks them; click one to compare it with your rocket on the right. <strong>Apply</strong> changes the rocket to that design in one undo step.</p>
+<p>The plot shows every design tried: the goal’s value (apogee, top speed, margin, drift or mass) against mass or landing drift, or the score of each design in turn. The best trade-offs are marked, the designs that no other design beats on both at once (the Pareto front). The table ranks the designs; click one to compare it with your rocket on the right. <strong>Apply</strong> changes the rocket to that design in one undo step.</p>
 <h2 id="comparing-with-other-tools"><a class="header" href="#comparing-with-other-tools">Comparing with other tools</a></h2>
 <p><strong>Compare</strong> overlays a CSV exported from OpenRocket (its simulation export or its aerodynamic tables) or from RASAero II (Aero Plots). <strong>Export &gt; RASAero .CDX1</strong> writes the rocket as a RASAero II file, so you can run the same design in both. <strong>Export &gt; CSV</strong> writes the curves on screen.</p>
 <div style="break-before: page; page-break-before: always;"></div>
