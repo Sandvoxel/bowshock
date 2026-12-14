@@ -767,23 +767,14 @@ fn configuration_deletion_requires_the_menu_command_and_explains_the_last_row() 
     assert_eq!(app.ctx().doc.rocket(), &before, "right-clicking must not delete or switch configurations");
     let messages: Vec<_> = {
         let mut ui = iced_test::simulator(app.chrome.overlay(app.ctx()).unwrap());
-        ui.click("Delete").expect("the actions menu offers Delete");
+        ui.click("Delete").expect("each row offers Delete");
         ui.into_messages().collect()
     };
     for message in messages {
         let _ = app.update(AppMessage::Chrome(message));
     }
     assert!(app.ctx().doc.rocket().configuration(base).is_none());
-    let messages: Vec<_> = {
-        let mut ui = iced_test::simulator(app.chrome.overlay(app.ctx()).unwrap());
-        ui.click("Actions ▾").expect("the remaining row still has its actions");
-        ui.into_messages().collect()
-    };
-    for message in messages {
-        let _ = app.update(AppMessage::Chrome(message));
-    }
     let mut ui = iced_test::simulator(app.chrome.overlay(app.ctx()).unwrap());
-    assert!(ui.find("Keep at least one configuration").is_ok());
     ui.click("Delete").expect("Delete is visible but disabled");
     assert!(!ui.into_messages().any(|m| matches!(m, Chrome::DeleteConfig(_))));
 }

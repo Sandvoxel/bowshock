@@ -35,11 +35,11 @@ pub struct Tile {
 /// The tiles of every category, in order.
 #[derive(Debug, Clone)]
 pub struct Tiles {
-    /// The airframe: axial parts, the tube coupler (internal) and the pod (radial), in the bin's order.
+    /// The airframe: axial parts and the pod (radial), in the bin's order.
     pub airframe: Vec<Tile>,
     /// Fins and guides (radial).
     pub fins: Vec<Tile>,
-    /// Structure (internal).
+    /// Structure: internal parts and the avionics bay (axial: a switch band the bay coupler goes through).
     pub internal: Vec<Tile>,
     /// Recovery devices (internal).
     pub recovery: Vec<Tile>,
@@ -103,7 +103,7 @@ pub fn parse(text: &str) -> Result<Tiles, String> {
     let all = Tiles {
         airframe: tiles("airframe", ANY, file.airframe)?,
         fins: tiles("fins", RADIAL, file.fins)?,
-        internal: tiles("internal", INTERNAL, file.internal)?,
+        internal: tiles("internal", ANY, file.internal)?,
         recovery: tiles("recovery", INTERNAL, file.recovery)?,
         mass: tiles("mass", INTERNAL, file.mass)?,
     };

@@ -1,0 +1,12 @@
+# A Ctrl-drag copy let go off the rocket is parked as a ghost beside it (the original stays), keeping the copy's settings.
+# A drive script cannot hold keys: run it with Ctrl held by the environment.
+#   BOWSHOCK_DRIVE_MODIFIERS=ctrl cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/parking-copy.drive /tmp/park
+viewport 1280x800
+scale 1
+click "2D"
+press (532, 640)
+move (525, 640)
+move (400, 450)
+screenshot 1-copy-release-to-park.png
+release (400, 450)
+screenshot 2-copy-parked.png

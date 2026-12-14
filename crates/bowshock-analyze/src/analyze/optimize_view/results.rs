@@ -8,7 +8,7 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{button, column, container, row, scrollable, text, Space};
 use iced::{alignment, mouse, Color, Element, Fill, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Widget};
 
-use super::{GoalKind, Msg, Run};
+use super::{duplicates_axis, y_axis, Msg, Run, YSense};
 use crate::analyze::optimize::{Goal, ParetoAxis, Stage};
 use crate::analyze::Message;
 use bowshock_ui::theme::{self, MONO};
@@ -71,6 +71,8 @@ struct ParetoCanvas {
     y_label: String,
     x_unit: &'static str,
     y_unit: &'static str,
+    /// The target the frontier aims at, in display units (target goals).
+    y_target: Option<f64>,
     points: Vec<ScatterPoint>,
     /// Indices into `points` along the Pareto frontier, sorted by ascending x.
     frontier: Vec<usize>,
@@ -85,7 +87,12 @@ impl ParetoCanvas {
             ParetoAxis::Drift => (Quantity::Altitude, "Landing drift"),
         };
         let x_u = x_q.unit_for(units);
-        let y_u = Quantity::Altitude.unit_for(units);
+        let y_axis = y_axis(run.goal, axis);
+        let y_u = y_axis.metric.quantity().unit_for(units);
+        let y_target = match y_axis.sense {
+            YSense::Target(t) => Some(y_u.from_si(t)).filter(|t| t.is_finite()),
+            _ => None,
+        };
         let pareto_idx = run.pareto_indices(axis);
         let pareto_set: HashSet<usize> = pareto_idx.iter().copied().collect();
         let best_idx = run.best().map(|b| b.index);
@@ -96,8 +103,9 @@ impl ParetoCanvas {
         let (mut ylo, mut yhi) = (f64::INFINITY, f64::NEG_INFINITY);
         for r in &run.rows {
             let Some(m) = r.metrics else { continue };
+            let Some(y_si) = y_axis.value(r) else { continue };
             let x = x_u.from_si(axis.value(&m));
-            let y = y_u.from_si(m.apogee);
+            let y = y_u.from_si(y_si);
             if !(x.is_finite() && y.is_finite()) {
                 continue;
             }
@@ -119,6 +127,10 @@ impl ParetoCanvas {
             });
         }
         let frontier: Vec<usize> = pareto_idx.iter().filter_map(|&idx| points.iter().position(|p| p.index == idx)).collect();
+        if let Some(t) = y_target {
+            ylo = ylo.min(t);
+            yhi = yhi.max(t);
+        }
         let pad = |lo: f64, hi: f64| -> (f64, f64) {
             if !lo.is_finite() || !hi.is_finite() {
                 return (0.0, 1.0);
@@ -129,9 +141,10 @@ impl ParetoCanvas {
         };
         ParetoCanvas {
             x_label: format!("{x_name} · {}", x_u.symbol),
-            y_label: format!("Apogee · {}", y_u.symbol),
+            y_label: format!("{} · {}", y_axis.metric.label(), y_u.symbol),
             x_unit: x_u.symbol,
             y_unit: y_u.symbol,
+            y_target,
             points,
             frontier,
             x_bounds: pad(xlo, xhi),
@@ -234,6 +247,18 @@ impl canvas::Program<Message> for ParetoCanvas {
         // Axis captions.
         put(&mut f, &self.y_label, Point::new(plot.x, plot.y - 6.0), t.ink_faint, FONT_SMALL, Alignment::Left, alignment::Vertical::Bottom);
         put(&mut f, &self.x_label, Point::new(right, bottom + 17.0), t.ink_faint, FONT_SMALL, Alignment::Right, alignment::Vertical::Top);
+
+        // Target line the frontier aims at.
+        if let Some(target) = self.y_target {
+            let y = crisp(self.to_px(plot, self.x_bounds.0, target).y);
+            if y >= plot.y && y <= bottom {
+                let dashed = Stroke {
+                    line_dash: canvas::LineDash { segments: &[5.0, 4.0], offset: 0 },
+                    ..Stroke::default().with_color(Color { a: 0.5, ..t.ink_faint }).with_width(1.0)
+                };
+                f.stroke(&Path::line(Point::new(plot.x, y), Point::new(right, y)), dashed);
+            }
+        }
 
         // 1. Infeasible candidates: small dim × marks.
         let bad_color = Color { a: 0.45, ..t.err };
@@ -398,13 +423,13 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
     let pareto: HashSet<usize> = run.pareto_indices(axis).into_iter().collect();
     let base_goal = run.baseline().map(|b| b.goal).filter(|v| v.is_finite());
 
-    let duplicate_axis =
-        (run.goal_kind == GoalKind::MinMass && axis == ParetoAxis::Mass) || (run.goal_kind == GoalKind::MinLanding && axis == ParetoAxis::Drift);
+    let duplicate_axis = duplicates_axis(run.goal, axis);
     let (primary_q, primary_label) = if duplicate_axis { (Quantity::Altitude, "Apogee") } else { run.goal_kind.quantity() };
     let (axis_q, axis_label) = match axis {
         ParetoAxis::Mass => (Quantity::Mass, "Mass"),
         ParetoAxis::Drift => (Quantity::Altitude, "Drift"),
     };
+    let robust_note = if run.robust.is_some() { " · 90%" } else { "" };
     let (delta_q, _) = run.goal_kind.quantity();
     let delta_u = delta_q.unit_for(units);
 
@@ -423,7 +448,7 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
         heads.push(head_cell("Motor".into(), Length::Fixed(96.0), true));
     }
     heads.extend([
-        head_cell(format!("{primary_label} · {}", primary_q.unit_for(units).symbol), Length::FillPortion(2), false),
+        head_cell(format!("{primary_label} · {}{robust_note}", primary_q.unit_for(units).symbol), Length::FillPortion(2), false),
         head_cell("Margin".into(), Length::Fixed(58.0), false),
         head_cell("Flutter".into(), Length::Fixed(58.0), false),
         head_cell(format!("{axis_label} · {}", axis_q.unit_for(units).symbol), Length::FillPortion(2), false),

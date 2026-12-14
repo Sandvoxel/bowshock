@@ -20,6 +20,8 @@ pub struct Overlay<'a> {
     pub snap_step: f64,
     /// The cursor in window coordinates (tracked by the app, so it also draws without a live cursor).
     pub cursor: Option<Point>,
+    /// Click to place: a release does not park the part (nothing is released).
+    pub click: bool,
 }
 
 #[derive(Debug, Default)]
@@ -66,6 +68,10 @@ impl canvas::Program<Message> for Overlay<'_> {
             return vec![frame.into_geometry()];
         };
         let Some(landing) = self.landing_at(cursor, size, keyboard::Modifiers::empty()) else {
+            // Over no body part: letting go parks it where it is.
+            if !self.click {
+                tag(&mut frame, cursor, 0.0, &format!("{} · release to park", self.drag.name), t.ink, t.line_200, t.bg_200);
+            }
             return vec![frame.into_geometry()];
         };
         let rocket = self.rocket;
@@ -91,7 +97,8 @@ impl canvas::Program<Message> for Overlay<'_> {
             tag(&mut frame, cursor, 0.0, &format!("{} → {parent}", self.drag.name), t.ink, t.line_200, t.bg_200);
         } else {
             no_entry(&mut frame, cursor + Vector::new(14.0, 14.0), t.err);
-            tag(&mut frame, cursor, 18.0, &format!("{} does not fit the {parent}", self.drag.name), t.ink, t.line_200, t.bg_200);
+            let park = if self.click { "" } else { " · release to park" };
+            tag(&mut frame, cursor, 18.0, &format!("{} does not fit the {parent}{park}", self.drag.name), t.ink, t.line_200, t.bg_200);
         }
         vec![frame.into_geometry()]
     }

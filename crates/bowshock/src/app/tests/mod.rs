@@ -23,6 +23,7 @@ mod chrome_tests;
 mod commands;
 mod edit;
 mod multi;
+mod parking;
 mod placing;
 mod placing_bays;
 mod pods;

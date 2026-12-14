@@ -1,7 +1,7 @@
 use crate::app::worker;
 use crate::app::{App, Message as AppMessage};
-use bowshock_analyze::analyze::optimize::{self, Event, Metrics, Problem, Stage};
-use bowshock_analyze::analyze::optimize_view::{ChartMode, End, GoalKind, Limit, Msg, State};
+use bowshock_analyze::analyze::optimize::{self, Event, Metrics, Mode, ParetoAxis, Problem, Stage};
+use bowshock_analyze::analyze::optimize_view::{ChartMode, End, GoalKind, Limit, Msg, SearchMode, State};
 use bowshock_analyze::analyze::readout::{Row, Tag};
 use bowshock_app_core::{document::Document, Ctx};
 
@@ -270,4 +270,36 @@ fn failed_run_keeps_earlier_evaluations_but_does_not_apply_them() {
     let _ = state.update(Msg::Apply, ctx);
     assert_eq!(ctx.doc.rocket(), &problem.rocket);
     assert!(!ctx.doc.can_undo());
+}
+
+#[test]
+fn trade_off_and_robust_settings_reach_the_problem_and_the_run() {
+    let mut app = App::with_example();
+    let mut state = State::new();
+    state.evaluations = 20;
+    state.sync(app.ctx());
+    assert_eq!(state.prepare(app.ctx()).map(|p| (p.mode, p.robust)), Ok((Mode::Best, None)));
+
+    let _ = state.update(Msg::Mode(SearchMode::TradeOff), app.ctx_mut());
+    let _ = state.update(Msg::TradeAxis(ParetoAxis::Drift), app.ctx_mut());
+    let _ = state.update(Msg::Robust(true), app.ctx_mut());
+    let _ = state.update(Msg::Draws(16), app.ctx_mut());
+    assert_eq!(state.chart, ChartMode::ParetoMass);
+    let problem = begin(&mut state, app.ctx());
+    assert_eq!(problem.mode, Mode::TradeOff(ParetoAxis::Drift));
+    assert_eq!(problem.robust.map(|r| r.draws), Some(16));
+    assert_eq!(state.chart, ChartMode::ParetoDrift, "a trade-off run shows its own axis");
+
+    let serial = state.serial;
+    for i in 0..3 {
+        state.event(serial, candidate(&problem, i, true), app.ctx_mut());
+    }
+    let run = state.run.as_ref().unwrap();
+    assert_eq!(run.rows.len(), 3);
+    assert!(!run.pareto_indices(ParetoAxis::Drift).is_empty());
+
+    state.event(serial, done(base_values(&problem)), app.ctx_mut());
+    let _ = state.update(Msg::Robust(false), app.ctx_mut());
+    let _ = state.update(Msg::Apply, app.ctx_mut());
+    assert_eq!(app.ctx().doc.undo_label(), None, "changed robust setting makes the result stale");
 }

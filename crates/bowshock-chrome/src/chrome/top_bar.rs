@@ -5,19 +5,21 @@ use iced::widget::{canvas, container, responsive, row, stack, text, text_input, 
 use iced::{Background, Center, Color, Element, Fill, Theme, Widget};
 
 use super::menu_bar::{self, BAR_PAD, BAR_SPACING, LABEL_W, LOGO_W, RULE_W};
+use super::window_controls::{OWN_TITLE_BAR, WINDOW_CONTROLS_W};
 use super::Message;
 use crate::prefs::about;
 use bowshock_app_core::document::{EXTENSION, UNTITLED};
 use bowshock_app_core::menu::PrefsSection;
 use bowshock_app_core::menu::TopMenu;
 use bowshock_app_core::update::{self, UpdateStatus};
-use bowshock_app_core::{Ctx, Mode, Request};
+use bowshock_app_core::{Ctx, Mode, Request, WindowRequest};
 use bowshock_ui::logo;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL, TOPBAR_H};
 use bowshock_ui::widgets::button::{button, icon_button, Weight};
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::segmented::segmented;
+use bowshock_ui::widgets::window_frame::drag_area;
 
 /// Undo's shortcut as the platform writes it.
 const UNDO_TIP: &str = if cfg!(target_os = "macos") { "⌘Z" } else { "Ctrl+Z" };
@@ -26,12 +28,17 @@ const REDO_TIP: &str = if cfg!(target_os = "macos") { "⇧⌘Z" } else { "Ctrl+S
 
 /// The logo without its wordmark: the mark and the pre-alpha chip, px.
 const LOGO_COMPACT_W: f32 = 104.0;
+/// The mark alone, px: the tightest logo, without the pre-alpha chip.
+const LOGO_MARK_W: f32 = 20.0;
+/// The Run control labelled `Run` where it would read `Run flights`, with its caret, px.
+const RUN_SHORT_W: f32 = 112.0;
 /// Measured widths, px: one mode tab, and the Run control with its caret (`Run flights` is about as wide).
 const MODE_TAB_W: f32 = 62.0;
 const RUN_W: f32 = 150.0;
 /// The update chip and its gap, while one shows.
 const UPDATE_W: f32 = 110.0;
-/// The window's minimum width, px: the bar fits at its tightest with a short title.
+/// The window's minimum width, px: the bar, window controls included, fits at its tightest with a short title. Not wider: a window tiled
+/// to half of a laptop-sized screen is about this wide.
 pub const MIN_WIDTH: f32 = 1120.0;
 
 /// How the bar fits a window `width` px wide: the mode switch stays on the centre line while both sides fit beside it; then
@@ -42,14 +49,20 @@ pub struct Fit {
     pub full_logo: bool,
     pub file_name: bool,
     pub title_w: f32,
+    /// The pre-alpha chip shows beside the mark.
+    pub chip: bool,
+    /// Run reads `Run` even where it would read `Run flights`.
+    pub short_run: bool,
 }
 
 impl Fit {
     pub fn logo_w(self) -> f32 {
         if self.full_logo {
             LOGO_W
-        } else {
+        } else if self.chip {
             LOGO_COMPACT_W
+        } else {
+            LOGO_MARK_W
         }
     }
 }
@@ -61,20 +74,32 @@ pub fn fit(ctx: &Ctx, width: f32) -> Fit {
         |logo: f32, file: f32, title: f32| logo + 2.0 * RULE_W + TopMenu::ALL.len() as f32 * LABEL_W + 4.0 * BAR_SPACING + title + file + TITLE_GAP + 7.0;
     let modes = MODE_COUNT as f32 * MODE_TAB_W;
     let right = 3.0 * CONTROL_H + RULE_W + RUN_W + 5.0 * BAR_SPACING + if matches!(ctx.update, UpdateStatus::Available { .. }) { UPDATE_W } else { 0.0 };
-    let inner = width - 2.0 * BAR_PAD;
+    let inner = width - WINDOW_CONTROLS_W - 2.0 * BAR_PAD;
     let half = (inner - modes) / 2.0 - BAR_SPACING;
     if left(LOGO_W, file, title) <= half && right <= half {
-        return Fit { centred: true, full_logo: true, file_name: file > 0.0, title_w: title };
+        return Fit { centred: true, full_logo: true, file_name: file > 0.0, title_w: title, chip: true, short_run: false };
     }
     let room = inner - modes - right - 4.0 * BAR_SPACING;
+    let wide = Fit { centred: false, full_logo: true, file_name: file > 0.0, title_w: title, chip: true, short_run: false };
     if left(LOGO_W, file, title) <= room {
-        return Fit { centred: false, full_logo: true, file_name: file > 0.0, title_w: title };
+        return wide;
     }
     if left(LOGO_W, 0.0, title) <= room {
-        return Fit { centred: false, full_logo: true, file_name: false, title_w: title };
+        return Fit { file_name: false, ..wide };
     }
-    let spare = room - left(LOGO_COMPACT_W, 0.0, 0.0);
-    Fit { centred: false, full_logo: false, file_name: false, title_w: spare.min(title).max(TITLE_MIN_W) }
+    // Then the wordmark, the pre-alpha chip and the long Run label go, in that order, before the title narrows to its floor.
+    let compact = Fit { full_logo: false, file_name: false, ..wide };
+    let mut spare = room - left(LOGO_COMPACT_W, 0.0, 0.0);
+    let mut fit = compact;
+    if spare < title {
+        spare += LOGO_COMPACT_W - LOGO_MARK_W;
+        fit.chip = false;
+    }
+    if spare < title {
+        spare += RUN_W - RUN_SHORT_W;
+        fit.short_run = true;
+    }
+    Fit { title_w: spare.min(title).max(TITLE_MIN_W), ..fit }
 }
 
 #[cfg(feature = "parts")]
@@ -84,7 +109,17 @@ const MODE_COUNT: usize = 3;
 
 /// The bar.
 pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
-    container(responsive(move |size| bar(ctx, fit(ctx, size.width)))).height(TOPBAR_H).boxed()
+    let bar = container(responsive(move |size| bar(ctx, fit(ctx, size.width)))).height(TOPBAR_H).boxed();
+    if OWN_TITLE_BAR {
+        // The bar's empty areas move the window; what is on it keeps its own clicks.
+        drag_area(bar)
+            .on_drag(Message::Request(Request::Window(WindowRequest::Drag)))
+            .on_double_click(Message::Request(Request::Window(WindowRequest::ToggleMaximize)))
+            .on_right_click(Message::Request(Request::Window(WindowRequest::SystemMenu)))
+            .boxed()
+    } else {
+        bar
+    }
 }
 
 fn bar(ctx: &Ctx, fit: Fit) -> Element<'_, Message> {
@@ -94,7 +129,8 @@ fn bar(ctx: &Ctx, fit: Fit) -> Element<'_, Message> {
         canvas(logo::Mark).width(20).height(20).boxed()
     };
     // The pre-alpha chip is part of the logo's fixed width, so the menu labels sit where the open menu's overlay redraws them.
-    let logo = container(row![mark, stage_chip()].spacing(SPACE_2 + 2.0).align_y(Center)).width(fit.logo_w());
+    let chip: Element<'_, Message> = if fit.chip { stage_chip() } else { Space::new().boxed() };
+    let logo = container(row![mark, chip].spacing(SPACE_2 + 2.0).align_y(Center)).width(fit.logo_w());
 
     let dirty: Element<'_, Message> = if ctx.doc.is_dirty() {
         container(Space::new())
@@ -123,7 +159,7 @@ fn bar(ctx: &Ctx, fit: Fit) -> Element<'_, Message> {
     let mode_list = [(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")];
     let modes = segmented(&mode_list, ctx.mode, |mode| Message::Request(Request::Mode(mode)));
 
-    let simulate = run_control(ctx);
+    let simulate = run_control(ctx, fit.short_run);
 
     // Centred, the sides take equal shares so the switch sits on the window's centre line; otherwise it sits between them.
     let left = row![logo, rule(), menu_bar::labels(ctx.menu), rule(), title].spacing(BAR_SPACING).align_y(Center);
@@ -133,7 +169,11 @@ fn bar(ctx: &Ctx, fit: Fit) -> Element<'_, Message> {
     } else {
         row![container(left).clip(true), Space::new().width(Fill), modes, Space::new().width(Fill), right]
     };
-    container(line.spacing(BAR_SPACING).padding([0.0, BAR_PAD]).align_y(Center)).height(TOPBAR_H).center_y(TOPBAR_H).style(theme::bar).boxed()
+    let line = line.spacing(BAR_SPACING).padding([0.0, BAR_PAD]).align_y(Center);
+    // The controls' room sits outside the padding, under the bar's own background.
+    let content: Element<'_, Message> =
+        if OWN_TITLE_BAR { row![container(line).width(Fill), Space::new().width(WINDOW_CONTROLS_W)].boxed() } else { line.boxed() };
+    container(content).height(TOPBAR_H).center_y(TOPBAR_H).style(theme::bar).boxed()
 }
 
 /// Widest and narrowest the title field gets, px: it fits its text between them.
@@ -205,10 +245,10 @@ fn file_name(ctx: &Ctx) -> Element<'_, Message> {
 }
 
 /// Run is primary in Build and Simulate; other modes identify the operation as running saved flights.
-fn run_control<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
+fn run_control<'a>(ctx: &'a Ctx, short: bool) -> Element<'a, Message> {
     let primary = matches!(ctx.mode, Mode::Build | Mode::Simulate);
     let weight = if primary { Weight::Primary } else { Weight::Secondary };
-    let label = if primary { "Run" } else { "Run flights" };
+    let label = if primary || short { "Run" } else { "Run flights" };
     let run: Element<'a, Message> = if let Some(why) = ctx.run_blocked() {
         let label = if ctx.run_pending() { "Running…" } else { label };
         button(label, weight).icon(Mark::Play).key("F5").disabled(why).into()
@@ -314,13 +354,13 @@ mod tests {
         ctx
     }
 
-    /// A wide window keeps the switch centred; the default 1280 px window shows a long name in full by moving it aside.
+    /// A wide bar keeps the switch centred; the default 1280 px bar (beside the window controls) shows a long name in full by moving it aside.
     #[test]
     fn the_title_wins_over_centring() {
-        let short = fit(&ctx_named("Lark"), 1440.0);
+        let short = fit(&ctx_named("Lark"), 1440.0 + WINDOW_CONTROLS_W);
         assert!(short.centred && short.full_logo);
         let long = ctx_named("Minimum-diameter Mach 2");
-        let at_default = fit(&long, 1280.0);
+        let at_default = fit(&long, 1280.0 + WINDOW_CONTROLS_W);
         assert!(!at_default.centred);
         assert_eq!(at_default.title_w, title_natural_w(&long), "the whole name shows");
     }
@@ -333,7 +373,7 @@ mod tests {
         let f = fit(&ctx, MIN_WIDTH);
         assert!(!f.full_logo && !f.file_name);
         assert!(f.title_w >= TITLE_MIN_W && f.title_w < TITLE_MAX_W);
-        let wide = fit(&ctx, 1600.0);
+        let wide = fit(&ctx, 1600.0 + WINDOW_CONTROLS_W);
         assert!(wide.full_logo && wide.title_w > f.title_w, "the name gets its room back");
     }
 }

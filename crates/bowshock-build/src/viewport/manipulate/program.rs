@@ -206,8 +206,10 @@ impl canvas::Program<Message> for Overlay<'_> {
                         Pick::Internal(id) => {
                             let carry = Carry::new(self.rocket, id, pick::axis_station(&self.camera, from, size)?)?;
                             state.carry = Some(Carried { carry, landing: None, placed: None, confirmed: false });
-                            Some(Action::publish(Message::Edit(Edit::Carry(id))))
+                            let copy = state.modifiers.unwrap_or(self.drive_modifiers).command();
+                            Some(Action::publish(Message::Edit(if copy { Edit::CarryCopy(id) } else { Edit::Carry(id) })))
                         }
+                        pick if state.modifiers.unwrap_or(self.drive_modifiers).command() => Some(Action::publish(Message::GrabCopy(pick)).and_capture()),
                         pick => Some(Action::publish(Message::Grab(pick)).and_capture()),
                     };
                 }

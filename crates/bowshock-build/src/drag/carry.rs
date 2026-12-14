@@ -47,8 +47,8 @@ pub fn end_carry(ctx: &mut BuildCtx<'_>, gesture: Gesture, over: Over) {
         (false, _, Over::Surface) => finish(ctx, true),
         (false, _, Over::Elsewhere) => cancel(ctx),
         (true, _, Over::Surface) => {
-            // A group pulled free over empty space would be removed by a release; a click there does nothing (the bin deletes).
-            let target = ctx.drag.landing().is_some_and(|l| l != Landing::Removed);
+            // A part pulled free over empty space would be parked by a release; a click there does nothing (the bin deletes).
+            let target = ctx.drag.landing().is_some_and(|l| l != Landing::Parked);
             if target && landed(ctx.view()).is_some() {
                 finish(ctx, true);
             }
@@ -70,6 +70,10 @@ pub fn over_bin_or_shelf(ctx: &Ctx) -> Option<Over> {
 
 /// The part picked up off the rocket that is in hand (the carried part's id), if the thing in hand came from the rocket.
 pub(super) fn picked(ctx: &BuildCtx<'_>) -> Option<PartId> {
+    // A copy has nothing of the rocket in hand: dropped on the bin or the shelf it is simply discarded.
+    if ctx.drag.copy {
+        return None;
+    }
     ctx.drag
         .axial
         .as_ref()
@@ -145,6 +149,10 @@ pub fn end_lifted(ctx: &mut BuildCtx<'_>) {
 /// one undo step.
 pub fn delete_selection(ctx: &mut BuildCtx<'_>) {
     if ctx.drag.active() {
+        return;
+    }
+    if let Selection::Parked(id) = ctx.selection {
+        delete_parked(ctx, id);
         return;
     }
     let ids = ctx.selected_parts();

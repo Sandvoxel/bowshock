@@ -23,6 +23,7 @@ mod mass;
 mod material;
 mod meta;
 mod nose;
+mod parked;
 mod notes;
 pub mod ork;
 mod pod;
@@ -74,6 +75,7 @@ pub use mass::MassProps;
 pub use material::{carried_materials, materials, materials_of_kind, register_materials, Finish, Material, MaterialCopy, MaterialId, MaterialKind};
 pub use meta::{DocInfo, Meta, SaveInfo, Summary, Vendor};
 pub use nose::{blunting, NoseProfile};
+pub use parked::{ParkAt, Parked, ParkedId, ParkedSettings, GHOST_GAP};
 pub use pod::PodFrame;
 pub use recovery::{
     outline_area, tumble_drag_area, DeviceKind, JointChoice, OpenedJoint, RecoveryBody, RecoveryDevice, RecoveryIssue, RecoveryJoint, RecoveryPlan,

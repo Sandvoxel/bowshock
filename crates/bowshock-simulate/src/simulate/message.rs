@@ -167,6 +167,10 @@ pub enum Message {
     Dropped(bool),
     /// Show or hide the wind profile table.
     WindTable(bool),
+    /// Fold or unfold a Conditions group (`site`, `weather`, `rail`).
+    Fold(&'static str),
+    /// Open a flight's right-click menu (Rename, Duplicate, Delete), or close it (`None`).
+    FlightMenu(Option<FlightId>),
     /// Open the Site picker, or close it.
     SiteMenu(bool),
     /// The Site picker's search text.
@@ -217,14 +221,10 @@ pub enum Message {
     FlightsOpen(bool),
     /// At compact widths, choose flights (`true`) or summary (`false`).
     CompactFlights(bool),
-    /// Open (`true`) or close the Conditions drawer.
-    ConditionsOpen(bool),
     /// Show (`true`) or collapse the summary panel on the right.
     SummaryOpen(bool),
     /// A section head of the results panel was pressed.
     Section(accordion::Message),
-    /// A disclosure row of the Conditions was pressed.
-    Disclose(&'static str),
     /// The ground track's link: open Analyze on its Dispersion study.
     OpenDispersion,
     /// The results' optimum delay: open the first stage's motor mount in Build, at its Motor and ejection disclosure.

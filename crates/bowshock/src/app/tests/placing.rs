@@ -239,7 +239,7 @@ fn a_click_on_a_bin_row_picks_the_part_up_and_a_click_on_the_bin_puts_it_back() 
     let (mut app, _) = app();
     click_mode(&mut app);
     let before = app.ctx.doc.rocket().clone();
-    let tube_row = parts_bin::items::airframe_row("Body tube");
+    let tube_row = parts_bin::items::row_named("Body tube").index;
     let row = parts_bin::RowId::new(parts_bin::Category::Airframe, tube_row);
     let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(row)));
     let _ = app.update(Message::Released);
@@ -436,7 +436,7 @@ fn a_part_dropped_from_the_bin_is_selected_and_a_second_one_of_its_name_is_numbe
     let (mut app, [_, tube, _]) = app();
     let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
     let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
-    let row = parts_bin::items::airframe_row("Body tube");
+    let row = parts_bin::items::row_named("Body tube").index;
     let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));
     let _ = app.update(Message::Cursor(Point::new(160.0, 100.0)));
     vp(&mut app, Vp::SnapNode(Some(2)));
@@ -478,6 +478,6 @@ fn the_bin_lists_every_nose_shape() {
     let items = parts_bin::airframe_items();
     let noses = items.iter().filter(|i| matches!(i, parts_bin::items::Item::Axial(_, PartKind::NoseCone { .. }))).count();
     assert_eq!(noses, parts_bin::items::axial_catalogue().iter().filter(|(_, k)| matches!(k, PartKind::NoseCone { .. })).count());
-    assert_eq!(parts_bin::items::airframe_row("Nose cone"), 0);
-    assert!(parts_bin::items::airframe_row("Von Kármán nose") > 0);
+    assert_eq!(parts_bin::items::row_named("Nose cone").index, 0);
+    assert!(parts_bin::items::row_named("Von Kármán nose").index > 0);
 }

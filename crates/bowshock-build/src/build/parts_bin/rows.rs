@@ -301,10 +301,12 @@ impl<Message> canvas::Program<Message> for Silhouette {
     }
 }
 
-/// Tiles in one row of the icon grid.
-pub const GRID_COLUMNS: usize = 3;
+/// Tiles in one row of the icon grid: two, so the bin's width goes into bigger silhouettes and names that fit on one line.
+pub const GRID_COLUMNS: usize = 2;
 /// Height of a tile (silhouette over a two-line name), px.
-const TILE_H: f32 = 68.0;
+const TILE_H: f32 = 84.0;
+/// How much larger a tile's silhouette is than a row's.
+const TILE_SCALE: f32 = 1.5;
 /// Gap between tiles, px.
 const TILE_GAP: f32 = 4.0;
 
@@ -326,7 +328,7 @@ pub fn tile<'a>(view: RowView) -> Element<'a, Message> {
     let alpha = if state == RowState::Unavailable { UNAVAILABLE } else { 1.0 };
     let off = state == RowState::Unavailable;
     let tip = part_tip(&name, &size, &reason);
-    let icon = canvas_widget(Silhouette { sil, alpha, scale: 1.0, bin: true }).width(SILHOUETTE.0).height(SILHOUETTE.1);
+    let icon = canvas_widget(Silhouette { sil, alpha, scale: TILE_SCALE, bin: true }).width(SILHOUETTE.0 * TILE_SCALE).height(SILHOUETTE.1 * TILE_SCALE);
     let label = text(name.clone()).size(TEXT_LABEL).align_x(Center).width(Fill).style(move |theme: &Theme| {
         let t = theme::tokens(theme);
         text::Style { color: Some(if off { t.ink_faint } else { t.ink }), selection: None }

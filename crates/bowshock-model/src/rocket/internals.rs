@@ -168,15 +168,19 @@ impl Rocket {
     /// Puts a removed internal part back as it was, if its parent is still there (its offset is limited to the parent).
     pub fn restore_internal(&mut self, mut part: InternalPart) -> Result<(), InternalError> {
         if self.pod_index(part.parent).is_some() {
-            let parent = part.parent;
-            return self.in_pod(parent, |s| s.restore_internal(part)).ok_or(InternalError::NoSuchParent)?;
+            let (parent, id) = (part.parent, part.id);
+            let restored = self.in_pod(parent, |s| s.restore_internal(part)).ok_or(InternalError::NoSuchParent)?;
+            self.adopt_copy(id);
+            return restored;
         }
         if self.internal(part.id).is_some() {
             return Err(InternalError::NoSuchInternal);
         }
         part.offset = self.internal_offset(part.parent, part.offset, &part.kind).ok_or(InternalError::NoSuchParent)?;
         self.next_id = self.next_id.max(part.id + 1);
+        let id = part.id;
         self.internals.push(part);
+        self.adopt_copy(id);
         Ok(())
     }
 

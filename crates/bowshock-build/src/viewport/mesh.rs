@@ -11,7 +11,7 @@ use crate::build::parts_bin::items;
 use crate::build::BuildRef;
 use crate::drag;
 use crate::viewport::pick::SurfaceTarget;
-use bowshock_app_core::render::mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh};
+use bowshock_app_core::render::mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh, ParkedMark};
 use bowshock_app_core::Ctx;
 
 /// What the mesh was last built from; it is rebuilt when this changes.
@@ -113,7 +113,18 @@ impl View {
                 Some(GhostRadial { kind: &d.kind, parent: t.parent, offset: t.offset, angle: t.angle, count: d.count })
             })
             .or_else(|| axial_pod.as_ref().map(|(kind, t, count)| GhostRadial { kind, parent: t.parent, offset: t.offset, angle: t.angle, count: *count }));
+        // Parked sections stand where they were let go (`Parked::side`, `Parked::station`).
+        let parked: Vec<ParkedMark> = rocket
+            .parked()
+            .iter()
+            .map(|p| ParkedMark {
+                id: p.id,
+                def: &p.def,
+                at: glam::Vec3::new(p.side[0] as f32, p.side[1] as f32, (p.station - p.def.fragment.origin()) as f32),
+            })
+            .collect();
         let marks = Marks {
+            parked: &parked,
             ghost: ghost.as_ref().map(|(node, kind)| Ghost { index: *node, kind, carried }),
             ghost_radial,
             ghost_pod: ghost_pod.as_ref().map(|(pod, node, kind)| (*pod, Ghost { index: *node, kind, carried: carried.map(|c| Carried { base: None, ..c }) })),
@@ -209,7 +220,7 @@ impl View {
 
 /// What the avionics bay tile holds in the air: the switch band `kind` with its bay coupler, as the drop makes it
 /// ([`items::make_avionics_bay`]), placeholder ids.
-fn bay_origin(kind: &PartKind) -> bowshock_app_core::render::held::Origin {
+pub(crate) fn bay_origin(kind: &PartKind) -> bowshock_app_core::render::held::Origin {
     let mut rocket = bowshock_model::Rocket::default();
     let Ok(band) = rocket.insert(0, kind.clone()) else { return bowshock_app_core::render::held::bin_origin(kind) };
     items::make_avionics_bay(&mut rocket, band);

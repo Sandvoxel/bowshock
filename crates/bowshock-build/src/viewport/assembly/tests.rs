@@ -23,7 +23,18 @@ fn camera(yaw: f32, pitch: f32) -> Camera {
 }
 
 fn choose(rocket: &Rocket, drag: &Drag, camera: Camera, at: Point) -> Option<Choice> {
-    let overlay = Overlay { rocket, drag, camera, cursor: None, snap_angle: 0, snap_step: 0.001, units: UnitSystem::default(), instance: None };
+    let overlay = Overlay {
+        rocket,
+        drag,
+        camera,
+        cursor: None,
+        snap_angle: 0,
+        snap_step: 0.001,
+        units: UnitSystem::default(),
+        instance: None,
+        copy: false,
+        click: false,
+    };
     overlay.choice(at, SIZE)
 }
 
@@ -82,7 +93,18 @@ fn side() -> Camera {
 
 /// What the overlay decides for the cursor at `at`.
 fn decide(rocket: &Rocket, drag: &Drag, at: Point) -> Option<(Choice, Option<End>)> {
-    let overlay = Overlay { rocket, drag, camera: side(), cursor: None, snap_angle: 0, snap_step: 0.001, units: UnitSystem::default(), instance: None };
+    let overlay = Overlay {
+        rocket,
+        drag,
+        camera: side(),
+        cursor: None,
+        snap_angle: 0,
+        snap_step: 0.001,
+        units: UnitSystem::default(),
+        instance: None,
+        copy: false,
+        click: false,
+    };
     overlay.decide(at, SIZE)
 }
 
@@ -161,7 +183,18 @@ fn the_centre_on_a_node_with_both_ends_far_away_snaps_there() {
     // At 1500 px/m the joint's catch disc is 86 px and the cursor 60 px above it is inside. The ends are 225 px away, so none is caught,
     // but the part's centre (held by its middle) is in the disc: it stacks there rather than becoming a pod.
     let camera = Camera { scale: 1500.0, ..side() };
-    let overlay = Overlay { rocket: &rocket, drag: &drag, camera, cursor: None, snap_angle: 0, snap_step: 0.001, units: UnitSystem::default(), instance: None };
+    let overlay = Overlay {
+        rocket: &rocket,
+        drag: &drag,
+        camera,
+        cursor: None,
+        snap_angle: 0,
+        snap_step: 0.001,
+        units: UnitSystem::default(),
+        instance: None,
+        copy: false,
+        click: false,
+    };
     let joint = camera.project(Vec3::new(0.0, 0.0, 0.2), SIZE);
     let cursor = Point::new(joint.x + 60.0, joint.y);
     assert!(cursor.distance(joint) < 86.0);

@@ -75,7 +75,7 @@ impl Analysis {
             Analysis::Stability => "vs AoA",
             Analysis::Flutter => "margin",
             Analysis::Dispersion => "Monte Carlo",
-            Analysis::Optimize => "LHS+NM",
+            Analysis::Optimize => "CMA · NSGA",
         }
     }
 }

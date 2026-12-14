@@ -159,6 +159,7 @@ impl AppContext {
                 .or_else(|| rocket.radial(id).map(|r| r.display_name()))
                 .or_else(|| rocket.internal(id).map(|i| i.display_name())),
             Selection::Separation(stage) => Some(format!("Stage {stage} separation")),
+            Selection::Parked(id) => rocket.parked_section(id).map(|p| p.name().to_string()),
         };
         let mut active_warnings = Vec::new();
         for w in ctx.physics.issues() {

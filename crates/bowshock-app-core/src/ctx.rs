@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use bowshock_model::PartId;
+use bowshock_model::{ParkedId, PartId};
 use iced::Point;
 
 use crate::document::{AssemblyDoc, Document};
@@ -42,6 +42,8 @@ pub enum Selection {
     Part(PartId),
     /// The separation of stage `n` from the stage ahead of it (`Stage::index`, from 2).
     Separation(usize),
+    /// A parked section (a ghost beside the rocket), by id.
+    Parked(ParkedId),
 }
 
 impl Selection {
@@ -115,6 +117,8 @@ pub struct Ctx {
     pub env: env::Env,
     /// The cursor in window coordinates, tracked app-wide so a drag can leave the parts bin.
     pub cursor: Option<Point>,
+    /// The window is maximized, as last reported: the own title bar's Maximize / Restore glyph, and whether the window's edges resize.
+    pub window_maximized: bool,
     /// The mode on show.
     pub mode: Mode,
     /// Dark theme (else light).
@@ -237,6 +241,7 @@ impl Ctx {
             settings_file: env.settings_file.clone(),
             env,
             cursor: None,
+            window_maximized: false,
             mode: Mode::Build,
             dark: true,
             compare_configs: false,
@@ -371,6 +376,7 @@ impl Ctx {
             Selection::None => true,
             // The stand-in host tube of an assembly document only shows where the assembly goes: it is never selected.
             Selection::Part(id) => rocket.kind_of(id).is_some() && rocket.stand_in() != Some(id),
+            Selection::Parked(id) => rocket.parked_section(id).is_some(),
             Selection::Separation(stage) => self.physics.stages().iter().any(|s| s.index == stage && s.separation.is_some()),
         };
         if !exists {

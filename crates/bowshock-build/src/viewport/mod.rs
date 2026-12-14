@@ -12,6 +12,7 @@ mod labels;
 pub mod manipulate;
 mod markers;
 mod mesh;
+pub(crate) use mesh::bay_origin;
 mod message;
 pub mod pick;
 pub mod pods;
@@ -175,6 +176,28 @@ impl View {
         self.camera_update(Message::Fit(self.size), animate);
     }
 
+    /// Notes where the part or ghost in hand would stand if let go in the air now (see `Drags::free_at`): the free pose of its fore face
+    /// under the cursor. The app calls this before [`View::resnap`].
+    pub fn track_free(&self, ctx: &mut BuildCtx<'_>) {
+        ctx.drag.free_at = self.free_pose_of_hand(ctx);
+    }
+
+    fn free_pose_of_hand(&self, ctx: &BuildCtx<'_>) -> Option<Vec3> {
+        let cursor = self.local_cursor(ctx)?;
+        let rocket = ctx.doc.rocket();
+        let (length, hold) = if let Some(carry) = &ctx.drag.instance {
+            let def = rocket.assembly(&carry.assembly)?;
+            let length = assembly::instance_length(def);
+            (length, if def.kind() == bowshock_model::FragmentKind::Stack { ctx.drag.axial.as_ref().map_or(0.0, |d| d.hold) } else { length / 2.0 })
+        } else if let Some(d) = &ctx.drag.axial {
+            (d.kind.length(), d.hold)
+        } else {
+            let extent = ctx.drag.radial.as_ref()?.kind.extent();
+            (extent, extent / 2.0)
+        };
+        Some(assembly::free_pose(&self.camera, self.size, cursor, length, hold)?.fore)
+    }
+
     /// While an axial part is carried, decides its snap again when the view changed under a still cursor (orbit, zoom, animation,
     /// resize): the overlay only decides on events. The app calls this before [`View::sync`].
     pub fn resnap(&mut self, ctx: &mut BuildCtx<'_>) {
@@ -196,6 +219,8 @@ impl View {
             snap_step: self.snap_step,
             units: ctx.units,
             instance: ctx.drag.instance.as_ref(),
+            copy: ctx.drag.copy,
+            click: ctx.click_to_place,
         };
         let (snap, pod_snap, surface) = overlay.resolve(at, self.size);
         if let Some(drag) = ctx.drag.axial.as_mut() {
@@ -305,6 +330,18 @@ impl View {
                 return Task::done(Action::Request(Request::OpenPartMenu(id)));
             }
             Message::SelectSeparation(stage) => ctx.selection = Selection::Separation(stage),
+            Message::SelectParked(id) => {
+                ctx.select_one(None);
+                ctx.selection = Selection::Parked(id);
+                ctx.symmetry.instance = None;
+            }
+            Message::GrabParked(id) | Message::GrabParkedCopy(id) => {
+                if drag::start_parked(ctx, id, matches!(message, Message::GrabParkedCopy(_))) {
+                    ctx.select_one(None);
+                    self.hover = Hover::None;
+                    ctx.symmetry.instance = None;
+                }
+            }
             Message::SeparationTo(stage, joint) => {
                 drag::move_separation(ctx, stage, joint);
                 self.hint = vec![("", "Slide to a joint"), ("Esc", "cancel")];
@@ -314,13 +351,14 @@ impl View {
                 self.hint.clear();
             }
             Message::Held(id, hold) => self.held = Some((id, hold)),
-            Message::Grab(pick) => {
+            Message::Grab(pick) | Message::GrabCopy(pick) => {
+                let copy = matches!(message, Message::GrabCopy(_));
                 // Held where it was pressed, if that was this part; a part pressed elsewhere (or never) is held by its middle.
                 let hold = match pick {
                     Pick::Axial(id) => self.held.take().filter(|(held, _)| *held == id).map(|(_, hold)| hold),
                     _ => None,
                 };
-                drag::grab(ctx, pick, hold);
+                drag::grab(ctx, pick, hold, copy);
                 self.hover = Hover::None;
                 ctx.symmetry.instance = None;
             }

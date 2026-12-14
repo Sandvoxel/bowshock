@@ -1,0 +1,32 @@
+# Ghost parking (--example: the example rocket): drag the fin can off the rocket and release it clear of it; it is parked as a ghost where it was let go, beside
+# the rocket (3D and 2D) and as a bar in the Parked strip under Station Lanes. A press on the ghost carries it back; undo puts it all back.
+#   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/parking.drive /tmp/park
+viewport 1280x800
+scale 1
+click "2D"
+press (532, 640)
+move (525, 640)
+move (360, 500)
+screenshot 1-carried-release-to-park.png
+release (360, 500)
+screenshot 2-parked-2d.png
+click "3D"
+screenshot 3-parked-3d.png
+click "2D"
+# A ghost pressed and dragged is in hand; let go in the air elsewhere it is moved there (one undo step, "Move parked").
+press (360, 300)
+move (365, 300)
+move (430, 420)
+screenshot 4-ghost-carried.png
+release (430, 420)
+screenshot 5-ghost-moved.png
+# Pressed and dragged onto the rocket (behind the nose) it lands whole, one undo step.
+press (430, 420)
+move (435, 420)
+move (532, 450)
+screenshot 6-ghost-over-the-rocket.png
+release (532, 450)
+screenshot 7-unparked.png
+click "Undo"
+screenshot 8-undone.png
+

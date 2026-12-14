@@ -1,0 +1,157 @@
+//! Flying one design: building it from its variables, the flights it takes (one, or one per dispersed draw) and the [`Metrics`] they add up to.
+
+use bowshock_model::{ConfigId, MotorRef, PartId, Rocket};
+use bowshock_motors::MotorDb;
+use bowshock_sim::from_model::{self, Phase};
+use bowshock_sim::{simulate_summary, Atmosphere, DispersedFlights, SimInput, Summary};
+
+use bowshock_app_core::flight::{prepare_rocket, MotorChoice as FlightMotorChoice};
+use bowshock_app_core::flutter::stocks;
+
+use super::{Metrics, Problem, ROBUST_QUANTILE};
+use crate::analyze::percentile;
+
+/// Mach at which the static margin is taken (the builder's).
+const MARGIN_MACH: f64 = 0.3;
+
+/// The flights a design takes.
+enum Flights {
+    Nominal(SimInput),
+    Dispersed(DispersedFlights),
+}
+
+/// A design built and ready to fly: what its flights need and what they do not change.
+pub(super) struct Prepared {
+    /// The variables' values as the rocket has them (formulas applied).
+    values: Vec<f64>,
+    margin: f64,
+    mass: f64,
+    /// Lowest flutter velocity of the fins (m/s); `None` without fins.
+    flutter_velocity: Option<f64>,
+    flights: Flights,
+}
+
+/// A design's numbers and what the goal makes of them.
+pub(super) struct Measured {
+    pub(super) values: Vec<f64>,
+    pub(super) metrics: Metrics,
+    /// The goal's objective (minimised), before penalties.
+    pub(super) objective: f64,
+    /// The goal's metric, at the quantile the objective is read at when robust.
+    pub(super) goal: f64,
+}
+
+/// Swaps `mref` into `(config, mount)` on `rocket`, giving an empty slot a usable delay.
+fn apply_motor(rocket: &mut Rocket, db: &MotorDb, config: ConfigId, mount: PartId, mref: &MotorRef) -> Result<(), String> {
+    let was_empty = rocket.configuration(config).and_then(|c| c.slot(mount)).is_none_or(|s| s.motor.is_none() && s.delay == 0.0);
+    rocket.select_configuration(config);
+    rocket.set_motor(config, mount, Some(mref.clone())).map_err(|e| e.to_string())?;
+    if was_empty {
+        let delay = from_model::find_motor(db, mref)
+            .and_then(|m| m.delays.iter().copied().fold(None::<f64>, |a, d| Some(a.map_or(d, |x| x.max(d)))))
+            .unwrap_or(f64::INFINITY);
+        let _ = rocket.set_motor_delay(config, mount, delay);
+    }
+    Ok(())
+}
+
+/// Builds the design with `values` (SI) and optional `motor`: its dimensions, balance, flight input and, when robust, its dispersed draws.
+pub(super) fn prepare(problem: &Problem, values: &[f64], motor: Option<&MotorRef>) -> Result<Prepared, String> {
+    let mut rocket = problem.rocket.clone();
+    let mut spec = problem.spec.clone();
+    if let (Some(ms), Some(mref)) = (&problem.motor_search, motor) {
+        apply_motor(&mut rocket, &problem.motors, ms.config, ms.mount, mref)?;
+        spec.motor = FlightMotorChoice::Config(ms.config);
+    }
+    let mut set = Vec::with_capacity(values.len());
+    for (v, &value) in problem.variables.iter().zip(values) {
+        rocket.set_dim(v.field.part, v.field.dim, value).ok_or("a dimension cannot be set")?;
+        set.push(v.field);
+    }
+    rocket.apply_formulas();
+    let actual: Vec<f64> = set.iter().map(|f| rocket.dim(f.part, f.dim).unwrap_or(f64::NAN)).collect();
+    let balance = from_model::balance(&rocket, &problem.motors, Phase::Full, MARGIN_MACH, 0.0, true).map_err(|e| e.to_string())?;
+    let (input, _delay) = prepare_rocket(rocket.clone(), &problem.motors, &spec)?;
+    let fin_stocks = stocks(&rocket, &input.vehicle);
+    let flutter_velocity = (!fin_stocks.is_empty()).then(|| {
+        let air = Atmosphere::new(input.launch.site_altitude, input.launch.ground_temperature).at_agl(0.0);
+        fin_stocks.iter().map(|st| bowshock_sim::flutter_velocity(&st.fin, &air)).fold(f64::INFINITY, f64::min)
+    });
+    let flights = match &problem.robust {
+        Some(r) => Flights::Dispersed(DispersedFlights::new(&input, r.draws, &r.sigma)),
+        None => Flights::Nominal(input),
+    };
+    Ok(Prepared { values: actual, margin: balance.margin_cal, mass: balance.mass, flutter_velocity, flights })
+}
+
+impl Prepared {
+    /// How many flights the design takes.
+    pub(super) fn flights(&self) -> usize {
+        match &self.flights {
+            Flights::Nominal(_) => 1,
+            Flights::Dispersed(d) => d.len(),
+        }
+    }
+
+    /// Flies flight `i` for its summary.
+    pub(super) fn fly(&self, i: usize) -> Summary {
+        match &self.flights {
+            Flights::Nominal(input) => simulate_summary(input),
+            Flights::Dispersed(d) => d.fly(i),
+        }
+    }
+
+    /// The numbers of one flight.
+    fn metrics_of(&self, s: &Summary) -> Metrics {
+        let flutter_margin = self.flutter_velocity.filter(|_| s.max_velocity > 1.0).map(|v| v / s.max_velocity).filter(|r| r.is_finite());
+        Metrics {
+            margin: self.margin,
+            mass: self.mass,
+            apogee: s.apogee,
+            max_velocity: s.max_velocity,
+            max_mach: s.max_mach,
+            rail_exit: s.rail_exit_velocity,
+            landing_distance: s.landing.0,
+            flutter_margin,
+        }
+    }
+
+    /// The design's numbers from the summaries of its flights: the one flight's, or the conservative quantiles over the draws (the bad side of
+    /// each: high apogee and speed and drift can break a limit, a slow rail exit or a thin flutter margin can), the goal at [`ROBUST_QUANTILE`].
+    pub(super) fn measure(self, problem: &Problem, summaries: &[Summary]) -> Result<Measured, String> {
+        let flights: Vec<Metrics> = summaries.iter().map(|s| self.metrics_of(s)).collect();
+        if flights.is_empty() || !flights.iter().all(|m| m.apogee.is_finite() && m.margin.is_finite()) {
+            return Err("the flight gave no result".to_string());
+        }
+        let goal = problem.goal;
+        let (metrics, objective, goal_metric) = if problem.robust.is_none() {
+            let m = flights[0];
+            (m, goal.objective(goal.metric(&m)), goal.metric(&m))
+        } else {
+            let quantile = |value: fn(&Metrics) -> f64, q: f64| {
+                let mut v: Vec<f64> = flights.iter().map(value).collect();
+                v.sort_by(f64::total_cmp);
+                percentile(&v, q)
+            };
+            let (high, low) = (ROBUST_QUANTILE, 1.0 - ROBUST_QUANTILE);
+            let mut flutter: Vec<f64> = flights.iter().filter_map(|m| m.flutter_margin).collect();
+            flutter.sort_by(f64::total_cmp);
+            let metrics = Metrics {
+                margin: self.margin,
+                mass: self.mass,
+                apogee: quantile(|m| m.apogee, high),
+                max_velocity: quantile(|m| m.max_velocity, high),
+                max_mach: quantile(|m| m.max_mach, high),
+                rail_exit: quantile(|m| m.rail_exit, low),
+                landing_distance: quantile(|m| m.landing_distance, high),
+                flutter_margin: (!flutter.is_empty()).then(|| percentile(&flutter, low)),
+            };
+            // The goal's draws by objective; reading the same rank in the goal metric gives the goal of the draw the objective stands for.
+            let mut draws: Vec<(f64, f64)> = flights.iter().map(|m| (goal.objective(goal.metric(m)), goal.metric(m))).collect();
+            draws.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let (objectives, metric): (Vec<f64>, Vec<f64>) = draws.into_iter().unzip();
+            (metrics, percentile(&objectives, high), percentile(&metric, high))
+        };
+        Ok(Measured { values: self.values, metrics, objective, goal: goal_metric })
+    }
+}

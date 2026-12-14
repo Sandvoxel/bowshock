@@ -6,7 +6,7 @@ use bowshock_model::{
     StageEvent, StageTrigger,
 };
 use bowshock_motors::MotorDb;
-use bowshock_sim::from_model::{balance, recovery, sim_input, vehicle, warnings, BridgeError, Level, Phase};
+use bowshock_sim::from_model::{balance, recovery, sim_input, vehicle, warnings, BridgeError, Level, Phase, Target};
 use bowshock_sim::{simulate, BodyKind, Deploy, EventKind, Launch, NoseShape as SimNose, Protuberance, Timing, Trigger};
 
 const BODY: f64 = 0.0762;
@@ -615,13 +615,13 @@ fn stability_warnings_follow_the_documents_thresholds() {
 
     // Unstable and marginal readings point at the fin span; motor misfits at the mount's dimension.
     let fins = at(1.2, &r).unwrap();
-    assert!(fins.part.is_some() && fins.field == Some(bowshock_model::Dim::Span), "{fins:?}");
+    assert!(fins.part.is_some() && fins.target == Some(Target::Dim(bowshock_model::Dim::Span)), "{fins:?}");
     let cfg = r.active_config_id();
     block_ahead(&mut r, mount_id);
     r.set_motor(cfg, mount_id, Some(MotorRef::new("J420R", "AeroTech"))).unwrap();
     let w = warnings(&r, &db, &b);
     let long = w.iter().find(|w| w.message.contains("too long")).unwrap();
-    assert_eq!((long.part, long.field), (Some(mount_id), Some(bowshock_model::Dim::Length)));
+    assert_eq!((long.part, long.target), (Some(mount_id), Some(Target::Dim(bowshock_model::Dim::Length))));
 }
 
 /// Fin roll angles and the free-form fin's mid-chord sweep and root reach the simulation: a 2-fin free-form set turned

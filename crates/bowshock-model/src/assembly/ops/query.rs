@@ -72,6 +72,12 @@ impl Rocket {
         self.stand_in
     }
 
+    /// Marks axial part `id` as the stand-in host of a scratch document, so [`AssemblyDef::from_rocket`] reads it as the [`Host`](crate::Host) of an
+    /// internal or surface assembly.
+    pub fn set_stand_in(&mut self, id: Option<PartId>) {
+        self.stand_in = id;
+    }
+
     /// Where `instance` is now, in the terms [`move_instance`](Self::move_instance) takes. `None` for an unknown instance or one
     /// with no member left.
     pub fn placement(&self, instance: InstanceId) -> Option<Placement> {

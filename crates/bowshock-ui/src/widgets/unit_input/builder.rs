@@ -39,7 +39,8 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
         self
     }
 
-    /// Published with the new SI value on every step of a scrub, so the model and viewport follow live.
+    /// Published with the new SI value as a scrub moves, at most once a frame, so the model and viewport follow live. Without it
+    /// the field shows the scrubbed value itself and only [`on_commit`](Self::on_commit) tells the app, on release.
     pub fn on_scrub(mut self, f: impl Fn(f64) -> M + 'a) -> Self {
         self.on_scrub = Some(Box::new(f));
         self

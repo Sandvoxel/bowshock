@@ -39,7 +39,6 @@ use bowshock_app_core::Ctx;
 use bowshock_model::{FlightDef, PlotLayout, Rocket, StabilityBands};
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::accordion::Accordion;
-use bowshock_ui::widgets::disclosure::Disclosed;
 use bowshock_ui::widgets::ground_track::GroundTrack;
 use bowshock_ui::widgets::plot::{PlotGroup, PlotState, SeriesColor};
 
@@ -104,6 +103,10 @@ pub struct State {
     units: UnitSystem,
     /// Whether the wind profile table is open.
     wind_open: bool,
+    /// The Conditions groups folded shut (`site`, `weather`, `rail`); all open at first.
+    pub folded: bowshock_ui::widgets::disclosure::Disclosed,
+    /// The flight whose right-click menu is open.
+    pub flight_menu: Option<FlightId>,
     /// The Site picker's search text while the picker is open.
     site_menu: Option<String>,
     /// The user's site being renamed in the Site picker (index, text typed).
@@ -129,15 +132,11 @@ pub struct State {
     pub view: CentreView,
     flights_open: bool,
     solo_run: bool,
-    /// Whether the Conditions drawer under the flights is open.
-    pub conditions_open: bool,
     /// Whether the summary panel on the right is shown (else a thin strip with a button to show it).
     pub summary_open: bool,
     compact_summary: bool,
     /// Which section of the results panel is open (one at a time, remembered).
     pub results: Accordion,
-    /// Which disclosure rows of the Conditions are open.
-    pub disclosed: Disclosed,
     /// The name being typed for a new saved plot view, while the field is open.
     pub naming_view: Option<String>,
     /// The 3D replay of the reference flight.
@@ -186,6 +185,8 @@ impl State {
             renaming: None,
             units: UnitSystem::default(),
             wind_open: false,
+            flight_menu: None,
+            folded: Default::default(),
             site_menu: None,
             site_rename: None,
             site_notice: None,
@@ -197,11 +198,9 @@ impl State {
             view: CentreView::Plots,
             flights_open: true,
             solo_run: false,
-            conditions_open: true,
             summary_open: true,
             compact_summary: false,
             results: Accordion::default(),
-            disclosed: Disclosed::default(),
             naming_view: None,
             replay: replay::Replay::new(),
             imagery: imagery::Imagery::default(),
@@ -225,9 +224,9 @@ impl State {
             let modifiers = self.modifiers;
             let view = self.view;
             let flights_open = self.flights_open;
-            let (conditions_open, summary_open) = (self.conditions_open, self.summary_open);
+            let summary_open = self.summary_open;
             let compact_summary = self.compact_summary;
-            let (results, disclosed) = (std::mem::take(&mut self.results), std::mem::take(&mut self.disclosed));
+            let (results, folded) = (std::mem::take(&mut self.results), std::mem::take(&mut self.folded));
             // Tiles of the same site are kept; a new site drops them at the next refresh.
             let imagery = std::mem::take(&mut self.imagery);
             let terrains = std::mem::take(&mut self.terrains);
@@ -237,11 +236,10 @@ impl State {
             self.modifiers = modifiers;
             self.view = view;
             self.flights_open = flights_open;
-            self.conditions_open = conditions_open;
             self.summary_open = summary_open;
             self.compact_summary = compact_summary;
             self.results = results;
-            self.disclosed = disclosed;
+            self.folded = folded;
             self.units = ctx.units;
             self.rebuild();
             self.refresh_coords();

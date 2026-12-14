@@ -5,13 +5,13 @@ use bowshock_motors::Motor;
 use iced::widget::{container, row, text};
 use iced::{Element, Fill, Widget};
 
-use crate::build::inspector::drill::{Limit, Tool};
 use crate::build::inspector::edit::{Field, Trigger};
 use crate::build::inspector::form::{choose, text_row};
 use crate::build::inspector::separation;
 use crate::build::inspector::Message;
 use bowshock_app_core::checks::Id;
-use bowshock_app_core::health::delay_tip;
+use bowshock_app_core::drill::{Limit, Suggestion, Tool};
+use bowshock_app_core::health::{best_delay, delay_tip};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
@@ -183,7 +183,7 @@ fn motor_rows<'a>(p: &Params<'a>, slot: &MotorSlot) -> Vec<Element<'a, Message>>
                 rows.extend(fixed_delay_note(motor, slot.delay));
             }
         }
-        rows.extend(delay_tip_rows(p, slot.delay, motor, tool.as_ref()));
+        rows.extend(delay_tip_rows(p, slot.delay, slot.shipped, motor, tool.as_ref()));
     }
     let stage = p.state.stage_of_mount(p.rocket, p.id);
     if pod_copies.is_some() {
@@ -252,7 +252,7 @@ fn fixed_delay_note<'a>(motor: Option<&Motor>, delay: f64) -> Option<Element<'a,
 
 /// The row under the ejection delay: the optimum with a chip for how far the set delay is off, and the one fixing action (the
 /// closest drill, else the nearest listed delay). Empty without a flight, for a non-last stage or an infinite delay.
-fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Option<&Tool>) -> Vec<Element<'a, Message>> {
+fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, shipped: Option<f64>, motor: Option<&Motor>, tool: Option<&Tool>) -> Vec<Element<'a, Message>> {
     let stage = p.state.stage_of_mount(p.rocket, p.id);
     let Some(optimum) = p.flight.as_ref().and_then(|f| f.optimum_delay).filter(|_| stage == p.rocket.stages().len()) else {
         return Vec::new();
@@ -266,15 +266,16 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Opt
         cells.push(chip(severity, label).into());
     }
     let mut rows: Vec<Element<'a, Message>> = vec![labeled("Optimum", row(cells).spacing(SPACE_2).align_y(iced::Center).boxed())];
-    if let Some(tool) = tool {
-        let (action, warning) = suggestion(set, optimum, tool);
+    let best = motor.and_then(|m| best_delay(m, shipped, optimum));
+    if let Some((tool, suggested)) = tool.zip(best.and_then(|b| b.suggestion)) {
+        let (action, warning) = suggestion(set, optimum, tool, suggested);
         if let Some(action) = action {
             rows.push(labeled("", action));
         }
         rows.extend(warning);
     } else if tip.plugged_only {
         rows.push(labeled("", text("None listed: plugged only").size(TEXT_LABEL).style(theme::muted).boxed()));
-    } else if let Some(nearest) = tip.nearest.filter(|n| (n - set).abs() > 1e-9) {
+    } else if let Some(nearest) = best.map(|b| b.fix.delay).filter(|n| (n - set).abs() > 1e-9) {
         let use_it = link_button(format!("Use {}", seconds(nearest)), Message::UseDelay(nearest));
         let link = bowshock_ui::widgets::tip::hover::<Message>(use_it, format!("The nearest delay this motor lists: {}", seconds(nearest)));
         rows.push(labeled("", link));
@@ -284,8 +285,7 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, motor: Option<&Motor>, tool: Opt
 
 /// What to do about a drillable motor's delay: an *Apply* button (hidden once set) and a warning when the tool cannot reach
 /// the optimum.
-fn suggestion<'a>(set: f64, optimum: f64, tool: &Tool) -> (Option<Element<'a, Message>>, Option<Element<'a, Message>>) {
-    let s = tool.suggest(optimum);
+fn suggestion<'a>(set: f64, optimum: f64, tool: &Tool, s: Suggestion) -> (Option<Element<'a, Message>>, Option<Element<'a, Message>>) {
     let how = if s.early.abs() < 0.05 {
         "on time".to_string()
     } else if s.early > 0.0 {
@@ -301,7 +301,7 @@ fn suggestion<'a>(set: f64, optimum: f64, tool: &Tool) -> (Option<Element<'a, Me
         }
         Limit::TooShort => (format!("Optimum {optimum:.1} s is past the {} supplied ({how}): pick a longer-delay motor", secs(s.fires)), true),
     };
-    let action = (s.limit != Limit::TooShort && (s.fires - set).abs() > 1e-6).then(|| {
+    let action = ((s.fires - set).abs() > 1e-6).then(|| {
         let apply = link_button(format!("Apply {}", secs(s.fires)), Message::Drill(tool.shipped, s.fires));
         bowshock_ui::widgets::tip::hover::<Message>(apply, line.clone())
     });

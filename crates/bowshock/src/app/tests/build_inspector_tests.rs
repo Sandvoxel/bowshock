@@ -326,7 +326,7 @@ fn apply_drills_to_the_cut_nearest_the_flights_optimum() {
     let motors = fx.app.ctx().physics.motors();
     let optimum = bowshock_app_core::health::fly(fx.rocket(), motors).unwrap().optimum_delay.unwrap();
     let motor = bowshock_sim::from_model::find_motor(motors, fx.rocket().active_configuration().slot(mount).unwrap().motor.as_ref().unwrap()).unwrap();
-    let tool = bowshock_build::build::inspector::drill::Tool::of(motor, Some(14.0)).unwrap();
+    let tool = bowshock_app_core::drill::Tool::of(motor, Some(14.0)).unwrap();
     let suggestion = tool.suggest(optimum);
     assert!(tool.off(suggestion.fires).is_some(), "the suggestion is a stop of the tool");
     // Never more than half a second late unless the tool cannot go shorter.
@@ -342,7 +342,7 @@ fn a_fixed_delay_motor_has_no_drilling_tool() {
     let motors = fx.app.ctx().physics.motors();
     // The catalogue's AeroTech single-use motors without ThrustCurve's adjustable flag come in fixed delays.
     let fixed = motors.motors.iter().find(|m| !m.delay_adjustable() && m.delays.len() > 1).expect("a fixed-delay motor");
-    assert!(bowshock_build::build::inspector::drill::Tool::of(fixed, None).is_none());
+    assert!(bowshock_app_core::drill::Tool::of(fixed, None).is_none());
     let adjustable = motors.motors.iter().filter(|m| m.delay_adjustable()).count();
     assert!(adjustable > 100, "the catalogue's adjustable flags came through: {adjustable}");
     assert!(motors.find("J1265T").unwrap().delay_adjustable());

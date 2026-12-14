@@ -360,6 +360,7 @@ impl App {
         self.parts_bin.sync_shelf(BuildRef { core: &self.ctx, drag: &self.drag });
         self.simulate.sync(&self.ctx, reloaded);
         self.ctx.selected_flight = Some(self.simulate.selected_id());
+        self.viewport.track_free(&mut BuildCtx::new(&mut self.ctx, &mut self.drag));
         self.viewport.resnap(&mut BuildCtx::new(&mut self.ctx, &mut self.drag));
         self.viewport.sync(BuildRef { core: &self.ctx, drag: &self.drag });
         if std::mem::take(&mut self.ctx.camera_fit) {
@@ -422,9 +423,11 @@ impl App {
             || self.print.animating();
         let frames = animating.then(|| iced::window::frames().map(Message::Frame));
         let closes = iced::window::close_requests().map(|_| Message::CloseRequested);
+        // The own title bar's Maximize / Restore glyph and whether the edges resize follow the window's size.
+        let resizes = chrome::OWN_TITLE_BAR.then(|| iced::window::resize_events().map(|_| Message::WindowResized));
         // Documents Finder opens with the app (macOS), the same way as one dropped on the window.
         let opened = cfg!(target_os = "macos").then(|| iced::Subscription::run(crate::platform::opened_files).map(Message::OpenDropped));
-        iced::Subscription::batch([events, closes].into_iter().chain(frames).chain(opened))
+        iced::Subscription::batch([events, closes].into_iter().chain(frames).chain(opened).chain(resizes))
     }
 
     /// The whole window: top bar, the screen of the current mode, status strip, and the chrome's overlays.
@@ -475,7 +478,9 @@ impl App {
             #[cfg(feature = "parts")]
             Some(Modal::Parts) => self.parts.overlay(ctx).map(|e| e.map(Message::Parts).boxed()),
         };
-        let root = iced::widget::Stack::with_children(std::iter::once(background).chain(foreground)).boxed();
+        // Last, above any modal: the window controls and resize edges of the own title bar.
+        let frame = chrome::window_frame(ctx, active.is_some()).map(|e| e.map(from_chrome).boxed());
+        let root = iced::widget::Stack::with_children(std::iter::once(background).chain(foreground).chain(frame)).boxed();
         // The root sees every cursor move and any release the widgets below leave alone: that is what lets a drag begun in the
         // parts bin follow the cursor anywhere, and end (or be cancelled) wherever it is released.
         mouse_area(root).on_move(Message::Cursor).on_release(Message::Released).boxed()

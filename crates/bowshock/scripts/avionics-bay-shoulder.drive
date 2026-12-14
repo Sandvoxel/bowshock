@@ -10,7 +10,7 @@ click (1180, 336)
 type "50"
 type enter
 screenshot 0-shoulder.png
-click rail "Airframe"
+click rail "Internal"
 click tile "Avionics bay"
 screenshot 1-placed.png
 click "Solid"

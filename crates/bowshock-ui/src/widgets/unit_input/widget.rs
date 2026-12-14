@@ -114,23 +114,35 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, Renderer> for UnitInput<'a, M> {
         if let Some(drag) = m.drag {
             match event {
                 Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                    let unit = self.unit(m);
-                    let (shown, value) = scrub(drag.shown, position.x - drag.last_x, unit.step(), m.mods);
-                    m.drag = Some(Drag { last_x: position.x, shown });
-                    let si = unit.to_si(value);
-                    if (si - self.value_si).abs() > f64::EPSILON {
-                        if let Some(on_scrub) = &self.on_scrub {
-                            shell.publish(on_scrub(si));
-                        }
-                    }
+                    let (shown, value) = scrub(drag.shown, position.x - drag.last_x, self.unit(m).step(), m.mods);
+                    m.drag = Some(Drag { last_x: position.x, shown, value, pending: drag.pending || value != drag.value });
                     shell.request_redraw();
                     shell.capture_event();
                 }
+                // The scrubbed value goes out once a frame, however many motion events came in between: Linux delivers every one of
+                // a high-rate mouse, and each message is an app update (physics, the 3D mesh) and a rebuilt view.
+                Event::Window(window::Event::RedrawRequested(_)) if drag.pending => {
+                    m.drag = Some(Drag { pending: false, ..drag });
+                    match &self.on_scrub {
+                        Some(on_scrub) => {
+                            let si = self.unit(m).to_si(drag.value);
+                            if (si - self.value_si).abs() > f64::EPSILON {
+                                shell.publish(on_scrub(si));
+                            }
+                        }
+                        // No live edits: the field shows the scrubbed value itself (see `display`) until the release commits it.
+                        None => shell.invalidate_layout(),
+                    }
+                }
                 Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
                     m.drag = None;
+                    let si = self.unit(m).to_si(drag.value);
                     if let Some(on_commit) = &self.on_commit {
-                        shell.publish(on_commit(self.unit(m).to_si((drag.shown / self.unit(m).step() / 1.0).round() * self.unit(m).step())));
+                        shell.publish(on_commit(si));
+                    } else if let (true, Some(on_scrub)) = (drag.pending, &self.on_scrub) {
+                        shell.publish(on_scrub(si));
                     }
+                    shell.invalidate_layout();
                     shell.request_redraw();
                     shell.capture_event();
                 }
@@ -200,8 +212,8 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, Renderer> for UnitInput<'a, M> {
                     self.input.operate(child_tree, child_layout, viewport, renderer, &mut Do(Act::Unfocus));
                     m.focused = false;
                 }
-                let unit = self.unit(m);
-                m.drag = Some(Drag { last_x: p.x, shown: unit.from_si(self.value_si) });
+                let shown = self.unit(m).from_si(self.value_si);
+                m.drag = Some(Drag { last_x: p.x, shown, value: shown, pending: false });
                 self.sync(m);
                 shell.invalidate_layout();
                 shell.request_redraw();

@@ -41,11 +41,11 @@ fn header(version: FormatVersion, requires: FormatVersion, meta: &[u8], thumbnai
 fn a_file_that_requires_a_newer_reader_is_refused_with_who_wrote_it() {
     let meta = Meta { written_with: "2.7.1".to_string(), ..Meta::default() };
     let body = to_cbor(&Value::Map(Vec::new()));
-    let bytes = header(FormatVersion { major: 1, minor: 3 }, FormatVersion { major: 1, minor: 3 }, &to_cbor(&meta), None, &body);
+    let bytes = header(FormatVersion { major: 1, minor: 4 }, FormatVersion { major: 1, minor: 4 }, &to_cbor(&meta), None, &body);
     let e = Rocket::from_bytes(&bytes).unwrap_err();
-    assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 1, minor: 3 }));
+    assert!(matches!(&e, FormatError::NeedsNewer { requires, .. } if *requires == FormatVersion { major: 1, minor: 4 }));
     assert!(e.to_string().contains("2.7.1"), "{e}");
-    assert!(e.to_string().contains("1.3"), "{e}");
+    assert!(e.to_string().contains("1.4"), "{e}");
     let anonymous = header(FormatVersion { major: 2, minor: 0 }, FormatVersion { major: 2, minor: 0 }, &to_cbor(&Meta::default()), None, &body);
     assert_eq!(Rocket::from_bytes(&anonymous).unwrap_err().to_string(), "Needs a newer Bowshock (file format 2.0)");
     // Peeking still works on it.
@@ -445,7 +445,7 @@ fn a_custom_finish_raises_requires_to_1_1_only_when_the_document_uses_it() {
     let mut r = full_rocket();
     assert_eq!(r.requires(), FORMAT_BASE);
     assert_eq!(requires_of(&r.to_bytes()), (1, 0), "no custom finish: a 1.0 build opens it");
-    assert_eq!(FORMAT, FormatVersion { major: 1, minor: 2 });
+    assert_eq!(FORMAT, FormatVersion { major: 1, minor: 3 });
     assert_eq!(read_container(&r.to_bytes(), MAGIC).unwrap().version, FORMAT, "every file records the version that wrote it");
 
     // On an airframe part.

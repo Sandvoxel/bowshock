@@ -1,6 +1,6 @@
 # Bulkhead / ring: the one disc tile (a bulkhead, a centering ring where a tube passes through it, and the stepped closure of a coupler's
 # end) and the Disc section of its inspector: Hole, Stepped (with the cap's thickness), Hardware and its face.
-#   --example: the example rocket, which has centering rings at the ends of its motor mount; the script adds a Tube coupler later.
+#   --example: the example rocket, which has centering rings at the ends of its motor mount; the script adds a Coupler later.
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/ebay-bulkhead.drive /tmp/bulkhead
 viewport 1280x800
 click "2D"
@@ -31,8 +31,8 @@ click #shell-view
 click "Solid"
 # A coupler, then the tile with it selected: the disc goes flush inside the coupler's free end and steps against it (the example's
 # coupler starts in the nose cone, which holds nothing, so the aft end takes it): a cap at the coupler's outer diameter, set by Stepped.
-click rail "Airframe"
-click tile "Tube coupler"
+click rail "Internal"
+click tile "Coupler"
 click rail "Internal"
 click tile "Bulkhead / ring"
 screenshot 7-coupler-end.png

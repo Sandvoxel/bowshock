@@ -134,7 +134,24 @@ fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Me
     let issues: Vec<_> = ctx.physics.issues().collect();
     for w in &issues {
         let severity = if w.level == Level::Err { Severity::Err } else { Severity::Warn };
-        rows.push(chip(severity, w.message.clone()).into());
+        let mut badge = chip(severity, w.message.clone());
+        if w.part.is_some() || w.target.is_some() {
+            badge = badge.on_press(Message::ShowIssue(w.part, w.target));
+        }
+        rows.push(badge.into());
+        let optimum = ctx.physics.flight().and_then(|f| f.optimum_delay);
+        let fix = w.part.zip(optimum).filter(|_| w.check == Some(bowshock_sim::from_model::Check::EjectionDelay));
+        if let Some((mount, fix)) = fix.and_then(|(m, o)| bowshock_app_core::health::delay_fix(rocket, ctx.physics.motors(), o, m).map(|f| (m, f))) {
+            let words = ui::with_unit(fix.delay, Quantity::Time, ctx.units);
+            let verb = if fix.shipped.is_some() { "Apply" } else { "Use" };
+            rows.push(
+                button(format!("{verb} {words}"), Weight::Ghost)
+                    .small()
+                    .tooltip("Set the best ejection delay this motor can give")
+                    .on_press(Message::FixDelay(mount, fix))
+                    .into(),
+            );
+        }
         if let Some(id) = w.check.map(Id::of_check).filter(|id| !id.locked()) {
             rows.push(
                 button("Turn off for this rocket", Weight::Ghost)

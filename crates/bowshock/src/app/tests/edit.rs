@@ -26,10 +26,13 @@ fn grabbing_a_part_moves_it_and_cancelling_puts_it_back() {
     let _ = app.update(Message::Cancel);
     assert_eq!(parts(&app), before);
 
-    // No snap target on release: back where it was.
+    // No snap target on release: it parks beside the rocket, and one undo puts it back.
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));
     vp(&mut app, Vp::DropAxial);
+    assert!(app.ctx.doc.rocket().part(transition).is_none() && app.ctx.doc.rocket().parked().len() == 1);
+    let _ = app.update(Message::Undo);
     assert_eq!(parts(&app), before);
+    assert!(app.ctx.doc.rocket().parked().is_empty());
 
     // Dropped on a node: moved, keeping its id, and matched to its new neighbours.
     vp(&mut app, Vp::Grab(Pick::Axial(transition)));

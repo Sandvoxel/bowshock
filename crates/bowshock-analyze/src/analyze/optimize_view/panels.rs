@@ -6,8 +6,8 @@ use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
 use super::picks::{eligible_dims, part_choices, stock_choices, stock_label, DimChoice, FlightChoice, ImpulseFilter, PartChoice};
 use super::results::{pareto_legend, pareto_plot, table};
-use super::{same_value, ChartMode, End, GoalKind, Limit, Msg, State};
-use crate::analyze::optimize::{Goal, ParetoAxis, Stage};
+use super::{same_value, y_axis, ChartMode, End, GoalKind, Limit, Msg, SearchMode, State};
+use crate::analyze::optimize::{Goal, ParetoAxis, Stage, ROBUST_DRAWS, ROBUST_QUANTILE};
 use crate::analyze::readout::{Row as ReadoutRow, Section, Tag};
 use crate::analyze::Message;
 use bowshock_app_core::refs::{dim_name, dim_quantity};
@@ -32,13 +32,46 @@ impl State {
         let rocket = ctx.doc.rocket();
         let units = &ctx.units;
         let head = |s: &'a str| -> Element<'a, Message> { container(ui::label(s)).padding([SPACE_2, 0.0]).boxed() };
-        let opt = |m: Msg| Message::Optimize(m);
+        let opt = Message::Optimize;
 
         let goals = select(GoalKind::ALL.to_vec(), Some(self.goal), move |g| Message::Optimize(Msg::Goal(g)));
         let mut goal_rows: Vec<Element<'a, Message>> = vec![goals];
         if let Some((label, q)) = self.goal.target() {
             let value = if self.goal == GoalKind::TargetApogee { self.target_apogee } else { self.target_margin };
             goal_rows.push(unit_input(label, value, q, units).label_width(96.0).on_commit(move |x| Message::Optimize(Msg::Target(x))).into());
+        }
+        let dense = Dense { height: 22.0, pad: 8.0, size: TEXT_LABEL };
+        goal_rows.push(segmented_dense(
+            &[(SearchMode::Best, "Best design"), (SearchMode::TradeOff, "Trade-off")],
+            self.mode,
+            |m| opt(Msg::Mode(m)),
+            dense,
+            true,
+        ));
+        if self.mode == SearchMode::TradeOff {
+            goal_rows.push(segmented_dense(
+                &[(ParetoAxis::Mass, "vs Mass"), (ParetoAxis::Drift, "vs Drift")],
+                self.trade_axis,
+                |a| opt(Msg::TradeAxis(a)),
+                dense,
+                true,
+            ));
+        }
+        let robust_toggle: Element<'a, Message> = checkbox("Robust", self.robust, move |on| opt(Msg::Robust(on)));
+        goal_rows.push(container(robust_toggle).height(CONTROL_H).center_y(CONTROL_H).boxed());
+        if self.robust {
+            let draws: [(usize, &str); 3] = [(ROBUST_DRAWS[0], "8"), (ROBUST_DRAWS[1], "16"), (ROBUST_DRAWS[2], "32")];
+            goal_rows.push(segmented_dense(&draws, self.robust_draws, |n| opt(Msg::Draws(n)), dense, true));
+            goal_rows.push(
+                text(format!(
+                    "Scores each design over {} dispersed flights (wind, launch angle, thrust, mass, drag): a design counts by what {:.0} % of them reach.",
+                    self.robust_draws,
+                    ROBUST_QUANTILE * 100.0
+                ))
+                .size(TEXT_LABEL)
+                .style(theme::faint)
+                .boxed(),
+            );
         }
 
         let motor_info = self.motor_candidates(ctx);
@@ -167,6 +200,10 @@ impl State {
             .label_width(LABEL_W + 14.0)
             .on_commit(|x| Message::Optimize(Msg::Evaluations(x.round().max(0.0) as usize)));
 
+        let mut flight_rows: Vec<Element<'a, Message>> = vec![flight, evaluations.into()];
+        if self.robust {
+            flight_rows.push(text(format!("× {} flights each", self.robust_draws)).size(TEXT_LABEL).style(theme::faint).boxed());
+        }
         let pad = |e: Element<'a, Message>| -> Element<'a, Message> { container(e).padding([0.0, SPACE_3]).width(Fill).boxed() };
         column![
             pad(column![head("GOAL"), column(goal_rows).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
@@ -177,7 +214,7 @@ impl State {
             rule(),
             pad(column![head("CONSTRAINTS"), column(limits).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
             rule(),
-            pad(column![head("FLIGHT"), flight, evaluations].spacing(SPACE_2).boxed()),
+            pad(column![head("FLIGHT"), column(flight_rows).spacing(SPACE_2)].spacing(SPACE_2).boxed()),
         ]
         .spacing(SPACE_2)
         .width(Fill)
@@ -221,12 +258,15 @@ impl State {
             None if run.cancelling => format!("CANCELLING… · {} / {} · {elapsed:.0} s", run.rows.len(), run.budget),
             None => {
                 let stage = match run.stage() {
-                    Some(Stage::Polish) => "POLISH (NM)",
+                    Some(Stage::Evolve) => "EVOLVE (NSGA-II)",
+                    Some(Stage::Polish) => "POLISH (CMA-ES)",
                     Some(Stage::Sweep) => "SWEEP (LHS)",
+                    Some(Stage::Screen) => "MOTORS",
                     Some(Stage::Baseline) => "BASELINE",
                     None => "STARTING",
                 };
-                format!("{stage} · {} / {} · {} feasible · {elapsed:.0} s", run.rows.len(), run.budget, run.feasible_count())
+                let robust = run.robust.map_or_else(String::new, |r| format!(" · ROBUST ×{}", r.draws));
+                format!("{stage}{robust} · {} / {} · {} feasible · {elapsed:.0} s", run.rows.len(), run.budget, run.feasible_count())
             }
             Some(End::Done { .. }) if run.rows.is_empty() => "DONE · No candidates evaluated".into(),
             Some(End::Done { .. }) if run.best().is_none() => format!("DONE · No feasible design · {} evaluated · {elapsed:.1} s", run.rows.len()),
@@ -269,10 +309,11 @@ impl State {
                     .boxed(),
             },
             ChartMode::ParetoMass | ChartMode::ParetoDrift => {
-                let title = match axis {
-                    ParetoAxis::Mass => "PARETO · APOGEE VS MASS",
-                    ParetoAxis::Drift => "PARETO · APOGEE VS DRIFT",
+                let x_name = match axis {
+                    ParetoAxis::Mass => "MASS",
+                    ParetoAxis::Drift => "DRIFT",
                 };
+                let title = format!("PARETO · {} VS {x_name}", y_axis(run.goal, axis).metric.label().to_uppercase());
                 let legend_bar =
                     container(row![ui::label(title), Space::new().width(Fill), pareto_legend()].spacing(SPACE_2).align_y(alignment::Vertical::Center))
                         .padding([SPACE_1, SPACE_3]);
@@ -378,18 +419,24 @@ impl State {
             }
             sections.push(Section::new("optimize", diff_title, "", vars));
             if let Some(m) = c.metrics {
+                // A robust run holds each metric at its limit's 90 % side (the constraints below read those) and the goal at its own,
+                // which performance shows.
+                let (shown, base) = match run.robust {
+                    Some(_) => (run.goal.with_metric(m, c.goal), baseline_row.and_then(|b| b.metrics.map(|bm| run.goal.with_metric(bm, b.goal)))),
+                    None => (m, baseline),
+                };
                 let mut perf = Vec::new();
-                perf.push(metric_row("Apogee", m.apogee, baseline.map(|b| b.apogee), Quantity::Altitude, units, true));
-                perf.push(metric_row("Static margin", m.margin, baseline.map(|b| b.margin), Quantity::Calibers, units, true));
-                if let Some(fm) = m.flutter_margin {
-                    perf.push(flutter_row(fm, baseline.and_then(|b| b.flutter_margin)));
+                perf.push(metric_row("Apogee", shown.apogee, base.map(|b| b.apogee), Quantity::Altitude, units, true));
+                perf.push(metric_row("Static margin", shown.margin, base.map(|b| b.margin), Quantity::Calibers, units, true));
+                if let Some(fm) = shown.flutter_margin {
+                    perf.push(flutter_row(fm, base.and_then(|b| b.flutter_margin)));
                 }
-                perf.push(metric_row("Rail-exit speed", m.rail_exit, baseline.map(|b| b.rail_exit), Quantity::Velocity, units, true));
-                perf.push(metric_row("Landing drift", m.landing_distance, baseline.map(|b| b.landing_distance), Quantity::Altitude, units, false));
-                perf.push(metric_row("Liftoff mass", m.mass, baseline.map(|b| b.mass), Quantity::Mass, units, false));
+                perf.push(metric_row("Rail-exit speed", shown.rail_exit, base.map(|b| b.rail_exit), Quantity::Velocity, units, true));
+                perf.push(metric_row("Landing drift", shown.landing_distance, base.map(|b| b.landing_distance), Quantity::Altitude, units, false));
+                perf.push(metric_row("Liftoff mass", shown.mass, base.map(|b| b.mass), Quantity::Mass, units, false));
                 if matches!(run.goal, Goal::MaxVelocity | Goal::MinVelocity) {
                     let higher = matches!(run.goal, Goal::MaxVelocity);
-                    perf.push(metric_row("Max speed", m.max_velocity, baseline.map(|b| b.max_velocity), Quantity::Velocity, units, higher));
+                    perf.push(metric_row("Max speed", shown.max_velocity, base.map(|b| b.max_velocity), Quantity::Velocity, units, higher));
                 }
                 if let Some((_, tq)) = run.goal_kind.target() {
                     let target = match run.goal {
@@ -399,7 +446,12 @@ impl State {
                     let (value, unit) = ui::readout(target, tq, units);
                     perf.push(plain("Target", value, unit));
                 }
-                let title = if baseline.is_some() { "Performance · vs run baseline" } else { "Performance" };
+                // A robust run's chips still compare with the baseline; the title has room for one note.
+                let title = match (run.robust.is_some(), baseline.is_some()) {
+                    (true, _) => "Performance · 90 % of flights",
+                    (false, true) => "Performance · vs run baseline",
+                    (false, false) => "Performance",
+                };
                 sections.push(Section::new("optimize", title, "", perf));
 
                 let mut cons = Vec::new();

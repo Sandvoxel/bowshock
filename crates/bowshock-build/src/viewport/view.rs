@@ -24,6 +24,14 @@ use bowshock_ui::widgets::tip;
 const CUT_STEP: f32 = FRAC_PI_2 / 6.0;
 
 /// The viewport's message for what the 3D scene reports of the camera being steered.
+/// `hints` with a leading `+ copy` while a copy is in hand: the original stays, the copy lands where it is dropped.
+fn copy_hint(ctx: BuildRef<'_>, mut hints: Vec<(&'static str, &'static str)>) -> Vec<(&'static str, &'static str)> {
+    if ctx.drag.copy {
+        hints.insert(0, ("", "+ copy"));
+    }
+    hints
+}
+
 fn from_nav(nav: Nav) -> Message {
     match nav {
         Nav::Resized(bounds) => Message::Resized(bounds),
@@ -64,14 +72,25 @@ impl View {
         }
         if ctx.drag.axial.is_some() {
             // What releasing does is said once, by the tag at the cursor; the bar keeps the keys.
-            vec![("X", "copies"), ("Esc", "cancel")]
+            copy_hint(ctx, vec![("X", "copies"), ("Esc", "cancel")])
         } else if ctx.drag.internal.is_some() {
             vec![("", "Release on a body part to put it inside · ⊘ where it does not fit"), ("Ctrl", "5 mm"), ("Esc", "cancel")]
         } else if let Some(drag) = &ctx.drag.radial {
-            if drag.detached && drag.target.is_none() {
-                vec![("", "Release to remove · move onto a tube to attach · back to the rocket to slide"), ("X", "copies"), ("Esc", "put back")]
+            if drag.detached && drag.target.is_none() && ctx.drag.copy {
+                vec![("", "+ copy · release to park it · move onto a tube to attach"), ("X", "copies"), ("Esc", "cancel")]
+            } else if drag.detached && drag.target.is_none() {
+                vec![("", "Release to park · move onto a tube to attach · back to the rocket to slide"), ("X", "copies"), ("Esc", "put back")]
             } else if drag.origin.is_some() {
-                vec![("", "Slide or turn round the tube · pull away to detach"), ("X", "copies"), ("Alt", "free"), ("Shift", "to an end"), ("Esc", "cancel")]
+                copy_hint(
+                    ctx,
+                    vec![
+                        ("", "Slide or turn round the tube · pull away to detach"),
+                        ("X", "copies"),
+                        ("Alt", "free"),
+                        ("Shift", "to an end"),
+                        ("Esc", "cancel"),
+                    ],
+                )
             } else {
                 vec![("", "Release on a tube"), ("X", "copies"), ("Alt", "free"), ("Shift", "to an end"), ("Esc", "cancel")]
             }
@@ -146,6 +165,8 @@ impl View {
                     snap_step,
                     units: ctx.units,
                     instance: ctx.drag.instance.as_ref(),
+                    copy: ctx.drag.copy,
+                    click: ctx.click_to_place,
                 }),
                 mouse::Interaction::default(),
             )
@@ -161,11 +182,12 @@ impl View {
                     cg: ctx.shown().now.map(|b| b.cg),
                     units: ctx.units,
                     click: ctx.click_to_place,
+                    copy: ctx.drag.copy,
                 }),
                 mouse::Interaction::default(),
             )
         } else if let Some(drag) = ctx.drag.internal.as_ref().filter(|d| d.origin.is_none()) {
-            (fill(internal::Overlay { rocket, drag, camera, snap_step, cursor: ctx.cursor }), mouse::Interaction::default())
+            (fill(internal::Overlay { rocket, drag, camera, snap_step, cursor: ctx.cursor, click: ctx.click_to_place }), mouse::Interaction::default())
         } else if self.inside == InsideView::Exploded {
             (Space::new().boxed(), mouse::Interaction::default())
         } else {
@@ -251,6 +273,7 @@ impl View {
                     _ => None,
                 },
                 hit,
+                drive_modifiers: ctx.env.drive_modifiers,
             })
         };
         // Drawn markers and the HUD panels sit under the manipulation overlay (its drag tag must cover them); a transparent layer

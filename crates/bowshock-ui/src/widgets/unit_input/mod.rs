@@ -17,7 +17,7 @@ use iced::advanced::widget::operation::{Focusable, TextInput as TextInputState};
 use iced::advanced::widget::{tree, Id, Meta, Operation, Tree};
 use iced::advanced::{shell, Renderer as _, Shell, Widget};
 use iced::widget::text_input;
-use iced::{alignment, keyboard, mouse, Background, Border, Color, Element, Event, Font, Length, Pixels, Point, Rectangle, Renderer, Size, Theme};
+use iced::{alignment, keyboard, mouse, window, Background, Border, Color, Element, Event, Font, Length, Pixels, Point, Rectangle, Renderer, Size, Theme};
 
 use super::dashed;
 use crate::theme::{tokens, MONO, SANS};
@@ -179,6 +179,10 @@ struct Drag {
     last_x: f32,
     /// The value in display units, unquantised.
     shown: f64,
+    /// `shown` snapped to the scrub's step (finer with Shift): the value the scrub publishes and the release commits.
+    value: f64,
+    /// `value` changed since it was last published; it goes out with the next frame.
+    pending: bool,
 }
 
 impl Default for Memory {

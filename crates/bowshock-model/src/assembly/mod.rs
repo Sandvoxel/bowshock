@@ -2,7 +2,7 @@
 //! are ordinary parts (so mass, aerodynamics and every other reader see no difference).
 
 mod edit;
-mod fragment;
+pub(crate) mod fragment;
 mod ops;
 #[cfg(test)]
 mod tests;

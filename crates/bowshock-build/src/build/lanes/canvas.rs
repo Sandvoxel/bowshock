@@ -148,6 +148,8 @@ pub struct Lanes<'a> {
     pub flash: Option<(PartId, f32)>,
     /// A part carried over the lanes.
     pub carry: Option<Carry>,
+    /// The part picked up or carried is a copy (the copy cursor shows).
+    pub copy: bool,
     /// Mass shading pinned on with `M`.
     pub pinned: bool,
     /// Only the ruler.
@@ -232,7 +234,8 @@ impl canvas::Program<Message> for Lanes<'_> {
                             Zone::Body if bar.edit.movable => {
                                 if bar.class == Some(PartClass::Axial) && bar.pod.is_none() {
                                     state.mode = Mode::Carrying { grab };
-                                    return Some(Action::publish(Message::GrabAxial(id, grab)));
+                                    let copy = state.modifiers.unwrap_or(self.drive_modifiers).command();
+                                    return Some(Action::publish(if copy { Message::GrabAxialCopy(id, grab) } else { Message::GrabAxial(id, grab) }));
                                 }
                                 state.mode = Mode::Moving { id, grab };
                                 let start = self.start_for(Some(hit.key), axis.station(p.x), grab, &axis, shift);
@@ -460,6 +463,8 @@ impl canvas::Program<Message> for Lanes<'_> {
 
     fn mouse_interaction(&self, state: &Interaction, _bounds: Rectangle, _cursor: mouse::Cursor) -> mouse::Interaction {
         match (state.mode, state.over) {
+            (Mode::Carrying { .. }, _) if self.copy => mouse::Interaction::Copy,
+            _ if self.copy && self.carry.is_some() => mouse::Interaction::Copy,
             (Mode::Moving { .. } | Mode::Carrying { .. } | Mode::Separating { .. }, _) => mouse::Interaction::Grabbing,
             (Mode::Resizing { .. }, _) => mouse::Interaction::ResizingHorizontally,
             (Mode::Panning { .. }, _) => mouse::Interaction::Grabbing,

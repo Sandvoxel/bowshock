@@ -31,6 +31,10 @@ impl Rocket {
             // 1.1: `MotorCopy::listed_impulse`.
             needs = needs.max(FormatVersion { major: 1, minor: 1 });
         }
+        if !self.parked().is_empty() {
+            // 1.3: parked sections (an older reader would drop them on its next save).
+            needs = needs.max(FormatVersion { major: 1, minor: 3 });
+        }
         needs
     }
 

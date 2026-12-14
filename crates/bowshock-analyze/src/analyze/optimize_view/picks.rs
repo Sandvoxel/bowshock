@@ -51,7 +51,7 @@ impl GoalKind {
         match self {
             GoalKind::MaxApogee | GoalKind::MinApogee | GoalKind::TargetApogee => (Quantity::Altitude, "Apogee"),
             GoalKind::MaxVelocity | GoalKind::MinVelocity => (Quantity::Velocity, "Max speed"),
-            GoalKind::TargetMargin => (Quantity::Scalar, "Static margin"),
+            GoalKind::TargetMargin => (Quantity::Calibers, "Static margin"),
             GoalKind::MinLanding => (Quantity::Altitude, "Landing distance"),
             GoalKind::MinMass => (Quantity::Mass, "Liftoff mass"),
         }
@@ -477,6 +477,8 @@ mod tests {
             goal: Goal::MaxApogee,
             constraints: Constraints::default(),
             max_evaluations: 20,
+            mode: optimize::Mode::Best,
+            robust: None,
         };
         let evaluated = Mutex::new(Vec::new());
         let end = optimize::run(&p, &AtomicBool::new(false), &|e| {

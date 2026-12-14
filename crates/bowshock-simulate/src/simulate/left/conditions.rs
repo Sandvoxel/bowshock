@@ -15,10 +15,9 @@ use bowshock_model::DragSource;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity, UnitSystem};
-use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
+use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_ui::widgets::disclosure::disclosure;
 use bowshock_ui::widgets::field::{labeled, select};
-use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::segmented::segmented_fill;
 use bowshock_ui::widgets::tip;
 use bowshock_ui::widgets::unit_input::unit_input;
@@ -27,7 +26,7 @@ use super::rename_field;
 use super::site_picker::{site_actions, site_row};
 use super::wind::wind_profile;
 
-/// The CONDITIONS section of the selected flights, with a remove button in the head. With several flights a field they agree on
+/// The CONDITIONS section of the selected flights, grouped by rocket, site, weather and rail. With several flights a field they agree on
 /// shows the shared value, else a mixed `—` until edited; an edit sets the field on all of them.
 pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let flights = state.edit_flights();
@@ -45,8 +44,6 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
             .into()
     };
 
-    let remove: Element<'a, Message> =
-        icon_button(Mark::Close, if count > 1 { "Remove the selected flights" } else { "Remove this flight" }).on_press(Message::RemoveFlight).width(22).into();
     let renaming = state.renaming.as_ref().filter(|(id, _)| *id == flight.id).map(|(_, b)| b.as_str());
     let title: Element<'a, Message> = match (count, renaming) {
         (1, Some(buffer)) => rename_field(buffer),
@@ -68,16 +65,9 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
             .ellipsis(text::Ellipsis::End)
             .boxed(),
     };
-    // The chevron opens and closes the drawer; it is its own target so a double-click on the title still renames.
-    let open = state.conditions_open;
-    let toggle = mouse_area(container(bowshock_ui::widgets::field::chevron(open)).padding([2.0, 0.0]))
-        .on_press(Message::ConditionsOpen(!open))
-        .interaction(iced::mouse::Interaction::Pointer);
-    let head = row![toggle, title, Space::new().width(Fill), remove].spacing(SPACE_2).align_y(iced::Center);
+    // The only section under the flights, so it is always open (the panel itself hides with the flights).
+    let head = row![title, Space::new().width(Fill)].spacing(SPACE_2).align_y(iced::Center);
     let padding = iced::Padding { top: SPACE_2, right: SPACE_3, bottom: SPACE_3, left: SPACE_3 };
-    if !open {
-        return container(head).padding(padding).boxed();
-    }
 
     let mut fields: Vec<Element<'a, Message>> = Vec::new();
     if count > 1 {
@@ -90,58 +80,33 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
         fields.push(text(format!("{} is not in the comparison", flight.name)).size(TEXT_BODY - 1.0).style(theme::muted).boxed());
     }
 
-    // The five that matter first.
-    fields.push(site_row(state, ctx));
-    fields.extend(site_actions(state, ctx));
-    if spec.wind_levels.is_empty() {
-        fields.push(field("Wind", shared.wind_speed, spec.wind_speed, Quantity::Velocity, Edit::Wind));
-        fields.push(field("Wind from", shared.wind_from, spec.wind_from, Quantity::Angle, Edit::WindFrom));
-    } else {
-        // A wind profile sets the wind: the constant one is shown, not offered.
-        let value = |v: f64, q: Quantity| units::with_unit_scaled(v, q, *system, 1);
-        fields.push(fixed("Wind", value(spec.wind_speed, Quantity::Velocity)));
-        fields.push(fixed("Wind from", value(spec.wind_from, Quantity::Angle)));
-    }
-    fields.push(wind_profile(state, spec, &shared, count, system));
-    fields.push(configuration(ctx, &flights, spec));
-    fields.extend(source_lines(state));
-    fields.push(field("Launch angle", shared.launch_angle, spec.launch_angle, Quantity::Angle, Edit::LaunchAngle));
-    if spec.air_start.is_none() {
-        fields.push(field("Rail length", shared.rail_length, spec.rail_length, Quantity::Length, Edit::RailLength));
-    }
+    // Grouped by what they describe: the rocket flown, where, the weather, and the rail.
+    let heading = |name: &'static str| -> Element<'a, Message> {
+        container(bowshock_ui::ui::label(name)).padding(iced::Padding { top: SPACE_2, ..iced::Padding::ZERO }).boxed()
+    };
 
-    // The rest, folded.
-    let gusts = [Turbulence::Off, Turbulence::Low, Turbulence::Med, Turbulence::High].map(Some);
-    let turbulence = labeled(
-        "Turbulence",
-        segmented_fill(&[(gusts[0], "Off"), (gusts[1], "Low"), (gusts[2], "Med"), (gusts[3], "High")], shared.turbulence, |t| {
-            Message::Edit(Edit::Turbulence(t.unwrap_or_default()))
-        }),
-    );
-    let mut launch: Vec<Element<'a, Message>> = start_rows(&shared, spec, system);
-    launch.push(turbulence);
+    fields.push(heading("ROCKET"));
+    fields.push(configuration(ctx, &flights, spec));
     // The CFD drag source is on offer only while CFD is on (otherwise every flight flies Extended).
     #[cfg(feature = "cfd")]
     if ctx.cfd_enabled() {
-        launch.push(labeled(
+        fields.push(labeled(
             "Drag",
             segmented_fill(&[(DragSource::Extended, "Extended"), (DragSource::CfdTable, "CFD table")], spec.drag, |d| Message::Edit(Edit::Drag(d))),
         ));
     }
     #[cfg(feature = "cfd")]
     if let Some(note) = flight::drag_note(ctx, spec) {
-        launch.push(text(note).size(TEXT_LABEL).boxed());
+        fields.push(text(note).size(TEXT_LABEL).boxed());
     }
-    let start = if spec.air_start.is_some() { "Air start" } else { "Pad" };
-    let gust = match spec.turbulence {
-        Turbulence::Off => "no gusts",
-        Turbulence::Low => "low gusts",
-        Turbulence::Med => "medium gusts",
-        Turbulence::High => "high gusts",
-    };
-    fields.push(disclosure("Launch", Some(format!("{start} · {gust}")), state.disclosed.is_open("launch"), Message::Disclose("launch"), launch));
 
-    let mut site: Vec<Element<'a, Message>> = vec![field("Site altitude", shared.site_altitude, spec.site_altitude, Quantity::Altitude, Edit::SiteAltitude)];
+    // Site, weather and rail fold away; closed, each says what it holds in one line.
+    let group = |label: &'static str, key: &'static str, hint: String, rows: Vec<Element<'a, Message>>| -> Element<'a, Message> {
+        disclosure(label, Some(hint), !state.folded.is_open(key), Message::Fold(key), rows)
+    };
+    let mut site: Vec<Element<'a, Message>> = vec![site_row(state, ctx)];
+    site.extend(site_actions(state, ctx));
+    site.push(field("Site altitude", shared.site_altitude, spec.site_altitude, Quantity::Altitude, Edit::SiteAltitude));
     // The terrain's height at the pad, offered (never applied by itself) once the site's terrain is in and it differs.
     if let Some(base) = state.terrain_for(ctx, spec).0.map(|t| t.base()).filter(|b| (b - spec.site_altitude).abs() >= 0.5) {
         let height = format!("{} {}", units::num_scaled(base, Quantity::Altitude, ctx.units, 0).0, Quantity::Altitude.unit_for(ctx.units).symbol);
@@ -152,14 +117,72 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
     }
     site.push(coord_field(state, false, &shared));
     site.push(coord_field(state, true, &shared));
-    site.push(field("Temperature", shared.temperature, spec.temperature, Quantity::Temperature, Edit::Temperature));
     site.push(field("Field radius", shared.field_radius, spec.field_radius, Quantity::Altitude, Edit::FieldRadius));
-    let hint = format!(
-        "{} · {}",
-        units::with_unit_scaled(spec.site_altitude, Quantity::Altitude, *system, 0),
+
+    let site_hint = units::with_unit_scaled(spec.site_altitude, Quantity::Altitude, *system, 0);
+    fields.push(group("Site", "site", site_hint, site));
+
+    let mut weather: Vec<Element<'a, Message>> = Vec::new();
+    if spec.wind_levels.is_empty() {
+        weather.push(field("Wind", shared.wind_speed, spec.wind_speed, Quantity::Velocity, Edit::Wind));
+        weather.push(field("Wind from", shared.wind_from, spec.wind_from, Quantity::Angle, Edit::WindFrom));
+    } else {
+        // A wind profile sets the wind: the constant one is shown, not offered.
+        let value = |v: f64, q: Quantity| units::with_unit_scaled(v, q, *system, 1);
+        weather.push(fixed("Wind", value(spec.wind_speed, Quantity::Velocity)));
+        weather.push(fixed("Wind from", value(spec.wind_from, Quantity::Angle)));
+    }
+    weather.push(wind_profile(state, spec, &shared, count, system));
+    let gusts = [Turbulence::Off, Turbulence::Low, Turbulence::Med, Turbulence::High].map(Some);
+    weather.push(labeled(
+        "Turbulence",
+        segmented_fill(&[(gusts[0], "Off"), (gusts[1], "Low"), (gusts[2], "Med"), (gusts[3], "High")], shared.turbulence, |t| {
+            Message::Edit(Edit::Turbulence(t.unwrap_or_default()))
+        }),
+    ));
+    weather.push(field("Temperature", shared.temperature, spec.temperature, Quantity::Temperature, Edit::Temperature));
+    weather.extend(source_lines(state));
+
+    let gust = match spec.turbulence {
+        Turbulence::Off => "no gusts",
+        Turbulence::Low => "low gusts",
+        Turbulence::Med => "medium gusts",
+        Turbulence::High => "high gusts",
+    };
+    let weather_hint = format!(
+        "{} · {gust} · {}",
+        units::with_unit_scaled(spec.wind_speed, Quantity::Velocity, *system, 1),
         units::with_unit_scaled(spec.temperature, Quantity::Temperature, *system, 0)
     );
-    fields.push(disclosure("Site and atmosphere", Some(hint), state.disclosed.is_open("site"), Message::Disclose("site"), site));
+    fields.push(group("Weather", "weather", weather_hint, weather));
+
+    // The launch rail under its own heading: "launch angle" alone did not say it is the rail's tilt.
+    let mut rail: Vec<Element<'a, Message>> = Vec::new();
+    rail.extend(start_rows(&shared, spec, system));
+    if spec.air_start.is_none() {
+        let tilt = field("Rail tilt", shared.launch_angle, spec.launch_angle, Quantity::Angle, Edit::LaunchAngle);
+        rail.push(tip::hover(tilt, "The rail's angle from vertical"));
+        // The rail always leans into the wind; say where that is rather than leave it to be known.
+        let toward = match shared.wind_from {
+            Some(from) => format!("into wind · {}", units::with_unit_scaled(from, Quantity::Angle, *system, 0)),
+            None => "into the wind".to_string(),
+        };
+        let lean = labeled(
+            "Rail leans",
+            container(text(toward).font(MONO).size(TEXT_BODY).style(theme::faint).wrapping(text::Wrapping::None)).padding([0.0, SPACE_2]).boxed(),
+        );
+        rail.push(tip::hover(lean, "The rail tilts toward the bearing the wind comes from (Wind from); change Wind from to aim it elsewhere"));
+        rail.push(field("Rail length", shared.rail_length, spec.rail_length, Quantity::Length, Edit::RailLength));
+    }
+    let rail_hint = match spec.air_start {
+        Some(_) => "In the air".to_string(),
+        None => format!(
+            "{} · {}",
+            units::with_unit_scaled(spec.launch_angle, Quantity::Angle, *system, 0),
+            units::with_unit_scaled(spec.rail_length, Quantity::Length, *system, 0)
+        ),
+    };
+    fields.push(group("Launch rail", "rail", rail_hint, rail));
 
     container(column![head, column(fields).spacing(SPACE_2)].spacing(SPACE_2)).padding(padding).boxed()
 }
@@ -221,10 +244,14 @@ const AIR_START: bowshock_model::AirStart = bowshock_model::AirStart { altitude:
 /// pair on every selected flight.
 fn start_rows<'a>(shared: &Shared, spec: &Spec, system: &'a UnitSystem) -> Vec<Element<'a, Message>> {
     let current = shared.air_start.map(|a| a.is_some());
-    let toggle = segmented_fill(&[(Some(false), "Pad"), (Some(true), "Air start")], current, |on| {
+    let toggle = segmented_fill(&[(Some(false), "Pad"), (Some(true), "In the air")], current, |on| {
         Message::Edit(Edit::AirStart((on == Some(true)).then_some(AIR_START)))
     });
-    let mut rows = vec![labeled("Start", toggle)];
+    // Not staging: an upper stage's ignition comes from the rocket's stages and configuration. This is for a rocket released aloft
+    // (a balloon or an aircraft), so the flight begins at that height and speed.
+    let tip =
+        "Where the whole flight begins: on the pad, or released in the air (from a balloon or an aircraft). Staging is set by the rocket's stages, not here.";
+    let mut rows = vec![tip::hover(labeled("Launch from", toggle), tip)];
     if let Some(start) = spec.air_start {
         let mixed = shared.air_start.is_none();
         let altitude = unit_input("Start altitude", start.altitude, Quantity::Altitude, system)

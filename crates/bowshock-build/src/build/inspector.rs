@@ -4,7 +4,6 @@
 mod assembly;
 pub mod bay;
 pub mod disc;
-pub mod drill;
 pub mod edit;
 pub mod ejection;
 pub mod form;
@@ -12,6 +11,7 @@ pub(crate) mod formulas;
 pub mod ground_tests;
 pub mod health;
 mod message;
+mod parked;
 pub mod multi;
 pub mod part;
 mod recovery;

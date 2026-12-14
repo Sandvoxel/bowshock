@@ -96,7 +96,9 @@ impl Rocket {
         let offset = self.clamp_offset(parent, offset, &kind).ok_or(RadialError::NoSuchParent)?;
         let id = self.next_id;
         self.next_id += 1;
-        self.radials.push(RadialPart::new(id, kind, parent, offset, angle.rem_euclid(std::f64::consts::TAU), count));
+        let pod = RadialPart::new(id, kind, parent, offset, angle.rem_euclid(std::f64::consts::TAU), count);
+        self.adopt_radial_copy(&pod);
+        self.radials.push(pod);
         Ok(id)
     }
 
@@ -238,7 +240,10 @@ impl Rocket {
 
     /// Puts `part` at `index` of pod `pod`'s stack exactly as it is (see [`Rocket::restore`]).
     pub fn restore_in_pod(&mut self, pod: PartId, index: usize, part: Part) -> Result<(), InsertError> {
-        self.with_pod_set(pod, |sub| sub.restore(index, part)).ok_or(InsertError::IndexOutOfRange)?
+        let id = part.id;
+        self.with_pod_set(pod, |sub| sub.restore(index, part)).ok_or(InsertError::IndexOutOfRange)??;
+        self.adopt_copy(id);
+        Ok(())
     }
 
     /// Checks the pods of a loaded document: each stands on a part of the core, holds a well-formed stack and parents that exist

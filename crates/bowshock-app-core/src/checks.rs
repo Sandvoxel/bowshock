@@ -46,6 +46,8 @@ pub enum Id {
     Cluster,
     /// A motor wider or longer than its mount.
     MotorFit,
+    /// A motor sticking out of the front of its mount into something solid.
+    MotorClash,
     /// A coupler too short in a tube.
     CouplerDepth,
     /// No joint behind the upper motor.
@@ -119,7 +121,7 @@ pub enum Group {
 
 impl Id {
     /// Every check, in the order of the page: locked ones first.
-    pub const ALL: [Id; 25] = [
+    pub const ALL: [Id; 26] = [
         Id::NoParts,
         Id::NoMotor,
         Id::UnknownMotor,
@@ -129,6 +131,7 @@ impl Id {
         Id::StageEmpty,
         Id::Cluster,
         Id::MotorFit,
+        Id::MotorClash,
         Id::CouplerDepth,
         Id::NoJoint,
         Id::ThrustToWeight,
@@ -159,6 +162,7 @@ impl Id {
             Id::StageEmpty => "stage_empty",
             Id::Cluster => "cluster",
             Id::MotorFit => "motor_fit",
+            Id::MotorClash => "motor_clash",
             Id::CouplerDepth => "coupler_depth",
             Id::NoJoint => "no_joint",
             Id::ThrustToWeight => "thrust_to_weight",
@@ -200,6 +204,7 @@ impl Id {
             | Id::StageEmpty
             | Id::Cluster
             | Id::MotorFit
+            | Id::MotorClash
             | Id::CouplerDepth
             | Id::NoJoint
             | Id::ThrustToWeight
@@ -225,6 +230,7 @@ impl Id {
             Id::StageEmpty => "Stage without a motor",
             Id::Cluster => "Motor cluster",
             Id::MotorFit => "Motor fit",
+            Id::MotorClash => "Motor against solid parts",
             Id::CouplerDepth => "Coupler depth",
             Id::NoJoint => "No joint behind the upper motor",
             Id::ThrustToWeight => "Thrust to weight",
@@ -256,6 +262,9 @@ impl Id {
             Id::StageEmpty => "A stage holds no motor while another does.",
             Id::Cluster => "Several motors in one stage: only the first is simulated.",
             Id::MotorFit => "A motor wider or longer than its mount by more than the tolerance.",
+            Id::MotorClash => {
+                "A motor sticking out of the front of its mount into a bulkhead, tube, bay, mass or the airframe's wall. Under 1 mm is a warning."
+            }
             Id::CouplerDepth => "A coupler that goes less than this far into a tube it joins.",
             Id::NoJoint => "A staged rocket with no joint behind the upper motor.",
             Id::ThrustToWeight => "Liftoff thrust over weight below the minimum.",
@@ -301,6 +310,7 @@ impl Id {
             Id::StageEmpty => Check::StageEmpty,
             Id::Cluster => Check::Cluster,
             Id::MotorFit => Check::MotorFit,
+            Id::MotorClash => Check::MotorClash,
             Id::CouplerDepth => Check::CouplerDepth,
             Id::NoJoint => Check::NoJoint,
             Id::ThrustToWeight => Check::ThrustToWeight,

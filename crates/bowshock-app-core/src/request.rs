@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use bowshock_model::{ConfigId, Dim, PartId};
+use bowshock_model::{ConfigId, PartId};
 
 use crate::Mode;
 
@@ -37,8 +37,8 @@ pub enum Request {
     ShowAnalysis(crate::aero::Analysis),
 
     // Inspector.
-    /// Put keyboard focus in the selected part's field for a dimension.
-    InspectorFocus(Dim),
+    /// Open the inspector section holding `Target` of the selected part (or of the rocket), scroll it into view and focus it when it is a number.
+    InspectorFocus(bowshock_sim::from_model::Target),
     /// Show the selected mount's motor in the Inspector.
     InspectorRevealMotor,
     /// Open the Ground tests window.
@@ -58,7 +58,7 @@ pub enum Request {
     /// Open or close the configuration menu.
     ChromeToggleConfigMenu,
     /// Select an issue (its part and field).
-    ChromeSelectIssue(Option<PartId>, Option<Dim>),
+    ChromeSelectIssue(Option<PartId>, Option<bowshock_sim::from_model::Target>),
 
     // Overlays.
     /// Open Preferences on a section.
@@ -83,6 +83,8 @@ pub enum Request {
     // Requested by simulate/ (add here).
 
     // Requested by chrome/, prefs/, print/ (add here).
+    /// What the app's own title bar asks of the window.
+    Window(WindowRequest),
     /// Redo the last undone step.
     Redo,
     /// Fly every flight in the list (the Run button, F5).
@@ -109,6 +111,23 @@ pub enum Request {
     Menu(Option<crate::menu::TopMenu>),
     /// Open the in-app Bug Report modal.
     ReportBug,
+}
+
+/// What the app's own title bar asks of its window (the OS draws none of this when the decorations are off).
+#[derive(Debug, Clone, Copy)]
+pub enum WindowRequest {
+    /// Start moving the window with the pointer.
+    Drag,
+    /// Maximize the window, or restore it when it is.
+    ToggleMaximize,
+    /// Minimize the window.
+    Minimize,
+    /// Close the window, as the OS's close button would.
+    Close,
+    /// Open the OS's window menu at the pointer.
+    SystemMenu,
+    /// Start resizing from this edge or corner.
+    Resize(iced::window::Direction),
 }
 
 /// A screen's task output: its own message, or a request the router turns into an app message.

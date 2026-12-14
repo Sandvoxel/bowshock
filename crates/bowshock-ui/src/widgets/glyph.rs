@@ -32,6 +32,8 @@ pub enum Tone {
     Cg,
     /// `cp`, always red.
     Cp,
+    /// White in both themes, for glyphs on a saturated fill (the title bar's Close on its `err` hover).
+    Light,
 }
 
 impl Tone {
@@ -48,6 +50,7 @@ impl Tone {
             Tone::Err => t.err,
             Tone::Cg => t.cg,
             Tone::Cp => t.cp,
+            Tone::Light => Color::WHITE,
         }
     }
 }
@@ -81,6 +84,12 @@ pub enum Mark {
     CaretDown,
     /// A cross (close).
     Close,
+    /// A horizontal line (minimize the window).
+    Minimize,
+    /// A square outline (maximize the window).
+    Maximize,
+    /// Two overlapping square outlines (restore a maximized window).
+    Restore,
     /// A pencil (rename, edit in place).
     Pencil,
     /// A left-pointing chevron (collapse a side panel to the right).
@@ -237,6 +246,20 @@ impl<M> canvas::Program<M> for Drawing {
             Mark::Close => {
                 frame.stroke(&Path::line(at(3.5, 3.5), at(10.5, 10.5)), stroke);
                 frame.stroke(&Path::line(at(10.5, 3.5), at(3.5, 10.5)), stroke);
+            }
+            Mark::Minimize => frame.stroke(&Path::line(at(3.0, 7.0), at(11.0, 7.0)), stroke),
+            Mark::Maximize => frame.stroke(&Path::rectangle(at(3.0, 3.0), iced::Size::new(8.0 * u, 8.0 * u)), stroke),
+            Mark::Restore => {
+                // The back square shows only its top and right sides: the front one covers the rest.
+                let back = Path::new(|b| {
+                    b.move_to(at(5.5, 5.0));
+                    b.line_to(at(5.5, 2.5));
+                    b.line_to(at(11.5, 2.5));
+                    b.line_to(at(11.5, 8.5));
+                    b.line_to(at(9.0, 8.5));
+                });
+                frame.stroke(&back, stroke);
+                frame.stroke(&Path::rectangle(at(2.5, 5.0), iced::Size::new(6.5 * u, 6.5 * u)), stroke);
             }
             Mark::Pencil => {
                 let body = Path::new(|b| {

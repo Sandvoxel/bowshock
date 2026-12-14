@@ -13,8 +13,8 @@ use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button as action, icon_button, Weight};
-use bowshock_ui::widgets::field::select;
 use bowshock_ui::widgets::glyph::Mark;
+use bowshock_ui::widgets::segmented::{segmented_dense_tips, Dense};
 
 /// Smallest the card gets, px (the window may be smaller: the card then fills it). Narrower, the table drops its names' room.
 const MIN_W: f32 = 1100.0;
@@ -31,16 +31,10 @@ const DETAIL_MAX: f32 = 400.0;
 /// Height of the header and the footer, px.
 const BAR_H: f32 = 44.0;
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct MountOption {
     id: PartId,
     label: String,
-}
-
-impl std::fmt::Display for MountOption {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.label)
-    }
 }
 
 impl Picker {
@@ -80,19 +74,22 @@ impl Picker {
         let title = if self.editing.is_some() { "Edit configuration" } else { "New configuration" };
         let rocket = ctx.doc.rocket();
         let mounted = &ctx.physics.motors().motors;
+        let stage_of = |mount: &bowshock_model::MotorMount| {
+            ctx.physics
+                .stages()
+                .iter()
+                .find(|s| s.mounts.contains(&mount.id))
+                .map(|s| s.index)
+                .or_else(|| mount.pod.and_then(|pod| rocket.stage_of(pod)))
+                .unwrap_or(1)
+        };
+        let stages: Vec<usize> = self.mounts.iter().map(stage_of).collect();
         let options: Vec<_> = self
             .mounts
             .iter()
             .enumerate()
             .map(|(i, mount)| {
-                let stage = ctx
-                    .physics
-                    .stages()
-                    .iter()
-                    .find(|s| s.mounts.contains(&mount.id))
-                    .map(|s| s.index)
-                    .or_else(|| mount.pod.and_then(|pod| rocket.stage_of(pod)))
-                    .unwrap_or(1);
+                let stage = stages[i];
                 let kind = if mount.pod.is_some() { "Pod mount" } else { "Motor mount" };
                 let mut label = format!("Stage {stage} · {kind} {}", i + 1);
                 if let Some(name) = rocket.internal(mount.id).and_then(|p| p.name.as_deref()) {
@@ -110,7 +107,28 @@ impl Picker {
         let target = if options.len() == 1 {
             text(selected.label).size(TEXT_BODY).style(theme::muted).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed()
         } else {
-            container(select(options, Some(selected), |mount: MountOption| Message::Mount(mount.id))).width(340).boxed()
+            // A switch like Build | Simulate | Analyze: `Stage 2`, or `Stage 1 · 2` where a stage has more than one mount (a cluster or pods);
+            // the full label (mount, name, motor chosen) is each segment's tip and shows beside the switch for the selected one.
+            let mut segments: Vec<(usize, (PartId, String, Option<String>))> = options
+                .iter()
+                .enumerate()
+                .map(|(i, o)| {
+                    let stage = stages[i];
+                    let shared = stages.iter().filter(|&&s| s == stage).count() > 1;
+                    let nth = stages[..=i].iter().filter(|&&s| s == stage).count();
+                    let short = if shared { format!("Stage {stage} · {nth}") } else { format!("Stage {stage}") };
+                    (stage, (o.id, short, Some(o.label.clone())))
+                })
+                .collect();
+            // Stage 1 first, as the stages count, whatever order the mounts sit in.
+            segments.sort_by_key(|(stage, _)| *stage);
+            let segments = segments.into_iter().map(|(_, s)| s).collect();
+            let switch = segmented_dense_tips(segments, selected.id, Message::Mount, Dense { height: 26.0, pad: SPACE_3 - 2.0, size: TEXT_BODY });
+            let detail = selected.label.split_once(" · ").map_or(selected.label.clone(), |(_, rest)| rest.to_string());
+            row![switch, text(detail).size(TEXT_BODY).style(theme::muted).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End)]
+                .spacing(SPACE_2)
+                .align_y(Center)
+                .boxed()
         };
         let mount = self.mount();
         let limits = format!(

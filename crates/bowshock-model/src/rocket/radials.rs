@@ -175,8 +175,10 @@ impl Rocket {
             if radial.kind.is_pod() {
                 return Err(RadialError::NoSuchParent);
             }
-            let parent = radial.parent;
-            return self.in_pod(parent, |s| s.restore_radial(radial)).ok_or(RadialError::NoSuchParent)?;
+            let (parent, id) = (radial.parent, radial.id);
+            let restored = self.in_pod(parent, |s| s.restore_radial(radial)).ok_or(RadialError::NoSuchParent)?;
+            self.adopt_copy(id);
+            return restored;
         }
         if radial.kind.is_pod() && self.index_of(radial.parent).is_none() {
             return Err(RadialError::NoSuchParent);
@@ -195,6 +197,7 @@ impl Rocket {
         radial.kind = radial.kind.limited_at(radial.offset);
         radial.prune_overrides();
         self.next_id = self.next_id.max(radial.id + 1);
+        self.adopt_radial_copy(&radial);
         self.radials.push(radial);
         Ok(())
     }

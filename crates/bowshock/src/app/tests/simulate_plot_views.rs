@@ -84,12 +84,9 @@ fn the_centre_keeps_the_view_chosen_when_a_run_lands_and_the_panels_remember_the
     assert_eq!(state.results.open("results", Some("apogee")), Some("apogee"));
     let _ = state.update(Message::Section(bowshock_ui::widgets::accordion::Message::Set { key: "results", open: Some("ascent") }), app.ctx_mut());
     assert_eq!(state.results.open("results", Some("apogee")), Some("ascent"));
-    let _ = state.update(Message::Disclose("launch"), app.ctx_mut());
-    assert!(state.disclosed.is_open("launch") && !state.disclosed.is_open("site"));
 
-    let _ = state.update(Message::ConditionsOpen(false), app.ctx_mut());
     let _ = state.update(Message::SummaryOpen(false), app.ctx_mut());
-    assert!(!state.conditions_open && !state.summary_open);
+    assert!(!state.summary_open);
 }
 
 #[test]

@@ -106,6 +106,9 @@ pub enum Edit {
     Focus(Dim),
     /// An internal part was pressed and dragged: the document starts collecting one undo step for carrying it.
     Carry(PartId),
+    /// An internal part was pressed and dragged with Ctrl/Cmd held: a copy of it is carried along the rocket (the part the overlay
+    /// follows stays where it is).
+    CarryCopy(PartId),
     /// The carried internal part (first) is now in body part `parent` (second), its fore edge `offset` behind that part's fore
     /// face.
     Place(PartId, PartId, f64),
@@ -122,6 +125,9 @@ impl Edit {
                 ("Ctrl", "5 mm"),
                 ("Esc", "cancel"),
             ]),
+            Edit::CarryCopy(_) => {
+                Some(vec![("", "+ copy · slide along the rocket · carry into the next body part"), ("Shift", "coupler: ends / centre"), ("Esc", "cancel")])
+            }
             Edit::End | Edit::Cancel | Edit::Commit(..) => Some(Vec::new()),
             _ => None,
         }
@@ -137,8 +143,12 @@ pub fn apply(edit: Edit, ctx: &mut BuildCtx<'_>) -> Task<Action<super::Message>>
             return Task::none();
         }
     }
-    if let Edit::Carry(id) = &edit {
+    if let Edit::Carry(id) | Edit::CarryCopy(id) = &edit {
         if let Some(instance) = ctx.doc.rocket().instance_of(*id).map(|i| i.id) {
+            if matches!(edit, Edit::CarryCopy(_)) {
+                ctx.notify("An assembly instance is copied from the saved shelf");
+                return Task::none();
+            }
             crate::drag::grab_instance(ctx, instance, *id, None);
             return Task::none();
         }
@@ -186,11 +196,28 @@ pub fn apply(edit: Edit, ctx: &mut BuildCtx<'_>) -> Task<Action<super::Message>>
             ctx.doc.begin_drag(&format!("Move {}", name.to_lowercase()));
             ctx.selection = app::Selection::Part(id);
             ctx.drag.lifted = Some(id);
+            ctx.drag.lifted_copy = None;
+            ctx.drag.copy = false;
             ctx.symmetry.instance = None;
+        }
+        Edit::CarryCopy(id) => {
+            let name = ctx.doc.rocket().part_label(id).unwrap_or_default();
+            ctx.doc.begin_drag(&format!("Copy {}", name.to_lowercase()));
+            match ctx.doc.drag_update(|r| crate::build::inspector::edit::duplicate(r, id)) {
+                Some(copy) => {
+                    ctx.selection = app::Selection::Part(copy);
+                    (ctx.drag.lifted, ctx.drag.lifted_copy, ctx.drag.copy) = (Some(id), Some(copy), true);
+                    ctx.symmetry.instance = None;
+                }
+                None => {
+                    ctx.doc.end_drag(false);
+                }
+            }
         }
         Edit::Place(id, parent, offset) => {
             // Only the part in hand moves (a stale overlay, after the carry was put back, sends nothing that counts).
             if ctx.drag.lifted == Some(id) {
+                let id = ctx.drag.lifted_copy.unwrap_or(id);
                 ctx.doc.drag_update(|r| {
                     let reparented = r.internal(id).is_some_and(|p| p.parent != parent);
                     if r.move_internal(id, parent, offset).is_ok() && reparented && r.internal(id).is_some_and(|p| p.kind.is_motor_mount()) {
@@ -200,7 +227,7 @@ pub fn apply(edit: Edit, ctx: &mut BuildCtx<'_>) -> Task<Action<super::Message>>
                 });
             }
         }
-        Edit::Focus(dim) => return Task::done(Action::Request(Request::InspectorFocus(dim))),
+        Edit::Focus(dim) => return Task::done(Action::Request(Request::InspectorFocus(bowshock_sim::from_model::Target::Dim(dim)))),
     }
     Task::none()
 }

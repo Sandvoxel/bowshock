@@ -25,6 +25,7 @@ fn the_wheel_mid_radial_drag_steps_the_count_and_does_not_zoom() {
         cg: None,
         units: Default::default(),
         click: false,
+        copy: false,
     };
     let bounds = iced::Rectangle::new(Point::ORIGIN, iced::Size::new(800.0, 600.0));
     let cursor = mouse::Cursor::Available(Point::new(400.0, 300.0));
@@ -121,7 +122,7 @@ fn cancelling_a_carry_restores_the_committed_balance_everywhere() {
 fn a_tube_dragged_in_from_the_bin_previews_its_node_and_shifts_the_cg() {
     let (mut app, [_, _, _]) = app();
     let was = committed(&app);
-    let row = parts_bin::items::airframe_row("Body tube");
+    let row = parts_bin::items::row_named("Body tube").index;
     let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
     let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
     let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(parts_bin::RowId::new(parts_bin::Category::Airframe, row))));

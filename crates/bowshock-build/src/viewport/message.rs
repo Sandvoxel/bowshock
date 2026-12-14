@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use bowshock_model::PartId;
+use bowshock_model::{ParkedId, PartId};
 use glam::IVec3;
 use iced::{Rectangle, Size, Vector};
 
@@ -73,6 +73,12 @@ pub enum Message {
     Toggle(Pick),
     /// Right-click in place on a part: select it (unless it is already selected) and open its context menu.
     PartMenu(Pick),
+    /// A click on a parked section's ghost: select it.
+    SelectParked(ParkedId),
+    /// A parked section's ghost was pressed and dragged: carry it back (see `drag::start_parked`).
+    GrabParked(ParkedId),
+    /// The same with Ctrl/Cmd held: a copy of the section is in hand and the ghost stays.
+    GrabParkedCopy(ParkedId),
     /// Select the separation of this stage (a click on its diamond).
     SelectSeparation(usize),
     /// The separation diamond of this stage was dragged: it now sits at the joint just aft of this airframe part (`None`: the
@@ -82,6 +88,8 @@ pub enum Message {
     SeparationEnd(bool),
     /// A part was pressed and dragged: pick it up.
     Grab(Pick),
+    /// A part was pressed and dragged with Ctrl/Cmd held: a copy of it is in hand, the part itself stays put.
+    GrabCopy(Pick),
     /// An axial part was pressed `f64` metres behind its fore face: if it is then picked up, this is where it is held.
     Held(PartId, f64),
     /// A handle edit (see `manipulate`).

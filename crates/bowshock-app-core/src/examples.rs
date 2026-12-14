@@ -67,4 +67,20 @@ mod tests {
         ids.dedup();
         assert_eq!(ids.len(), ALL.len(), "ids are unique");
     }
+
+    #[test]
+    fn no_example_has_a_motor_running_into_a_solid_part() {
+        use bowshock_sim::from_model::{warnings_with, Balance, Check, Limits};
+        let db = bowshock_motors::MotorDb::bundled();
+        let balance = Balance { mass: 1.0, length: 1.0, reference_diameter: 0.1, cg: 0.5, cp: 0.6, margin_cal: 1.0, cn_alpha: 2.0, motor_mass: 0.0 };
+        for e in ALL {
+            let rocket = bowshock_model::Rocket::from_bytes(e.bytes).unwrap();
+            let clashes: Vec<String> = warnings_with(&rocket, &db, &balance, &Limits::default())
+                .into_iter()
+                .filter(|w| w.check == Some(Check::MotorClash))
+                .map(|w| w.message)
+                .collect();
+            assert!(clashes.is_empty(), "{}: {clashes:?}", e.id);
+        }
+    }
 }

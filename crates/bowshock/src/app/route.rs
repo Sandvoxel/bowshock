@@ -92,6 +92,9 @@ impl App {
             Message::Frame(_)
                 | Message::Cursor(_)
                 | Message::Resized(_)
+                | Message::Window(_)
+                | Message::WindowResized
+                | Message::WindowMaximized(_)
                 | Message::Released
                 | Message::Key(_)
                 | Message::Viewport(viewport::Message::Fit(_) | viewport::Message::Resized(_))
@@ -142,6 +145,8 @@ impl App {
                 message,
                 Message::Frame(_)
                     | Message::Cursor(_)
+                    | Message::WindowResized
+                    | Message::WindowMaximized(_)
                     | Message::Released
                     | Message::Focused
                     | Message::Key(_)
@@ -230,9 +235,11 @@ impl App {
             Message::Cursor(at) => {
                 ctx.cursor = Some(at);
                 ctx.refresh_over();
+                self.lanes.cursor_moved(&mut BuildCtx::new(ctx, carry));
                 return self.parts_bin.update(parts_bin::Message::CursorMoved, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
             }
             Message::Released => {
+                self.lanes.released(&mut BuildCtx::new(ctx, carry));
                 let task = self.parts_bin.update(parts_bin::Message::Released, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
                 // A release no overlay took: over the shelf it is saved, over the rest of the bin it is the bin drop, anywhere else it
                 // ends the carry (drag and drop); a part held by click to place stays in hand.
@@ -249,6 +256,7 @@ impl App {
                             return self.route(Message::Inspector(message));
                         }
                     }
+                    self.lanes.forget_press();
                     if self.lanes.cancel_edit(ctx) {
                         return Task::none();
                     }
@@ -283,6 +291,10 @@ impl App {
                 }
                 _ => drag::delete_selection(&mut BuildCtx::new(ctx, carry)),
             },
+            // In Simulate, Delete removes the selected flights, as the list's Remove does.
+            Message::Delete if ctx.mode == Mode::Simulate => {
+                return self.simulate.update(simulate::Message::RemoveFlight, ctx).map(lift(Message::Simulate));
+            }
             Message::Delete => {}
             Message::Group if ctx.mode == Mode::Build => assembly::group_selection(&mut BuildCtx::new(ctx, carry)),
             Message::Ungroup if ctx.mode == Mode::Build => assembly::ungroup_selection(&mut BuildCtx::new(ctx, carry)),
@@ -404,6 +416,21 @@ impl App {
                 }
             }
             Message::UnsavedCancel => ctx.unsaved = None,
+            Message::Window(request) => {
+                use bowshock_app_core::WindowRequest as W;
+                use iced::window;
+                return window::latest().and_then(move |id| match request {
+                    W::Drag => window::drag(id),
+                    W::ToggleMaximize => window::toggle_maximize(id),
+                    W::Minimize => window::minimize(id, true),
+                    W::SystemMenu => window::show_system_menu(id),
+                    W::Resize(direction) => window::drag_resize(id, direction),
+                    // The close button asks through `Message::CloseRequested`, never here.
+                    W::Close => Task::none(),
+                });
+            }
+            Message::WindowResized => return iced::window::latest().and_then(iced::window::is_maximized).map(Message::WindowMaximized),
+            Message::WindowMaximized(maximized) => ctx.window_maximized = maximized,
             Message::CloseRequested => {
                 if files::guard(ctx, Pending::Exit) {
                     log::info!(target: "bowshock::app", "exiting");
@@ -480,7 +507,7 @@ impl App {
             Message::Chrome(m) => {
                 let prev_config = ctx.doc.rocket().active_config_id();
                 let issue_pick = match m {
-                    chrome::Message::SelectIssue(Some(part), field) => Some((part, field)),
+                    chrome::Message::SelectIssue(Some(part), target) => Some((part, target)),
                     _ => None,
                 };
                 let task = self.chrome.update(m, ctx).map(lift(Message::Chrome));
@@ -488,9 +515,9 @@ impl App {
                 if rocket.active_config_id() != prev_config {
                     log::info!(target: "bowshock::app", "config=\"{}\"", rocket.active_configuration().display_name());
                 }
-                if let Some((part, field)) = issue_pick {
-                    match field {
-                        Some(dim) => log::info!(target: "bowshock::app", "issue_select={part:?} field={dim:?}"),
+                if let Some((part, target)) = issue_pick {
+                    match target {
+                        Some(field) => log::info!(target: "bowshock::app", "issue_select={part:?} field={field:?}"),
                         None => log::info!(target: "bowshock::app", "issue_select={part:?}"),
                     }
                 }
@@ -623,7 +650,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::OpenRun => Message::OpenRun,
         Request::OpenPartMenu(id) => Message::OpenPartMenu(id),
         Request::ShowAnalysis(a) => Message::Analyze(bowshock_analyze::analyze::Message::Select(a)),
-        Request::InspectorFocus(dim) => Message::Inspector(inspector::Message::Focus(dim)),
+        Request::InspectorFocus(target) => Message::Inspector(inspector::Message::Reveal(target)),
         Request::InspectorRevealMotor => Message::Inspector(inspector::Message::RevealMotor),
         Request::GroundTestsShow => Message::GroundTests(ground_tests::Message::Show),
         Request::GroundTestsReveal(id) => Message::GroundTests(ground_tests::Message::Reveal(id)),
@@ -658,6 +685,9 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::Rename => Message::Rename,
         Request::Group => Message::Group,
         Request::Menu(menu) => Message::Menu(menu),
+        // Exactly what the OS's close button sends, so the unsaved-changes guard and the modals treat both alike.
+        Request::Window(bowshock_app_core::WindowRequest::Close) => Message::CloseRequested,
+        Request::Window(request) => Message::Window(request),
         Request::ReportBug => Message::ReportBug,
     }
 }
@@ -697,6 +727,7 @@ pub(super) fn screen_detail_of(
                     .or_else(|| rocket.radial(id).map(|r| r.display_name()))
                     .or_else(|| rocket.internal(id).map(|i| i.display_name())),
                 Selection::Separation(stage) => Some(format!("Stage {stage} separation")),
+                Selection::Parked(id) => rocket.parked_section(id).map(|p| p.name().to_string()),
             }
         }
         Mode::Analyze => Some(active_analysis.name().to_string()),

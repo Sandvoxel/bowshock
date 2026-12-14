@@ -370,7 +370,11 @@ fn mass<'a>(p: &Params<'a>, checks: &[health::Check]) -> Vec<Element<'a, Message
 
     for check in checks {
         // A chip that would not fit beside its label takes the whole row under it.
-        let element: Element<'a, Message> = chip(check.severity, check.text.clone()).into();
+        let mut badge = chip(check.severity, check.text.clone());
+        if let Some(target) = check.target {
+            badge = badge.on_press(Message::Reveal(target));
+        }
+        let element: Element<'a, Message> = badge.into();
         rows.push(if check.text.chars().count() <= 22 { labeled(check.row, element) } else { element });
     }
     rows

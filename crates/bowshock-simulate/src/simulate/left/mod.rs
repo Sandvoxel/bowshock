@@ -1,7 +1,7 @@
 //! The left column of the Simulate screen: the flights list (with the compare checkboxes) over the conditions of the flights
 //! selected for editing, including which configuration each scenario flies.
 
-use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_input, tooltip, Space};
+use iced::widget::{button, column, container, mouse_area, popover, row, scrollable, text, text_input, tooltip, Space};
 use iced::{Background, Border, Element, Fill, Length, Theme, Widget};
 
 use crate::simulate::flight::Flight;
@@ -67,7 +67,7 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
 
 /// The inline text field that renames a flight (Enter commits, Esc cancels).
 fn rename_field<'a>(buffer: &'a str) -> Element<'a, Message> {
-    text_input("Flight name", buffer)
+    let input = text_input("Flight name", buffer)
         .id(RENAME_ID)
         .on_input(Message::RenameInput)
         .on_submit(Message::CommitRename)
@@ -75,7 +75,9 @@ fn rename_field<'a>(buffer: &'a str) -> Element<'a, Message> {
         .padding([1.0, SPACE_1])
         .style(theme::input)
         .width(Fill)
-        .boxed()
+        .boxed();
+    // Clicking away keeps what was typed, as Enter does; Esc is the way to drop it.
+    bowshock_ui::widgets::press_outside::on_press_outside(input, Message::CommitRename)
 }
 
 /// The condition that tells a flight apart, for the list's second line: the temperature of a hot or cold day, else the wind.
@@ -197,12 +199,31 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
         background: selected.then(|| Background::Color(theme::tokens(theme).accent)),
         ..container::Style::default()
     });
-    container(row![edge, tick, main].align_y(iced::Center))
-        .width(Fill)
-        .height(Length::Fixed(ROW_H))
-        .style(move |theme: &Theme| container::Style {
-            background: selected.then(|| Background::Color(theme::tokens(theme).bg_300)),
-            ..container::Style::default()
-        })
-        .boxed()
+    let row = container(row![edge, tick, main].align_y(iced::Center)).width(Fill).height(Length::Fixed(ROW_H)).style(move |theme: &Theme| container::Style {
+        background: selected.then(|| Background::Color(theme::tokens(theme).bg_300)),
+        ..container::Style::default()
+    });
+    let row = mouse_area(row).on_right_press(Message::FlightMenu(Some(flight.id)));
+    if state.flight_menu != Some(flight.id) {
+        return row.boxed();
+    }
+    // The right-click menu hangs under the row; a press outside closes it.
+    popover(row, Some(flight_menu(state))).position(popover::Position::Bottom).gap(SPACE_1).on_close(Message::FlightMenu(None)).boxed()
+}
+
+/// Rename, Duplicate and Delete for the flight right-clicked (Duplicate and Delete act on every selected flight, as the list's
+/// buttons do).
+fn flight_menu<'a>(state: &'a State) -> Element<'a, Message> {
+    let several = state.edit_ids().len() > 1;
+    let item = |label: &'a str, message: Option<Message>| -> Element<'a, Message> {
+        let entry = push(label, Weight::Ghost).width(Fill);
+        match message {
+            Some(m) => entry.on_press(m).into(),
+            None => entry.into(),
+        }
+    };
+    let rename = item("Rename", (!several).then(|| Message::StartRename(state.primary())));
+    let duplicate = item("Duplicate", Some(Message::DuplicateFlight));
+    let delete = item(if several { "Delete selected" } else { "Delete" }, Some(Message::RemoveFlight));
+    container(column![rename, duplicate, delete].spacing(2)).width(160).padding(SPACE_1).style(theme::overlay).boxed()
 }

@@ -15,7 +15,7 @@ pub use geometry::fin_set_sources;
 pub use motors::{find_motor, find_motor_index, motor_copy, motor_from_copy, motor_ref};
 pub use recovery::{descent, recovery};
 pub use vehicle::{sim_input, vehicle};
-pub use warnings::{warnings, warnings_with, Check, Level, Limits, Warning, COUPLER_DEPTH, FIT_TOL, MIN_THRUST_TO_WEIGHT};
+pub use warnings::{warnings, warnings_with, Check, Level, Limits, Target, Warning, COUPLER_DEPTH, FIT_TOL, MIN_THRUST_TO_WEIGHT};
 
 /// Which part of the stack flies.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]

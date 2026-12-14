@@ -11,7 +11,12 @@ impl<'a, M: Clone + 'a> UnitInput<'a, M> {
         if self.mixed {
             return String::new();
         }
-        units::format_in(self.value_si, self.unit(m))
+        let unit = self.unit(m);
+        match m.drag {
+            // A field without live edits keeps the app's value until the release: mid-scrub it shows the scrubbed one itself.
+            Some(drag) if self.on_scrub.is_none() => units::format_in(unit.to_si(drag.value), unit),
+            _ => units::format_in(self.value_si, unit),
+        }
     }
 
     /// The badge before the unit chip (`AUTO`, `OVR`, `→ N`, …). The `ƒ` of a formula is not one: see [`leading_formula`].

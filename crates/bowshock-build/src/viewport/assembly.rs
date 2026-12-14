@@ -153,6 +153,10 @@ pub struct Overlay<'a> {
     pub units: UnitSystem,
     /// The assembly instance in hand, when the carry is one: its nodes are the assembly's, not the single part's.
     pub instance: Option<&'a InstanceCarry>,
+    /// The part in hand is a copy: the cursor is the copy cursor and the tag says so.
+    pub copy: bool,
+    /// Click to place: a release does not park the part (nothing is released).
+    pub click: bool,
 }
 
 /// The pod body the dragged part would be on a tube's side: that one part with what stands on and in it, ids kept for a part
@@ -194,6 +198,25 @@ pub struct State {
 }
 
 impl Overlay<'_> {
+    /// `label` for the cursor tag, marked as a copy when one is in hand.
+    fn copy_tag(&self, label: String) -> String {
+        if self.copy {
+            format!("{label} · + copy")
+        } else {
+            label
+        }
+    }
+
+    /// Whether releasing the part here parks it: anything in hand (a part, a copy, a part, preset or assembly from the bin, a ghost) let
+    /// go in the air, off the rocket, is set down there as a ghost; not when clicking to place.
+    fn parks(&self) -> bool {
+        !self.click
+            && match self.instance {
+                Some(carry) => carry.parked.is_some() || carry.moving.is_none(),
+                None => true,
+            }
+    }
+
     /// Whether the part carries a pod (a part of the core that has pods on it cannot go into a pod: pods do not nest).
     fn carries_pod(&self) -> bool {
         self.drag.origin.as_ref().is_some_and(|o| o.radials.iter().any(|r| r.kind.is_pod()))
@@ -583,7 +606,7 @@ impl canvas::Program<Message> for Overlay<'_> {
                 len_unit(self.units),
                 target.angle.to_degrees().round() % 360.0
             );
-            tag(&mut frame, cursor, 0.0, &label, t.ink, t.line_200, t.bg_200);
+            tag(&mut frame, cursor, 0.0, &self.copy_tag(label), t.ink, t.line_200, t.bg_200);
             return vec![frame.into_geometry()];
         }
 
@@ -601,21 +624,28 @@ impl canvas::Program<Message> for Overlay<'_> {
                 frame.stroke(&leader, dashed);
                 self.tag(node.snap)
             }
+            // A part picked up off the rocket and held clear of it is parked where it is let go.
+            None if self.parks() && self.instance.is_some_and(|c| c.parked.is_some() && c.copying) => "Release to park a copy here".to_string(),
+            None if self.parks() && self.instance.is_some_and(|c| c.parked.is_some()) => "Release to move the ghost here".to_string(),
+            None if self.parks() && self.instance.is_some() => "Release to park here".to_string(),
+            None if self.parks() => format!("{} · release to park", self.drag.name),
             None => {
                 no_entry(&mut frame, cursor + iced::Vector::new(14.0, 14.0), t.err);
                 "No attach node".to_string()
             }
         };
         // The tag sits down-right of the cursor (after the no-entry glyph when there is one).
-        let glyph = if target.is_some() { 0.0 } else { 18.0 };
-        tag(&mut frame, cursor, glyph, &label, t.ink, t.line_200, t.bg_200);
+        let glyph = if target.is_some() || self.parks() { 0.0 } else { 18.0 };
+        tag(&mut frame, cursor, glyph, &self.copy_tag(label), t.ink, t.line_200, t.bg_200);
         vec![frame.into_geometry()]
     }
 
     fn mouse_interaction(&self, _: &State, bounds: Rectangle, cursor: mouse::Cursor) -> mouse::Interaction {
         match (cursor.is_over(bounds), self.current()) {
             (false, _) => mouse::Interaction::default(),
+            (true, Some(_)) if self.copy => mouse::Interaction::Copy,
             (true, Some(_)) => mouse::Interaction::Grabbing,
+            (true, None) if self.parks() => mouse::Interaction::Grabbing,
             (true, None) => mouse::Interaction::NotAllowed,
         }
     }

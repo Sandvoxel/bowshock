@@ -7,7 +7,7 @@ use std::time::Instant;
 use bowshock_model::{ConfigId, Dim, FieldRef, FlightDef, FlightId, MotorMount, MotorRef, PartId};
 use iced::Task;
 
-use super::optimize::{self, Constraints, Event, Goal, Metrics, MotorSearch, ParetoAxis, Problem, Stage, Variable};
+use super::optimize::{self, Constraints, Event, Goal, Metrics, Mode, MotorSearch, ParetoAxis, Problem, Robust, Stage, Variable};
 use super::Message;
 use bowshock_app_core::flight::{first_mount_of, prepare_rocket, MotorChoice as FlightMotorChoice, Spec};
 use bowshock_app_core::refs::{dim_name, dim_quantity};
@@ -30,9 +30,9 @@ const BEAT: std::time::Duration = std::time::Duration::from_millis(250);
 /// Which chart the centre panel displays above the ranked table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChartMode {
-    /// Apogee vs liftoff mass scatter + Pareto frontier.
+    /// The goal's metric vs liftoff mass scatter + Pareto frontier.
     ParetoMass,
-    /// Apogee vs landing drift scatter + Pareto frontier.
+    /// The goal's metric vs landing drift scatter + Pareto frontier.
     ParetoDrift,
     /// Score convergence over evaluations (`PlotView`).
     Score,
@@ -45,6 +45,105 @@ impl ChartMode {
             ChartMode::ParetoMass | ChartMode::Score => ParetoAxis::Mass,
         }
     }
+}
+
+/// The metric the Pareto chart's Y axis plots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum YMetric {
+    Apogee,
+    Velocity,
+    Margin,
+    Landing,
+    Mass,
+}
+
+impl YMetric {
+    pub(super) fn quantity(self) -> Quantity {
+        match self {
+            YMetric::Apogee | YMetric::Landing => Quantity::Altitude,
+            YMetric::Velocity => Quantity::Velocity,
+            YMetric::Margin => Quantity::Calibers,
+            YMetric::Mass => Quantity::Mass,
+        }
+    }
+
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            YMetric::Apogee => "Apogee",
+            YMetric::Velocity => "Max speed",
+            YMetric::Margin => "Static margin",
+            YMetric::Landing => "Landing drift",
+            YMetric::Mass => "Liftoff mass",
+        }
+    }
+}
+
+/// Which way the Pareto frontier pushes the Y metric.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum YSense {
+    Max,
+    Min,
+    /// The frontier minimises the distance to this value (SI); the chart still plots the metric.
+    Target(f64),
+}
+
+/// The Pareto chart's Y axis: what it plots and which way the frontier pushes it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct YAxis {
+    pub metric: YMetric,
+    pub sense: YSense,
+    /// Whether the metric is the goal's own (read from [`Evaluation::goal`], which robust runs hold at their 90 % quantile) rather than the apogee fallback.
+    pub from_goal: bool,
+}
+
+impl YAxis {
+    /// The design's Y reading, or `None` without metrics.
+    pub(super) fn value(self, r: &Evaluation) -> Option<f64> {
+        let m = r.metrics?;
+        Some(if self.from_goal { r.goal } else { m.apogee })
+    }
+
+    /// The frontier's Y value for a row: minimised unless [`Self::maximize`].
+    fn frontier_value(self, r: &Evaluation) -> Option<f64> {
+        let y = self.value(r)?;
+        Some(match self.sense {
+            YSense::Target(t) => (y - t).abs(),
+            _ => y,
+        })
+    }
+
+    fn maximize(self) -> bool {
+        self.sense == YSense::Max
+    }
+}
+
+/// Whether the goal's own metric is the chart's X metric, so the Y axis and the table's primary column fall back to apogee.
+pub(super) fn duplicates_axis(goal: Goal, axis: ParetoAxis) -> bool {
+    matches!((goal, axis), (Goal::MinMass, ParetoAxis::Mass) | (Goal::MinLandingDistance, ParetoAxis::Drift))
+}
+
+/// The one rule for the Pareto chart's Y axis: the goal's metric and direction, apogee (maximised) when that metric is already X.
+pub(super) fn y_axis(goal: Goal, axis: ParetoAxis) -> YAxis {
+    if duplicates_axis(goal, axis) {
+        return YAxis { metric: YMetric::Apogee, sense: YSense::Max, from_goal: false };
+    }
+    match goal {
+        Goal::MaxApogee => YAxis { metric: YMetric::Apogee, sense: YSense::Max, from_goal: true },
+        Goal::MinApogee => YAxis { metric: YMetric::Apogee, sense: YSense::Min, from_goal: true },
+        Goal::TargetApogee(t) => YAxis { metric: YMetric::Apogee, sense: YSense::Target(t), from_goal: true },
+        Goal::MaxVelocity => YAxis { metric: YMetric::Velocity, sense: YSense::Max, from_goal: true },
+        Goal::MinVelocity => YAxis { metric: YMetric::Velocity, sense: YSense::Min, from_goal: true },
+        Goal::TargetMargin(t) => YAxis { metric: YMetric::Margin, sense: YSense::Target(t), from_goal: true },
+        Goal::MinLandingDistance => YAxis { metric: YMetric::Landing, sense: YSense::Min, from_goal: true },
+        Goal::MinMass => YAxis { metric: YMetric::Mass, sense: YSense::Min, from_goal: true },
+    }
+}
+
+/// What the search looks for: the one best design, or the trade-offs against an axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchMode {
+    Best,
+    TradeOff,
 }
 
 /// The messages of the Optimize screen.
@@ -62,6 +161,10 @@ pub enum Msg {
     OptimizeMotor(bool),
     ImpulseFilter(ImpulseFilter),
     Goal(GoalKind),
+    Mode(SearchMode),
+    TradeAxis(ParetoAxis),
+    Robust(bool),
+    Draws(usize),
     Target(f64),
     Enable(Limit, bool),
     Value(Limit, f64),
@@ -142,6 +245,8 @@ pub struct Run {
     pub base_motor: Option<String>,
     goal_kind: GoalKind,
     goal: Goal,
+    mode: Mode,
+    robust: Option<Robust>,
     constraints: Constraints,
     budget: usize,
     base: Vec<f64>,
@@ -191,12 +296,13 @@ impl Run {
         list
     }
 
-    /// Evaluation indices of feasible Pareto-optimal candidates (minimize `axis`, maximize apogee), sorted by ascending `axis`.
+    /// Evaluation indices of feasible Pareto-optimal candidates (minimize `axis`, push [`y_axis`] the goal's way), sorted by ascending `axis`.
     pub fn pareto_indices(&self, axis: ParetoAxis) -> Vec<usize> {
+        let y = y_axis(self.goal, axis);
         let feasible: Vec<(usize, (f64, f64))> =
-            self.rows.iter().filter(|r| r.feasible).filter_map(|r| r.metrics.map(|m| (r.index, (axis.value(&m), m.apogee)))).collect();
+            self.rows.iter().filter(|r| r.feasible).filter_map(|r| Some((r.index, (axis.value(&r.metrics?), y.frontier_value(r)?)))).collect();
         let pts: Vec<(f64, f64)> = feasible.iter().map(|&(_, p)| p).collect();
-        optimize::pareto_frontier(&pts, true, true).into_iter().map(|k| feasible[k].0).collect()
+        optimize::pareto_frontier(&pts, true, y.maximize()).into_iter().map(|k| feasible[k].0).collect()
     }
 
     /// Count of feasible evaluated designs.
@@ -223,6 +329,10 @@ pub struct State {
     pub optimize_motor: bool,
     pub impulse_filter: ImpulseFilter,
     goal: GoalKind,
+    mode: SearchMode,
+    trade_axis: ParetoAxis,
+    robust: bool,
+    robust_draws: usize,
     target_apogee: f64,
     target_margin: f64,
     limits: [(bool, f64); 6],
@@ -252,6 +362,10 @@ impl State {
             optimize_motor: false,
             impulse_filter: ImpulseFilter::All,
             goal: GoalKind::MaxApogee,
+            mode: SearchMode::Best,
+            trade_axis: ParetoAxis::Mass,
+            robust: false,
+            robust_draws: optimize::ROBUST_DRAWS[0],
             target_apogee: 1000.0,
             target_margin: 1.5,
             limits: Limit::ALL.map(|l| (false, l.default_value())),
@@ -409,6 +523,19 @@ impl State {
         self.flight_check.as_ref().and_then(|(_, check)| check.as_ref().err().map(String::as_str))
     }
 
+    /// The search mode the controls ask for.
+    fn search_mode(&self) -> Mode {
+        match self.mode {
+            SearchMode::Best => Mode::Best,
+            SearchMode::TradeOff => Mode::TradeOff(self.trade_axis),
+        }
+    }
+
+    /// The dispersed-flight scoring the controls ask for, if on.
+    fn robust_setting(&self) -> Option<Robust> {
+        self.robust.then(|| Robust { draws: self.robust_draws, sigma: bowshock_app_core::aero::dispersion() })
+    }
+
     /// Checks that a run may begin and returns the problem to search. `Err` is why not.
     pub fn prepare(&mut self, ctx: &Ctx) -> Result<Problem, String> {
         self.sync(ctx);
@@ -429,6 +556,8 @@ impl State {
             goal: self.goal(),
             constraints: self.constraints(),
             max_evaluations: self.evaluations,
+            mode: self.search_mode(),
+            robust: self.robust_setting(),
             motors: Arc::new(ctx.physics.motors().clone()),
             spec,
             rocket,
@@ -463,9 +592,11 @@ impl State {
             let motor_count = problem.motor_search.as_ref().map_or(0, |ms| ms.choices.len());
             log::info!(
                 target: "bowshock::analyze",
-                "optimize start flight={:?} goal={:?} vars={}[{}] motors={motor_count} budget={budget} constraints={}",
+                "optimize start flight={:?} goal={:?} mode={:?} draws={} vars={}[{}] motors={motor_count} budget={budget} constraints={}",
                 flight.name,
                 problem.goal,
+                problem.mode,
+                problem.robust.map_or(0, |r| r.draws),
                 var_names.len(),
                 var_names.join(","),
                 fmt_constraints(&problem.constraints)
@@ -486,6 +617,8 @@ impl State {
             base_motor,
             goal_kind: self.goal,
             goal: problem.goal,
+            mode: problem.mode,
+            robust: problem.robust,
             constraints: problem.constraints,
             budget,
             base,
@@ -496,6 +629,12 @@ impl State {
             end: None,
             cancelling: false,
         });
+        if let Mode::TradeOff(axis) = problem.mode {
+            self.chart = match axis {
+                ParetoAxis::Mass => ChartMode::ParetoMass,
+                ParetoAxis::Drift => ChartMode::ParetoDrift,
+            };
+        }
         self.plot = PlotState::new((0.0, 1.0));
         self.group = None;
     }
@@ -579,6 +718,10 @@ impl State {
                 self.flight_check = None;
             }
             Msg::Goal(g) => self.goal = g,
+            Msg::Mode(m) => self.mode = m,
+            Msg::TradeAxis(a) => self.trade_axis = a,
+            Msg::Robust(on) => self.robust = on,
+            Msg::Draws(n) => self.robust_draws = n,
             Msg::Target(x) => {
                 if self.goal == GoalKind::TargetApogee {
                     self.target_apogee = x.max(0.0);
@@ -696,6 +839,8 @@ impl State {
             .eq(run.variables.iter().map(|v| (v.field.part, v.field.dim, v.min, v.max)));
         if self.flight_def(ctx).is_none_or(|f| f.id != run.flight)
             || self.goal() != run.goal
+            || self.search_mode() != run.mode
+            || self.robust_setting() != run.robust
             || self.constraints() != run.constraints
             || self.evaluations.clamp(*optimize::EVALUATIONS.start(), *optimize::EVALUATIONS.end()) != run.budget
             || self.common_sizes != run.common_sizes
@@ -886,6 +1031,8 @@ mod tests {
             base_motor: None,
             goal_kind: GoalKind::MaxApogee,
             goal: Goal::MaxApogee,
+            mode: Mode::Best,
+            robust: None,
             constraints: Constraints::default(),
             budget: 50,
             base: vec![0.05],
@@ -911,11 +1058,56 @@ mod tests {
         assert!(run.is_best_selected());
         assert_eq!(run.ranked().iter().map(|r| r.index).collect::<Vec<_>>(), vec![2, 3, 0, 1]);
         assert_eq!(run.pareto_indices(ParetoAxis::Mass), vec![3, 2]);
+        assert_eq!(y_axis(Goal::MaxApogee, ParetoAxis::Mass), YAxis { metric: YMetric::Apogee, sense: YSense::Max, from_goal: true });
 
         run.selected = Some(3);
         assert_eq!(run.selected_row().unwrap().index, 3);
         assert!(!run.is_best_selected());
         run.selected = None;
         assert_eq!(run.selected_row().unwrap().index, 2);
+    }
+
+    #[test]
+    fn y_axis_follows_the_goal_and_falls_back_to_apogee_on_the_same_x_metric() {
+        assert_eq!(y_axis(Goal::MaxVelocity, ParetoAxis::Mass), YAxis { metric: YMetric::Velocity, sense: YSense::Max, from_goal: true });
+        assert_eq!(y_axis(Goal::MinLandingDistance, ParetoAxis::Mass), YAxis { metric: YMetric::Landing, sense: YSense::Min, from_goal: true });
+        assert_eq!(y_axis(Goal::TargetMargin(2.0), ParetoAxis::Drift), YAxis { metric: YMetric::Margin, sense: YSense::Target(2.0), from_goal: true });
+        assert_eq!(y_axis(Goal::MinMass, ParetoAxis::Mass), YAxis { metric: YMetric::Apogee, sense: YSense::Max, from_goal: false });
+        assert_eq!(y_axis(Goal::MinMass, ParetoAxis::Drift), YAxis { metric: YMetric::Mass, sense: YSense::Min, from_goal: true });
+        assert_eq!(y_axis(Goal::MinLandingDistance, ParetoAxis::Drift), YAxis { metric: YMetric::Apogee, sense: YSense::Max, from_goal: false });
+    }
+
+    #[test]
+    fn frontier_maximises_velocity_for_max_velocity() {
+        let mut rows = vec![eval(0, Stage::Sweep, 900.0, 1.0, true), eval(1, Stage::Sweep, 900.0, 2.0, true), eval(2, Stage::Sweep, 900.0, 3.0, true)];
+        for (r, v) in rows.iter_mut().zip([150.0, 250.0, 200.0]) {
+            r.metrics.as_mut().unwrap().max_velocity = v;
+            r.goal = v;
+        }
+        let mut run = dummy_run(rows);
+        run.goal = Goal::MaxVelocity;
+        assert_eq!(run.pareto_indices(ParetoAxis::Mass), vec![0, 1]);
+    }
+
+    #[test]
+    fn min_mass_with_the_mass_axis_builds_its_frontier_on_apogee() {
+        let mut run =
+            dummy_run(vec![eval(0, Stage::Sweep, 900.0, 1.0, true), eval(1, Stage::Sweep, 800.0, 2.0, true), eval(2, Stage::Sweep, 1000.0, 3.0, true)]);
+        run.goal = Goal::MinMass;
+        assert_eq!(run.pareto_indices(ParetoAxis::Mass), vec![0, 2]);
+    }
+
+    #[test]
+    fn target_apogee_frontier_is_built_on_the_deviation() {
+        // At the same mass the design at the target beats the higher one.
+        let mut run = dummy_run(vec![
+            eval(0, Stage::Sweep, 1000.0, 2.0, true),
+            eval(1, Stage::Sweep, 1300.0, 2.0, true),
+            eval(2, Stage::Sweep, 1500.0, 1.0, true),
+            eval(3, Stage::Sweep, 1100.0, 3.0, true),
+        ]);
+        run.goal = Goal::TargetApogee(1000.0);
+        // 1 (300 over) and 3 (100 over, heavier) are dominated by 0; 2 is the lightest.
+        assert_eq!(run.pareto_indices(ParetoAxis::Mass), vec![2, 0]);
     }
 }

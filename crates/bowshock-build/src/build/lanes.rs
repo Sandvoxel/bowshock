@@ -5,6 +5,7 @@ mod canvas;
 pub mod edit;
 pub mod geometry;
 pub mod menu;
+mod parked;
 mod pen;
 mod pods;
 mod scene;
@@ -13,9 +14,9 @@ pub(crate) use scene::remaining_copies;
 use crate::build::{BuildCtx, BuildRef};
 use std::cell::RefCell;
 
-use bowshock_model::{PartId, System};
+use bowshock_model::{ParkedId, PartId, System};
 use bowshock_sim::from_model::{self, Phase};
-use iced::widget::{canvas as canvas_widget, container, stack};
+use iced::widget::{canvas as canvas_widget, column, container, stack};
 use iced::{keyboard, Element, Fill, Point, Size, Task, Widget};
 
 use super::rail;
@@ -73,6 +74,8 @@ pub enum Message {
     },
     /// An airframe part picked up by dragging its bar, grabbed this many metres behind its fore edge.
     GrabAxial(PartId, f64),
+    /// The same with Ctrl/Cmd held: a copy of the part is picked up and the part stays.
+    GrabAxialCopy(PartId, f64),
     /// A carried part (from the bin, or picked up here) is over the lanes with its fore edge at this station.
     CarryAt(f64),
     /// The button was released: lands a carried part, or ends a move or resize.
@@ -112,7 +115,12 @@ pub enum Message {
     ToggleCollapsed,
     /// `M`: pin the mass shading.
     TogglePinned,
+    /// A press on a parked section's ghost bar in the Parked strip: a drag past the slop carries it back, a click selects it.
+    ParkedPress(ParkedId),
 }
+
+/// Movement (px) before a press on a parked ghost bar becomes a carry.
+const PARKED_SLOP: f32 = 4.0;
 
 /// The cached CGs of the other configurations.
 #[derive(Debug, Default)]
@@ -137,6 +145,8 @@ pub struct State {
     gesture_epoch: u64,
     menu: Option<menu::Open>,
     others: RefCell<OtherCache>,
+    /// The parked ghost bar pressed and where, until it turns into a carry or a click.
+    parked_press: Option<(ParkedId, Option<Point>)>,
 }
 
 impl State {
@@ -157,13 +167,15 @@ impl State {
             Message::OpenConfigMenu => return Task::done(Action::Request(Request::ChromeToggleConfigMenu)),
             // A double click selects the part and turns the viewport square-on to it.
             Message::Focus(id) => return Task::done(Action::Request(Request::ViewportFocus(id))),
-            Message::MoveTo { id, .. } | Message::ResizeTo { id, .. } | Message::GrabAxial(id, _) if crate::assembly::refuse_member(ctx, id) => {}
+            Message::MoveTo { id, .. } | Message::ResizeTo { id, .. } | Message::GrabAxial(id, _) | Message::GrabAxialCopy(id, _)
+                if crate::assembly::refuse_member(ctx, id) => {}
             Message::MoveTo { id, start } => match edit::refusal(ctx.doc.rocket(), id, start) {
                 Some(reason) => ctx.notify(reason),
                 None => self.edit_part(ctx, "Move part", |r| edit::move_part(r, id, start)),
             },
             Message::ResizeTo { id, end, station } => self.edit_part(ctx, "Resize part", |r| edit::resize_part(r, id, end, station)),
-            Message::GrabAxial(id, grab) => drag::grab(ctx, Pick::Axial(id), Some(grab)),
+            Message::GrabAxial(id, grab) => drag::grab(ctx, Pick::Axial(id), Some(grab), false),
+            Message::GrabAxialCopy(id, grab) => drag::grab(ctx, Pick::Axial(id), Some(grab), true),
             Message::CarryAt(start) => carry_at(ctx, start),
             Message::SeparationTo(stage, joint) => drag::move_separation(ctx, stage, joint),
             Message::SeparationEnd(commit) => drag::finish_separation(ctx, commit),
@@ -212,8 +224,40 @@ impl State {
             }
             Message::ToggleCollapsed => self.collapsed = !self.collapsed,
             Message::TogglePinned => self.pinned = !self.pinned,
+            Message::ParkedPress(id) => {
+                if !ctx.drag.in_hand() {
+                    self.parked_press = Some((id, ctx.cursor));
+                }
+            }
         }
         Task::none()
+    }
+
+    /// The cursor moved: a pressed parked ghost bar that has gone past the slop is carried back to the rocket.
+    pub fn cursor_moved(&mut self, ctx: &mut BuildCtx<'_>) {
+        let at = ctx.cursor;
+        let started = self.parked_press.filter(|(_, origin)| matches!((origin, at), (Some(o), Some(at)) if o.distance(at) > PARKED_SLOP)).map(|(id, _)| id);
+        if let Some(id) = started {
+            self.parked_press = None;
+            if drag::start_parked(ctx, id, false) {
+                ctx.select_one(None);
+            }
+        }
+    }
+
+    /// The button went up: a pressed parked ghost bar that never became a carry is a click, which selects it.
+    pub fn released(&mut self, ctx: &mut BuildCtx<'_>) {
+        if let Some((id, _)) = self.parked_press.take() {
+            if !ctx.drag.in_hand() {
+                ctx.select_one(None);
+                ctx.selection = Selection::Parked(id);
+            }
+        }
+    }
+
+    /// Forgets a pressed parked ghost bar (Esc).
+    pub fn forget_press(&mut self) {
+        self.parked_press = None;
     }
 
     fn edit_part(&mut self, ctx: &mut Ctx, label: &str, edit: impl FnOnce(&mut bowshock_model::Rocket) -> bool) {
@@ -338,6 +382,7 @@ impl State {
             parts: ctx.selected_parts(),
             flash: ctx.flash_levels().map(|(id, level, _)| (id, level)),
             carry,
+            copy: ctx.drag.copy,
             pinned: self.pinned,
             collapsed: self.collapsed,
             lane_h: geometry::TRACK_H,
@@ -351,6 +396,10 @@ impl State {
         let body: Element<'a, Message> = match (&self.menu, self.collapsed) {
             (Some(open), false) => stack![drawing, menu::view(open, ctx.core)].boxed(),
             _ => drawing.boxed(),
+        };
+        let body = match parked::strip(ctx) {
+            Some(strip) if !self.collapsed => column![container(body).width(Fill).height(Fill), strip].boxed(),
+            _ => body,
         };
         container(body).width(Fill).height(Fill).boxed()
     }

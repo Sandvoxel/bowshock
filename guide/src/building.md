@@ -19,19 +19,23 @@ The parts bin has seven categories, picked with the rail on its left edge (or th
 
 | Category | Holds |
 | --- | --- |
-| Airframe | nose cones, body tubes, transitions, boattails, couplers, payload and avionics bays, pods |
+| Airframe | nose cones, body tubes, transitions, boattails, payload bays, pods |
 | Fins & guides | fin sets, launch lugs, rail buttons |
-| Internal | inner tubes and motor mounts, centering rings, bulkheads |
+| Internal | inner tubes and motor mounts, centering rings, bulkheads, couplers, avionics bays |
 | Recovery | parachutes, streamers, shock cord, ejection charges |
 | Mass | altimeters, trackers, batteries, payload, ballast |
 | Motors | motors that fit the selected mount |
-| Presets | parts you saved for reuse |
+| Presets | parts you saved for reuse (drag one onto the rocket, or click it) |
 
 Drag a part onto the rocket and let go where it belongs. If you prefer, **Preferences > Editor > Click to place** lets you click a part, then click where it goes (**Esc** puts it back). While you hold a part, the bin turns into a drop zone: drop on it to delete the part, or on the shelf at its foot to save it as an [assembly](assemblies.md).
 
 New parts take the rocket's diameter, so a tube dropped behind a nose fits it.
 
 The first part you place on an empty rocket opens a **Starting size** card at the top of the inspector: click a stock diameter (BT-50, BT-60, BT-80, 3 in, 4 in, or the 38 mm and 54 mm motor sizes for a minimum-diameter build) or type your own, and the part takes that size with its proportions kept. For a body tube it also offers a motor tube: none, a size that fits, or minimum diameter. Parts you add next match the size. **Done**, or selecting anything else, closes the card; one **Undo** goes back to the size you dropped.
+
+### Parking parts
+
+To rearrange a stack without losing anything, drag a part off the rocket (or a new part, preset or saved assembly out of the bin) and let go in empty space: it is **parked** as a ghost exactly where you let go (nudged sideways only if it would overlap the rocket or another ghost), with everything it carries: its fins, rings and mount, and the settings you gave them (each configuration's motors and delays, recovery timing, notes, formulas inside the group). Parked sections take no part in the design (no mass, stability, flights or exports) but are saved with the file. Drag a ghost, or its bar in the **Parked** strip under Station Lanes, back onto the rocket to place it (let go in empty space instead and the ghost moves there), or click it and use **Unpark at end** or **Delete** in the inspector (**Delete** also works on the selected ghost). **Ctrl**-drag copies: a copy let go in empty space is parked and the original stays, and a **Ctrl**-dragged ghost carries a copy of itself. Drop a part on the parts bin to delete it instead; **Esc** puts a carried part, or ghost, back where it was.
 
 ## The 3D view
 

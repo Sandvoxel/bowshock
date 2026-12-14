@@ -20,6 +20,7 @@ pub mod cutouts;
 pub mod diagnostics;
 pub mod dialogs;
 pub mod document;
+pub mod drill;
 pub mod edit_log;
 pub mod env;
 pub mod envelope;
@@ -54,5 +55,5 @@ pub mod user_sites;
 pub mod worker;
 
 pub use ctx::{Ctx, Mode, Selection};
-pub use request::{Action, Request};
+pub use request::{Action, Request, WindowRequest};
 pub use run_report::{RunLine, RunReport, RunSummary};

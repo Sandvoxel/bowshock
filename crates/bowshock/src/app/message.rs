@@ -133,6 +133,12 @@ pub enum Message {
     Chrome(chrome::Message),
     /// The window's close button, Cmd+Q or Alt+F4: exits at once when nothing is unsaved, else asks first.
     CloseRequested,
+    /// The own title bar asked something of the window (move, maximize, minimize, the OS menu, a resize from an edge).
+    Window(bowshock_app_core::WindowRequest),
+    /// The window changed size: it may have been maximized or restored.
+    WindowResized,
+    /// Whether the window is maximized, as the OS reports it.
+    WindowMaximized(bool),
     /// The export 3D model and export image dialogs.
     Export(export::Message),
     /// The print / PDF dialog.
@@ -210,13 +216,24 @@ pub(super) fn pick_intercept(message: &Message) -> Option<Option<PartId>> {
     match message {
         Message::Viewport(Viewport::Select(Some(pick)) | Viewport::Toggle(pick)) => Some(Some(pick.id())),
         Message::Viewport(Viewport::SelectPart(Some(id))) => Some(Some(*id)),
-        Message::Viewport(Viewport::Select(None) | Viewport::SelectPart(None) | Viewport::SelectSeparation(_) | Viewport::Grab(_) | Viewport::Focus(_)) => {
-            Some(None)
-        }
+        Message::Viewport(
+            Viewport::Select(None)
+            | Viewport::SelectPart(None)
+            | Viewport::SelectSeparation(_)
+            | Viewport::Grab(_)
+            | Viewport::GrabCopy(_)
+            | Viewport::Focus(_),
+        ) => Some(None),
         Message::Lanes(Lanes::Select(Some(key)) | Lanes::Toggle(key)) => Some(Some(key.part())),
         Message::Viewport(Viewport::PartMenu(_)) | Message::Lanes(Lanes::PartMenu(_)) => Some(None),
         Message::Lanes(
-            Lanes::Select(None) | Lanes::SelectSeparation(_) | Lanes::Focus(_) | Lanes::GrabAxial(..) | Lanes::MoveTo { .. } | Lanes::ResizeTo { .. },
+            Lanes::Select(None)
+            | Lanes::SelectSeparation(_)
+            | Lanes::Focus(_)
+            | Lanes::GrabAxial(..)
+            | Lanes::GrabAxialCopy(..)
+            | Lanes::MoveTo { .. }
+            | Lanes::ResizeTo { .. },
         ) => Some(None),
         _ => None,
     }

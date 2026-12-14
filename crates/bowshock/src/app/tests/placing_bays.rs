@@ -121,7 +121,7 @@ fn structure_motor_mount() -> InternalKind {
 const BAND: PartKind = PartKind::BodyTube { length: parts_bin::items::BAY_BAND, diameter: 0.0762 };
 
 fn bay_row() -> parts_bin::RowId {
-    parts_bin::RowId::new(parts_bin::Category::Airframe, parts_bin::items::airframe_row(parts_bin::items::BAY_NAME))
+    parts_bin::items::row_named(parts_bin::items::BAY_NAME)
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn nose_app(shape: NoseShape) -> (App, [PartId; 2]) {
 }
 
 fn tube_coupler() -> (&'static str, InternalKind) {
-    parts_bin::airframe_items()
+    parts_bin::structure_items()
         .into_iter()
         .find_map(|i| match i {
             parts_bin::items::Item::Internal(n, k) if n == parts_bin::items::COUPLER_NAME => Some((n, k)),

@@ -37,6 +37,7 @@ fn lanes(rocket: &Rocket) -> Lanes<'_> {
         parts: Vec::new(),
         flash: None,
         carry: None,
+        copy: false,
         pinned: false,
         collapsed: false,
         lane_h: geometry::TRACK_H,

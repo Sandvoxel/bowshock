@@ -3,7 +3,7 @@
 use crate::aero::calibration::Calibration;
 use crate::aero::{Aero, AeroDraw, AeroUncertainty, DragBreakdown};
 use crate::atmosphere::Atmosphere;
-use crate::flight::{build_aeros, run_with_bodies, Deploy, Launch, RecoveryDevice, SimInput, Tweaks, WindPoint};
+use crate::flight::{build_aeros, run, run_with_bodies, Deploy, Launch, RecoveryDevice, SimInput, Summary, Tweaks, WindPoint};
 use crate::rng::Rng;
 use crate::vehicle::Vehicle;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -322,6 +322,102 @@ pub struct MonteCarlo {
 /// the random stream derives from `input.launch.seed` (reproducible) and the runs execute on all available cores.
 pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCarlo {
     let aeros = build_aeros(input);
+    let cases = draw_cases(input, runs, sigma);
+    // The runs are handed out one at a time, so the cores that finish first (the performance cores of a mixed CPU, or runs that
+    // land sooner) take more of them; every run is fixed by its case, so the result does not depend on who flew it.
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len().max(1));
+    let next = AtomicUsize::new(0);
+    let mut flown: Vec<(usize, MonteCarloRun)> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                let (aeros, cases, next) = (&aeros, &cases, &next);
+                s.spawn(move || {
+                    let (mut done, mut varied) = (Vec::new(), input.clone());
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(case) = cases.get(i) else { break };
+                        let (launch, tweaks) = apply_case(&mut varied, case);
+                        let r = run_with_bodies(&varied, launch, tweaks, aeros);
+                        done.push((
+                            i,
+                            MonteCarloRun {
+                                bodies: r.branches.iter().map(|b| (b.name.clone(), b.summary.landing_position)).collect(),
+                                landing: r.summary.landing_position,
+                                apogee: r.summary.apogee,
+                                max_velocity: r.summary.max_velocity,
+                                max_mach: r.summary.max_mach,
+                                peak_angle_of_attack: r.summary.peak_angle_of_attack,
+                                flight_time: r.summary.flight_time,
+                                ground_hit_velocity: r.summary.ground_hit_velocity,
+                                descent_rates: r.summary.descent_rates.clone(),
+                            },
+                        ));
+                    }
+                    done
+                })
+            })
+            .collect();
+        handles.into_iter().flat_map(|h| h.join().expect("monte carlo worker panicked")).collect()
+    });
+    flown.sort_by_key(|(i, _)| *i);
+    let results: Vec<MonteCarloRun> = flown.into_iter().map(|(_, r)| r).collect();
+    let stats = statistics(&results);
+    MonteCarlo { runs: results, stats }
+}
+
+/// The dispersed flights of one input: the cases [`monte_carlo`] draws (same streams), ready to fly one at a time from any thread,
+/// for scoring designs under dispersion.
+pub struct DispersedFlights {
+    input: SimInput,
+    aeros: Vec<Aero>,
+    cases: Vec<Case>,
+}
+
+impl DispersedFlights {
+    /// Draws the `runs` cases of `input` under `sigma` and builds its aerodynamics once.
+    pub fn new(input: &SimInput, runs: usize, sigma: &Dispersion) -> Self {
+        Self { input: input.clone(), aeros: build_aeros(input), cases: draw_cases(input, runs, sigma) }
+    }
+
+    /// The number of cases.
+    pub fn len(&self) -> usize {
+        self.cases.len()
+    }
+
+    /// Whether there are no cases.
+    pub fn is_empty(&self) -> bool {
+        self.cases.is_empty()
+    }
+
+    /// Flies case `i` for its summary alone (the upper stack, as [`crate::simulate_summary`] does).
+    pub fn fly(&self, i: usize) -> Summary {
+        let mut varied = self.input.clone();
+        let (launch, tweaks) = apply_case(&mut varied, &self.cases[i]);
+        run(&varied, launch, tweaks, &self.aeros).summary
+    }
+}
+
+/// One drawn flight: launch, tweaks, recovery devices, aero draw and per-stage cluster tube delays (empty when not jittered).
+type Case = (Launch, Tweaks<'static>, Vec<RecoveryDevice>, Option<AeroDraw>, Vec<Vec<f64>>);
+
+/// Applies a case's recovery and cluster delays to `varied` (a clone of the input) and returns the launch and tweaks to fly it with.
+fn apply_case<'a>(varied: &mut SimInput, case: &'a Case) -> (&'a Launch, Tweaks<'a>) {
+    let (launch, tw, recovery, draw, cluster_delays) = case;
+    varied.recovery.clone_from(recovery);
+    if !cluster_delays.is_empty() {
+        for (stage, delays) in varied.vehicle.stages.iter_mut().zip(cluster_delays) {
+            if let Some(mo) = &mut stage.motor {
+                for (tube, &delay) in mo.cluster.iter_mut().zip(delays) {
+                    tube.delay = delay;
+                }
+            }
+        }
+    }
+    (launch, Tweaks { aero: draw.as_ref(), ..*tw })
+}
+
+/// Draws the `runs` dispersed cases of [`monte_carlo`]; the random streams derive from `input.launch.seed`.
+fn draw_cases(input: &SimInput, runs: usize, sigma: &Dispersion) -> Vec<Case> {
     let base = &input.launch;
     let mut rng = Rng::new(base.seed ^ 0x5EED_0000_0000_0001);
     let nominal_tilt = [base.angle_from_vertical * base.direction.sin(), base.angle_from_vertical * base.direction.cos()];
@@ -344,7 +440,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
             WindProfileGp::new(&altitudes, WIND_CORRELATION_LENGTH)
         }
     });
-    let cases: Vec<(Launch, Tweaks<'static>, Vec<RecoveryDevice>, Option<AeroDraw>, Vec<Vec<f64>>)> = (0..runs)
+    (0..runs)
         .map(|i| {
             let tx = nominal_tilt[0] + sigma.launch_angle * rng.normal();
             let ty = nominal_tilt[1] + sigma.launch_angle * rng.normal();
@@ -429,57 +525,7 @@ pub fn monte_carlo(input: &SimInput, runs: usize, sigma: &Dispersion) -> MonteCa
             };
             (launch, tw, recovery, draw, cluster_delays)
         })
-        .collect();
-
-    // The runs are handed out one at a time, so the cores that finish first (the performance cores of a mixed CPU, or runs that
-    // land sooner) take more of them; every run is fixed by its case, so the result does not depend on who flew it.
-    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(cases.len().max(1));
-    let next = AtomicUsize::new(0);
-    let mut flown: Vec<(usize, MonteCarloRun)> = std::thread::scope(|s| {
-        let handles: Vec<_> = (0..threads)
-            .map(|_| {
-                let (aeros, cases, next) = (&aeros, &cases, &next);
-                s.spawn(move || {
-                    let (mut done, mut varied) = (Vec::new(), input.clone());
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        let Some((launch, tw, recovery, draw, cluster_delays)) = cases.get(i) else { break };
-                        varied.recovery.clone_from(recovery);
-                        if !cluster_delays.is_empty() {
-                            for (stage, delays) in varied.vehicle.stages.iter_mut().zip(cluster_delays) {
-                                if let Some(mo) = &mut stage.motor {
-                                    for (tube, &delay) in mo.cluster.iter_mut().zip(delays) {
-                                        tube.delay = delay;
-                                    }
-                                }
-                            }
-                        }
-                        let r = run_with_bodies(&varied, launch, Tweaks { aero: draw.as_ref(), ..*tw }, aeros);
-                        done.push((
-                            i,
-                            MonteCarloRun {
-                                bodies: r.branches.iter().map(|b| (b.name.clone(), b.summary.landing_position)).collect(),
-                                landing: r.summary.landing_position,
-                                apogee: r.summary.apogee,
-                                max_velocity: r.summary.max_velocity,
-                                max_mach: r.summary.max_mach,
-                                peak_angle_of_attack: r.summary.peak_angle_of_attack,
-                                flight_time: r.summary.flight_time,
-                                ground_hit_velocity: r.summary.ground_hit_velocity,
-                                descent_rates: r.summary.descent_rates.clone(),
-                            },
-                        ));
-                    }
-                    done
-                })
-            })
-            .collect();
-        handles.into_iter().flat_map(|h| h.join().expect("monte carlo worker panicked")).collect()
-    });
-    flown.sort_by_key(|(i, _)| *i);
-    let results: Vec<MonteCarloRun> = flown.into_iter().map(|(_, r)| r).collect();
-    let stats = statistics(&results);
-    MonteCarlo { runs: results, stats }
+        .collect()
 }
 
 fn statistics(runs: &[MonteCarloRun]) -> MonteCarloStats {
@@ -516,6 +562,32 @@ fn statistics(runs: &[MonteCarloRun]) -> MonteCarloStats {
 mod tests {
     use super::*;
     use crate::vehicle::*;
+
+    #[test]
+    fn dispersed_summaries_match_the_monte_carlo_runs() {
+        let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let input = crate::from_model::sim_input(&rocket, &bowshock_motors::MotorDb::bundled(), crate::from_model::Phase::Full, Launch::default()).unwrap();
+        let sigma = Dispersion {
+            wind_speed: 1.0,
+            wind_dir: 10f64.to_radians(),
+            launch_angle: 1f64.to_radians(),
+            thrust_scale: 0.03,
+            mass: 0.02,
+            ..Dispersion::default()
+        };
+        let mc = monte_carlo(&input, 6, &sigma);
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<DispersedFlights>();
+        let d = DispersedFlights::new(&input, 6, &sigma);
+        let sums: Vec<Summary> = (0..d.len()).map(|i| d.fly(i)).collect();
+        assert_eq!(sums.len(), 6);
+        let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * b.abs().max(1.0);
+        for (s, r) in sums.iter().zip(&mc.runs) {
+            assert!(close(s.apogee, r.apogee), "{} vs {}", s.apogee, r.apogee);
+            assert!(close(s.max_velocity, r.max_velocity));
+            assert!(close(s.landing_position[0], r.landing[0]) && close(s.landing_position[1], r.landing[1]));
+        }
+    }
 
     #[test]
     fn the_alpha_sweep_reports_the_drag_along_the_wind() {

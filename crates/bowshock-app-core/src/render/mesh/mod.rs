@@ -14,7 +14,7 @@ use std::f32::consts::PI;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use bowshock_model::{AssemblyDef, InternalKind, PartId, PartKind, RadialKind, Rocket, System};
+use bowshock_model::{AssemblyDef, InternalKind, ParkedId, PartId, PartKind, RadialKind, Rocket, System};
 use bowshock_motors::MotorDb;
 use glam::Vec3;
 
@@ -90,6 +90,8 @@ pub struct Marks<'a> {
     /// A carried part held in the air, clear of every target: drawn at the cursor in the ghost state, never part of the rocket (not
     /// listed in `parts`, not pickable, outside the bounds). See [`Free`].
     pub free: Option<Free<'a>>,
+    /// Parked sections drawn as ghosts beside the rocket (see [`ParkedMark`]); never part of the rocket, listed in [`Mesh::parked`].
+    pub parked: &'a [ParkedMark<'a>],
     /// Parts drawn in the ghost state whatever else they are (what a ghost carries).
     pub ghosted: &'a [PartId],
     /// Axial, radial or internal part under the cursor.
@@ -105,6 +107,23 @@ pub struct Marks<'a> {
     /// The part that was just dropped or edited: `(part, outline strength 0..1, height above its place in metres)`. See
     /// [`crate::flash`].
     pub flash: Option<(PartId, f32, f32)>,
+}
+
+/// A parked section drawn as a ghost: its parts with the fore face on the axis at `at`.
+#[derive(Debug, Clone, Copy)]
+pub struct ParkedMark<'a> {
+    pub id: ParkedId,
+    pub def: &'a AssemblyDef,
+    /// World position of the section's fore face on its own axis.
+    pub at: Vec3,
+}
+
+/// World bounds of a parked section's ghost.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParkedBox {
+    pub id: ParkedId,
+    pub min: Vec3,
+    pub max: Vec3,
 }
 
 /// A part shown inserted into a stack.
@@ -195,6 +214,8 @@ pub struct Mesh {
     pub max: Vec3,
     pub parts: Vec<PartBox>,
     pub leaders: Vec<Leader>,
+    /// The parked sections drawn beside the rocket (their ghosts are in the vertices, outside `min`/`max` and `parts`).
+    pub parked: Vec<ParkedBox>,
 }
 
 static NEXT_MESH_ID: AtomicU64 = AtomicU64::new(1);
@@ -219,6 +240,20 @@ impl Mesh {
         if let Some(free) = marks.free {
             if let Some(part) = Mesh::free_part(&free.what, marks.motors, marks.cut) {
                 mesh.append(part, free.at);
+            }
+        }
+        for parked in marks.parked {
+            if let Some(part) = Mesh::free_part(&FreeKind::Instance(parked.def), marks.motors, marks.cut) {
+                let (mut min, mut max) = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+                for v in part.vertices.iter().filter(|v| v.state == GHOST) {
+                    let p = Vec3::from(v.position) + parked.at;
+                    min = min.min(p);
+                    max = max.max(p);
+                }
+                if min.x <= max.x {
+                    mesh.parked.push(ParkedBox { id: parked.id, min, max });
+                }
+                mesh.append(part, parked.at);
             }
         }
         mesh
@@ -302,6 +337,7 @@ impl Mesh {
             max,
             parts,
             leaders,
+            parked: Vec::new(),
         }
     }
 

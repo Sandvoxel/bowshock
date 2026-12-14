@@ -6,6 +6,7 @@ mod menu_bar;
 mod run_toast;
 pub mod status_strip;
 mod top_bar;
+mod window_controls;
 
 use bowshock_model::{ConfigId, PartId};
 use bowshock_sim::from_model::Phase;
@@ -23,6 +24,7 @@ pub use menu_bar::overlay as menu_overlay;
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
 pub use top_bar::{top_bar, MIN_WIDTH};
+pub use window_controls::{window_frame, OWN_TITLE_BAR, WINDOW_CONTROLS_W};
 
 /// Id of the rename field, so it can take focus when it appears.
 const RENAME_ID: iced::widget::Id = iced::widget::Id::new("rename-configuration");
@@ -69,8 +71,6 @@ pub enum Message {
     EditConfig(ConfigId),
     /// Open the motor picker for a particular mount of this configuration.
     EditMount(ConfigId, PartId),
-    /// Open or close the actions for this configuration without selecting it.
-    ToggleConfigActions(ConfigId),
     /// Delete this configuration; the last one stays.
     DeleteConfig(ConfigId),
     /// "Compare all in lanes".
@@ -89,7 +89,9 @@ pub enum Message {
     Phase(Phase),
     /// An issue chip was clicked: select the part the first listed cause is about (the screen goes to Build for it) and, when the
     /// warning names one, its field.
-    SelectIssue(Option<PartId>, Option<bowshock_model::Dim>),
+    SelectIssue(Option<PartId>, Option<bowshock_sim::from_model::Target>),
+    /// An issue's *Apply*: set the ejection delay of a mount to the best its motor can give (one undo step).
+    FixDelay(PartId, bowshock_app_core::health::DelayFix),
     /// A message of the motor picker.
     Picker(config_picker::Message),
     /// The top-bar title was edited: the rocket's name, one undo step for the whole edit.
@@ -107,7 +109,6 @@ pub enum Message {
 /// The chrome's state.
 pub struct State {
     menu: Menu,
-    config_actions: Option<ConfigId>,
     /// The name being typed while renaming the current configuration.
     rename: Option<String>,
     picker: Option<config_picker::Picker>,
@@ -124,7 +125,7 @@ impl Default for State {
 impl State {
     /// Everything closed.
     pub fn new() -> Self {
-        State { menu: Menu::Closed, config_actions: None, rename: None, picker: None, session: config_picker::Session::default() }
+        State { menu: Menu::Closed, rename: None, picker: None, session: config_picker::Session::default() }
     }
 
     /// Whether the motor chooser is up (it takes the keyboard and every click).
@@ -155,7 +156,6 @@ impl State {
     /// Closes menus and the picker (Escape, switching mode).
     pub fn dismiss(&mut self) {
         self.menu = Menu::Closed;
-        self.config_actions = None;
         self.rename = None;
         self.close_picker();
     }
@@ -170,7 +170,6 @@ impl State {
         match message {
             Message::ToggleConfigMenu => {
                 self.menu = if self.menu == Menu::Config { Menu::Closed } else { Menu::Config };
-                self.config_actions = None;
                 self.rename = None;
             }
             Message::ToggleIssues => self.menu = if self.menu == Menu::Issues { Menu::Closed } else { Menu::Issues },
@@ -210,15 +209,9 @@ impl State {
                     Err(why) => ctx.notify(why),
                 }
             }
-            Message::ToggleConfigActions(id) => {
-                self.config_actions = (self.config_actions != Some(id)).then_some(id);
-                self.rename = None;
-            }
             Message::DeleteConfig(id) => {
                 if let Err(e) = ctx.doc.edit("Delete configuration", |r| r.remove_configuration(id).map(|_| ())) {
                     ctx.notify(format!("Cannot delete: {e}"));
-                } else {
-                    self.config_actions = None;
                 }
             }
             Message::ToggleCompare => ctx.compare_configs = !ctx.compare_configs,
@@ -226,7 +219,6 @@ impl State {
             Message::BeginRename => {
                 let rocket = ctx.doc.rocket();
                 self.rename = Some(rocket.configuration_name(rocket.active_config_id()).unwrap_or_default());
-                self.config_actions = None;
                 self.menu = Menu::Config;
                 // The whole name is selected, so typing replaces it (rather than being put in front of it).
                 return Task::batch([iced::widget::operation::focus(RENAME_ID), iced::widget::operation::text_input::select_all(RENAME_ID)]);
@@ -246,23 +238,29 @@ impl State {
                 }
             }
             Message::Phase(phase) => ctx.physics.set_phase(phase),
-            Message::SelectIssue(part, field) => {
+            Message::SelectIssue(part, target) => {
                 self.dismiss();
-                if let Some(id) = part {
-                    ctx.selection = Selection::Part(id);
-                    // The part and its fields are in Build.
-                    if ctx.mode != app::Mode::Build {
-                        let to_build = Task::done(Action::Request(Request::Mode(app::Mode::Build)));
-                        return match field {
-                            Some(dim) => to_build.chain(Task::done(Action::Request(Request::InspectorFocus(dim)))),
-                            None => to_build,
-                        };
-                    }
-                    // The inspector scrolls to the field that fixes the warning and focuses it, once it shows the part.
-                    if let Some(dim) = field {
-                        return Task::done(Action::Request(Request::InspectorFocus(dim)));
-                    }
+                // A target with no part is the rocket's own (its stability limits): the inspector shows the rocket when nothing is selected.
+                match (part, target) {
+                    (Some(id), _) => ctx.selection = Selection::Part(id),
+                    (None, Some(_)) => ctx.selection = Selection::None,
+                    (None, None) => return Task::none(),
                 }
+                // The part and its fields are in Build.
+                if ctx.mode != app::Mode::Build {
+                    let to_build = Task::done(Action::Request(Request::Mode(app::Mode::Build)));
+                    return match target {
+                        Some(target) => to_build.chain(Task::done(Action::Request(Request::InspectorFocus(target)))),
+                        None => to_build,
+                    };
+                }
+                // The inspector opens the section that holds the fix, scrolls to it and focuses it, once it shows the part.
+                if let Some(target) = target {
+                    return Task::done(Action::Request(Request::InspectorFocus(target)));
+                }
+            }
+            Message::FixDelay(mount, fix) => {
+                ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, mount));
             }
             Message::Picker(m) => {
                 if let Some(picker) = self.picker.as_mut() {
@@ -338,28 +336,21 @@ impl State {
             let name = text(name).size(MENU_SIZE).width(Fill).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End);
             let line = row![name, ballast, Space::new().width(SPACE_3), margin].align_y(Center);
             let item = button(line).width(Fill).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(current, false)).on_press(Message::SelectConfig(id));
-            let expanded = self.config_actions == Some(id);
-            let toggle = Message::ToggleConfigActions(id);
-            let actions = button(container(text(if expanded { "Actions ▴" } else { "Actions ▾" }).size(MENU_HINT).style(theme::muted)).center_y(Fill))
-                .height(ROW_H)
-                .padding([0.0, MENU_PAD])
-                .style(menu_item(current, false))
-                .on_press(toggle.clone());
-            rows = rows.push(mouse_area(row![item, actions]).on_right_press(toggle).boxed());
-            if expanded {
-                let action = |label, style: fn(&Theme) -> text::Style| {
-                    button(text(label).size(MENU_SIZE).style(style)).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(false, false))
-                };
-                let mut commands = row![action("Edit…", theme::ink).on_press(Message::EditConfig(id))].align_y(Center).spacing(SPACE_1);
-                if several {
-                    commands = commands.push(action("Delete", theme::ink).on_press(Message::DeleteConfig(id)).boxed());
-                } else {
-                    commands = commands
-                        .push(action("Delete", theme::faint).boxed())
-                        .push(text("Keep at least one configuration").size(MENU_HINT).style(theme::faint).boxed());
-                }
-                rows = rows.push(container(commands).padding([0.0, MENU_PAD]).width(Fill).boxed());
-            }
+            // Edit and Delete sit in the row itself, where they are seen; the last configuration's Delete is greyed with why.
+            let action = |label, style: fn(&Theme) -> text::Style| {
+                button(container(text(label).size(MENU_HINT).style(style)).center_y(Fill))
+                    .height(ROW_H)
+                    .padding([0.0, SPACE_2])
+                    .style(menu_item(current, false))
+            };
+            let edit: Element<'a, Message> = Tip::text("Change this configuration's motors and timing")
+                .over(action("Edit", theme::ink).on_press(Message::EditConfig(id)).boxed(), iced::widget::tooltip::Position::Right);
+            let delete: Element<'a, Message> = if several {
+                action("Delete", theme::ink).on_press(Message::DeleteConfig(id)).boxed()
+            } else {
+                Tip::text("Keep at least one configuration").over(action("Delete", theme::faint).boxed(), iced::widget::tooltip::Position::Right)
+            };
+            rows = rows.push(row![item, edit, delete].boxed());
             rows = rows.push(container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed());
         }
 
@@ -483,14 +474,28 @@ fn menu_item(current: bool, accent: bool) -> impl Fn(&Theme, button::Status) -> 
 fn issues_list<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let close = button(text("×").size(TEXT_BODY + 4.0)).padding([0.0, SPACE_2]).style(theme::ghost).on_press(Message::Dismiss);
     let header = container(row![ui::label("ISSUES & IMPORT NOTES"), Space::new().width(Fill), close].align_y(Center)).padding([SPACE_2, SPACE_3]);
+    let rocket = ctx.doc.rocket();
+    let optimum = ctx.physics.flight().and_then(|f| f.optimum_delay);
     let mut notes = column(ctx.physics.issues().map(|issue| {
         let (label, ink): (_, fn(&bowshock_ui::tokens::Tokens) -> iced::Color) =
             if issue.level == bowshock_sim::from_model::Level::Err { ("Error", |t| t.err) } else { ("Warning", |t| t.warn) };
         let body = text(format!("{label}: {}", issue.message)).size(TEXT_BODY).width(Fill).style(theme::colored(ink));
         let mut line = row![body].spacing(SPACE_2).align_y(Center);
         if let Some(part) = issue.part {
+            let fix = issue.check.filter(|c| *c == bowshock_sim::from_model::Check::EjectionDelay).and(optimum);
+            if let Some(fix) = fix.and_then(|o| bowshock_app_core::health::delay_fix(rocket, ctx.physics.motors(), o, part)) {
+                let words = ui::with_unit(fix.delay, Quantity::Time, ctx.units);
+                let verb = if fix.shipped.is_some() { "Apply" } else { "Use" };
+                let apply: Element<'_, Message> = bowshock_ui::widgets::button::button(format!("{verb} {words}"), bowshock_ui::widgets::button::Weight::Ghost)
+                    .tooltip("Set the best ejection delay this motor can give")
+                    .on_press(Message::FixDelay(part, fix))
+                    .into();
+                line = line.push(apply);
+            }
+        }
+        if issue.part.is_some() || issue.target.is_some() {
             let reveal: Element<'_, Message> = bowshock_ui::widgets::button::button("Show in Build", bowshock_ui::widgets::button::Weight::Ghost)
-                .on_press(Message::SelectIssue(Some(part), issue.field))
+                .on_press(Message::SelectIssue(issue.part, issue.target))
                 .into();
             line = line.push(reveal);
         }

@@ -14,7 +14,7 @@ use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
-use bowshock_ui::widgets::field::{checkbox, labeled, select};
+use bowshock_ui::widgets::field::{checkbox, labeled, rule, select};
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::spinner::spinner;
 use bowshock_ui::widgets::tip;
@@ -146,6 +146,11 @@ fn wind_editor<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: usi
     let clear: Element<'a, Message> = clear.into();
     out.push(row![add, power, clear].spacing(SPACE_1).boxed());
     out.extend(forecast_rows(state));
+    // A plain way out at the foot of the card: edits apply as they are made, so Done only closes it.
+    let done: Element<'a, Message> =
+        push("Done", Weight::Primary).tooltip("Close the wind profile; changes are already applied").on_press(Message::WindTable(false)).into();
+    out.push(rule());
+    out.push(row![Space::new().width(Fill), done].boxed());
     let body = column(out).spacing(SPACE_2).padding(iced::Padding { right: SPACE_2, ..iced::Padding::ZERO });
     container(scrollable(body).direction(theme::thin_scrollbar()).style(theme::scroll)).width(WIND_CARD_W).padding(SPACE_3).style(theme::overlay).boxed()
 }
@@ -166,7 +171,9 @@ fn forecast_rows<'a>(state: &'a State) -> Vec<Element<'a, Message>> {
         fetch = fetch.on_press(Message::ForecastFetch);
     }
     let fetch: Element<'a, Message> = fetch.into();
-    let close: Element<'a, Message> = icon_button(Mark::Close, "Close the forecast").on_press(Message::ForecastOpen(false)).width(22).into();
+    // Words, not a second ×: the card's own × closes the card, this only drops the forecast.
+    let cancel: Element<'a, Message> =
+        push("Cancel", Weight::Ghost).tooltip("Close the forecast, keep the profile").on_press(Message::ForecastOpen(false)).into();
     let busy: Element<'a, Message> = if pending.is_some() { spinner(14.0) } else { Space::new().width(14).boxed() };
     let mut out = if let Some(request) = pending {
         let scope = if request.original_count == 1 { "the original flight".into() } else { format!("the {} original flights", request.original_count) };
@@ -182,7 +189,7 @@ fn forecast_rows<'a>(state: &'a State) -> Vec<Element<'a, Message>> {
             checkbox("Use forecast temperature", row.temperature, Message::ForecastTemperature),
         ]
     };
-    out.push(row![fetch, busy, Space::new().width(Fill), close].spacing(SPACE_2).align_y(iced::Center).boxed());
+    out.push(row![fetch, busy, Space::new().width(Fill), cancel].spacing(SPACE_2).align_y(iced::Center).boxed());
     if let Some(e) = &row.error {
         out.push(text(e.as_str()).size(TEXT_LABEL).style(theme::colored(|t| t.warn)).boxed());
     }

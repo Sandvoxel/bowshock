@@ -84,7 +84,7 @@ fn a_radial_group_can_be_picked_up_moved_and_put_back_and_deleted() {
 fn an_ordinary_tube_dragged_onto_a_tubes_side_becomes_a_pod_and_a_node_still_stacks() {
     let (mut app, [_, tube, _]) = app();
     let before = app.ctx.doc.rocket().clone();
-    let row = parts_bin::items::airframe_row("Body tube");
+    let row = parts_bin::items::row_named("Body tube").index;
     let start = |app: &mut App| {
         let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Airframe)));
         let _ = app.update(Message::Cursor(Point::new(100.0, 100.0)));
@@ -200,7 +200,7 @@ fn the_nose_rows_stay_enabled_while_any_body_has_a_free_fore_end() {
         .edit("Nose", |r| r.insert_in_pod(pod, 0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.05, diameter: 0.03, tip_radius: 0.0 }).is_ok()));
     assert!(nose_reasons(&app).iter().all(Option::is_some));
     // The tail cone goes to the aft node of any body, the pod's included.
-    let boattail = parts_bin::RowId::new(parts_bin::Category::Airframe, parts_bin::items::airframe_row("Boattail"));
+    let boattail = parts_bin::items::row_named("Boattail");
     assert!(app.parts_bin.row_unavailable(boattail, &app.ctx).is_none());
 }
 

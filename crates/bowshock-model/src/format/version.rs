@@ -20,9 +20,9 @@ impl fmt::Display for FormatVersion {
     }
 }
 
-/// The version this build writes and the newest it reads: 1.1 added `Finish::Custom` and `MotorCopy::listed_impulse`, 1.2 `MotorCluster`
+/// The version this build writes and the newest it reads: 1.1 added `Finish::Custom` and `MotorCopy::listed_impulse`, 1.2 `MotorCluster`, 1.3 `Rocket::parked`
 /// (see [`required_by`] and `Rocket::requires`). `tests/data/v1_0_example.bowshock` is the golden file of major 1.
-pub const FORMAT: FormatVersion = FormatVersion { major: 1, minor: 2 };
+pub const FORMAT: FormatVersion = FormatVersion { major: 1, minor: 3 };
 
 /// The version every document needs at least: a document that uses none of the additions in [`FORMAT`].
 pub const FORMAT_BASE: FormatVersion = FormatVersion { major: 1, minor: 0 };

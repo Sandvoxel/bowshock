@@ -3,7 +3,7 @@
 use super::form::{choose, Form};
 use super::part::Params;
 use super::update::instance_name;
-use super::{assembly, multi, part, reveal, rocket_view, separation, silhouette, symmetry, Message, State, HEADER_H, RENAME_ID};
+use super::{assembly, multi, parked, part, reveal, rocket_view, separation, silhouette, symmetry, Message, State, HEADER_H, RENAME_ID};
 use bowshock_app_core::{Ctx, Selection};
 use bowshock_model::{FinPlanform, NoseShape, PartId, PartRef, Rocket};
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
@@ -43,6 +43,10 @@ impl State {
                 (header, sections, None)
             }
             Selection::Part(id) => self.part_view(ctx, id),
+            Selection::Parked(id) => match parked::view(ctx, id) {
+                Some((title, station, sections)) => (self.simple_header(title, Some(station)), sections, None),
+                None => self.rocket_view(ctx),
+            },
             Selection::Separation(n) => match separation::view(ctx, n) {
                 Some((title, station, sections)) => (self.simple_header(title, Some(station)), sections, None),
                 None => self.rocket_view(ctx),

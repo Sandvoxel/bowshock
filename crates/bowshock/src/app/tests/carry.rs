@@ -3,21 +3,22 @@ use bowshock_build::build::BuildCtx;
 use bowshock_model::{Bulkhead, Hole};
 
 #[test]
-fn a_fin_set_pulled_off_the_body_is_removed_on_empty_space_or_lands_on_another_tube() {
+fn a_fin_set_pulled_off_the_body_is_parked_on_empty_space_or_lands_on_another_tube() {
     let (mut app, [_, tube, transition]) = app();
     let fins = finned(&mut app, tube, 0.1);
     let (before, was) = (app.ctx.doc.rocket().clone(), committed(&app));
-    // Pulled free of the body over empty space: the preview is the rocket without them, released they are removed (one
+    // Pulled free of the body over empty space: the preview is the rocket without them, released they are parked beside the rocket (one
     // undo step, with a notice); the status strip gets the CP of the finless rocket while it is carried.
     vp(&mut app, Vp::Grab(Pick::Radial { id: fins, instance: 0 }));
     assert_eq!(app.drag.landing(), None);
     vp(&mut app, Vp::Surface(None, true));
-    assert_eq!(app.drag.landing(), Some(drag::Landing::Removed));
+    assert_eq!(app.drag.landing(), Some(drag::Landing::Parked));
     assert!(app.ctx.shown().now.is_some_and(|b| (b.cp - was.cp).abs() > 1e-6), "the preview is the rocket without its fins");
     vp(&mut app, Vp::DropRadial);
     assert!(app.ctx.doc.rocket().radial(fins).is_none() && app.ctx.selection == Selection::None);
-    assert!(app.ctx.notice.as_ref().is_some_and(|(text, _)| text.starts_with("Removed Fin set")), "{:?}", app.ctx.notice);
-    assert_eq!(app.ctx.doc.undo_label(), Some("Remove fin set"));
+    assert!(app.ctx.notice.as_ref().is_some_and(|(text, _)| text.starts_with("Parked Fin set")), "{:?}", app.ctx.notice);
+    assert_eq!(app.ctx.doc.undo_label(), Some("Park Fin set"));
+    assert_eq!(app.ctx.doc.rocket().parked().len(), 1, "the group is set aside, not lost");
     let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
 
@@ -466,4 +467,210 @@ fn a_picked_up_tube_pulled_free_follows_the_cursor_with_its_fins() {
     vp(&mut app, Vp::SnapNode(Some(2)));
     app.after_update();
     assert_eq!(ghost_on(&app, LAYER_RADIAL).len(), near.len());
+}
+
+fn preset_row(index: usize) -> parts_bin::RowId {
+    parts_bin::RowId::new(parts_bin::Category::Presets, index)
+}
+
+#[test]
+fn a_preset_tile_pressed_moved_and_dropped_adds_its_parts_at_the_drop_in_one_undo_step() {
+    let (mut app, _) = app();
+    let before = app.ctx.doc.rocket().clone();
+    // The fin can: a body tube with three fins.
+    let _ = app.update(Message::Cursor(Point::new(100.0, 700.0)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(preset_row(0))));
+    assert!(!app.drag.in_hand(), "a press alone is not a carry");
+    let _ = app.update(Message::Cursor(Point::new(300.0, 400.0)));
+    assert!(app.drag.instance.as_ref().is_some_and(|c| c.loose && c.moving.is_none()) && app.drag.axial.is_some(), "the preset's parts are in hand");
+    // Dropped between the nose cone and the tube.
+    vp(&mut app, Vp::SnapNode(Some(1)));
+    vp(&mut app, Vp::DropAxial);
+    assert!(!app.drag.in_hand());
+    let r = app.ctx.doc.rocket();
+    assert_eq!((r.parts().len(), r.radials().len(), r.instances().len(), r.assemblies().len()), (4, 1, 0, 0), "plain parts, no assembly left behind");
+    assert_eq!(r.radials()[0].count, 3);
+    let added = r.radials()[0].parent;
+    assert_eq!(r.parts().iter().position(|p| p.id == added), Some(1), "at the drop position");
+    assert_eq!(app.ctx.selection, Selection::Part(added));
+    assert_eq!(app.ctx.doc.undo_label(), Some("Add 3-fin can"));
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+
+    // Esc, or a release over nothing, puts everything back.
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(preset_row(0))));
+    let _ = app.update(Message::Cursor(Point::new(300.0, 500.0)));
+    assert!(app.drag.in_hand());
+    let _ = app.update(Message::Cancel);
+    assert!(!app.drag.in_hand() && app.ctx.doc.rocket() == &before);
+
+    // A click without a drag still adds it, at the aft end.
+    let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(preset_row(0))));
+    let _ = app.update(Message::Released);
+    assert!(!app.drag.in_hand());
+    assert_eq!((app.ctx.doc.rocket().parts().len(), app.ctx.doc.rocket().radials().len()), (4, 1));
+}
+
+/// The body tube of the fixture carrying fins and a bulkhead, for the copy drags.
+fn dressed_tube(app: &mut App, tube: PartId) -> (PartId, PartId) {
+    let fins = finned(app, tube, 0.1);
+    let bulkhead = app
+        .ctx
+        .doc
+        .edit("Bulkhead", |r| r.attach_internal(tube, 0.05, bowshock_model::InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap());
+    app.after_update();
+    (fins, bulkhead)
+}
+
+#[test]
+fn a_ctrl_dragged_tube_leaves_the_original_and_lands_a_copy_with_what_it_carries_as_one_undo_step() {
+    let (mut app, [nose, tube, transition]) = app();
+    let (fins, bulkhead) = dressed_tube(&mut app, tube);
+    let before = app.ctx.doc.rocket().clone();
+
+    vp(&mut app, Vp::GrabCopy(Pick::Axial(tube)));
+    // The original never leaves the rocket while the copy is in hand.
+    assert_eq!(app.ctx.doc.rocket().parts().len(), 3);
+    assert!(app.ctx.doc.rocket().radial(fins).is_some() && app.ctx.doc.rocket().internal(bulkhead).is_some());
+    vp(&mut app, Vp::SnapNode(Some(3)));
+    vp(&mut app, Vp::DropAxial);
+
+    let rocket = app.ctx.doc.rocket();
+    let ids: Vec<_> = rocket.parts().iter().map(|p| p.id).collect();
+    assert_eq!(ids[..3], [nose, tube, transition]);
+    let copy = ids[3];
+    assert!(matches!(rocket.parts()[3].kind, PartKind::BodyTube { length, .. } if length == 0.5));
+    assert_eq!(rocket.radials().iter().filter(|r| r.parent == copy).count(), 1);
+    assert_eq!(rocket.internals().iter().filter(|i| i.parent == copy).count(), 1);
+    // The original keeps its own.
+    assert_eq!(rocket.radials().iter().filter(|r| r.parent == tube).map(|r| r.id).collect::<Vec<_>>(), [fins]);
+    assert_eq!(rocket.internals().iter().filter(|i| i.parent == tube).map(|i| i.id).collect::<Vec<_>>(), [bulkhead]);
+    let mut all = rocket.ids();
+    let n = all.len();
+    all.sort_unstable();
+    all.dedup();
+    assert_eq!(all.len(), n, "every id is fresh");
+    assert_eq!(app.ctx.selection, Selection::Part(copy));
+    assert_eq!(app.ctx.doc.undo_label(), Some("Copy body tube"));
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+}
+
+#[test]
+fn a_ctrl_dragged_fin_set_lands_a_copy_on_another_tube_and_the_original_stays() {
+    let (mut app, [_, tube, transition]) = app();
+    let fins = finned(&mut app, tube, 0.1);
+    let before = app.ctx.doc.rocket().clone();
+    vp(&mut app, Vp::GrabCopy(Pick::Radial { id: fins, instance: 0 }));
+    assert!(app.ctx.doc.rocket().radial(fins).is_some());
+    vp(&mut app, Vp::Surface(Some(target(transition, 0.0, 2.0)), false));
+    vp(&mut app, Vp::DropRadial);
+    let rocket = app.ctx.doc.rocket();
+    assert_eq!(rocket.radial(fins).map(|r| (r.parent, r.offset)), Some((tube, 0.1)));
+    let copy = rocket.radials().iter().find(|r| r.id != fins && r.kind.is_fin()).expect("the copy");
+    assert_eq!((copy.parent, copy.angle, copy.count), (transition, 2.0, 3));
+    assert_eq!(app.ctx.selection, Selection::Part(copy.id));
+    assert_eq!(app.ctx.doc.undo_label(), Some("Copy fin set"));
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+}
+
+#[test]
+fn a_ctrl_dragged_internal_part_leaves_the_original_and_lands_a_copy_in_the_next_body_part() {
+    let (mut app, [_, tube, transition]) = app();
+    let (_, bulkhead) = dressed_tube(&mut app, tube);
+    let before = app.ctx.doc.rocket().clone();
+    vp(&mut app, Vp::Edit(Edit::CarryCopy(bulkhead)));
+    vp(&mut app, Vp::Edit(Edit::Place(bulkhead, transition, 0.02)));
+    vp(&mut app, Vp::Edit(Edit::End));
+    let rocket = app.ctx.doc.rocket();
+    assert_eq!(rocket.internal(bulkhead).map(|p| (p.parent, p.offset)), Some((tube, 0.05)));
+    let copy = rocket.internals().iter().find(|p| p.id != bulkhead).expect("the copy");
+    assert_eq!((copy.parent, copy.offset), (transition, 0.02));
+    assert_eq!(app.ctx.doc.undo_label(), Some("Copy bulkhead"));
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+}
+
+#[test]
+fn a_ctrl_dragged_copy_is_parked_off_the_rocket_and_cancelled_changes_nothing() {
+    let (mut app, [_, tube, _]) = app();
+    let (fins, bulkhead) = dressed_tube(&mut app, tube);
+    let before = app.ctx.doc.rocket().clone();
+    let undo = app.ctx.doc.undo_label().map(str::to_string);
+
+    // An axial copy with no node under it is parked as a ghost; the original stays as it was.
+    vp(&mut app, Vp::GrabCopy(Pick::Axial(tube)));
+    vp(&mut app, Vp::SnapNode(None));
+    vp(&mut app, Vp::DropAxial);
+    let r = app.ctx.doc.rocket();
+    assert_eq!((r.parts(), r.radials(), r.internals(), r.parked().len()), (before.parts(), before.radials(), before.internals(), 1));
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+    // A radial copy pulled free over empty space is parked too (the original is not touched).
+    vp(&mut app, Vp::GrabCopy(Pick::Radial { id: fins, instance: 0 }));
+    vp(&mut app, Vp::Surface(None, true));
+    assert_eq!(app.drag.landing(), Some(drag::Landing::Parked));
+    vp(&mut app, Vp::DropRadial);
+    let r = app.ctx.doc.rocket();
+    assert_eq!((r.radials(), r.parked().len()), (before.radials(), 1));
+    assert!(app.ctx.notice.as_ref().is_some_and(|(text, _)| text.starts_with("Parked a copy of")), "{:?}", app.ctx.notice);
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+    // An internal copy carried and put back by Esc, or dropped on the bin: the original survives both.
+    vp(&mut app, Vp::Edit(Edit::CarryCopy(bulkhead)));
+    let _ = app.update(Message::Cancel);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+    vp(&mut app, Vp::GrabCopy(Pick::Axial(tube)));
+    vp(&mut app, Vp::SnapNode(Some(3)));
+    let _ = app.update(Message::Cancel);
+    assert_eq!(app.ctx.doc.rocket(), &before);
+    assert_eq!(app.ctx.doc.undo_label().map(str::to_string), undo);
+    assert!(!app.drag.copy);
+}
+
+#[test]
+fn a_plain_drag_still_moves_the_part() {
+    let (mut app, [nose, tube, transition]) = app();
+    vp(&mut app, Vp::Grab(Pick::Axial(tube)));
+    vp(&mut app, Vp::SnapNode(Some(2)));
+    vp(&mut app, Vp::DropAxial);
+    let ids: Vec<_> = app.ctx.doc.rocket().parts().iter().map(|p| p.id).collect();
+    assert_eq!(ids, [nose, transition, tube]);
+    assert_eq!(app.ctx.doc.undo_label(), Some("Move part"));
+}
+
+#[test]
+fn a_ctrl_dragged_fin_can_copies_its_motor_mount_with_the_motors_of_every_configuration() {
+    let mut app = App::with_example();
+    let mount = app.ctx.doc.rocket().internals().iter().find(|p| p.kind.is_motor_mount()).map(|p| p.id).expect("the example has a motor mount");
+    // A second configuration with another motor in it, drilled to a shorter delay.
+    app.ctx.doc.edit("Second configuration", |r| {
+        let config = r.add_configuration("Bigger");
+        r.set_motor(config, mount, Some(bowshock_model::MotorRef::new("I284W", "Aerotech"))).unwrap();
+        r.set_motor_delay(config, mount, 10.0).unwrap();
+        r.set_motor_shipped(config, mount, Some(14.0)).unwrap();
+    });
+    app.after_update();
+    let rocket = app.ctx.doc.rocket().clone();
+    let tube = rocket.internal(mount).unwrap().parent;
+    assert!(rocket.configurations().len() > 1);
+    let nodes = rocket.parts().len();
+    vp(&mut app, Vp::GrabCopy(Pick::Axial(tube)));
+    vp(&mut app, Vp::SnapNode(Some(nodes)));
+    vp(&mut app, Vp::DropAxial);
+    let after = app.ctx.doc.rocket();
+    assert_eq!(after.parts().len(), nodes + 1);
+    let copy = after.internals().iter().find(|p| p.kind.is_motor_mount() && p.id != mount).expect("the copy's mount");
+    assert!(copy.parent != tube);
+    for config in after.configurations() {
+        let (old, new) = (config.slot(mount), config.slot(copy.id));
+        assert!(old.is_some());
+        assert_eq!(old.map(|s| (&s.motor, s.delay, s.shipped)), new.map(|s| (&s.motor, s.delay, s.shipped)), "{}", config.display_name());
+    }
+    let active = after.active_configuration();
+    assert_eq!(active.slot(copy.id).and_then(|s| s.motor.as_ref()).map(|m| m.designation.as_str()), Some("H128W"));
+    assert_eq!(active.slot(copy.id).map(|s| s.delay), Some(8.0));
+    let _ = app.update(Message::Undo);
+    assert_eq!(app.ctx.doc.rocket(), &rocket);
 }

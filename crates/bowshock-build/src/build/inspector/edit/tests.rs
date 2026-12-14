@@ -202,7 +202,7 @@ fn count_planform_and_shape_changes() {
 }
 
 #[test]
-fn duplicates_carry_values_and_never_a_second_motor_mount() {
+fn duplicates_carry_values_and_a_motor_mount_keeps_its_motor() {
     let (mut r, tube, fins, [mount, _, chute, _]) = rocket();
     r.set_name(tube, Some("Recovery bay".into()));
     r.set_material(tube, MaterialId::FIBERGLASS);
@@ -212,8 +212,13 @@ fn duplicates_carry_values_and_never_a_second_motor_mount() {
     assert_eq!((a.kind.clone(), a.name.clone(), a.material, a.thickness), (b.kind.clone(), b.name.clone(), b.material, b.thickness));
     let fin_copy = duplicate(&mut r, fins).unwrap();
     assert_eq!((r.radial(fin_copy).unwrap().count, r.radial(fin_copy).unwrap().kind.clone()), (3, r.radial(fins).unwrap().kind.clone()));
+    let config = r.active_config_id();
+    r.set_motor(config, mount, Some(bowshock_model::MotorRef::new("H128W", "Aerotech"))).unwrap();
+    r.set_motor_delay(config, mount, 8.0).unwrap();
     let mount_copy = duplicate(&mut r, mount).unwrap();
-    assert!(!r.internal(mount_copy).unwrap().kind.is_motor_mount() && r.internal(mount).unwrap().kind.is_motor_mount());
+    assert!(r.internal(mount_copy).unwrap().kind.is_motor_mount() && r.internal(mount).unwrap().kind.is_motor_mount());
+    let slots = r.configuration(config).unwrap();
+    assert_eq!(slots.slot(mount_copy).map(|s| (s.motor.clone(), s.delay)), slots.slot(mount).map(|s| (s.motor.clone(), s.delay)));
     assert!(duplicate(&mut r, chute).is_some());
     assert_eq!(duplicate(&mut r, 9999), None);
     let nose = r.parts()[0].id;

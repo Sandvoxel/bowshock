@@ -3,7 +3,7 @@
 
 use bowshock_model::{InternalKind, PartId, PartRef, Rocket};
 use bowshock_sim::flutter::FlutterWarning;
-use bowshock_sim::from_model::{Level, Warning};
+use bowshock_sim::from_model::{Level, Target, Warning};
 
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::health::Flight;
@@ -21,6 +21,8 @@ pub struct Check {
     pub text: String,
     /// The row label it sits on in the inspector ("Flutter").
     pub row: &'static str,
+    /// The field that clears it, revealed when the chip is clicked.
+    pub target: Option<Target>,
 }
 
 /// The flutter check of fin group `id`: the lowest `V_f / V` up to apogee over the group's copies. `None` for a non-fin, without
@@ -47,7 +49,7 @@ pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
     } else {
         (Severity::Ok, format!("{margin:.1}× margin"))
     };
-    Some(Check { severity, text, row: "Flutter" })
+    Some(Check { severity, text, row: "Flutter", target: Some(Target::Flutter) })
 }
 
 /// The descent-rate check of recovery device `id`, against the landing speed limit; `None` while that check is off.
@@ -67,7 +69,7 @@ pub fn descent(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
     } else {
         Severity::Err
     };
-    Some(Check { severity, text, row: "Descent" })
+    Some(Check { severity, text, row: "Descent", target: Some(Target::DeviceSize) })
 }
 
 /// Whether recovery device `id` packs in its tube: its packed bundle must be no wider than the bore and lie within the tube's
@@ -89,7 +91,7 @@ pub fn packing(rocket: &Rocket, id: PartId, ctx: &Ctx) -> Option<Check> {
     } else {
         (Severity::Ok, format!("Fits · {} of {}", ui::bare(part.kind.extent(), Quantity::Length, ctx.units), mm(parent.kind.length())))
     };
-    Some(Check { severity, text, row: "Packing" })
+    Some(Check { severity, text, row: "Packing", target: Some(Target::Dim(bowshock_model::Dim::PackedLength)) })
 }
 
 /// The fit warnings of `warnings` for the motor of the active configuration in mount `id`. Empty for a mount that is not one, for
@@ -101,7 +103,12 @@ pub fn motor(rocket: &Rocket, id: PartId, warnings: &[Warning]) -> Vec<Check> {
     warnings
         .iter()
         .filter(|w| w.part == Some(id) && w.level != Level::Ok)
-        .map(|w| Check { severity: if w.level == Level::Err { Severity::Err } else { Severity::Warn }, text: w.message.clone(), row: "Motor" })
+        .map(|w| Check {
+            severity: if w.level == Level::Err { Severity::Err } else { Severity::Warn },
+            text: w.message.clone(),
+            row: "Motor",
+            target: w.target,
+        })
         .collect()
 }
 

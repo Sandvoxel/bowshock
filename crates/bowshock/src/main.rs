@@ -263,6 +263,10 @@ fn app(example: bool, interactive: bool) -> iced::Application<impl iced::Program
         icon: bowshock_ui::logo::window_icon(),
         // A close request goes through the app, which asks about unsaved changes before exiting.
         exit_on_close_request: false,
+        // Windows and Linux draw the title bar themselves (see `chrome::window_frame`).
+        decorations: !bowshock_chrome::chrome::OWN_TITLE_BAR,
+        #[cfg(windows)]
+        platform_specific: iced::window::settings::PlatformSpecific { undecorated_shadow: true, ..Default::default() },
         ..iced::window::Settings::default()
     })
 }

@@ -4,9 +4,12 @@ use super::message::{apply_publisher, parse_list, Band, Message};
 use super::{assembly, bay, edit, ejection, formulas, multi, part, reveal, Field, State, RENAME_ID};
 use crate::build::parts_bin::INSPECTOR_FIRST_FIELD;
 use crate::build::BuildCtx;
+use crate::drag;
+use bowshock_app_core::health::DelayFix;
 use bowshock_app_core::symmetry::Rejoin;
 use bowshock_app_core::{self as app, Action, Ctx, Request, Selection};
 use bowshock_model::{Dim, PartId, RadialField, Rocket};
+use bowshock_sim::from_model::Target;
 use bowshock_ui::widgets::accordion;
 use iced::Task;
 
@@ -30,6 +33,35 @@ impl State {
         if let Some(d) = disclosure.filter(|d| !self.disclosed.is_open(d)) {
             self.disclosed.toggle(d);
         }
+    }
+
+    /// Opens what holds `target` for the selection (the part's section and disclosure, or the rocket's limits) and, for a number, focuses it
+    /// one message later, once the view has built the section.
+    fn reveal_target(&mut self, target: Target, ctx: &mut BuildCtx<'_>) -> Task<Action<Message>> {
+        let (section, disclosure, key): (&str, Option<&'static str>, Option<String>) = match target {
+            Target::Dim(dim) => return self.update(Message::Focus(dim), ctx),
+            Target::EjectionDelay => ("geometry", Some("motor"), Some(Field::EjectionDelay.key())),
+            Target::Motor => ("geometry", Some("motor"), None),
+            Target::Cluster => ("geometry", Some("cluster"), Some(Field::ClusterCount.key())),
+            Target::Tab => ("geometry", Some("tab"), Some(Field::TabHeight.key())),
+            Target::Flutter => ("flutter", None, Some(edit::focus_key(Dim::Thickness))),
+            Target::DeviceSize => {
+                let streamer = matches!(ctx.selection, Selection::Part(id) if ctx.doc.rocket().internal(id).is_some_and(|p| matches!(p.kind, bowshock_model::InternalKind::Streamer { .. })));
+                ("geometry", None, Some((if streamer { Field::StreamerLength } else { Field::CanopyDiameter }).key()))
+            }
+            Target::Deployment => ("geometry", None, None),
+            Target::Bay => ("bay", None, None),
+            Target::StabilityLimits => ("limits", None, None),
+        };
+        let accordion_key = match ctx.selection {
+            Selection::Part(id) => part::accordion_key(ctx.doc.rocket(), id),
+            _ => "rocket",
+        };
+        self.accordion.update(accordion::Message::Set { key: accordion_key, open: Some(section) });
+        if let Some(d) = disclosure.filter(|d| !self.disclosed.is_open(d)) {
+            self.disclosed.toggle(d);
+        }
+        key.map_or_else(Task::none, |key| Task::done(Action::Own(Message::FocusKey(key))))
     }
 
     /// Handles one of the inspector's messages. Edits go through `ctx.doc`.
@@ -79,7 +111,23 @@ impl State {
                 }
                 return Task::batch([iced::widget::operation::focus(iced::widget::Id::from(key.clone())), reveal::reveal(key)]);
             }
+            Message::Reveal(target) => return self.reveal_target(target, ctx),
+            Message::ShowIssue(part, target) => {
+                ctx.select_one(part);
+                return target.map_or_else(Task::none, |target| self.reveal_target(target, ctx));
+            }
+            Message::FocusKey(key) => return Task::batch([iced::widget::operation::focus(iced::widget::Id::from(key.clone())), reveal::reveal(key)]),
             Message::Ungroup => return Task::done(Action::Request(Request::Ungroup)),
+            Message::UnparkEnd(id) => {
+                if editing {
+                    drag::unpark_at_end(ctx, id);
+                }
+            }
+            Message::DeleteParked(id) => {
+                if editing {
+                    drag::delete_parked(ctx, id);
+                }
+            }
             Message::Peek(id) => ctx.peek_one(id),
             Message::SelectAssembly(id) => ctx.select_one(Some(id)),
             Message::StartRename => {
@@ -87,7 +135,7 @@ impl State {
                 let name = match ctx.selection {
                     Selection::Part(_) if instance_name.is_some() => instance_name,
                     Selection::Part(id) => ctx.doc.rocket().part_label(id),
-                    Selection::None | Selection::Separation(_) => None,
+                    Selection::None | Selection::Separation(_) | Selection::Parked(_) => None,
                 };
                 if let Some(name) = name {
                     self.renaming = Some((ctx.selection, name));
@@ -223,6 +271,9 @@ impl State {
                 });
             }
             Message::TurnOffCheck(id) => ctx.set_check_stance(id, bowshock_app_core::checks::Stance::Off),
+            Message::FixDelay(mount, fix) => {
+                ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, mount));
+            }
             Message::RestoreCheck(id) => ctx.override_check(id, None),
             Message::SplitTube(tube, station) => {
                 if ctx.doc.edit("Split tube", |r| r.split_tube(tube, station)).is_err() {
@@ -321,7 +372,7 @@ impl State {
                     ctx.doc.edit(&label, apply);
                 }
             }
-            Selection::None => {}
+            Selection::None | Selection::Parked(_) => {}
         }
     }
 
@@ -428,14 +479,12 @@ impl State {
                 ctx.doc.edit(label, |r| edit::set_cluster_layout(r, id, layout));
             }
             Message::UseDelay(delay) => {
-                let config = ctx.doc.rocket().active_config_id();
-                ctx.doc.edit("Set ejection delay", |r| r.set_motor_delay(config, id, delay.max(0.0)).is_ok());
+                let fix = DelayFix { delay, shipped: None };
+                ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, id));
             }
             Message::Drill(shipped, fires) => {
-                let config = ctx.doc.rocket().active_config_id();
-                ctx.doc.edit("Drill ejection delay", |r| {
-                    r.set_motor_shipped(config, id, Some(shipped)).is_ok() && r.set_motor_delay(config, id, fires.max(0.0)).is_ok()
-                });
+                let fix = DelayFix { delay: fires, shipped: Some(shipped) };
+                ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, id));
             }
             Message::Plug(plugged) => {
                 ctx.doc.edit("Set ejection charge", |r| edit::set_plugged(r, id, plugged));

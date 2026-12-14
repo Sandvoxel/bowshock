@@ -1,6 +1,7 @@
 //! The [`Rocket`] document: the axial stack, radial parts, internal components and configurations, and the rules that keep
 //! them consistent as parts are inserted, moved, resized and removed.
 
+pub(crate) mod copy;
 mod internals;
 mod props;
 mod radials;
@@ -148,6 +149,10 @@ pub struct Rocket {
     /// the stage above (see [`Rocket::stages`]). Entries that no longer fit are ignored. Not written while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) separation_joints: BTreeMap<PartId, PartId>,
+    /// What the document keeps beside parts that were copied and are not in the rocket yet (see [`Rocket::renumbered`]). Never
+    /// written.
+    #[serde(skip)]
+    pub(crate) copies: BTreeMap<PartId, copy::Waiting>,
     /// The user's recovery choices: which joint each device opens, which opened joints are tethered, what each device hangs
     /// from, which joints separate with no canopy (see [`crate::recovery`]). Not written while there are none.
     #[serde(default, skip_serializing_if = "crate::recovery::RecoveryChoices::is_empty")]
@@ -159,6 +164,12 @@ pub struct Rocket {
     /// The uses of the definitions: which ordinary parts of this document are the members of which definition.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) instances: Vec<crate::assembly::AssemblyInstance>,
+    /// Sections set aside beside the rocket (see [`crate::parked`]): no part of it. Not written while there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) parked: Vec<crate::parked::Parked>,
+    /// The next unused parked-section id.
+    #[serde(default, skip_serializing_if = "crate::parked::is_zero")]
+    pub(crate) next_parked: u32,
     /// The stand-in host tube of an assembly opened as a document ([`AssemblyDef::to_rocket`](crate::AssemblyDef::to_rocket)): not
     /// part of the assembly, stripped again by [`AssemblyDef::from_rocket`](crate::AssemblyDef::from_rocket).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -198,9 +209,12 @@ impl Default for Rocket {
             plot_views: Vec::new(),
             cfd: crate::cfd::CfdStore::default(),
             separation_joints: BTreeMap::new(),
+            copies: BTreeMap::new(),
             recovery: crate::recovery::RecoveryChoices::default(),
             assemblies: Vec::new(),
             instances: Vec::new(),
+            parked: Vec::new(),
+            next_parked: 0,
             stand_in: None,
             carried: crate::carried::Carried::default(),
             info: crate::meta::DocInfo::default(),
@@ -319,7 +333,9 @@ impl Rocket {
             return Err(InsertError::DuplicateId);
         }
         self.next_id = self.next_id.max(part.id + 1);
+        let id = part.id;
         self.parts.insert(index, part);
+        self.adopt_copy(id);
         Ok(())
     }
 

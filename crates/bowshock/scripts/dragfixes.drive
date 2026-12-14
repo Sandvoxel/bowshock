@@ -17,10 +17,10 @@ screenshot 1b-dark-pulled-free.png
 # Back within reach: it sticks again.
 move (870, 262)
 screenshot 1c-dark-restuck.png
-# Pulled free and released over empty space: removed, with a notice; one undo brings it back.
+# Pulled free and released over empty space: parked as a ghost beside the rocket, with a notice; one undo brings it back.
 move (870, 215)
 release (870, 215)
-screenshot 1d-dark-removed.png
+screenshot 1d-dark-parked.png
 click "Undo"
 screenshot 1e-dark-undone.png
 
@@ -100,7 +100,7 @@ move (870, 262)
 screenshot 1c-light-restuck.png
 move (870, 215)
 release (870, 215)
-screenshot 1d-light-removed.png
+screenshot 1d-light-parked.png
 click "Undo"
 screenshot 1e-light-undone.png
 

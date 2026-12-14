@@ -34,6 +34,7 @@ pub mod overlay;
 mod plots;
 pub mod readout;
 mod refresh;
+pub(crate) mod search;
 #[cfg(feature = "cfd")]
 pub mod solve;
 #[cfg(feature = "cfd")]
@@ -728,7 +729,7 @@ fn compare_from_path(path: &str) -> Option<Comparison> {
     }
 }
 
-fn percentile(sorted: &[f64], p: f64) -> f64 {
+pub(crate) fn percentile(sorted: &[f64], p: f64) -> f64 {
     if sorted.is_empty() {
         return f64::NAN;
     }

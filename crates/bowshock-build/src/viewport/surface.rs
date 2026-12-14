@@ -58,6 +58,8 @@ pub struct Overlay<'a> {
     pub units: UnitSystem,
     /// Parts are placed by clicking (Preferences > Editor): a group pulled free of the rocket is not removed by releasing.
     pub click: bool,
+    /// The part in hand is a copy: the cursor is the copy cursor, the tag says so and pulled free it is discarded, not removed.
+    pub copy: bool,
 }
 
 #[derive(Debug, Default)]
@@ -221,16 +223,18 @@ impl canvas::Program<Message> for Overlay<'_> {
                     len_unit(self.units),
                     target.angle.to_degrees().round() % 360.0
                 );
+                let label = if self.copy { format!("{label} · + copy") } else { label };
                 tag(&mut frame, cursor, 0.0, &label, t.ink, t.line_200, t.bg_200);
                 if matches!(self.drag.kind, RadialKind::RailButton { .. }) && PodView::of_part(self.rocket, target.parent, &self.camera).is_none() {
                     self.rail_guidance(&mut frame, t, cursor, station + target.offset + extent / 2.0, u, radius);
                 }
             }
             // Pulled free of the rocket over empty space: the group is drawn in the air by the model mesh; releasing removes it.
-            None if self.drag.detached && !self.click => {
+            None if (self.drag.detached || self.drag.origin.is_none()) && !self.click => {
                 let times = if self.drag.count > 1 { format!(" ×{}", self.drag.count) } else { String::new() };
                 no_entry(&mut frame, cursor + iced::Vector::new(14.0, 14.0), t.err);
-                tag(&mut frame, cursor, 18.0, &format!("{}{times} · release to remove", self.drag.kind.name()), t.ink, t.line_200, t.bg_200);
+                let fate = if self.copy { "release to park the copy" } else { "release to park" };
+                tag(&mut frame, cursor, 18.0, &format!("{}{times} · {fate}", self.drag.kind.name()), t.ink, t.line_200, t.bg_200);
             }
             None => {
                 no_entry(&mut frame, cursor + iced::Vector::new(14.0, 14.0), t.err);
@@ -243,6 +247,7 @@ impl canvas::Program<Message> for Overlay<'_> {
     fn mouse_interaction(&self, _: &State, bounds: Rectangle, cursor: mouse::Cursor) -> mouse::Interaction {
         match (cursor.is_over(bounds), self.drag.target) {
             (false, _) => mouse::Interaction::default(),
+            (true, Some(_)) if self.copy => mouse::Interaction::Copy,
             (true, Some(_)) => mouse::Interaction::Grabbing,
             (true, None) if self.drag.detached => mouse::Interaction::Grabbing,
             (true, None) => mouse::Interaction::NotAllowed,
@@ -276,7 +281,18 @@ mod tests {
     }
 
     fn overlay<'a>(r: &'a Rocket, drag: &'a RadialDrag) -> Overlay<'a> {
-        Overlay { rocket: r, drag, camera: camera(), snap: 0, snap_step: 0.001, cursor: None, cg: None, units: UnitSystem::default(), click: false }
+        Overlay {
+            rocket: r,
+            drag,
+            camera: camera(),
+            snap: 0,
+            snap_step: 0.001,
+            cursor: None,
+            cg: None,
+            units: UnitSystem::default(),
+            click: false,
+            copy: false,
+        }
     }
 
     fn at(z: f32, y: f32) -> Point {

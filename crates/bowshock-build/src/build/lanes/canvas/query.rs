@@ -78,6 +78,7 @@ impl Lanes<'_> {
         match self.selection {
             Selection::Part(id) => self.scene.part_bar(id).map(|b| b.name.clone()),
             Selection::Separation(_) => Some("Separation".to_string()),
+            Selection::Parked(_) => None,
             Selection::None => None,
         }
     }

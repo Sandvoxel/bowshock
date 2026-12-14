@@ -18,7 +18,10 @@ use iced::widget::{button, canvas as canvas_widget, column, container, mouse_are
 use iced::{keyboard, Background, Element, Fill, Point, Task, Theme, Widget};
 
 // Re-exported for the surfaces that add parts elsewhere (Station Lanes menus).
-pub use items::{airframe_items, axial_catalogue, internal_catalogue, mass_catalogue, radial_catalogue, recovery_catalogue, sized, structure_catalogue, RowId};
+pub use items::{
+    airframe_items, axial_catalogue, internal_catalogue, mass_catalogue, radial_catalogue, recovery_catalogue, sized, structure_catalogue, structure_items,
+    RowId,
+};
 
 use chrome::{copies_block, internal_size, slim_zone, Magnifier, ZoneTone, DELETE_STRIP_H};
 use items::Item;
@@ -54,11 +57,11 @@ pub const DROP_TO_SAVE: &str = "Drop to save";
 /// The rail's categories.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
-    /// Nose, tubes, transitions, couplers.
+    /// Nose, tubes, transitions, the pod.
     Airframe,
     /// Fin sets, lugs, rail buttons.
     Fins,
-    /// Inner tubes, rings, bulkheads.
+    /// Inner tubes, bulkheads, couplers, the avionics bay.
     Internal,
     /// Parachutes, streamers, shock cord.
     Recovery,
@@ -232,7 +235,7 @@ impl State {
                 })
                 .collect(),
             Category::Fins => radial_catalogue().into_iter().map(|(n, k)| Item::Radial(n, k)).collect(),
-            Category::Internal => from(structure_catalogue()),
+            Category::Internal => structure_items(),
             Category::Recovery => from(recovery_catalogue()),
             Category::Mass => from(mass_catalogue()),
             Category::Presets => (0..self.presets.len()).map(Item::Preset).collect(),
@@ -299,7 +302,11 @@ impl State {
                 };
                 drag::start_internal(ctx, Some(id.index), name, kind);
             }
-            Item::Preset(_) => return,
+            Item::Preset(i) => {
+                if !drag::start_preset(ctx, &self.presets[i].preset) {
+                    return;
+                }
+            }
         }
         self.dragging = Some(id);
     }

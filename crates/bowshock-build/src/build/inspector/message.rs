@@ -27,6 +27,12 @@ pub enum Message {
     Edit(Field, f64, bool),
     /// Focus the selected part's field for this dimension (a handle's double click).
     Focus(Dim),
+    /// A warning's target: open the section holding it, scroll to it and focus it when it is a number.
+    Reveal(bowshock_sim::from_model::Target),
+    /// A health row was clicked: select its part (the rocket without one) and reveal its target.
+    ShowIssue(Option<bowshock_model::PartId>, Option<bowshock_sim::from_model::Target>),
+    /// Focus the field with this widget id and scroll it into view (what [`Message::Reveal`] asks for once the section is open).
+    FocusKey(String),
     /// A field entered (`Some`) or left (`None`) pick mode: it typed a `{`, or closed or cancelled the reference.
     PickMode(Option<FieldRef>),
     /// A field, or a value in the part menu, was picked: the field in pick mode takes it as a reference chip.
@@ -83,6 +89,10 @@ pub enum Message {
     MotorMount(bool),
     /// The layout of an inner tube's cluster of motors; `None` is a lone tube.
     ClusterLayout(Option<bowshock_model::ClusterLayout>),
+    /// *Unpark at end*: put the parked section back at the aft end of the rocket.
+    UnparkEnd(bowshock_model::ParkedId),
+    /// *Delete*: delete the parked section.
+    DeleteParked(bowshock_model::ParkedId),
     /// A change to the bay settings of the selected coupler.
     Bay(bay::BayEdit),
     /// A change to the disc settings of the selected bulkhead.
@@ -199,6 +209,8 @@ pub enum Message {
     Band(Band, f64),
     /// The Health section's *Turn off for this rocket*: this check no longer runs for this document.
     TurnOffCheck(bowshock_app_core::checks::Id),
+    /// The Health section's *Apply* on an ejection-delay issue: set that mount's delay to the best its motor gives.
+    FixDelay(bowshock_model::PartId, bowshock_app_core::health::DelayFix),
     /// The Health section's *Restore*: this document follows the settings for this check again.
     RestoreCheck(bowshock_app_core::checks::Id),
     /// Cut this tube at this station (the fix for a stage with no joint).

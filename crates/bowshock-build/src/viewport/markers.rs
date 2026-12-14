@@ -3,7 +3,7 @@
 
 use std::f32::consts::TAU;
 
-use bowshock_model::{PartId, Rocket, StabilityBands, Stage};
+use bowshock_model::{ParkedId, PartId, Rocket, StabilityBands, Stage};
 use glam::Vec3;
 use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke, Text};
 use iced::widget::{container, responsive, row, text, Space};
@@ -69,12 +69,26 @@ pub struct Markers<'a> {
     /// This is the transparent layer above the manipulation overlay that takes clicks and draws the hover tips; the other
     /// instance draws the marks and takes none.
     pub hit: bool,
+    /// Modifiers a drive script holds before the window reports any.
+    pub drive_modifiers: keyboard::Modifiers,
 }
 
-/// Interaction state: the separation diamond pressed.
+/// Interaction state: the separation diamond or a parked ghost pressed.
 #[derive(Debug, Default)]
 pub struct State {
     sep: Option<SepPress>,
+    ghost: Option<GhostPress>,
+    /// The held modifiers, once the window has reported them (until then the drive script's).
+    modifiers: Option<keyboard::Modifiers>,
+}
+
+/// A press on a parked section's ghost: a click selects it, a drag past [`SEP_SLOP`] carries it back.
+#[derive(Debug)]
+struct GhostPress {
+    id: ParkedId,
+    at: Point,
+    /// Ctrl/Cmd was held at the press: a drag carries a copy.
+    copy: bool,
 }
 
 /// A press on a separation diamond.
@@ -299,6 +313,23 @@ impl Markers<'_> {
         Some(Action::publish(Message::SeparationTo(press.stage, Some(aft))).and_capture())
     }
 
+    /// The screen rectangles of the parked ghosts (in the exploded view they are not shown).
+    fn ghosts(&self, size: Size) -> Vec<(ParkedId, Rectangle)> {
+        if self.inside == InsideView::Exploded {
+            return Vec::new();
+        }
+        self.mesh.parked.iter().map(|b| (b.id, self.exploded_rect(b.min, b.max, Vec3::ZERO, size))).collect()
+    }
+
+    /// The parked ghost under `at` (the smallest if several), with a little reach round its outline.
+    fn ghost_at(&self, at: Point, size: Size) -> Option<ParkedId> {
+        self.ghosts(size)
+            .into_iter()
+            .filter(|(_, r)| Rectangle::new(Point::new(r.x - 3.0, r.y - 3.0), Size::new(r.width + 6.0, r.height + 6.0)).contains(at))
+            .min_by(|a, b| (a.1.width * a.1.height).total_cmp(&(b.1.width * b.1.height)))
+            .map(|(id, _)| id)
+    }
+
     fn seams(&self) -> Vec<Seam> {
         if self.stages.len() < 2 || self.explode > 0.01 {
             return Vec::new();
@@ -424,12 +455,25 @@ impl canvas::Program<Message> for Markers<'_> {
     fn update(&self, state: &mut State, event: &Event, bounds: Rectangle, cursor: mouse::Cursor) -> Option<Action<Message>> {
         if !self.hit || !self.interactive {
             state.sep = None;
+            state.ghost = None;
             return None;
         }
         let size = bounds.size();
         match event {
+            Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+                state.modifiers = Some(*modifiers);
+                None
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) => {
+                let id = self.ghost_at(cursor.position_in(bounds)?, size)?;
+                Some(Action::publish(Message::SelectParked(id)).and_capture())
+            }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 let at = cursor.position_in(bounds)?;
+                if let Some(id) = self.ghost_at(at, size) {
+                    state.ghost = Some(GhostPress { id, at, copy: state.modifiers.unwrap_or(self.drive_modifiers).command() });
+                    return Some(Action::capture());
+                }
                 if let Some(seam) = self.seams().into_iter().find(|s| !s.issue && self.axis(s.station, size).distance(at) <= HIT) {
                     // A plain click selects; a drag past the slop slides the separation along its joints.
                     let joint = self.stages.iter().find(|s| s.index == seam.stage).and_then(|s| s.separation).map(|s| s.joint_between.1);
@@ -442,9 +486,22 @@ impl canvas::Program<Message> for Markers<'_> {
                 None
             }
             Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                if let Some(press) = &state.ghost {
+                    let at = Point::new(position.x - bounds.x, position.y - bounds.y);
+                    if at.distance(press.at) < SEP_SLOP {
+                        return Some(Action::capture());
+                    }
+                    let (id, copy) = (press.id, press.copy);
+                    state.ghost = None;
+                    return Some(Action::publish(if copy { Message::GrabParkedCopy(id) } else { Message::GrabParked(id) }).and_capture());
+                }
                 let press = state.sep.as_mut()?;
                 let at = Point::new(position.x - bounds.x, position.y - bounds.y);
                 self.drag_separation(press, at, size)
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if state.ghost.is_some() => {
+                let press = state.ghost.take()?;
+                Some(Action::publish(Message::SelectParked(press.id)).and_capture())
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => match state.sep.take() {
                 Some(press) if press.live => Some(Action::publish(Message::SeparationEnd(true)).and_capture()),
@@ -470,6 +527,9 @@ impl canvas::Program<Message> for Markers<'_> {
             return mouse::Interaction::None;
         };
         let size = bounds.size();
+        if state.ghost.is_some() || self.ghost_at(at, size).is_some() {
+            return mouse::Interaction::Grab;
+        }
         if self.seams().iter().any(|s| !s.issue && self.axis(s.station, size).distance(at) <= HIT) {
             mouse::Interaction::Grab
         } else {
@@ -483,6 +543,11 @@ impl canvas::Program<Message> for Markers<'_> {
         let mut frame = Frame::new(renderer, size);
         if self.mesh.is_empty() {
             return vec![frame.into_geometry()];
+        }
+        let local = Rectangle::with_size(size);
+        let over = self.cursor.map(|c| Point::new(c.x - bounds.x, c.y - bounds.y)).filter(|c| self.interactive && local.contains(*c));
+        if !self.hit {
+            self.draw_ghosts(&mut frame, t, over.and_then(|at| self.ghost_at(at, size)), size);
         }
         if self.hit {
             // The top layer draws only the hover tips, above everything else. The cursor is the app's (window coordinates), as
@@ -672,6 +737,32 @@ impl canvas::Program<Message> for Markers<'_> {
             frame.stroke(&bracket, Stroke::default().with_color(color).with_width(1.5));
         }
         vec![frame.into_geometry()]
+    }
+}
+
+impl Markers<'_> {
+    /// The parked ghosts' frames and names: a dashed outline round each, the name above it; accent while hovered or selected.
+    fn draw_ghosts(&self, frame: &mut Frame, t: &Tokens, hovered: Option<ParkedId>, size: Size) {
+        for (id, r) in self.ghosts(size) {
+            let lit = hovered == Some(id) || self.selection == Selection::Parked(id);
+            let color = if lit { t.accent } else { t.ink_faint };
+            let outline = Stroke {
+                line_dash: LineDash { segments: &[4.0, 3.0], offset: 0 },
+                ..Stroke::default().with_color(color).with_width(if lit { 1.5 } else { 1.0 })
+            };
+            let pad = 3.0;
+            frame.stroke_rectangle(Point::new(r.x - pad, r.y - pad), Size::new(r.width + 2.0 * pad, r.height + 2.0 * pad), outline);
+            let Some(parked) = self.rocket.parked_section(id) else { continue };
+            let words = format!("PARKED · {}", parked.name().to_uppercase());
+            label(
+                frame,
+                words,
+                Point::new(r.x + r.width / 2.0, r.y - pad - 4.0),
+                if lit { t.accent } else { t.ink_muted },
+                alignment::Horizontal::Center,
+                alignment::Vertical::Bottom,
+            );
+        }
     }
 }
 

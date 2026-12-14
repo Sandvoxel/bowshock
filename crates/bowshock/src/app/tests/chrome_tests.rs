@@ -1,6 +1,6 @@
 //! The chrome's behaviour through the whole app: marker toggles, the stability limits, issue clicks and the Simulate menu.
 
-use bowshock_sim::from_model::Level;
+use bowshock_sim::from_model::{Level, Target};
 
 use crate::app::{App, Message, Mode, Selection};
 use bowshock_build::build::inspector::{Band, Message as Insp};
@@ -26,7 +26,7 @@ fn the_documents_limits_drive_the_health_list() {
     assert_eq!(app.ctx().doc.rocket().stability_bands().stable, 3.0);
     let marginal: Vec<_> = app.ctx().physics.warnings().iter().filter(|w| w.message.starts_with("Marginal")).collect();
     assert_eq!(marginal.len(), 1, "{:?}", app.ctx().physics.warnings());
-    assert_eq!(marginal[0].field, Some(bowshock_model::Dim::Span));
+    assert_eq!(marginal[0].target, Some(Target::Dim(bowshock_model::Dim::Span)));
     let _ = app.update(Message::Undo);
     assert!(stable(&app));
 }
@@ -35,9 +35,9 @@ fn the_documents_limits_drive_the_health_list() {
 fn an_issue_with_a_field_selects_its_part() {
     let mut app = App::with_example();
     let _ = app.update(Message::Inspector(Insp::Band(Band::Stable, 3.0)));
-    let issue = app.ctx().physics.issues().find(|w| w.field.is_some()).cloned().expect("a marginal warning");
+    let issue = app.ctx().physics.issues().find(|w| w.target.is_some()).cloned().expect("a marginal warning");
     assert!(app.ctx().selection == Selection::None);
-    let _ = app.update(Message::Chrome(Chrome::SelectIssue(issue.part, issue.field)));
+    let _ = app.update(Message::Chrome(Chrome::SelectIssue(issue.part, issue.target)));
     assert_eq!(app.ctx().selection, Selection::Part(issue.part.unwrap()));
 }
 
@@ -103,7 +103,7 @@ fn clicking_an_issue_from_another_screen_goes_to_build_on_its_part() {
     let _ = app.update(Message::Inspector(Insp::Band(Band::Stable, 3.0)));
     let issue = app.ctx().physics.issues().find(|w| w.part.is_some()).cloned().expect("a marginal warning");
     let _ = app.update(Message::Mode(Mode::Analyze));
-    let task = app.update(Message::Chrome(Chrome::SelectIssue(issue.part, issue.field)));
+    let task = app.update(Message::Chrome(Chrome::SelectIssue(issue.part, issue.target)));
     drop(task);
     assert_eq!(app.ctx().selection, Selection::Part(issue.part.unwrap()));
 }
@@ -142,4 +142,115 @@ fn the_run_menu_has_rows_only_where_there_is_a_choice() {
     let _ = app.update(Message::Mode(Mode::Build));
     let _ = app.update(Message::Chrome(Chrome::DuplicateConfig));
     assert!(menu_wanted(&app));
+}
+
+#[test]
+fn the_issue_lists_apply_sets_the_best_ejection_delay_in_one_undo_step() {
+    let mut app = App::with_example();
+    let mount = app.ctx().doc.rocket().motor_mounts()[0].id;
+    let delay = |app: &App| app.ctx().doc.rocket().active_configuration().slot(mount).unwrap().delay;
+    let _ = app.ctx_mut().doc.edit("Set ejection delay", |r| r.set_motor_delay(r.active_config_id(), mount, 14.0).is_ok());
+    app.sync();
+    let optimum = app.ctx().physics.flight().and_then(|f| f.optimum_delay).expect("the example flies to apogee");
+    let fix = bowshock_app_core::health::delay_fix(app.ctx().doc.rocket(), app.ctx().physics.motors(), optimum, mount).expect("14 s is not the best");
+    assert!(app.ctx().physics.issues().any(|w| w.part == Some(mount) && w.message.contains("ejection delay")));
+    let _ = app.update(Message::Chrome(Chrome::ToggleIssues));
+    let words = bowshock_ui::ui::with_unit(fix.delay, bowshock_ui::units::Quantity::Time, app.ctx().units);
+    let label = format!("{} {words}", if fix.shipped.is_some() { "Apply" } else { "Use" });
+    let press = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());
+        ui.click(label.as_str()).unwrap_or_else(|_| panic!("a {label} button"));
+        ui.into_messages().find(|m| matches!(m, Message::Chrome(Chrome::FixDelay(..)))).expect("the button sends FixDelay")
+    };
+    let _ = app.update(press);
+    assert_eq!(delay(&app), fix.delay);
+    assert_eq!(app.ctx().doc.undo_label(), Some(fix.undo_label()));
+    let _ = app.update(Message::Undo);
+    assert_eq!(delay(&app), 14.0, "one undo undoes the fix and nothing before it");
+}
+
+/// Sends `message` and feeds every message its tasks produce back into the app, as the runtime would; returns what they were, in order.
+fn pump(app: &mut App, message: Message) -> Vec<String> {
+    use iced_test::futures::futures::{FutureExt, StreamExt};
+    use iced_test::runtime::{task, Action};
+    let mut seen = Vec::new();
+    let mut queue = std::collections::VecDeque::from([message]);
+    while let Some(next) = queue.pop_front() {
+        let Some(mut stream) = task::into_stream(app.update(next)) else { continue };
+        while let Some(Some(action)) = stream.next().now_or_never() {
+            if let Action::Output(m) = action {
+                seen.push(format!("{m:?}"));
+                queue.push_back(m);
+            }
+        }
+    }
+    seen
+}
+
+#[test]
+fn an_ejection_delay_issue_opens_the_mounts_motor_rows_and_focuses_the_delay() {
+    let mut app = App::with_example();
+    let mount = app.ctx().doc.rocket().motor_mounts()[0].id;
+    let _ = app.ctx_mut().doc.edit("Set ejection delay", |r| r.set_motor_delay(r.active_config_id(), mount, 14.0).is_ok());
+    app.sync();
+    let issue = app.ctx().physics.issues().find(|w| w.message.contains("ejection delay")).cloned().expect("a delay off its optimum");
+    assert_eq!(issue.target, Some(Target::EjectionDelay));
+    let seen = pump(&mut app, Message::Chrome(Chrome::SelectIssue(issue.part, issue.target)));
+    assert_eq!(app.ctx().selection, Selection::Part(mount));
+    let key = bowshock_build::build::inspector::part::accordion_key(app.ctx().doc.rocket(), mount);
+    assert_eq!(app.inspector.accordion.open(key, None), Some("geometry"));
+    assert!(app.inspector.disclosed.is_open("motor"));
+    assert!(seen.iter().any(|m| m.contains("FocusKey(\"insp:EjectionDelay\")")), "{seen:?}");
+}
+
+#[test]
+fn a_flutter_issue_opens_the_fin_sets_flutter_section_and_focuses_its_thickness() {
+    let mut app = super::example_with_plywood_fins();
+    let issue = app.ctx().physics.issues().find(|w| w.message.contains("flutters")).cloned().expect("plywood fins flutter");
+    let seen = pump(&mut app, Message::Chrome(Chrome::SelectIssue(issue.part, issue.target)));
+    assert_eq!(app.inspector.accordion.open("fin_set", None), Some("flutter"));
+    assert!(seen.iter().any(|m| m.contains("FocusKey(\"insp:Thickness\")")), "{seen:?}");
+}
+
+#[test]
+fn an_issue_clicked_in_simulate_lands_in_build_with_its_field_revealed() {
+    let mut app = super::example_with_plywood_fins();
+    let _ = app.update(Message::Mode(Mode::Simulate));
+    let issue = app.ctx().physics.issues().find(|w| w.message.contains("flutters")).cloned().expect("plywood fins flutter");
+    let seen = pump(&mut app, Message::Chrome(Chrome::SelectIssue(issue.part, issue.target)));
+    assert_eq!(app.ctx().mode, Mode::Build);
+    assert_eq!(app.ctx().selection, Selection::Part(issue.part.unwrap()));
+    assert_eq!(app.inspector.accordion.open("fin_set", None), Some("flutter"));
+    assert!(seen.iter().any(|m| m.contains("FocusKey(\"insp:Thickness\")")), "{seen:?}");
+}
+
+#[test]
+fn a_rocket_level_issue_selects_nothing_and_opens_the_stability_limits() {
+    let mut app = App::with_example();
+    let _ = app.update(Message::Inspector(Insp::Band(Band::Over, 0.5)));
+    let issue = app.ctx().physics.issues().find(|w| w.message.starts_with("Over-stable")).cloned().expect("over-stable");
+    assert_eq!((issue.part, issue.target), (None, Some(Target::StabilityLimits)));
+    let _ = pump(&mut app, Message::Chrome(Chrome::SelectIssue(issue.part, issue.target)));
+    assert_eq!(app.ctx().selection, Selection::None);
+    assert_eq!(app.inspector.accordion.open("rocket", None), Some("limits"));
+}
+
+#[test]
+fn clicking_the_ejection_delay_row_of_the_build_health_list_focuses_the_delay() {
+    let mut app = App::with_example();
+    let mount = app.ctx().doc.rocket().motor_mounts()[0].id;
+    let _ = app.ctx_mut().doc.edit("Set ejection delay", |r| r.set_motor_delay(r.active_config_id(), mount, 14.0).is_ok());
+    app.sync();
+    let issue = app.ctx().physics.issues().find(|w| w.message.contains("ejection delay")).cloned().expect("a delay off its optimum");
+    app.ctx_mut().selection = Selection::None;
+    let _ = app.update(Message::Inspector(Insp::Section(bowshock_ui::widgets::accordion::Message::Set { key: "rocket", open: Some("health") })));
+    let click = {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 900.0), app.view());
+        ui.click(issue.message.as_str()).expect("the health row");
+        ui.into_messages().find(|m| matches!(m, Message::Inspector(Insp::ShowIssue(..)))).expect("the row sends ShowIssue")
+    };
+    let seen = pump(&mut app, click);
+    assert_eq!(app.ctx().selection, Selection::Part(mount));
+    assert!(app.inspector.disclosed.is_open("motor"));
+    assert!(seen.iter().any(|m| m.contains("FocusKey(\"insp:EjectionDelay\")")), "{seen:?}");
 }

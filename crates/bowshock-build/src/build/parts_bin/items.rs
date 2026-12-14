@@ -60,10 +60,15 @@ fn row_of(tile: &'static Tile) -> Item {
     }
 }
 
-/// The airframe list in bin order: axial parts, the tube coupler after the transition and the radial pod / strap-on last (sized for
-/// the rocket when carried, see [`Rocket::default_pod`]).
+/// The airframe list in bin order: axial parts and the radial pod / strap-on last (sized for the rocket when carried, see
+/// [`Rocket::default_pod`]).
 pub fn airframe_items() -> Vec<Item> {
     tiles::bundled().airframe.iter().map(row_of).collect()
+}
+
+/// The structure list in bin order: internal parts, then the avionics bay (an axial tile that places its own coupler).
+pub fn structure_items() -> Vec<Item> {
+    tiles::bundled().internal.iter().map(row_of).collect()
 }
 
 /// The pod row's name in the bin.
@@ -321,8 +326,9 @@ fn nose_reach(nose: &Part, outer: f64) -> f64 {
     length - hi
 }
 
-/// The bin's name for the plain tube coupler.
-pub const COUPLER_NAME: &str = "Tube coupler";
+/// The bin's name for the tube coupler: placed at the joint of a nose cone and the tube behind it, it is sized to join them
+/// ([`fit_coupler_to_nose`]); anywhere else it is a plain coupler.
+pub const COUPLER_NAME: &str = "Coupler";
 
 /// How far short of where a nose cone's bore narrows to a coupler's outer diameter a coupler at the nose joint stops, metres.
 const NOSE_CLEARANCE: f64 = 0.002;
@@ -500,10 +506,16 @@ pub fn default_offset(rocket: &Rocket, host: PartId, kind: &InternalKind) -> f64
     }
 }
 
-/// The airframe row named `name` (for tests that press a row by what it is, not by its place in the list).
+/// The row of the tile named `name` in the airframe or the structure list (for tests that press a row by what it is, not by its
+/// place in the list): its row id.
 #[cfg(any(test, feature = "test-support"))]
-pub fn airframe_row(name: &str) -> usize {
-    airframe_items().iter().position(|i| matches!(i, Item::Radial(n, _) | Item::Axial(n, _) | Item::Internal(n, _) if *n == name)).expect("a row of that name")
+pub fn row_named(name: &str) -> RowId {
+    let find = |items: Vec<Item>| items.iter().position(|i| matches!(i, Item::Radial(n, _) | Item::Axial(n, _) | Item::Internal(n, _) if *n == name));
+    match (find(airframe_items()), find(structure_items())) {
+        (Some(index), _) => RowId::new(Category::Airframe, index),
+        (None, Some(index)) => RowId::new(Category::Internal, index),
+        _ => panic!("a row of that name"),
+    }
 }
 
 /// Adds internal part `kind` by a click: into the host for its zone, at its default offset, then selects it. Returns its id.
@@ -689,7 +701,7 @@ mod tests {
     }
 
     #[test]
-    fn the_airframe_list_has_the_coupler_before_the_boattail() {
+    fn the_airframe_list_has_the_payload_bay_last_but_the_pod_and_no_coupler_or_avionics_bay() {
         let items = airframe_items();
         let names: Vec<&str> = items
             .iter()
@@ -698,11 +710,26 @@ mod tests {
                 _ => "",
             })
             .collect();
-        let coupler = names.iter().position(|n| *n == "Tube coupler").unwrap();
-        assert_eq!(names[coupler + 1], "Boattail");
-        assert_eq!(names[names.len() - 3], "Payload bay");
-        assert_eq!(names[names.len() - 2], BAY_NAME);
+        let boattail = names.iter().position(|n| *n == "Boattail").unwrap();
+        assert_eq!(names[boattail - 1], "Transition");
+        assert_eq!(names[names.len() - 2], "Payload bay");
         assert_eq!(names.last(), Some(&POD_NAME));
+        assert!(!names.contains(&COUPLER_NAME) && !names.contains(&BAY_NAME), "the coupler and the avionics bay are INTERNAL tiles");
+    }
+
+    #[test]
+    fn the_internal_list_ends_with_one_coupler_tile_and_the_avionics_bay_found_by_its_old_names() {
+        let names: Vec<&str> = structure_items()
+            .iter()
+            .map(|i| match i {
+                Item::Axial(n, _) | Item::Internal(n, _) | Item::Radial(n, _) => *n,
+                _ => "",
+            })
+            .collect();
+        assert_eq!(names, ["Motor mount", BULKHEAD_NAME, COUPLER_NAME, BAY_NAME]);
+        assert!(matches!(structure_items()[3], Item::Axial(..)), "the bay is a switch band the bin places with its own coupler");
+        assert!(aliases(COUPLER_NAME).iter().any(|a| a == "tube coupler"));
+        assert!(["e-bay", "avionics"].iter().all(|a| aliases(BAY_NAME).iter().any(|x| x == a) || BAY_NAME.to_lowercase().contains(a)));
     }
 
     #[test]

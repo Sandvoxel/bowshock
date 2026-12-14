@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use bowshock_model::{Finish, InternalKind, MaterialId, PartId, PartKind, RadialKind, Rocket};
+use bowshock_model::{AssemblyDef, AssemblyId, Finish, InternalKind, MaterialId, PartId, PartKind, RadialKind, Rocket};
 use serde::{Deserialize, Serialize};
 
 use super::items::{self, Zone};
@@ -167,6 +167,23 @@ impl Preset {
         }
         let mut probe = rocket.clone();
         self.axial.iter().all(|a| Self::insert_axial(&mut probe, a).is_some()).then_some(()).map_or(Some("The airframe has no room for it"), |()| None)
+    }
+
+    /// The preset as an assembly definition to carry: an airframe preset made in a scratch rocket, any other one on a stand-in copy of
+    /// the tube it would be added to (`selection`'s, else the default). `None` if it cannot be made.
+    pub fn as_assembly(&self, rocket: &Rocket, selection: Selection) -> Option<AssemblyDef> {
+        let mut scratch = Rocket::default();
+        let mut host = None;
+        if self.axial.is_empty() {
+            let zone = self.internals.first().map_or(Zone::Aft, |i| items::zone_of(&i.kind));
+            let tube = rocket.part(items::host_for(rocket, selection, zone)?)?;
+            let id = scratch.insert(0, tube.kind.clone()).ok()?;
+            scratch.set_thickness(id, tube.thickness);
+            scratch.set_stand_in(Some(id));
+            host = Some(id);
+        }
+        self.apply_to(&mut scratch, host)?;
+        AssemblyDef::from_rocket(AssemblyId::random(), 1, &self.name, &scratch).ok()
     }
 
     fn insert_axial(rocket: &mut Rocket, spec: &AxialSpec) -> Option<PartId> {

@@ -632,51 +632,39 @@ pub fn set_planform(r: &mut Rocket, id: PartId, planform: bowshock_model::FinPla
     r.set_radial(id, kind, count)
 }
 
-/// A copy of part `id`, placed right after it (axial) or in the same place (radial, internal) with the same values, name,
-/// material, finish and overrides. Returns the new part's id. A nose cone cannot be duplicated.
+/// A copy of part `id`, placed right after it (axial) or in the same place (radial, internal), with everything set on it: values,
+/// name, material, finish, overrides, and what the document keeps beside it (its motors in every configuration, formulas, notes).
+/// Returns the new part's id. A nose cone cannot be duplicated.
 pub fn duplicate(r: &mut Rocket, id: PartId) -> Option<PartId> {
-    if let Some(part) = r.part(id).cloned() {
-        let new = match r.pod_part_index(id) {
-            Some((pod, index)) => r.insert_in_pod(pod, index + 1, part.kind.clone()).ok()?,
+    if r.part(id).is_some() {
+        let copy = r.copy_part(id)?;
+        let new = copy.id;
+        let placed = match r.pod_part_index(id) {
+            Some((pod, index)) => r.restore_in_pod(pod, index + 1, copy).is_ok(),
             None => {
                 let index = r.index_of(id)?;
-                r.insert(index + 1, part.kind.clone()).ok()?
+                r.restore(index + 1, copy).is_ok()
             }
         };
-        r.set_name(new, part.name.clone());
-        r.set_material(new, part.material);
-        r.set_finish(new, part.finish);
-        r.set_kind(new, part.kind.clone());
-        r.set_thickness(new, part.thickness);
-        r.set_mass_override(new, part.mass_override);
-        r.set_cg_override(new, part.cg_override);
-        return Some(new);
+        return placed.then_some(new).or_else(|| {
+            r.discard_copies();
+            None
+        });
     }
-    if let Some(radial) = r.radial(id).cloned() {
-        let new = r.attach_radial(radial.parent, radial.offset, radial.angle, radial.count, radial.kind.clone()).ok()?;
-        r.set_name(new, radial.name.clone());
-        r.set_material(new, radial.material);
-        r.set_finish(new, radial.finish);
-        r.set_fin_section(new, radial.cross_section);
-        r.set_cant(new, radial.cant);
-        r.set_overrides(new, radial.overrides.clone());
-        r.set_mass_override(new, radial.mass_override);
-        r.set_cg_override(new, radial.cg_override);
-        return Some(new);
+    if r.radial(id).is_some() {
+        let copy = r.copy_radial(id)?;
+        let new = copy.id;
+        return r.restore_radial(copy).is_ok().then_some(new).or_else(|| {
+            r.discard_copies();
+            None
+        });
     }
-    let part = r.internal(id).cloned()?;
-    // A second motor mount is a second stage: the copy is an ordinary inner tube until the user makes it one.
-    let mut kind = part.kind.clone();
-    if let InternalKind::InnerTube { motor_mount, .. } = &mut kind {
-        *motor_mount = false;
-    }
-    let new = r.attach_internal(part.parent, part.offset, kind).ok()?;
-    r.set_name(new, part.name.clone());
-    r.set_material(new, part.material);
-    r.set_mass_override(new, part.mass_override);
-    r.set_cg_override(new, part.cg_override);
-    r.set_cluster(new, part.cluster_of());
-    Some(new)
+    let copy = r.copy_internal(id)?;
+    let new = copy.id;
+    r.restore_internal(copy).is_ok().then_some(new).or_else(|| {
+        r.discard_copies();
+        None
+    })
 }
 
 #[cfg(test)]

@@ -4,12 +4,14 @@
 mod carry;
 mod instance;
 mod land;
+mod park;
 mod place;
 #[cfg(test)]
 mod tests;
 
 pub use carry::{cancel, delete_selection, end_carry, end_lifted, finish_separation, move_separation, over_bin_or_shelf, Gesture, Over};
-pub use instance::{grab_instance, start_assembly, unfit_notice, InstanceCarry};
+pub use instance::{grab_instance, start_assembly, start_parked, start_preset, unfit_notice, InstanceCarry};
+pub use park::{delete_parked, unpark_at_end};
 pub use place::{number_new, place, place_bay, place_in_pod};
 
 use instance::{finish_instance, instance_placement, land_instance};
@@ -19,7 +21,8 @@ use place::{insert_in_pod, insert_part, matched_notice, select_added};
 use std::time::Instant;
 
 use bowshock_model::{
-    Anchor, AssemblyDef, AssemblyId, Fit, FragmentKind, InstanceId, InternalKind, InternalPart, Part, PartId, PartKind, Placement, RadialKind, Rocket,
+    Anchor, AssemblyDef, AssemblyId, Fit, FragmentKind, InstanceId, InternalKind, InternalPart, ParkAt, Parked, ParkedId, ParkedSettings, Part, PartId,
+    PartKind, Placement, RadialKind, Rocket,
 };
 use bowshock_sim::from_model::Phase;
 
@@ -45,9 +48,21 @@ pub struct Drags {
     /// An internal part of the rocket being carried along it (the manipulation overlay's `Edit::Carry`): it stays in the rocket and
     /// moves as a live edit, so it is not one of the carries above, but it is in hand all the same.
     pub lifted: Option<PartId>,
+    /// While [`lifted`](Self::lifted) is a Ctrl-drag copy: the copy that actually moves, the overlay carrying `lifted` (the part it
+    /// was pressed on) all the while.
+    pub lifted_copy: Option<PartId>,
+    /// Whether the part in hand is a copy (Ctrl/Cmd held when the drag started, never toggled mid-drag): the original stays in the
+    /// rocket, the copy lands where it is dropped and one dropped off the rocket is discarded. Cleared by [`sync_shown`] once nothing
+    /// is in hand.
+    pub copy: bool,
+    /// While [`copy`](Self::copy): the part of the rocket the copy was made from (where its ghost stands if parked with no free pose).
+    pub copy_of: Option<PartId>,
     /// An assembly instance in hand rides the carry matching its kind (axial, radial or internal); landing it places or moves the
     /// whole instance (see [`InstanceCarry`]).
     pub instance: Option<InstanceCarry>,
+    /// Where the part or ghost in hand stands if let go in the air now: the world position of its fore face (the viewport sets it with
+    /// every move of a cursor over it; `None` with the cursor elsewhere). What is let go off the rocket is parked there.
+    pub free_at: Option<glam::Vec3>,
     /// Copies a new radial part gets (the parts bin's symmetry footer).
     pub symmetry: u8,
     /// Angle snap for radial parts, degrees (0 for none).
@@ -59,7 +74,20 @@ pub struct Drags {
 
 impl Default for Drags {
     fn default() -> Self {
-        Drags { axial: None, radial: None, internal: None, lifted: None, instance: None, symmetry: 3, angle_snap: 0, preview: None }
+        Drags {
+            axial: None,
+            radial: None,
+            internal: None,
+            lifted: None,
+            lifted_copy: None,
+            copy: false,
+            copy_of: None,
+            instance: None,
+            free_at: None,
+            symmetry: 3,
+            angle_snap: 0,
+            preview: None,
+        }
     }
 }
 
@@ -109,8 +137,9 @@ pub fn start_radial(ctx: &mut BuildCtx<'_>, row: usize, kind: RadialKind) {
 }
 
 /// Picks up a part of the rocket: axial parts come out with their radial and internal parts (held `hold` metres behind the fore
-/// face, else by the middle), radial parts whole. Does nothing while another drag runs.
-pub fn grab(ctx: &mut BuildCtx<'_>, pick: Pick, hold: Option<f64>) {
+/// face, else by the middle), radial parts whole. Does nothing while another drag runs. With `copy` the part stays where it is and
+/// a copy of it (fresh ids, the same carried parts) is what is in hand; the choice is made here and holds for the whole drag.
+pub fn grab(ctx: &mut BuildCtx<'_>, pick: Pick, hold: Option<f64>, copy: bool) {
     if ctx.drag.active() {
         return;
     }
@@ -120,9 +149,14 @@ pub fn grab(ctx: &mut BuildCtx<'_>, pick: Pick, hold: Option<f64>) {
         return;
     }
     if let Some(instance) = ctx.doc.rocket().instance_of(pick.id()).map(|i| i.id) {
+        if copy {
+            ctx.notify("An assembly instance is copied from the saved shelf");
+            return;
+        }
         grab_instance(ctx, instance, pick.id(), hold);
         return;
     }
+    let label = if copy { format!("Copy {}", ctx.doc.rocket().part_label(pick.id()).unwrap_or_default().to_lowercase()) } else { "Move part".to_string() };
     // A part picked out of a multi-selection keeps the selection (released over the shelf, the selection is what is grouped).
     let keep = ctx.selected_parts().contains(&pick.id());
     // A single-part pod is that part with copies: picking its part up moves the part (it leaves the pod, which goes with it).
@@ -131,15 +165,23 @@ pub fn grab(ctx: &mut BuildCtx<'_>, pick: Pick, hold: Option<f64>) {
         _ => None,
     };
     if let Some((id, pod, count)) = single {
-        ctx.doc.begin_drag("Move part");
+        ctx.doc.begin_drag(&label);
         let taken = ctx.doc.drag_update(|r| {
+            if copy {
+                let body = r.radial(pod)?.kind.pod_body()?.clone();
+                let (part, radials, internals) = r.renumbered(body.parts().first()?.clone(), body.radials().to_vec(), body.internals().to_vec());
+                return Some(Origin { part, radials, internals });
+            }
             let radial = r.remove_radial(pod)?;
             let body = radial.kind.pod_body()?;
             Some(Origin { part: body.parts().first()?.clone(), radials: body.radials().to_vec(), internals: body.internals().to_vec() })
         });
         match taken {
             Some(origin) => {
-                ctx.selection = Selection::Part(id);
+                (ctx.drag.copy, ctx.drag.copy_of) = (copy, copy.then_some(id));
+                if !copy {
+                    ctx.selection = Selection::Part(id);
+                }
                 let (name, kind) = (origin.part.kind.name(), origin.part.kind.clone());
                 let hold = Drag::held(&kind, None);
                 ctx.drag.axial = Some(Drag { row: None, name, kind, snap: None, pod_snap: None, surface: None, count, origin: Some(origin), hold });
@@ -160,8 +202,12 @@ pub fn grab(ctx: &mut BuildCtx<'_>, pick: Pick, hold: Option<f64>) {
     };
     match pick {
         Pick::Axial(id) => {
-            ctx.doc.begin_drag("Move part");
+            ctx.doc.begin_drag(&label);
             let taken = ctx.doc.drag_update(|r| {
+                if copy {
+                    let (part, radials, internals) = r.copy_axial(id)?;
+                    return Some(Origin { part, radials, internals });
+                }
                 r.index_of(id)?;
                 let radials = r.take_radials(id);
                 let internals = r.take_internals(id);
@@ -170,7 +216,8 @@ pub fn grab(ctx: &mut BuildCtx<'_>, pick: Pick, hold: Option<f64>) {
             });
             match taken {
                 Some(origin) => {
-                    if !keep {
+                    (ctx.drag.copy, ctx.drag.copy_of) = (copy, copy.then_some(id));
+                    if !keep && !copy {
                         ctx.selection = Selection::Part(id);
                     }
                     let kind = origin.part.kind.clone();
@@ -194,10 +241,11 @@ pub fn grab(ctx: &mut BuildCtx<'_>, pick: Pick, hold: Option<f64>) {
         // An internal part is carried where it stands by the viewport's manipulation overlay (`Edit::Carry`), never picked up.
         Pick::Internal(_) => {}
         Pick::Radial { id, .. } => {
-            ctx.doc.begin_drag("Move part");
-            match ctx.doc.drag_update(|r| r.remove_radial(id)) {
+            ctx.doc.begin_drag(&label);
+            match ctx.doc.drag_update(|r| if copy { r.copy_radial(id) } else { r.remove_radial(id) }) {
                 Some(radial) => {
-                    if !keep {
+                    (ctx.drag.copy, ctx.drag.copy_of) = (copy, copy.then_some(id));
+                    if !keep && !copy {
                         ctx.selection = Selection::Part(id);
                     }
                     ctx.drag.radial =
@@ -223,6 +271,7 @@ pub fn finish_axial(ctx: &mut BuildCtx<'_>, drop: bool) {
     };
     let base = ctx.doc.drag_base().cloned();
     let before = ctx.doc.rocket().ids();
+    let copy = ctx.drag.copy;
     // Over a tube's side the part lands there as a pod (the part, with what stands on and in it, ids kept if it came from the
     // rocket).
     if let (true, None, None, Some(t), false) = (drop, drag.snap, drag.pod_snap, drag.surface, drag.name == items::BAY_NAME) {
@@ -239,6 +288,11 @@ pub fn finish_axial(ctx: &mut BuildCtx<'_>, drop: bool) {
         (None, Some((pod, node))) if drop => ctx.doc.drag_update(|r| land_in_pod(r, &drag, pod, node)),
         _ => None,
     };
+    // Released clear of the rocket, what is in hand (a part picked up off it, a copy, or a new part from the bin) is parked there.
+    let parks = drop && placed.is_none() && drag.snap.is_none() && drag.pod_snap.is_none() && drag.surface.is_none();
+    if parks && park::park_axial(ctx, &drag) {
+        return;
+    }
     if let Some(matched) = &placed {
         if let Some(message) = matched_notice(&drag.kind, matched, ctx.units) {
             ctx.notify(message);
@@ -247,6 +301,10 @@ pub fn finish_axial(ctx: &mut BuildCtx<'_>, drop: bool) {
         ctx.camera_fit |= drag.origin.is_none();
     }
     let landed = ctx.doc.end_drag(placed.is_some());
+    // A copy is selected where it landed (the original keeps nothing of the selection but its place).
+    if let (true, true, Some(origin)) = (copy, landed && placed.is_some(), &drag.origin) {
+        ctx.selection = Selection::Part(origin.part.id);
+    }
     // A part from the bin is selected where it landed; one that was moved stays selected as it was.
     if landed && placed.is_some() && drag.origin.is_none() {
         select_added(ctx, &before);
@@ -257,7 +315,7 @@ pub fn finish_axial(ctx: &mut BuildCtx<'_>, drop: bool) {
 }
 
 /// Ends the radial drag: lands it on its surface target if `drop`, else abandons it. A group from the rocket goes back as it was,
-/// except one pulled free (`detached`) and released over empty space: that is removed (one undo step, with a notice).
+/// except one pulled free (`detached`) and released over empty space: that is parked as a ghost beside the rocket (one undo step).
 pub fn finish_radial(ctx: &mut BuildCtx<'_>, drop: bool) {
     if ctx.drag.instance.is_some() && ctx.drag.radial.is_some() {
         finish_instance(ctx, drop);
@@ -267,22 +325,24 @@ pub fn finish_radial(ctx: &mut BuildCtx<'_>, drop: bool) {
         return;
     };
     let before = ctx.doc.rocket().ids();
+    let copy = ctx.drag.copy;
     let placed = match (drop, drag.target) {
         (true, Some(t)) => ctx.doc.drag_update(|r| land_radial(r, &drag, t)),
         _ => false,
     };
-    if drop && !placed && drag.target.is_none() && drag.detached && drag.origin.is_some() {
-        let name = drag.kind.name();
-        ctx.doc.rename_drag(&format!("Remove {}", name.to_lowercase()));
-        if ctx.doc.end_drag(true) {
-            ctx.select_one(None);
-            ctx.notify(format!("Removed {name} · Undo brings it back"));
+    if drop && !placed && drag.target.is_none() && (drag.detached || drag.origin.is_none()) {
+        if park::park_radial(ctx, &drag) {
+            return;
         }
+        ctx.doc.end_drag(false);
         return;
     }
     let landed = ctx.doc.end_drag(placed);
     if landed && placed && drag.origin.is_none() {
         select_added(ctx, &before);
+    }
+    if let (true, true, Some(origin)) = (copy, landed && placed, &drag.origin) {
+        ctx.select_one(Some(origin.id));
     }
 }
 
@@ -332,6 +392,10 @@ pub fn finish_internal(ctx: &mut BuildCtx<'_>, drop: bool) {
         Some(t) if drop => ctx.doc.drag_update(|r| land_internal(r, &drag, t, base.as_ref())),
         _ => false,
     };
+    // A new part let go in the air is parked there.
+    if drop && !placed && drag.target.is_none() && drag.origin.is_none() && park::park_internal(ctx, &drag) {
+        return;
+    }
     if placed && drag.origin.is_none() {
         // Select what was just added.
         let added = ctx.doc.rocket().internals().last().map(|p| p.id);
@@ -360,8 +424,8 @@ pub enum Landing {
     Axial { snap: Option<usize>, pod_snap: Option<(PartId, usize)>, surface: Option<SurfaceTarget>, count: u8 },
     /// A radial part on a tube's surface.
     Radial { target: SurfaceTarget, count: u8 },
-    /// A radial group pulled free of the rocket and over empty space: released, it is removed.
-    Removed,
+    /// A part pulled free of the rocket and over empty space: released, it is parked beside the rocket.
+    Parked,
     /// An internal part inside an airframe part.
     Internal { target: InternalTarget },
 }
@@ -371,15 +435,14 @@ impl Drags {
     /// back, so the rocket would not change).
     pub fn landing(&self) -> Option<Landing> {
         if let Some(d) = &self.axial {
-            return (d.snap.is_some() || d.pod_snap.is_some() || d.surface.is_some()).then_some(Landing::Axial {
-                snap: d.snap,
-                pod_snap: d.pod_snap,
-                surface: d.surface,
-                count: d.count,
-            });
+            let target = d.snap.is_some() || d.pod_snap.is_some() || d.surface.is_some();
+            let parks = !target && d.origin.is_some() && self.instance.is_none();
+            return target
+                .then_some(Landing::Axial { snap: d.snap, pod_snap: d.pod_snap, surface: d.surface, count: d.count })
+                .or(parks.then_some(Landing::Parked));
         }
         if let Some(d) = &self.radial {
-            return d.target.map(|target| Landing::Radial { target, count: d.count }).or((d.detached && d.origin.is_some()).then_some(Landing::Removed));
+            return d.target.map(|target| Landing::Radial { target, count: d.count }).or((d.detached && d.origin.is_some()).then_some(Landing::Parked));
         }
         self.internal.as_ref().and_then(|d| d.target).map(|target| Landing::Internal { target })
     }
@@ -417,6 +480,9 @@ pub fn landed(ctx: BuildRef<'_>) -> Option<Rocket> {
 /// strip's gauge at the margin on show. The app calls it once after every message.
 pub fn sync_shown(ctx: &mut BuildCtx<'_>) {
     ctx.core.in_hand = ctx.drag.in_hand();
+    if !ctx.core.in_hand {
+        (ctx.drag.copy, ctx.drag.copy_of) = (false, None);
+    }
     refresh_preview(ctx);
     ctx.core.show_margin();
 }

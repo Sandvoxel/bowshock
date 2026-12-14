@@ -77,7 +77,8 @@ impl<'a> Form<'a> {
                 input = input.hint(reason);
             } else if let Selection::Part(id) = self.ctx.selection {
                 // A warning that names this field is said under it, so the strip's chip has a reason on screen.
-                if let Some(w) = self.ctx.physics.warnings().iter().find(|w| w.part == Some(id) && w.field == Some(dim)) {
+                if let Some(w) = self.ctx.physics.warnings().iter().find(|w| w.part == Some(id) && w.target == Some(bowshock_sim::from_model::Target::Dim(dim)))
+                {
                     input = input.hint(&w.message);
                 }
             }

@@ -507,3 +507,26 @@ fn renaming_a_flight_goes_through_the_document_and_escape_cancels() {
     state.sync(app.ctx(), false);
     assert_eq!(state.flight(id).unwrap().name, "Hot day");
 }
+
+/// A right-click on a flight outside the selection opens its menu on that flight alone; Delete removes just it and closes the menu,
+/// and a rename left by clicking away keeps what was typed.
+#[test]
+fn the_flight_menu_acts_on_the_flight_right_clicked_and_a_rename_commits_on_click_away() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let ids: Vec<_> = state.flights.iter().map(|f| f.id).collect();
+    let (first, second) = (ids[0], ids[1]);
+    let _ = state.update(Message::FlightMenu(Some(second)), app.ctx_mut());
+    assert_eq!((state.primary(), state.flight_menu), (second, Some(second)));
+    let _ = state.update(Message::RemoveFlight, app.ctx_mut());
+    assert!(state.flight(second).is_none() && state.flight(first).is_some());
+    assert_eq!(state.flight_menu, None);
+
+    let _ = state.update(Message::FlightMenu(Some(first)), app.ctx_mut());
+    let _ = state.update(Message::StartRename(first), app.ctx_mut());
+    assert_eq!(state.flight_menu, None);
+    let _ = state.update(Message::RenameInput("Calm".into()), app.ctx_mut());
+    // What the field's press-outside sends when the user clicks elsewhere.
+    let _ = state.update(Message::CommitRename, app.ctx_mut());
+    assert_eq!(state.flight(first).unwrap().name, "Calm");
+}

@@ -23,6 +23,10 @@ static NEXT_FORECAST: AtomicU64 = AtomicU64::new(1);
 impl State {
     /// Handles one of the screen's messages.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        // A flight menu's command, or a click on another row, closes the menu.
+        if matches!(message, Message::StartRename(_) | Message::RemoveFlight | Message::DuplicateFlight | Message::Click(_)) {
+            self.flight_menu = None;
+        }
         match message {
             // A flight that cannot fly says why in the centre (and in the run toast away from this screen), once.
             Message::Run => {
@@ -137,6 +141,15 @@ impl State {
                 self.rebuild();
             }
             Message::WindTable(open) => self.wind_open = open,
+            Message::Fold(key) => self.folded.toggle(key),
+            Message::FlightMenu(id) => {
+                // A right-click on a flight outside the selection acts on that flight alone, as in a file list.
+                if let Some(id) = id.filter(|id| !self.edit_ids().contains(id)) {
+                    self.select_only(id);
+                    self.rebuild();
+                }
+                self.flight_menu = id;
+            }
             Message::SiteMenu(open) => {
                 self.site_menu = open.then(String::new);
                 self.site_rename = None;
@@ -292,10 +305,8 @@ impl State {
                     self.summary_open = true;
                 }
             }
-            Message::ConditionsOpen(open) => self.conditions_open = open,
             Message::SummaryOpen(open) => self.summary_open = open,
             Message::Section(m) => self.results.update(m),
-            Message::Disclose(key) => self.disclosed.toggle(key),
             Message::PickX => {
                 self.picker = Some(Picker { panel: 0, mode: Mode::X, at: Point::new(8.0, 8.0), query: String::new() });
                 return iced::widget::operation::focus(picker::SEARCH_ID);

@@ -3,7 +3,7 @@
 
 use bowshock_motors::Motor;
 
-use bowshock_app_core::checks::DELAY_OK;
+use crate::checks::DELAY_OK;
 
 /// How close a delay must be to a stop to count as on it, s.
 const ON_STOP: f64 = 1e-6;

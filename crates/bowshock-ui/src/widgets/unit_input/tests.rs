@@ -99,10 +99,52 @@ fn badges_read_as_the_kit_labels_them() {
     assert_eq!(Badge::Override.label(), "OVR");
 }
 
+/// A scrub on the grip of a 100 mm field with `mods` held: five pointer events 1 px apart, one frame, then the release; returns what
+/// was published (in mm). `live`: the field has `on_scrub` (`s` messages) as well as `on_commit` (`c`).
+fn scrub_burst(live: bool, mods: keyboard::Modifiers) -> Vec<(char, f64)> {
+    let mut input: UnitInput<'_, (char, f64)> = unit_input("", 0.1, Quantity::Length, &UnitSystem::MM_G_S).label_width(0.0).on_commit(|v| ('c', v));
+    if live {
+        input = input.on_scrub(|v| ('s', v));
+    }
+    let mut sim = crate::widgets::simulator(Size::new(300.0, 40.0), Element::from(input));
+    let grip = Point::new(6.0, 14.0);
+    sim.point_at(grip);
+    let _ = sim.simulate([iced::Event::Keyboard(keyboard::Event::ModifiersChanged(mods))]);
+    let _ = sim.simulate([iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))]);
+    let moves = (1..=5).map(|i| iced::Event::Mouse(mouse::Event::CursorMoved { position: Point::new(grip.x + i as f32, grip.y) }));
+    let _ = sim.simulate(moves);
+    let _ = sim.simulate([iced::Event::Window(window::Event::RedrawRequested(iced::time::Instant::now()))]);
+    let _ = sim.simulate([iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))]);
+    sim.into_messages().map(|(k, v)| (k, (v * 1e6).round() / 1e3)).collect()
+}
+
+#[test]
+fn a_burst_of_pointer_motion_is_one_live_value_per_frame() {
+    // Five motion events between two frames (a high-rate mouse on Linux): one live edit at the frame, then the commit of that value.
+    assert_eq!(scrub_burst(true, keyboard::Modifiers::default()), [('s', 100.05), ('c', 100.05)]);
+}
+
+#[test]
+fn a_fine_scrub_commits_the_fine_value_it_showed() {
+    // Shift: 0.001 mm a pixel; the release commits that, not the value rounded back to the 0.01 mm display step.
+    assert_eq!(scrub_burst(true, keyboard::Modifiers::SHIFT), [('s', 100.005), ('c', 100.005)]);
+}
+
+#[test]
+fn a_field_that_only_commits_scrubs_too() {
+    assert_eq!(scrub_burst(false, keyboard::Modifiers::default()), [('c', 100.05)]);
+    // Mid-scrub it shows the scrubbed value: the app's stays put until the release.
+    let input: UnitInput<'_, ()> = unit_input("", 0.1, Quantity::Length, &UnitSystem::MM_G_S).on_commit(|_| ());
+    let m = Memory { drag: Some(Drag { last_x: 0.0, shown: 100.051, value: 100.05, pending: false }), ..Memory::default() };
+    assert_eq!(input.display(&m), "100.05");
+    let live: UnitInput<'_, ()> = unit_input("", 0.1, Quantity::Length, &UnitSystem::MM_G_S).on_commit(|_| ()).on_scrub(|_| ());
+    assert_eq!(live.display(&m), "100.00", "a live field shows the app's value");
+}
+
 /// Presses and releases the left button at `(x, y)` over a lone field of `AutoOff` state and returns what it published.
 fn click_at(x: f32, y: f32) -> Vec<&'static str> {
     let input: UnitInput<'_, &'static str> = unit_input("Ø", 0.1, Quantity::Length, &UnitSystem::MM_G_S).state(State::AutoOff).on_badge("reset");
-    let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), Size::new(400.0, 100.0), Element::from(input));
+    let mut sim = crate::widgets::simulator(Size::new(400.0, 100.0), Element::from(input));
     sim.point_at(Point::new(x, y));
     let click = [iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))];
     let _ = sim.simulate(click);
