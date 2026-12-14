@@ -156,6 +156,8 @@ pub fn log(level: Level, target: &str, msg: impl fmt::Display) {
     let raw = msg.to_string().replace(['\r', '\n'], " ");
     let (secs, millis) = epoch_millis();
     let line = format!("{} [{}] {}: {}", format_utc_ms(secs, millis), level.as_str(), target, raw.trim_end());
+    #[cfg(not(test))]
+    eprintln!("{line}");
     let mut state = LOGGER.lock().unwrap_or_else(|e| e.into_inner());
     if state.ring.len() >= RING_CAPACITY {
         state.ring.pop_front();
