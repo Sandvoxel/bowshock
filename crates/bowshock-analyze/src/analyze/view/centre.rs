@@ -134,29 +134,15 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool, any_hidden: bool, last
         let c = if dimmed || run.no_data { c.scale_alpha(0.3) } else { c };
         container::Style { background: Some(c.into()), ..container::Style::default() }
     });
-    let name = text(run.label.as_str())
-        .size(TEXT_LABEL)
-        .font(if active || (visible && any_hidden) { SANS_SEMIBOLD } else { SANS })
-        .wrapping(Wrapping::None)
-        .ellipsis(Ellipsis::End)
-        .style(if dimmed {
-            theme::faint
-        } else if active || any_hidden {
-            theme::ink
-        } else {
-            theme::muted
-        });
+    let name = text(run.label.as_str()).size(TEXT_LABEL).font(SANS).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(if dimmed {
+        theme::faint
+    } else {
+        theme::ink
+    });
+    let _ = any_hidden;
     let mut parts: Vec<Element<'a, Message>> = vec![swatch.boxed(), name.boxed()];
     if run.no_data {
         parts.push(text("No data").size(TEXT_LABEL).wrapping(Wrapping::None).style(theme::faint).boxed());
-    }
-    if active && interactive {
-        let pip = container(Space::new()).width(4).height(4).style(move |theme: &Theme| {
-            let c = theme::tokens(theme).accent;
-            let c = if dimmed { c.scale_alpha(0.35) } else { c };
-            container::Style { background: Some(c.into()), ..container::Style::default() }
-        });
-        parts.push(pip.boxed());
     }
     let content = row(parts).spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center);
     let tip = if !interactive {
@@ -177,16 +163,8 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool, any_hidden: bool, last
     let btn = button(content).padding([2.0, 5.0]).on_press(Message::ToggleConfig(run.id)).style(move |theme: &Theme, status| {
         let t = theme::tokens(theme);
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let (bg, border) = if last_visible {
-            (Some(Background::Color(t.bg_300)), theme::frame(t.accent))
-        } else if visible {
-            (Some(Background::Color(if hovered { t.bg_400 } else { t.bg_300 })), theme::frame(t.line_200))
-        } else if hovered {
-            (Some(Background::Color(t.bg_400)), Border::default())
-        } else {
-            (None, Border::default())
-        };
-        button::Style { background: bg, text_color: t.ink, border, ..button::Style::default() }
+        let bg = hovered.then(|| Background::Color(t.bg_400));
+        button::Style { background: bg, text_color: t.ink, border: Border::default(), ..button::Style::default() }
     });
     tooltip(btn, bubble).position(tooltip::Position::Bottom).gap(SPACE_1).boxed()
 }
