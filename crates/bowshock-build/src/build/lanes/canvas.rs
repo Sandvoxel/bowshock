@@ -417,14 +417,14 @@ impl canvas::Program<Message> for Lanes<'_> {
 
         // Background: the panel, the ruler strip and the foot.
         base.fill_rectangle(Point::ORIGIN, size, t.bg_200);
-        if self.scene.bars.is_empty() && self.carry.is_none() {
-            // Nothing to line up yet: the panel stays blank until the first part is placed.
-            return vec![base_frame.into_geometry()];
-        }
         base.fill_rectangle(Point::ORIGIN, Size::new(size.width, RULER_H), t.bg_100);
-
         self.draw_ruler(&mut base, t, &axis, &unit, size, busy, hover.as_ref().map(|(rect, ..)| *rect));
-        if !self.collapsed {
+        if self.scene.bars.is_empty() && self.carry.is_none() {
+            if !self.collapsed {
+                let mid = Point::new(LABEL_W + (size.width - LABEL_W) * 0.5, RULER_H + (size.height - RULER_H) * 0.5);
+                base.text("No parts yet", mid, t.ink_faint, 11.0, SANS, Alignment::Center, alignment::Vertical::Center);
+            }
+        } else if !self.collapsed {
             self.draw_lanes(&mut base, &mut thin, &mut over, t, &axis, &rows, &pods, state, size);
         }
 
