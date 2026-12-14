@@ -144,7 +144,7 @@ fn a_stepped_bulkhead_draws_its_cap_and_a_ring_its_hole_and_a_bolt_off_the_axis(
     let lift = ((size.outer_diameter + 0.03) / 4.0) as f32;
     assert!(inner.iter().any(|v| (v.position[2] - cap_z).abs() < 1e-4 && (radius(v) - 0.015).abs() < 1e-4), "the hole runs through the cap");
     let bolt: Vec<&GpuVertex> = inner.iter().filter(|v| v.position[2] > cap_z + 0.002).collect();
-    assert!(!bolt.is_empty() && bolt.iter().all(|v| (v.position[0] - lift).abs() < 0.02), "off the axis");
+    assert!(!bolt.is_empty() && bolt.iter().all(|v| (v.position[1] - lift).abs() < 0.02), "off the axis");
     // No cap and no bolt for a plain disc away from the coupler.
     let plain = rocket.attach_internal(tube_id, 0.4, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Solid))).unwrap();
     let mesh = Mesh::from_rocket(&rocket, Marks::default());

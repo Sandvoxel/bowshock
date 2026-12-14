@@ -76,11 +76,11 @@ pub(super) fn disc_solids(b: &mut Builder, rocket: &Rocket, id: PartId, z0: f32,
 }
 
 /// A U-bolt or eyebolt on the face at `face.0`, reaching out along `face.1` (+1 aft, -1 fore): wire diameter `wire`, `stand` out and
-/// `width` wide, legs or shaft `sink` into the closure, its axis `lift` off the part's along +X. Both lie in the plane of the axis and Y.
+/// `width` wide, legs or shaft `sink` into the closure, its axis `lift` off the part's along +Y (rotated 90° from +X so it stays visible above the motor tube).
 fn hardware(s: &mut Sink, kind: PieceKind, (face, out): (f32, f32), (wire, stand, width, sink): (f32, f32, f32, f32), lift: f32) {
     let r = wire / 2.0;
     let half = (width - wire) / 2.0;
-    let at = |y: f32, z: f32| Vec3::new(lift, y, face + out * z);
+    let at = |u: f32, z: f32| if lift.abs() > 1e-6 { Vec3::new(-u, lift, face + out * z) } else { Vec3::new(0.0, u, face + out * z) };
     let sink = -sink;
     match kind {
         PieceKind::UBolt => {
