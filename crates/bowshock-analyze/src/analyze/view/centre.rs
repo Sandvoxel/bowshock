@@ -106,6 +106,9 @@ fn legend_strip<'a>(built: &'a Built, analysis: Analysis, plots: bool) -> Elemen
     for run in &legend.runs {
         items.push(legend_chip(run, multi, any_hidden, visible_count == 1 && run.visible));
     }
+    if multi && any_hidden {
+        items.push(push("Show all", Weight::Ghost).small().on_press(Message::ShowAllConfigs).into());
+    }
     if plots {
         if let Some(label) = &legend.overlay {
             items.push(dashed_entry(label.as_str()));

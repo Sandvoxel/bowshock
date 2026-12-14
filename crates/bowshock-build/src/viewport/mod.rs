@@ -191,8 +191,11 @@ impl View {
             (length, if def.kind() == bowshock_model::FragmentKind::Stack { ctx.drag.axial.as_ref().map_or(0.0, |d| d.hold) } else { length / 2.0 })
         } else if let Some(d) = &ctx.drag.axial {
             (d.kind.length(), d.hold)
+        } else if let Some(d) = &ctx.drag.radial {
+            let extent = d.kind.extent();
+            (extent, extent / 2.0)
         } else {
-            let extent = ctx.drag.radial.as_ref()?.kind.extent();
+            let extent = ctx.drag.internal.as_ref()?.kind.extent();
             (extent, extent / 2.0)
         };
         Some(assembly::free_pose(&self.camera, self.size, cursor, length, hold)?.fore)

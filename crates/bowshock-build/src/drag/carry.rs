@@ -50,7 +50,17 @@ pub fn end_carry(ctx: &mut BuildCtx<'_>, gesture: Gesture, over: Over) {
             let landing = ctx.drag.landing();
             let target = landing.as_ref().is_some_and(|l| *l != Landing::Parked);
             let parks = landing == Some(Landing::Parked)
-                || (landing.is_none() && ctx.drag.free_at.is_some() && (ctx.drag.instance.as_ref().is_none_or(|c| c.parked.is_some() || c.moving.is_none())));
+                || (landing.is_none()
+                    && ctx.drag.free_at.is_some()
+                    && if let Some(c) = &ctx.drag.instance {
+                        c.parked.is_some() || c.moving.is_none()
+                    } else if ctx.drag.axial.is_some() {
+                        true
+                    } else if let Some(d) = &ctx.drag.radial {
+                        d.detached || d.origin.is_none()
+                    } else {
+                        ctx.drag.internal.as_ref().is_some_and(|d| d.origin.is_none())
+                    });
             if (target && landed(ctx.view()).is_some()) || parks {
                 finish(ctx, true);
             }
