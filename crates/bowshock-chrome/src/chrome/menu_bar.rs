@@ -25,12 +25,43 @@ fn labels_x(logo_w: f32) -> f32 {
     BAR_PAD + logo_w + BAR_SPACING + RULE_W + BAR_SPACING
 }
 
-/// Width of a menu panel.
-const MENU_W: f32 = 300.0;
 /// Height of a menu row.
-pub const ROW_H: f32 = 26.0;
+pub const ROW_H: f32 = 28.0;
+/// Vertical padding of a menu panel.
+const PANEL_PAD_V: f32 = 5.0;
+/// Horizontal padding of a menu panel.
+const PANEL_PAD_H: f32 = 5.0;
+/// Total height of a separator row (1 px rule + vertical air).
+const SEP_H: f32 = 9.0;
 /// The leading gutter of a menu that holds check marks.
 const GUTTER_W: f32 = 18.0;
+
+fn menu_width(menu: TopMenu) -> f32 {
+    match menu {
+        TopMenu::File => 244.0,
+        TopMenu::Edit => 248.0,
+        TopMenu::View => 268.0,
+        TopMenu::Help => 204.0,
+    }
+}
+
+fn flyout_width(group: MenuGroup) -> f32 {
+    match group {
+        MenuGroup::Examples => 292.0,
+        MenuGroup::Recent => 268.0,
+        MenuGroup::Import | MenuGroup::Export => 248.0,
+    }
+}
+
+fn panel_style(theme: &Theme) -> container::Style {
+    let t = theme::tokens(theme);
+    container::Style {
+        background: Some(Background::Color(t.bg_200)),
+        border: iced::Border { color: t.line_200, width: 1.0, radius: 6.0.into() },
+        shadow: iced::Shadow { color: iced::Color { a: 0.42, ..iced::Color::BLACK }, offset: iced::Vector::new(0.0, 8.0), blur_radius: 20.0 },
+        ..container::Style::default()
+    }
+}
 
 /// The modifier a shortcut hint is written with.
 const MOD: &str = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
@@ -229,7 +260,7 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
                 if row_group.is_some() && row_group == open_group {
                     flyout_y = y;
                 }
-                y += if matches!(r, Row::Separator) { 1.0 } else { ROW_H };
+                y += if matches!(r, Row::Separator) { SEP_H } else { ROW_H };
                 let active_group = row_group.is_some() && row_group == open_group;
                 let view = row_view(r, gutter, active_group);
                 let view = match row_group {
@@ -238,23 +269,26 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
                 };
                 col = col.push(view);
             }
-            let panel = container(mouse_area(col).on_press(Message::Nothing)).width(MENU_W).style(theme::overlay);
+            let width = menu_width(menu);
+            let panel = container(mouse_area(col).on_press(Message::Nothing)).width(width).padding([PANEL_PAD_V, PANEL_PAD_H]).style(panel_style);
             let scrim = bowshock_ui::widgets::modal::scrim(Message::Request(Request::Menu(None)));
             let x = menu_x(menu, logo_w);
-            let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: x, ..Padding::ZERO });
+            let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H + 3.0, left: x, ..Padding::ZERO });
             let bar = container(label_row(Some(menu), true))
                 .width(Fill)
                 .height(TOPBAR_H)
                 .padding(Padding { left: labels_x(logo_w), ..Padding::ZERO })
                 .align_y(Center);
             let mut layers: Vec<Element<'a, Message>> = vec![scrim, placed.boxed()];
-            if let Some((_, sub_rows)) = &flyout {
+            if let Some((g, sub_rows)) = &flyout {
                 let mut scol = column![];
                 for sr in sub_rows.iter().cloned() {
                     scol = scol.push(row_view(sr, false, false));
                 }
-                let spanel = container(mouse_area(scol).on_press(Message::Nothing)).width(MENU_W).style(theme::overlay);
-                let splaced = container(spanel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H + flyout_y, left: x + MENU_W - 1.0, ..Padding::ZERO });
+                let spanel =
+                    container(mouse_area(scol).on_press(Message::Nothing)).width(flyout_width(*g)).padding([PANEL_PAD_V, PANEL_PAD_H]).style(panel_style);
+                let splaced =
+                    container(spanel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H + 3.0 + flyout_y, left: x + width + 4.0, ..Padding::ZERO });
                 layers.push(splaced.boxed());
             }
             layers.push(bar.boxed());
@@ -266,7 +300,7 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
 
 fn row_view<'a>(row_: Row, gutter: bool, active: bool) -> Element<'a, Message> {
     match row_ {
-        Row::Separator => container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed(),
+        Row::Separator => container(container(Space::new()).width(Fill).height(1).style(theme::hairline)).width(Fill).padding([4.0, 6.0]).boxed(),
         Row::Sub(it) => row_view(Row::Item(it), gutter, active),
         Row::Item(it) => {
             let enabled = it.message.is_some();
@@ -286,9 +320,9 @@ fn row_view<'a>(row_: Row, gutter: bool, active: bool) -> Element<'a, Message> {
                 let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
                 let background = (hovered || active).then_some(Background::Color(t.bg_400));
                 let text_color = if matches!(status, button::Status::Disabled) { t.ink_faint } else { t.ink };
-                button::Style { background, text_color, border: iced::Border::default(), ..button::Style::default() }
+                button::Style { background, text_color, border: iced::Border { radius: 4.0.into(), ..iced::Border::default() }, ..button::Style::default() }
             };
-            let mut b = button(line).width(Fill).height(ROW_H).padding([0.0, 10.0]).style(style);
+            let mut b = button(line).width(Fill).height(ROW_H).padding([0.0, 9.0]).style(style);
             if let Some(message) = it.message {
                 b = b.on_press(message);
             }
