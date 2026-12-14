@@ -103,9 +103,12 @@ pub(super) fn left<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
 fn analyses(state: &State) -> Element<'_, Message> {
     let rows: Vec<Element<'_, Message>> = Analysis::ALL
         .iter()
-        .map(|&a| {
-            let active = a == state.analysis;
-            let content = row![text(a.name()).size(TEXT_BODY), Space::new().width(Fill), text(a.hint()).font(MONO).size(TEXT_LABEL).style(theme::faint)]
+        .copied()
+        .filter(|&a| a != Analysis::Stability)
+        .map(|a| {
+            let active = a == state.analysis || (a == Analysis::Aerodynamics && state.analysis == Analysis::Stability);
+            let hint = if a == Analysis::Aerodynamics { "Mach / α" } else { a.hint() };
+            let content = row![text(a.name()).size(TEXT_BODY), Space::new().width(Fill), text(hint).font(MONO).size(TEXT_LABEL).style(theme::faint)]
                 .align_y(iced::Center);
             let entry = button(content).width(Fill).height(ROW_H).padding([0.0, SPACE_3]).on_press(Message::Select(a)).style(move |theme: &Theme, status| {
                 let t = theme::tokens(theme);
@@ -360,6 +363,16 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         unit_input(label, value, quantity, units).label_width(LABEL_W).on_commit(on).on_scrub(on).into()
     };
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    if matches!(state.analysis, Analysis::Aerodynamics | Analysis::Stability) {
+        rows.push(row_of(
+            "Sweep",
+            bowshock_ui::widgets::segmented::segmented(
+                &[(Analysis::Aerodynamics, "Mach"), (Analysis::Stability, "Angle (α)")],
+                state.analysis,
+                Message::Select,
+            ),
+        ));
+    }
     if let Some(mode) = state.mach_group() {
         rows.push(mach_controls(state, mode));
     }
