@@ -117,6 +117,8 @@ pub enum Request {
     Menu(Option<crate::menu::TopMenu>),
     /// Open the in-app Bug Report modal.
     ReportBug,
+    /// Download, verify, and install the available update, then restart.
+    InstallUpdate,
 }
 
 /// What the app's own title bar asks of its window (the OS draws none of this when the decorations are off).

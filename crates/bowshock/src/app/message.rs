@@ -74,6 +74,12 @@ pub enum Message {
     ReportBug,
     /// The Bug Report modal and crash banner.
     BugReport(bug_report::Message),
+    /// Preferences > About: download, verify, and install the available update, then restart.
+    InstallUpdate,
+    /// The update asset download and SHA-256 verification finished.
+    UpdateDownloaded(String, Result<PathBuf, String>),
+    /// The update installer / replacement helper launch finished.
+    UpdateInstalled(Result<(), String>),
     /// Open a document (shows the file dialog).
     Open,
     /// The open dialog finished.
@@ -192,6 +198,8 @@ impl Message {
                 | Message::Export(export::Message::Path(..) | export::Message::Written(..))
                 | Message::Print(print::Message::Path(..) | print::Message::Built(..))
                 | Message::BugReport(bug_report::Message::SendFinished { .. } | bug_report::Message::CopyFinished { .. })
+                | Message::UpdateDownloaded(..)
+                | Message::UpdateInstalled(..)
                 | Message::Analyze(Analyze::OptEvent(..) | Analyze::Done(..) | Analyze::CompareDone(..) | Analyze::CompareFile(..) | Analyze::Exported(..))
                 | Message::Simulate(
                     Simulate::Done(..)

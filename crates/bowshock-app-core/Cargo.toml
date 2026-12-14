@@ -29,6 +29,9 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 toml = "1"
 # The check for a newer release (Preferences > About).
 ureq = "3"
+base64 = "0.22"
+sha2 = "0.10"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 
 tiny-skia = "0.12"
 

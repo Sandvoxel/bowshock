@@ -38,7 +38,7 @@ jobs:
       matrix:
         include:
           - os: macos-latest
-            formats: dmg
+            formats: app,dmg
           - os: windows-latest
             formats: nsis,wix
           - os: ubuntu-22.04
@@ -56,6 +56,8 @@ jobs:
         run: cargo install cargo-packager --locked
       - name: Build (macOS, universal)
         if: runner.os == 'macOS'
+        env:
+          BOWSHOCK_UPDATE_PUBKEY: ${{ vars.BOWSHOCK_UPDATE_PUBKEY }}
         run: |
           cargo build --release -p bowshock --target aarch64-apple-darwin
           cargo build --release -p bowshock --target x86_64-apple-darwin
@@ -64,12 +66,19 @@ jobs:
             target/aarch64-apple-darwin/release/bowshock target/x86_64-apple-darwin/release/bowshock
       - name: Package (macOS)
         if: runner.os == 'macOS'
-        run: cargo packager --release -p bowshock --formats ${{ matrix.formats }} --target universal-apple-darwin
+        run: |
+          cargo packager --release -p bowshock --formats ${{ matrix.formats }} --target universal-apple-darwin
+          tar -czf "target/dist/Bowshock_${{ needs.version.outputs.version }}_universal.app.tar.gz" -C target/dist Bowshock.app
       - name: Build and package
         if: runner.os != 'macOS'
+        env:
+          BOWSHOCK_UPDATE_PUBKEY: ${{ vars.BOWSHOCK_UPDATE_PUBKEY }}
         run: |
           cargo build --release -p bowshock
           cargo packager --release -p bowshock --formats ${{ matrix.formats }}
+      - name: Package tarball (Linux)
+        if: runner.os == 'Linux'
+        run: tar -czf "target/dist/bowshock_${{ needs.version.outputs.version }}_x86_64-linux.tar.gz" -C target/release bowshock
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}
@@ -78,6 +87,7 @@ jobs:
             target/dist/*.exe
             target/dist/*.msi
             target/dist/*.deb
+            target/dist/*.tar.gz
           if-no-files-found: error
 
   publish:
@@ -92,6 +102,10 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Generate signed update manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: cargo xtask update-manifest "${{ needs.version.outputs.version }}" dist --key-env UPDATE_SIGNING_KEY
       - uses: softprops/action-gh-release@v2
         with:
           draft: true

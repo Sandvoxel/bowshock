@@ -24,10 +24,38 @@ pub fn updates(ctx: &Ctx) -> Element<'_, Message> {
         UpdateStatus::NotChecked => ("Not checked yet.".into(), push("Check now", Weight::Secondary).on_press(Message::CheckUpdates).into()),
         UpdateStatus::Checking => ("Checking…".into(), push("Check now", Weight::Secondary).into()),
         UpdateStatus::UpToDate => ("This is the latest release.".into(), push("Check again", Weight::Ghost).on_press(Message::CheckUpdates).into()),
-        UpdateStatus::Available { version, url } => {
-            (format!("Bowshock {version} is available."), push("Download", Weight::Primary).on_press(Message::OpenUrl(url.clone())).into())
+        UpdateStatus::Available { version, url, asset } => {
+            let control: Element<'_, Message> = if asset.is_some() {
+                row![
+                    Element::from(push("Release page", Weight::Ghost).on_press(Message::OpenUrl(url.clone()))),
+                    Element::from(push("Install & restart", Weight::Primary).on_press(Message::InstallUpdate)),
+                ]
+                .spacing(SPACE_2)
+                .align_y(Center)
+                .boxed()
+            } else {
+                push("Download", Weight::Primary).on_press(Message::OpenUrl(url.clone())).into()
+            };
+            (format!("Bowshock {version} is available."), control)
         }
-        UpdateStatus::Failed(why) => (why.clone(), push("Try again", Weight::Secondary).on_press(Message::CheckUpdates).into()),
+        UpdateStatus::Downloading { version } => {
+            let label = format!("Downloading v{version}…");
+            (label.clone(), push(label, Weight::Secondary).into())
+        }
+        UpdateStatus::Installing { version } => {
+            let label = format!("Installing v{version}…");
+            (label.clone(), push(label, Weight::Secondary).into())
+        }
+        UpdateStatus::Failed(why) => (
+            why.clone(),
+            row![
+                Element::from(push("Release page", Weight::Ghost).on_press(Message::OpenUrl(update::RELEASES_URL.to_string()))),
+                Element::from(push("Try again", Weight::Secondary).on_press(Message::CheckUpdates)),
+            ]
+            .spacing(SPACE_2)
+            .align_y(Center)
+            .boxed(),
+        ),
     };
     let rows = vec![
         setting("Version", None, version.boxed()),

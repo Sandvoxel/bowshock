@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn the_minimum_width_still_fits() {
         let mut ctx = ctx_named(&"x".repeat(80));
-        ctx.update = UpdateStatus::Available { version: "0.10.0".into(), url: String::new() };
+        ctx.update = UpdateStatus::Available { version: "0.10.0".into(), url: String::new(), asset: None };
         let f = fit(&ctx, MIN_WIDTH);
         assert!(!f.full_logo && !f.file_name);
         assert!(f.title_w >= TITLE_MIN_W && f.title_w < TITLE_MAX_W);

@@ -115,6 +115,8 @@ pub enum Message {
     CheckUpdates,
     /// About: what the check found.
     UpdateChecked(bowshock_app_core::update::UpdateStatus),
+    /// About: download, verify, and install the available update, then restart.
+    InstallUpdate,
     /// About: check for updates at start-up (`true`) or not.
     CheckUpdatesAtStart(bool),
     /// About: open a web page (the release, the credits) in the browser.
@@ -290,7 +292,12 @@ impl State {
                 return if refocus { Task::batch([task, iced::widget::operation::focus(nav::SEARCH_ID)]) } else { task };
             }
             Message::CheckUpdates => {
-                if ctx.update == bowshock_app_core::update::UpdateStatus::Checking {
+                if matches!(
+                    ctx.update,
+                    bowshock_app_core::update::UpdateStatus::Checking
+                        | bowshock_app_core::update::UpdateStatus::Downloading { .. }
+                        | bowshock_app_core::update::UpdateStatus::Installing { .. }
+                ) {
                     return Task::none();
                 }
                 ctx.update = bowshock_app_core::update::UpdateStatus::Checking;
@@ -304,6 +311,7 @@ impl State {
                 );
             }
             Message::UpdateChecked(status) => ctx.update = status,
+            Message::InstallUpdate => return Task::done(Action::Request(Request::InstallUpdate)),
             Message::CheckUpdatesAtStart(on) => ctx.set_check_updates(on),
             Message::OpenUrl(url) => {
                 return bowshock_app_core::worker::perform(move || bowshock_app_core::open::open(&url), |_| Action::Own(Message::Nothing));

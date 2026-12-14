@@ -12,6 +12,7 @@ use serde::Deserialize;
 mod accuracy;
 mod regenerate;
 mod shots;
+mod update;
 
 const USAGE: &str =
     "usage: cargo xtask changelog new [--category C] [--area A] [--slug S] [--entry TEXT]   write changelog.d/<slug>.md (asks for what is missing)
@@ -21,7 +22,9 @@ const USAGE: &str =
        cargo xtask changelog notes <version>                                             print that release's section of CHANGELOG.md (the GitHub release body)
        cargo xtask docs-shots [name…]                                                    regenerate the guide's screenshots (crates/bowshock/scripts/docs/*.drive) into guide/src/images
        cargo xtask accuracy-tables [--check]                                             rewrite the generated tables of docs/accuracy.md from docs/validation.md (--check: fail if out of date)
-       cargo xtask regenerate                                                            one scorecard run (docs/validation.md, baseline), then the accuracy tables";
+       cargo xtask regenerate                                                            one scorecard run (docs/validation.md, baseline), then the accuracy tables
+       cargo xtask update-keygen                                                         print a fresh Ed25519 keypair for signing update manifests
+       cargo xtask update-manifest <version> <dist-dir> [--key-env UPDATE_SIGNING_KEY]   write latest.json (and latest.json.sig when the key env var is set)";
 
 /// The changelog's top-level sections, in the order they appear: `(key in the front matter, heading)`.
 const CATEGORIES: &[(&str, &str)] = &[
@@ -390,6 +393,8 @@ fn main() -> ExitCode {
         Some("docs-shots") => shots::run(&args[1..]),
         Some("accuracy-tables") => accuracy::run(&args[1..]),
         Some("regenerate") if args.len() == 1 => regenerate::run(),
+        Some("update-keygen") if args.len() == 1 => update::keygen(),
+        Some("update-manifest") => update::manifest(args[1..].to_vec()),
         _ => Err(USAGE.into()),
     };
     match result {

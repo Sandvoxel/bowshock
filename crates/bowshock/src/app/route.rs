@@ -337,6 +337,27 @@ impl App {
                 let detail = screen_detail_of(ctx, self.ground_tests.is_open(), self.active_analysis, &self.simulate);
                 return self.bug_report.update(m, ctx, detail);
             }
+            Message::InstallUpdate => {
+                let bowshock_app_core::update::UpdateStatus::Available { version, asset: Some(asset), .. } = ctx.update.clone() else {
+                    return Task::none();
+                };
+                ctx.update = bowshock_app_core::update::UpdateStatus::Downloading { version: version.clone() };
+                return bowshock_app_core::worker::perform(
+                    move || bowshock_app_core::update::download_and_verify(&asset),
+                    move |res| Message::UpdateDownloaded(version, res.unwrap_or_else(|| Err("The download stopped".to_string()))),
+                );
+            }
+            Message::UpdateDownloaded(version, Ok(staged)) => {
+                ctx.update = bowshock_app_core::update::UpdateStatus::Installing { version };
+                return bowshock_app_core::worker::perform(
+                    move || bowshock_app_core::update::launch_installer(&staged),
+                    |res| Message::UpdateInstalled(res.unwrap_or_else(|| Err("The installer did not start".to_string()))),
+                );
+            }
+            Message::UpdateDownloaded(_, Err(err)) | Message::UpdateInstalled(Err(err)) => {
+                ctx.update = bowshock_app_core::update::UpdateStatus::Failed(err);
+            }
+            Message::UpdateInstalled(Ok(())) => return iced::exit(),
             Message::Open => {
                 if files::guard(ctx, Pending::Open) {
                     return files::pick_open();
@@ -707,6 +728,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::Window(bowshock_app_core::WindowRequest::Close) => Message::CloseRequested,
         Request::Window(request) => Message::Window(request),
         Request::ReportBug => Message::ReportBug,
+        Request::InstallUpdate => Message::InstallUpdate,
     }
 }
 
