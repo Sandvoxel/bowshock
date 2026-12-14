@@ -234,22 +234,6 @@ impl PlotView<'_> {
                 }
             }
         }
-        let y_unit = panel.value_unit.as_deref().or_else(|| (!panel.unit.is_empty() && !panel.unit.contains(' ')).then_some(panel.unit.as_str()));
-        let y_label = match y_unit {
-            Some(u) if !u.is_empty() => format!("{} ({u})", panel.title.to_uppercase()),
-            _ => panel.title.to_uppercase(),
-        };
-        let y_room = (plot.x + plot.width * if panel.right.is_some() { 0.5 } else { 1.0 } - 10.0).max(0.0);
-        put(
-            f,
-            &ellipsize_mono(&y_label, y_room, FONT_SMALL),
-            Point::new(6.0, plot.y - 4.0),
-            t.ink_muted,
-            FONT_SMALL,
-            Alignment::Left,
-            alignment::Vertical::Bottom,
-            MONO,
-        );
         let x_target = ((plot.width / 80.0) as usize).clamp(2, 12);
         let xdec = decimals_for(nice_step(w1 - w0, x_target));
         let shared_last = !self.opts.shared_x || self.group.panels.last().is_some_and(|p| std::ptr::eq(p, panel));

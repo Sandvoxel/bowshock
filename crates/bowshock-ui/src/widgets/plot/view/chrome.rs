@@ -57,7 +57,7 @@ impl<'a> PanelHeader<'a> {
         let editable = editor.is_some();
         let left = plot.x + if editable { 2.0 } else { 0.0 };
         let height = if editable { CHIP_H } else { FONT_TICK + 6.0 };
-        let y = plot.y + 1.0;
+        let y = plot.y - height - 2.0;
         let inset = if editable { TITLE_PAD + CHEVRON_W } else { 10.0 };
         let title_chars = panel.title.chars().flat_map(char::to_uppercase).count() + if panel.unit.is_empty() { 0 } else { 3 + panel.unit.chars().count() };
         let wanted = mono_width(title_chars, FONT_TICK) + inset;
@@ -136,11 +136,18 @@ impl<'a> PanelHeader<'a> {
 
 impl PlotView<'_> {
     pub(super) fn header<'a>(&self, panel: &'a Panel, plot: Rectangle, hot: Option<Point>, names: bool) -> Option<PanelHeader<'a>> {
-        PanelHeader::new(panel, plot, self.pinned || hot.is_some_and(|p| plot.contains(p)), names)
+        let band = Rectangle::new(Point::new(plot.x, plot.y - PANEL_TOP), Size::new(plot.width, plot.height + PANEL_TOP));
+        PanelHeader::new(panel, plot, self.pinned || hot.is_some_and(|p| band.contains(p)), names)
     }
 
     pub(super) fn header_at(&self, layout: &Layout, p: Point) -> Option<(usize, PanelHeader<'_>)> {
-        let (i, (panel, plot)) = self.group.panels.iter().zip(&layout.plots).enumerate().find(|(_, (_, plot))| plot.contains(p))?;
+        let (i, (panel, plot)) = self
+            .group
+            .panels
+            .iter()
+            .zip(&layout.plots)
+            .enumerate()
+            .find(|(_, (_, plot))| Rectangle::new(Point::new(plot.x, plot.y - PANEL_TOP), Size::new(plot.width, plot.height + PANEL_TOP)).contains(p))?;
         let names = !self.names_on_hover || layout.in_plots(p);
         self.header(panel, *plot, Some(p), names).map(|header| (i, header))
     }

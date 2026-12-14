@@ -179,7 +179,7 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool, any_hidden: bool, last
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         let (bg, border) = if last_visible {
             (Some(Background::Color(t.bg_300)), theme::frame(t.accent))
-        } else if visible && (active || any_hidden) {
+        } else if visible {
             (Some(Background::Color(if hovered { t.bg_400 } else { t.bg_300 })), theme::frame(t.line_200))
         } else if hovered {
             (Some(Background::Color(t.bg_400)), Border::default())

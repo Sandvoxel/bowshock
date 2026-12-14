@@ -83,7 +83,8 @@ fn panel_titles_reclaim_idle_space_and_only_visible_controls_accept_presses() {
     let narrow = v.layout(Size::new(GUTTER + PAD_R + 195.0, 260.0));
     let plot = narrow.plots[0];
     let header = v.header(panel, plot, Some(plot.center()), true).unwrap();
-    assert!(header.chips().all(|c| c.action != PanelAction::AddRight && c.rect.is_within(&plot)));
+    let band = Rectangle::new(Point::new(plot.x, plot.y - PANEL_TOP), Size::new(plot.width, plot.height + PANEL_TOP));
+    assert!(header.chips().all(|c| c.action != PanelAction::AddRight && c.rect.is_within(&band)));
     // The old right-axis hit box extended into the gutter at this width.
     let gutter = Point::new(plot.x - 8.0, header.title.center().y);
     assert!(v.press(&mut interaction, &narrow, gutter).is_none());
@@ -115,7 +116,8 @@ fn compact_readouts_keep_clear_of_the_folded_legend_and_editor_controls() {
     let readout = Rectangle::new(readout_position(plot, Some(avoid), at.x, size).unwrap(), size);
     assert!(readout.is_within(&plot) && !readout.intersects(&avoid));
     let short = Rectangle { height: TAG_H + 1.0, ..plot };
-    assert!(tag_position(short, Some(avoid), at, tag_w).is_none());
+    let short_tag = Rectangle::new(tag_position(short, Some(avoid), at, tag_w).unwrap(), Size::new(tag_w, TAG_H));
+    assert!(short_tag.is_within(&short) && !short_tag.intersects(&avoid));
 }
 
 #[test]
