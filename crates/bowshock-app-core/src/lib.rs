@@ -15,6 +15,7 @@ pub mod cfd_remote;
 #[cfg(feature = "cfd")]
 pub mod cfd_wording;
 pub mod checks;
+pub mod clipboard;
 pub mod ctx;
 pub mod cutouts;
 pub mod diagnostics;

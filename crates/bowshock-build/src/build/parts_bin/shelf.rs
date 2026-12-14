@@ -241,7 +241,7 @@ impl State {
         self.menu = None;
         self.rename = None;
         if ctx.drag.in_hand() {
-            if ctx.click_to_place {
+            if ctx.click_to_place || ctx.drag.click_held {
                 drag::end_carry(ctx, drag::Gesture::Press, drag::Over::Shelf);
             }
             return;

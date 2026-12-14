@@ -29,6 +29,11 @@ impl Rocket {
 
     /// Resolves chosen part ids to the parts of one assembly (see [`group`](Self::group) for the rules).
     pub(super) fn select(&self, ids: &[PartId]) -> Result<Selection, AssemblyError> {
+        self.select_with(ids, false)
+    }
+
+    /// Resolves chosen part ids into a selection; when `allow_members` is true, assembly members may be included.
+    fn select_with(&self, ids: &[PartId], allow_members: bool) -> Result<Selection, AssemblyError> {
         if ids.is_empty() {
             return Err(AssemblyError::Empty);
         }
@@ -90,9 +95,11 @@ impl Rocket {
         for &r in &radials {
             order.extend(self.radial(r).and_then(|r| r.kind.pod_body()).into_iter().flat_map(|b| b.ids()));
         }
-        for &id in &order {
-            if let Some(i) = self.instance_of(id) {
-                return Err(AssemblyError::AlreadyMember { part: id, instance: i.id });
+        if !allow_members {
+            for &id in &order {
+                if let Some(i) = self.instance_of(id) {
+                    return Err(AssemblyError::AlreadyMember { part: id, instance: i.id });
+                }
             }
         }
         Ok(Selection { kind, host, parts, radials, internals, order })
@@ -138,5 +145,14 @@ impl Rocket {
             .collect();
         let members = sel.order.iter().enumerate().map(|(i, &real)| (i as PartId, real)).collect();
         (fragment, members)
+    }
+
+    /// Extracts a standalone [`Fragment`] from `ids` (an axial run with its radials and internals, a radial set on one host, or
+    /// internals in one host), without grouping or mutating the rocket. Assembly members may be extracted as ordinary parts.
+    pub fn extract_fragment(&self, ids: &[PartId]) -> Result<Fragment, AssemblyError> {
+        let sel = self.select_with(ids, true)?;
+        let (fragment, _) = self.build_fragment(&sel);
+        fragment.check()?;
+        Ok(fragment)
     }
 }

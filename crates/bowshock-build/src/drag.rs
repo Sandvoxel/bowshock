@@ -10,7 +10,7 @@ mod place;
 mod tests;
 
 pub use carry::{cancel, delete_selection, end_carry, end_lifted, finish_separation, move_separation, over_bin_or_shelf, Gesture, Over};
-pub use instance::{grab_instance, start_assembly, start_parked, start_preset, unfit_notice, InstanceCarry};
+pub use instance::{grab_instance, start_assembly, start_fragment, start_parked, start_preset, unfit_notice, InstanceCarry};
 pub use park::{delete_parked, unpark_at_end};
 pub use place::{number_new, place, place_bay, place_in_pod};
 
@@ -60,6 +60,8 @@ pub struct Drags {
     /// An assembly instance in hand rides the carry matching its kind (axial, radial or internal); landing it places or moves the
     /// whole instance (see [`InstanceCarry`]).
     pub instance: Option<InstanceCarry>,
+    /// Carry started with no mouse button held (e.g. Paste): behaves like click-to-place until it ends, even in drag-and-drop mode.
+    pub click_held: bool,
     /// Where the part or ghost in hand stands if let go in the air now: the world position of its fore face (the viewport sets it with
     /// every move of a cursor over it; `None` with the cursor elsewhere). What is let go off the rocket is parked there.
     pub free_at: Option<glam::Vec3>,
@@ -83,6 +85,7 @@ impl Default for Drags {
             copy: false,
             copy_of: None,
             instance: None,
+            click_held: false,
             free_at: None,
             symmetry: 3,
             angle_snap: 0,
@@ -481,7 +484,7 @@ pub fn landed(ctx: BuildRef<'_>) -> Option<Rocket> {
 pub fn sync_shown(ctx: &mut BuildCtx<'_>) {
     ctx.core.in_hand = ctx.drag.in_hand();
     if !ctx.core.in_hand {
-        (ctx.drag.copy, ctx.drag.copy_of) = (false, None);
+        (ctx.drag.copy, ctx.drag.copy_of, ctx.drag.click_held) = (false, None, false);
     }
     refresh_preview(ctx);
     ctx.core.show_margin();

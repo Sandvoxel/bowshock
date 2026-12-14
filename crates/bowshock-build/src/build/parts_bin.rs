@@ -364,7 +364,7 @@ impl State {
             Message::FocusSearch => return iced::widget::operation::focus(SEARCH_ID),
             Message::SizeToRocket(on) => self.size_to_rocket = on,
             Message::ToggleShelf => self.shelf_open = !self.shelf_open,
-            Message::RowPress(_) | Message::BinPress if ctx.click_to_place && ctx.drag.in_hand() => {
+            Message::RowPress(_) | Message::BinPress if (ctx.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() => {
                 // Click to place: a click on the bin with a part in hand puts it back (a part from the bin) or deletes it (one
                 // picked up off the rocket). The row is not pressed.
                 drag::end_carry(ctx, drag::Gesture::Press, drag::Over::Bin);
@@ -417,7 +417,7 @@ impl State {
             Message::Released => {
                 self.shelf.released(ctx);
                 // A part in hand (click to place) keeps its row marked while it is carried.
-                if !(ctx.click_to_place && ctx.drag.active()) {
+                if !((ctx.click_to_place || ctx.drag.click_held) && ctx.drag.active()) {
                     self.dragging = None;
                 }
                 if let Some(press) = self.press.take() {
@@ -682,7 +682,7 @@ impl State {
         let content = container(row![rail, body]).height(Fill).style(theme::panel);
         let mut area = mouse_area(content).on_enter(Message::Hover(true)).on_exit(Message::Hover(false));
         // Click to place: with a part in hand, a press on the bin (that no row or button took) puts it back or deletes it.
-        if ctx.click_to_place && ctx.drag.in_hand() {
+        if (ctx.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() {
             area = area.on_press(Message::BinPress);
         }
         // Always a stack, so the bin's hover state survives the strip coming and going.

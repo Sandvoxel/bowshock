@@ -20,6 +20,7 @@ mod cfd_flag;
 mod check_overrides;
 mod chrome_config_picker;
 mod chrome_tests;
+mod clipboard;
 mod commands;
 mod edit;
 mod multi;

@@ -296,6 +296,9 @@ impl App {
                 return self.simulate.update(simulate::Message::RemoveFlight, ctx).map(lift(Message::Simulate));
             }
             Message::Delete => {}
+            Message::Copy if ctx.mode == Mode::Build => assembly::copy_selection(&mut BuildCtx::new(ctx, carry)),
+            Message::Paste if ctx.mode == Mode::Build => assembly::paste_clipboard(&mut BuildCtx::new(ctx, carry)),
+            Message::Copy | Message::Paste => {}
             Message::Group if ctx.mode == Mode::Build => assembly::group_selection(&mut BuildCtx::new(ctx, carry)),
             Message::Ungroup if ctx.mode == Mode::Build => assembly::ungroup_selection(&mut BuildCtx::new(ctx, carry)),
             Message::Group | Message::Ungroup => {}
@@ -653,6 +656,8 @@ pub(super) fn request_message(r: Request) -> Message {
     match r {
         Request::Mode(mode) => Message::Mode(mode),
         Request::Undo => Message::Undo,
+        Request::Copy => Message::Copy,
+        Request::Paste => Message::Paste,
         Request::Delete => Message::Delete,
         Request::Ungroup => Message::Ungroup,
         Request::New => Message::New,

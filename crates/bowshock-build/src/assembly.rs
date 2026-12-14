@@ -142,6 +142,51 @@ pub fn ungroup_selection(ctx: &mut BuildCtx<'_>) {
     }
 }
 
+/// Cmd/Ctrl+C, Edit > Copy: encodes the selected part(s) as a standalone fragment and writes it to the OS clipboard.
+pub fn copy_selection(ctx: &mut BuildCtx<'_>) {
+    if ctx.drag.in_hand() || ctx.doc.dragging() {
+        return;
+    }
+    let ids = ctx.selected_parts();
+    if ids.is_empty() {
+        return;
+    }
+    let inst_name = ctx
+        .selected_instance()
+        .and_then(|id| ctx.doc.rocket().instance(id))
+        .and_then(|i| ctx.doc.rocket().assembly(&i.assembly))
+        .map(|d| d.name.as_str())
+        .filter(|n| !n.is_empty());
+    match bowshock_app_core::clipboard::encode_fragment(ctx.doc.rocket(), &ids, inst_name) {
+        Ok((bytes, name)) => {
+            let summary = bowshock_app_core::clipboard::summary_for(&name);
+            match bowshock_app_core::clipboard::write_fragment(&bytes, &summary) {
+                Ok(()) => ctx.notify(format!("Copied {name}")),
+                Err(e) => ctx.notify(format!("Copy failed: {e}")),
+            }
+        }
+        Err(e) => ctx.notify(e.to_string()),
+    }
+}
+
+/// Cmd/Ctrl+V, Edit > Paste: reads a fragment from the OS clipboard and puts it in the user's hand for click-to-place or parking.
+pub fn paste_clipboard(ctx: &mut BuildCtx<'_>) {
+    if ctx.assembly_doc.is_some() {
+        return;
+    }
+    let Some(bytes) = bowshock_app_core::clipboard::read_fragment() else {
+        return;
+    };
+    let def = match bowshock_app_core::clipboard::decode_fragment(&bytes) {
+        Ok(def) => def,
+        Err(e) => {
+            ctx.notify(format!("Cannot paste: {e}"));
+            return;
+        }
+    };
+    crate::drag::start_fragment(ctx, def);
+}
+
 /// Deletes `instance` with its members (one undo step, `Delete assembly`). The definition stays on the shelf.
 pub fn delete_instance(ctx: &mut Ctx, instance: InstanceId) -> bool {
     match ctx.doc.edit("Delete assembly", |r| r.delete_instance(instance)) {

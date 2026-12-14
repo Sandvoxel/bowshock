@@ -60,7 +60,7 @@ impl View {
     /// The key hints on show: what a direct edit asked for, else what the drag or selection in progress allows.
     pub fn hints(&self, ctx: BuildRef<'_>) -> Vec<(&'static str, &'static str)> {
         // A part held with no button down is put down by a click: that is all the hint says, whatever started the carry.
-        if ctx.click_to_place && ctx.drag.in_hand() {
+        if (ctx.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() {
             let mut hints = vec![("", "Click to place · Esc to put back")];
             if ctx.drag.axial.as_ref().is_some_and(|d| d.surface.is_some()) || ctx.drag.radial.is_some() {
                 hints.push(("X", "copies"));
@@ -154,6 +154,7 @@ impl View {
         let snap_step = self.snap_step;
         // While a part is dragged an assembly overlay owns the viewport; otherwise the manipulation overlay does (the exploded
         // view is view-only: the markers layer selects).
+        let click = ctx.click_to_place || ctx.drag.click_held;
         let (overlay, interaction): (Element<'a, Message>, mouse::Interaction) = if let Some(drag) = &ctx.drag.axial {
             (
                 fill(assembly::Overlay {
@@ -166,7 +167,7 @@ impl View {
                     units: ctx.units,
                     instance: ctx.drag.instance.as_ref(),
                     copy: ctx.drag.copy,
-                    click: ctx.click_to_place,
+                    click,
                 }),
                 mouse::Interaction::default(),
             )
@@ -181,13 +182,13 @@ impl View {
                     cursor: ctx.cursor,
                     cg: ctx.shown().now.map(|b| b.cg),
                     units: ctx.units,
-                    click: ctx.click_to_place,
+                    click,
                     copy: ctx.drag.copy,
                 }),
                 mouse::Interaction::default(),
             )
         } else if let Some(drag) = ctx.drag.internal.as_ref().filter(|d| d.origin.is_none()) {
-            (fill(internal::Overlay { rocket, drag, camera, snap_step, cursor: ctx.cursor, click: ctx.click_to_place }), mouse::Interaction::default())
+            (fill(internal::Overlay { rocket, drag, camera, snap_step, cursor: ctx.cursor, click }), mouse::Interaction::default())
         } else if self.inside == InsideView::Exploded {
             (Space::new().boxed(), mouse::Interaction::default())
         } else {
@@ -210,7 +211,7 @@ impl View {
                     drive_modifiers: ctx.env.drive_modifiers,
                     pod: selected.and_then(|id| pods::PodView::of_part(rocket, id, &camera)),
                     balance: ctx.shown().now.map(|b| markers::BalanceMarks { cg: b.cg, cp: b.cp, staged: ctx.physics.stages().len() > 1 }),
-                    hand: manipulate::Hand { click: ctx.click_to_place, lifted: ctx.drag.lifted },
+                    hand: manipulate::Hand { click, lifted: ctx.drag.lifted },
                 }),
                 self.hover.interaction(),
             )

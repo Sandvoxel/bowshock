@@ -160,10 +160,16 @@ pub fn submenu_rows(ctx: &Ctx, group: MenuGroup) -> Vec<Row> {
 
 fn edit_rows(ctx: &Ctx) -> Vec<Row> {
     let step = |verb: &str, label: Option<&str>| label.map_or(verb.to_string(), |s| format!("{verb} {}", s.to_lowercase()));
+    let in_build = ctx.mode == Mode::Build && !ctx.in_hand && !ctx.doc.dragging();
+    let copyable = in_build && matches!(ctx.selection, Selection::Part(_));
+    let pasteable = in_build && ctx.assembly_doc.is_none() && bowshock_app_core::clipboard::has_fragment();
     let deletable = ctx.mode == Mode::Build && matches!(ctx.selection, Selection::Part(_));
     vec![
         item_if(ctx.doc.can_undo(), step("Undo", ctx.doc.undo_label()), format!("{MOD}Z"), Message::Request(Request::Undo)),
         item_if(ctx.doc.can_redo(), step("Redo", ctx.doc.redo_label()), format!("{SHIFT}{MOD}Z"), Message::Request(Request::Redo)),
+        Row::Separator,
+        item_if(copyable, "Copy", format!("{MOD}C"), Message::Request(Request::Copy)),
+        item_if(pasteable, "Paste", format!("{MOD}V"), Message::Request(Request::Paste)),
         Row::Separator,
         item("Rename", "F2", Message::Request(Request::Rename)),
         item_if(deletable, "Delete", "", Message::Request(Request::Delete)),
@@ -396,10 +402,13 @@ mod tests {
     /// The Edit menu: undo and redo are greyed with nothing to undo, Delete needs a selected part in Build mode.
     #[test]
     fn the_edit_menu_greys_what_cannot_run() {
+        bowshock_app_core::clipboard::clear_test_clipboard();
         let mut ctx = Ctx::new();
         let rows_now = |ctx: &Ctx| rows(TopMenu::Edit, ctx);
         let r = rows_now(&ctx);
-        assert_eq!(labels_of(&r).iter().filter(|l| *l != "|").count(), 7);
+        assert_eq!(labels_of(&r).iter().filter(|l| *l != "|").count(), 9);
+        assert!(message(&r, "Copy").is_none(), "nothing selected to copy");
+        assert!(message(&r, "Paste").is_none(), "nothing on clipboard to paste");
         assert!(message(&r, "Delete").is_none());
         assert!(message(&r, "Group").is_none() && message(&r, "Ungroup").is_none(), "nothing selected to group or ungroup");
         assert!(message(&r, "Rename").is_some());
@@ -408,6 +417,14 @@ mod tests {
         let r = rows_now(&ctx);
         assert!(matches!(message(&r, "Undo rename rocket"), Some(Message::Request(Request::Undo))));
         assert!(message(&r, "Redo").is_none());
+
+        bowshock_app_core::clipboard::write_fragment(b"stub", "Bowshock: Body tube").unwrap();
+        let tube = ctx.doc.edit("Add tube", |rk| rk.insert(0, bowshock_model::PartKind::BodyTube { length: 0.3, diameter: 0.05 }).unwrap());
+        ctx.select_one(Some(tube));
+        let r = rows_now(&ctx);
+        assert!(matches!(message(&r, "Copy"), Some(Message::Request(Request::Copy))));
+        assert!(matches!(message(&r, "Paste"), Some(Message::Request(Request::Paste))));
+        bowshock_app_core::clipboard::clear_test_clipboard();
     }
 
     /// The View menu holds only what the tabs and the viewport toolbar do not: no mode or render-mode rows, no marker switches

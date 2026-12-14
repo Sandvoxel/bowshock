@@ -15,6 +15,10 @@ pub enum Request {
     Mode(Mode),
     /// Undo the last document step.
     Undo,
+    /// Copy the selected part(s) to the OS clipboard as a fragment.
+    Copy,
+    /// Paste a fragment from the OS clipboard into the user's hand for placement.
+    Paste,
     /// Remove the selected part.
     Delete,
     /// The selected assembly instance goes back to ordinary parts.

@@ -223,7 +223,7 @@ impl View {
             units: ctx.units,
             instance: ctx.drag.instance.as_ref(),
             copy: ctx.drag.copy,
-            click: ctx.click_to_place,
+            click: ctx.click_to_place || ctx.drag.click_held,
         };
         let (snap, pod_snap, surface) = overlay.resolve(at, self.size);
         if let Some(drag) = ctx.drag.axial.as_mut() {

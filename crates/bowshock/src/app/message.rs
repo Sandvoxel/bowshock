@@ -52,6 +52,10 @@ pub enum Message {
     Key(KeyPress),
     /// Delete / Backspace: remove the selected part.
     Delete,
+    /// Cmd/Ctrl+C, Edit > Copy: copy the selected part(s) as a fragment to the OS clipboard.
+    Copy,
+    /// Cmd/Ctrl+V, Edit > Paste: paste a fragment from the OS clipboard into hand for placement.
+    Paste,
     /// Cmd/Ctrl+G, Edit > Group: the selected parts become one assembly.
     Group,
     /// Shift+Cmd/Ctrl+G, Edit > Ungroup: the selected assembly instance goes back to ordinary parts.
@@ -251,6 +255,8 @@ pub(super) fn shortcut(press: &KeyPress) -> Option<Message> {
             match (c.as_str(), mods.shift()) {
                 ("z", false) => Some(Message::Undo),
                 ("z", true) | ("y", false) => Some(Message::Redo),
+                ("c", false) if !press.captured => Some(Message::Copy),
+                ("v", false) if !press.captured => Some(Message::Paste),
                 ("n", false) => Some(Message::New),
                 ("o", false) => Some(Message::Open),
                 ("s", false) => Some(Message::Save),

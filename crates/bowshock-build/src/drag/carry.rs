@@ -40,7 +40,8 @@ pub fn end_carry(ctx: &mut BuildCtx<'_>, gesture: Gesture, over: Over) {
     if !ctx.drag.in_hand() {
         return;
     }
-    match (ctx.click_to_place, gesture, over) {
+    let click = ctx.click_to_place || ctx.drag.click_held;
+    match (click, gesture, over) {
         (false, Gesture::Press, _) | (true, Gesture::Release, _) => {}
         (_, _, Over::Bin) => drop_on_bin(ctx),
         (_, _, Over::Shelf) => drop_on_shelf(ctx),

@@ -22,6 +22,8 @@ pub struct InstanceCarry {
     pub parked: Option<Parked>,
     /// The ghost carried is a copy (Ctrl): it stays beside the rocket, and a release in the air sets a second one down.
     pub copying: bool,
+    /// Started by Paste: shows a `Pasted <name>` notice once landed.
+    pub pasted: bool,
 }
 
 /// What the status strip says when an internal assembly's members do not fit the tube they were put in.
@@ -59,6 +61,27 @@ pub fn start_preset(ctx: &mut BuildCtx<'_>, preset: &Preset) -> bool {
     let Some(def) = preset.as_assembly(ctx.doc.rocket(), ctx.selection) else { return false };
     let label = format!("Add {}", preset.name.to_lowercase());
     carry_new(ctx, def.clone(), Some(def), true, None, false, &label)
+}
+
+/// Starts carrying a pasted clipboard fragment as ordinary parts in click-to-place mode (cancels any carry already in hand).
+/// The user can click on the rocket to place it or click in empty space to park it as a ghost; Esc cancels without changing the rocket.
+pub fn start_fragment(ctx: &mut BuildCtx<'_>, mut def: AssemblyDef) -> bool {
+    if ctx.drag.in_hand() {
+        cancel(ctx);
+    }
+    if ctx.doc.dragging() || ctx.assembly_doc.is_some() {
+        return false;
+    }
+    def.identity = AssemblyId::random();
+    let label = format!("Paste {}", def.name);
+    if !carry_new(ctx, def.clone(), Some(def), true, None, false, &label) {
+        return false;
+    }
+    if let Some(carry) = ctx.drag.instance.as_mut() {
+        carry.pasted = true;
+    }
+    ctx.drag.click_held = true;
+    true
 }
 
 /// Starts carrying parked section `id` back (its ghost leaves the rocket's side for the length of the drag): its parts land as ordinary
@@ -110,7 +133,7 @@ fn carry_new(ctx: &mut BuildCtx<'_>, def: AssemblyDef, library: Option<AssemblyD
         ctx.doc.end_drag(false);
         return false;
     }
-    ctx.drag.instance = Some(InstanceCarry { assembly: def.identity.clone(), moving: None, library, loose, parked, copying });
+    ctx.drag.instance = Some(InstanceCarry { assembly: def.identity.clone(), moving: None, library, loose, parked, copying, pasted: false });
     true
 }
 
@@ -161,7 +184,8 @@ pub fn grab_instance(ctx: &mut BuildCtx<'_>, instance: InstanceId, primary: Part
     ctx.drag.axial = carried;
     ctx.drag.radial = radial.map(|r| RadialDrag { row: None, kind: r.kind.clone(), count: r.count, origin: Some(r), target: None, detached: false });
     ctx.drag.internal = internal.map(|i| InternalDrag { row: None, name: i.kind.name(), kind: i.kind.clone(), origin: Some(i), target: None });
-    ctx.drag.instance = Some(InstanceCarry { assembly: def.identity, moving: Some(instance), library: None, loose: false, parked: None, copying: false });
+    ctx.drag.instance =
+        Some(InstanceCarry { assembly: def.identity, moving: Some(instance), library: None, loose: false, parked: None, copying: false, pasted: false });
 }
 
 /// Where the instance in hand would go, from the target its carry has now.
@@ -249,6 +273,8 @@ pub(super) fn finish_instance(ctx: &mut BuildCtx<'_>, drop: bool) {
     let Some(fit) = fit else { return };
     if !fit.unfit.is_empty() {
         ctx.notify(unfit_notice(&name, fit.unfit.len()));
+    } else if carry.pasted {
+        ctx.notify_edit(format!("Pasted {name}"));
     }
     let rocket = ctx.doc.rocket();
     let select = match carry.moving {

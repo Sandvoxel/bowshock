@@ -32,6 +32,12 @@ ureq = "3"
 
 tiny-skia = "0.12"
 
+
+# macOS custom pasteboard (`clipboard`): same versions winit and bowshock already pull in.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSString"] }
 [dev-dependencies]
 # The scene test writes its capture as a PNG.
 png = "0.18"
