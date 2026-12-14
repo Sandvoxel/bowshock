@@ -35,6 +35,15 @@ fn cn_alpha_bounds(out: &Output, cn_alpha: f64, mach: f64) -> Option<(f64, f64)>
     Some((cn_alpha * (1.0 - band.low), cn_alpha * (1.0 + band.high)))
 }
 
+fn lift_suffix(out: &Output) -> &'static str {
+    #[cfg(feature = "cfd")]
+    if out.lift_3d() {
+        return bowshock_app_core::cfd_wording::LIFT_LABEL;
+    }
+    let _ = out;
+    ""
+}
+
 fn stability_rows(
     run: &Run,
     p: &StabilityPoint,
@@ -43,13 +52,11 @@ fn stability_rows(
     out: &Output,
     overlays: bool,
     hidden: &HashSet<ConfigId>,
+    include_cn_alpha: bool,
 ) -> Vec<Row> {
     let (cp, u) = length(p.cp, units);
     let burnout = out.conditions.burnout;
-    #[cfg(feature = "cfd")]
-    let lift = if out.lift_3d() { bowshock_app_core::cfd_wording::LIFT_LABEL } else { "" };
-    #[cfg(not(feature = "cfd"))]
-    let lift = "";
+    let lift = lift_suffix(out);
     let (cg, _) = length(run.cg(burnout), units);
     // With several configurations each has its margin in a row of its own (swatched); a headline would print the active one's twice.
     let mut rows = Vec::new();
@@ -76,10 +83,12 @@ fn stability_rows(
     }
     rows.push(cp_row);
     rows.push(cg_row);
-    rows.push(Row::new(format!("CNα{lift}"), format!("{:.2}", p.cn_alpha), "/rad"));
-    #[cfg(feature = "cfd")]
-    if let Some((lo, hi)) = cn_alpha_bounds(out, p.cn_alpha, mach) {
-        rows.push(Row::new("CNα band", format!("{lo:.2} – {hi:.2}"), "/rad").muted());
+    if include_cn_alpha {
+        rows.push(Row::new(format!("CNα{lift}"), format!("{:.2}", p.cn_alpha), "/rad"));
+        #[cfg(feature = "cfd")]
+        if let Some((lo, hi)) = cn_alpha_bounds(out, p.cn_alpha, mach) {
+            rows.push(Row::new("CNα band", format!("{lo:.2} – {hi:.2}"), "/rad").muted());
+        }
     }
     rows
 }
@@ -124,6 +133,39 @@ fn stability_title(out: &Output) -> String {
 
 pub(super) fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem, overlays: bool, hidden: &HashSet<ConfigId>) -> Readout {
     let Some(at) = mach_at(points, x) else { return Readout::none() };
+    let (m0, m1) = (points.first().map_or(0.0, |p| p.mach), points.last().map_or(0.0, |p| p.mach));
+    // The worst case is judged where the rocket actually flies: up to the nominal flight's maximum Mach, when it has one inside
+    // the sweep. Beyond it nothing is reported (the plots shade it).
+    let envelope = run.max_mach.filter(|m| *m > m0 && *m < m1);
+    let flown: Vec<&MachPoint> = points.iter().filter(|p| envelope.is_none_or(|m| p.mach <= m + 1e-9)).collect();
+
+    if out.analysis == Analysis::Drag {
+        let d = at.drag;
+        let show_other = other_visible(points);
+        let mut drag = vec![Row::new("Total Cd", cd(d.total), "").big()];
+        for ((name, color), v) in DRAG_PARTS.iter().zip(drag_parts(&d, show_other)) {
+            drag.push(Row::new(*name, cd(v), "").swatch(*color).share(v / d.total.max(1e-12)));
+        }
+        if show_other {
+            drag.push(Row::new("Other", cd(d.protuberances), "").swatch(SeriesColor::Muted).share(d.protuberances / d.total.max(1e-12)));
+        }
+        if let Some(p) = flown.iter().copied().max_by(|a, b| a.drag.total.total_cmp(&b.drag.total)) {
+            drag.push(Row::new("Peak Cd", cd(p.drag.total), "").tag(Tag::Plain(format!("M {:.2}", p.mach))));
+        }
+        #[cfg(feature = "cfd")]
+        if let Some(info) = out.cfd.as_ref().filter(|c| c.bands) {
+            let features = bowshock_cfd::uncertainty::BodyFeatures { boattail: info.boattail, friction_share: d.friction / d.total.max(1e-12) };
+            let band = bowshock_cfd::uncertainty::cd_band(d.total, x, resolution_of(info.grid), features);
+            drag.insert(1, Row::new("Cd band", format!("{} – {}", cd(d.total - band.low), cd(d.total + band.high)), "").muted());
+            drag.push(Row::new("Not meshed", "lugs, buttons", "").muted());
+            if info.boattail && x < bowshock_cfd::uncertainty::terms::SUBSONIC_BELOW {
+                drag.push(Row::new("Boattail", "subsonic drag may read high", "").muted());
+            }
+        }
+        let drag = Section::new("drag", named(drag_title(out), out, run), format!("Cd {}", cd(d.total)), drag);
+        return Readout::at_cursor(format!("M {x:.2}"), vec![drag]);
+    }
+
     let like = StabilityPoint { x, margin: at.margin_cal, cp: at.cp, cn_alpha: at.cn_alpha };
     let stability = Section::new(
         "stability",
@@ -138,49 +180,22 @@ pub(super) fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units:
             out,
             overlays,
             hidden,
+            false,
         ),
     )
     .tone(tone_of(severity(out.bands, at.margin_cal)));
 
-    let by_margin = |a: &&MachPoint, b: &&MachPoint| a.margin_cal.total_cmp(&b.margin_cal);
-    let (m0, m1) = (points.first().map_or(0.0, |p| p.mach), points.last().map_or(0.0, |p| p.mach));
-    // The worst case is judged where the rocket actually flies: up to the nominal flight's maximum Mach, when it has one inside
-    // the sweep. Beyond it nothing is reported (the plots shade it).
-    let envelope = run.max_mach.filter(|m| *m > m0 && *m < m1);
-    let flown: Vec<&MachPoint> = points.iter().filter(|p| envelope.is_none_or(|m| p.mach <= m + 1e-9)).collect();
-    let (lo, hi) = (flown.iter().copied().min_by(by_margin), flown.iter().copied().max_by(by_margin));
-    let peak = flown.iter().copied().max_by(|a, b| a.drag.total.total_cmp(&b.drag.total));
-    let peak_row = peak.map(|p| Row::new("Peak Cd", cd(p.drag.total), "").tag(Tag::Plain(format!("M {:.2}", p.mach))));
-
-    // The Drag breakdown analysis is where the sources live; the other analyses show the total.
-    let d = at.drag;
-    let by_source = out.analysis == Analysis::Drag;
-    let show_other = other_visible(points);
-    let mut drag = vec![Row::new("Total Cd", cd(d.total), "").big()];
-    if by_source {
-        for ((name, color), v) in DRAG_PARTS.iter().zip(drag_parts(&d, show_other)) {
-            drag.push(Row::new(*name, cd(v), "").swatch(*color).share(v / d.total.max(1e-12)));
-        }
-        if show_other {
-            drag.push(Row::new("Other", cd(d.protuberances), "").swatch(SeriesColor::Muted).share(d.protuberances / d.total.max(1e-12)));
-        }
-        drag.extend(peak_row.clone());
-    }
+    let lift = lift_suffix(out);
+    let mut dyn_rows = vec![Row::new(format!("CNα{lift}"), format!("{:.2}", at.cn_alpha), "/rad").big()];
     #[cfg(feature = "cfd")]
-    if let Some(info) = out.cfd.as_ref().filter(|c| c.bands) {
-        let features = bowshock_cfd::uncertainty::BodyFeatures { boattail: info.boattail, friction_share: d.friction / d.total.max(1e-12) };
-        let band = bowshock_cfd::uncertainty::cd_band(d.total, x, resolution_of(info.grid), features);
-        drag.insert(1, Row::new("Cd band", format!("{} – {}", cd(d.total - band.low), cd(d.total + band.high)), "").muted());
-        drag.push(Row::new("Not meshed", "lugs, buttons", "").muted());
-        if info.boattail && x < bowshock_cfd::uncertainty::terms::SUBSONIC_BELOW {
-            drag.push(Row::new("Boattail", "subsonic drag may read high", "").muted());
-        }
+    if let Some((lo, hi)) = cn_alpha_bounds(out, at.cn_alpha, x) {
+        dyn_rows.push(Row::new("CNα band", format!("{lo:.2} – {hi:.2}"), "/rad").muted());
     }
-    let drag = Section::new("drag", named(drag_title(out), out, run), format!("Cd {}", cd(d.total)), drag);
-    if by_source {
-        return Readout::at_cursor(format!("M {x:.2}"), vec![drag]);
-    }
+    dyn_rows.push(Row::new("Cmq", format!("{:.1}", at.cmq), "/rad"));
+    let dynamics = Section::new("dynamics", named("Dynamics", out, run), format!("CNα {:.2} /rad", at.cn_alpha), dyn_rows);
 
+    let by_margin = |a: &&MachPoint, b: &&MachPoint| a.margin_cal.total_cmp(&b.margin_cal);
+    let (lo, hi) = (flown.iter().copied().min_by(by_margin), flown.iter().copied().max_by(by_margin));
     let (first, last) = match envelope {
         Some(m) => (flown.first().map_or(m0, |p| p.mach), m),
         None => (m0, m1),
@@ -191,12 +206,14 @@ pub(super) fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units:
             worst.push(Row::new(label, cal(p.margin_cal), "cal").tag(Tag::Plain(format!("M {:.2}", p.mach))));
         }
     }
-    worst.extend(peak_row);
+    if let Some(p) = flown.iter().copied().max_by(|a, b| a.cn_alpha.total_cmp(&b.cn_alpha)) {
+        worst.push(Row::new("Peak CNα", format!("{:.2}", p.cn_alpha), "/rad").tag(Tag::Plain(format!("M {:.2}", p.mach))));
+    }
     let mut worst = Section::new("worst", "Worst case", lo.map_or_else(String::new, |p| format!("min {} cal", cal(p.margin_cal))), worst);
     if let Some(p) = lo {
         worst = worst.tone(tone_of(severity(out.bands, p.margin_cal)));
     }
-    Readout::at_cursor(format!("M {x:.2}"), vec![stability, drag, worst])
+    Readout::at_cursor(format!("M {x:.2}"), vec![stability, dynamics, worst])
 }
 
 /// The right panel of the Altitude analysis: a section per quantity, a row per altitude (coloured like its curve), the values at Mach `x`.
@@ -258,14 +275,16 @@ pub(super) fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, 
             out,
             overlays,
             hidden,
+            true,
         ),
     )
     .tone(tone_of(severity(out.bands, at.margin_cal)));
-    let force = Section::new(
-        "force",
-        "Force",
+    let cm = -at.cn * at.margin_cal;
+    let dynamics = Section::new(
+        "dynamics",
+        named("Dynamics", out, run),
         format!("CN {:.3}", at.cn),
-        vec![Row::new("Normal force CN", format!("{:.3}", at.cn), "").big(), Row::new("Total Cd", cd(at.drag.total), "")],
+        vec![Row::new("Normal force CN", format!("{:.3}", at.cn), "").big(), Row::new("Pitching moment Cm", format!("{cm:.3}"), "")],
     );
     let by_margin = |a: &&bowshock_sim::AlphaPoint, b: &&bowshock_sim::AlphaPoint| a.margin_cal.total_cmp(&b.margin_cal);
     let top = points.last().map_or(0.0, |p| p.alpha.to_degrees());
@@ -283,5 +302,5 @@ pub(super) fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, 
     if let Some(p) = lo {
         worst = worst.tone(tone_of(severity(out.bands, p.margin_cal)));
     }
-    Readout { heading: "At cursor", cursor: format!("α {:.1}°", alpha_rad.to_degrees()), sections: vec![stability, force, worst] }
+    Readout { heading: "At cursor", cursor: format!("α {:.1}°", alpha_rad.to_degrees()), sections: vec![stability, dynamics, worst] }
 }

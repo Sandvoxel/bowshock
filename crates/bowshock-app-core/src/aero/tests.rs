@@ -278,6 +278,11 @@ fn every_configuration_is_a_run_and_the_table_matches() {
     let inch = out.table(UnitSystem::MM_G_S.with(bowshock_ui::units::Family::Length, "in"), None);
     assert_eq!(&inch.headers[3..5], ["CP (in)", "CG (in)"]);
     assert_eq!(&table.headers[3..5], ["CP (mm)", "CG (mm)"]);
+    assert_eq!(&table.headers[5..7], ["CNa (/rad)", "Cmq (/rad)"]);
+    let cmq: f64 = table.rows[0][6].parse().unwrap();
+    assert!(cmq < 0.0, "pitch damping opposes pitch rate: {cmq}");
+    let stab = run(Analysis::Stability, Method::Extended, Conditions::default()).table(UnitSystem::MM_G_S, None);
+    assert_eq!(&stab.headers[6..8], ["CN", "Cm"]);
     let (mm, ins): (f64, f64) = (table.rows[0][3].parse().unwrap(), inch.rows[0][3].parse().unwrap());
     assert!((mm / 25.4 - ins).abs() < 0.01, "{mm} mm vs {ins} in");
 }

@@ -34,7 +34,7 @@ fn aerodynamics_readout_has_the_kit_sections() {
     let r = readout(&o, Some(1.1), id, UnitSystem::MM_G_S, false, Some(1.25), &HashSet::new());
     assert_eq!(r.cursor, "M 1.10");
     let titles: Vec<&str> = r.sections.iter().map(|s| s.title.as_str()).collect();
-    assert_eq!(titles, ["Stability", "Drag", "Worst case"]);
+    assert_eq!(titles, ["Stability", "Dynamics", "Worst case"]);
     let margin: f64 = r.sections[0].rows[0].value.parse().unwrap();
     let at = mach_at(
         match &active_run(&o, id).unwrap().data {
@@ -45,16 +45,17 @@ fn aerodynamics_readout_has_the_kit_sections() {
     )
     .unwrap();
     assert_eq!(margin, (at.margin_cal * 100.0).round() / 100.0);
-    // The drag section of the Mach analyses is the total (the sources are the Drag breakdown's).
-    assert_eq!(r.sections[1].rows.len(), 1);
-    assert_eq!(r.sections[1].rows[0].label, "Total Cd");
+    let dyn_labels: Vec<&str> = r.sections[1].rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(dyn_labels, ["CNα", "Cmq"]);
+    let cmq: f64 = r.sections[1].rows[1].value.parse().unwrap();
+    assert!(cmq < 0.0, "pitch damping opposes pitch rate: {cmq}");
     // The worst case is judged within the flight envelope only: the range, then the extremes, all in one tag style.
     let worst = &r.sections[2];
     let flight_mach = active_run(&o, id).unwrap().max_mach.expect("the example flies");
     assert_eq!(worst.rows[0].label, "In flight");
     assert_eq!(worst.rows[0].value, format!("M 0.1 – {flight_mach:.2}"));
     let labels: Vec<&str> = worst.rows.iter().map(|r| r.label.as_str()).collect();
-    assert_eq!(labels, ["In flight", "Min margin", "Max margin", "Peak Cd"]);
+    assert_eq!(labels, ["In flight", "Min margin", "Max margin", "Peak CNα"]);
     assert!(worst.rows[1..].iter().all(|row| matches!(&row.tag, Some(Tag::Plain(t)) if t.starts_with("M "))));
     let (lo, hi): (f64, f64) = (worst.rows[1].value.parse().unwrap(), worst.rows[2].value.parse().unwrap());
     assert!(lo <= hi, "{lo} vs {hi}");
@@ -96,6 +97,7 @@ fn protuberances_fold_into_pressure_unless_they_are_a_twentieth_of_the_drag() {
         margin_cal: 1.0,
         cp: 0.5,
         cn_alpha: 10.0,
+        cmq: -50.0,
         drag: bowshock_sim::DragBreakdown { friction: 0.2, pressure: 0.2, base: 0.1, fins: 0.1, protuberances: prot, total: 0.6 + prot },
     };
     assert!(!other_visible(&[p(0.02)]) && other_visible(&[p(0.06)]));
@@ -150,7 +152,15 @@ fn comparing_a_result_with_itself_has_zero_differences() {
 
 #[test]
 fn other_analyses_have_readouts() {
-    for a in [Analysis::Stability, Analysis::Flutter, Analysis::Dispersion] {
+    let (stab, id) = out(Analysis::Stability);
+    let sr = readout(&stab, Some(5f64.to_radians()), id, UnitSystem::MM_G_S, false, Some(1.25), &HashSet::new());
+    let titles: Vec<&str> = sr.sections.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(titles, ["Stability", "Dynamics", "Worst case"]);
+    let dyn_labels: Vec<&str> = sr.sections[1].rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(dyn_labels, ["Normal force CN", "Pitching moment Cm"]);
+    let cm: f64 = sr.sections[1].rows[1].value.parse().unwrap();
+    assert!(cm < 0.0, "stable rocket has negative Cm at positive alpha: {cm}");
+    for a in [Analysis::Flutter, Analysis::Dispersion] {
         let (o, id) = out(a);
         let r = readout(&o, None, id, UnitSystem::MM_G_S, false, Some(1.25), &HashSet::new());
         assert!(!r.sections.is_empty() && r.sections.iter().all(|s| !s.rows.is_empty()), "{a:?}");

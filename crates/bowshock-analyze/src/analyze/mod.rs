@@ -418,8 +418,11 @@ impl State {
                 if self.analysis != a {
                     log::info!(target: "bowshock::analyze", "analysis={} method={}", a.name(), self.method.name());
                 }
+                let same_aero = matches!((self.analysis, a), (Analysis::Aerodynamics | Analysis::Stability, Analysis::Aerodynamics | Analysis::Stability));
                 self.analysis = a;
-                self.show_table = false;
+                if !same_aero {
+                    self.show_table = false;
+                }
                 self.compare_open = false;
                 #[cfg(feature = "cfd")]
                 {

@@ -19,6 +19,8 @@ pub struct MachPoint {
     pub cp: f64,
     /// Normal force slope per radian.
     pub cn_alpha: f64,
+    /// Pitch damping derivative `Cmq` per radian of `q d / (2 V)` about the supplied CG (negative opposes pitch).
+    pub cmq: f64,
     /// Drag build-up at this Mach (motor off).
     pub drag: DragBreakdown,
 }
@@ -49,8 +51,9 @@ pub fn mach_point(aero: &Aero, cg: f64, mach: f64, alpha: f64, atmosphere: &Atmo
     let air = atmosphere.at_agl(altitude);
     let mach = mach.max(0.0);
     let re = mach * air.speed_of_sound / air.kinematic_viscosity();
-    let st = aero.stability(mach, re, alpha);
-    MachPoint { mach, margin_cal: (st.cp - cg) / aero.reference_diameter(), cp: st.cp, cn_alpha: st.cn_alpha, drag: aero.drag_at_alpha(mach, re, None, alpha) }
+    let (nf, d) = (aero.normal_force(mach, re, alpha), aero.reference_diameter());
+    let (cmq, drag) = (-2.0 * nf.damping_sum(cg) / (d * d), aero.drag_at_alpha(mach, re, None, alpha));
+    MachPoint { mach, margin_cal: (nf.cp - cg) / d, cp: nf.cp, cn_alpha: nf.cn_alpha, cmq, drag }
 }
 
 /// One point of an angle-of-attack sweep.
@@ -666,7 +669,7 @@ mod tests {
         let v = simple();
         let m = vs_mach(&v, 0.5, (0.1, 3.0), 30, 0.0, &Atmosphere::standard(), 0.0);
         assert_eq!(m.len(), 30);
-        assert!(m.iter().all(|p| p.margin_cal > 0.0 && p.drag.total > 0.0));
+        assert!(m.iter().all(|p| p.margin_cal > 0.0 && p.cmq < 0.0 && p.drag.total > 0.0));
         let a = vs_alpha(&v, 0.5, 0.3, (0.0, 0.3), 10);
         assert_eq!(a.len(), 10);
         // Body lift grows with alpha, pulling the CP forward of the alpha=0 value.

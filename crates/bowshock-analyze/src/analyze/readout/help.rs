@@ -29,13 +29,16 @@ pub(super) fn help(label: &str) -> Option<&'static str> {
         "CG liftoff" => "Centre of gravity from the nose tip with the motors loaded.",
         "CG burnout" => "Centre of gravity from the nose tip once the motors have burned out.",
         "CNα" => "How much side force the rocket makes per radian of angle of attack; higher = stronger restoring push.",
+        "Cmq" => "Pitch damping derivative per radian of q d / (2 V) about the CG; more negative values damp pitch oscillations faster.",
         "Min margin" => "The least stable point of the range, and the Mach (or angle) where it happens. The summary of the section turns amber or red when it is marginal, unstable or over-stable.",
         "In flight" => "The Mach numbers this configuration's nominal flight reaches: the worst case is judged only there (the plots shade the rest).",
         "Sweep" => "The whole range of the sweep: the rocket's flight does not reach a Mach beyond it, so all of it counts.",
         "Nominal flight" => "Where the flight with every input at its stated value lands: the distance and bearing the map labels. The mean of the runs lies elsewhere because the spreads are not symmetric.",
         "Max margin" => "The most stable point of the sweep. Above about 3 calibers the rocket may weathercock into the wind.",
         "Peak Cd" => "The highest drag coefficient of the sweep, usually just above Mach 1 where the transonic drag rise peaks.",
+        "Peak CNα" => "The highest normal-force slope of the sweep, usually near Mach 1.",
         "Normal force CN" => "Side-force coefficient at this angle of attack (CNα times the angle, plus body lift).",
+        "Pitching moment Cm" => "Pitching-moment coefficient about the CG (−CN times static margin); negative slope with angle of attack means the rocket restores itself.",
         "Peak CN" => "The largest side-force coefficient of the sweep, at the largest angle.",
         "Lowest margin" => {
             "Flutter speed divided by the rocket's speed, at the worst moment of the flight up to apogee. 1.0 is the estimated flutter onset; keep it above the minimum in Preferences > Checks."

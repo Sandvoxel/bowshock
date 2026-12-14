@@ -114,7 +114,8 @@ pub fn build(
                 panel.unit = format!("{} · CFD", panel.unit);
                 continue;
             }
-            let from_3d = out.lift_3d() && matches!(panel.title.as_str(), "Static margin" | "CP and CG" | "Normal force CN");
+            let from_3d = out.lift_3d()
+                && matches!(panel.title.as_str(), "Static margin" | "CP and CG" | "Normal-force slope CNα" | "Normal force CN" | "Pitching moment Cm");
             let source = if from_3d { bowshock_app_core::cfd_wording::PANEL_FROM_3D } else { bowshock_app_core::cfd_wording::PANEL_FROM_EXTENDED };
             if panel.value_unit.is_none() && !panel.unit.is_empty() && !panel.unit.contains(' ') {
                 panel.value_unit = Some(panel.unit.clone());
@@ -145,7 +146,7 @@ pub fn build(
 fn overlay_active(o: &Overlay, analysis: Analysis, cpcg: bool) -> bool {
     let has = |f| !o.points(analysis, f).is_empty();
     match analysis {
-        Analysis::Aerodynamics => has(Field::Margin) || has(Field::Cd) || (cpcg && has(Field::Cp)),
+        Analysis::Aerodynamics => has(Field::Margin) || (cpcg && has(Field::Cp)),
         Analysis::Drag => has(Field::Cd),
         Analysis::Stability => has(Field::Margin) || has(Field::Cn) || (cpcg && has(Field::Cp)),
         _ => false,
@@ -304,16 +305,6 @@ fn cd_panel(runs: &[(usize, &Run, &[MachPoint])], active: usize, single: bool) -
     panel
 }
 
-/// The Cd panel of Aerodynamics: the total Cd, a line per configuration. The sources are the Drag breakdown's (one home).
-fn cd_total_panel(runs: &[(usize, &Run, &[MachPoint])], single: bool) -> Panel {
-    let mut panel = Panel::new("Drag coefficient Cd", "").weight(1.4).zero_based();
-    for (i, run, points) in runs {
-        let line = Series::new(if single { "Cd".to_string() } else { run.name.clone() }, curve(points, |p| p.drag.total));
-        panel = panel.with(if single { line } else { line.color(config_color(*i)) });
-    }
-    panel
-}
-
 fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary: ConfigId, cpcg: bool, hidden: &HashSet<ConfigId>) -> PlotGroup {
     let single = out.runs.len() == 1;
     let runs = order_runs(mach_runs(out), primary, hidden);
@@ -348,7 +339,29 @@ fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary: Con
         }
         group = group.panel(overlaid(cpcg, overlay, a, Field::Cp, id, to));
     }
-    group = group.panel(overlaid(cd_total_panel(&runs, single), overlay, a, Field::Cd, id, id));
+    let mut cna = Panel::new("Normal-force slope CNα", "/rad").value_unit("/rad");
+    let mut cmq = Panel::new("Pitch damping Cmq", "/rad").value_unit("/rad").hline(HLine::dashed(0.0, "0", SeriesColor::Muted));
+    for (i, run, points) in &runs {
+        let cna_line = Series::new(if single { label3d(out, "CNα") } else { run.name.clone() }, curve(points, |p| p.cn_alpha));
+        let cmq_line = Series::new(if single { "Cmq".to_string() } else { run.name.clone() }, curve(points, |p| p.cmq));
+        cna = cna.with(if single { cna_line } else { cna_line.color(config_color(*i)) });
+        cmq = cmq.with(if single { cmq_line } else { cmq_line.color(config_color(*i)) });
+    }
+    #[cfg(feature = "cfd")]
+    if out.cfd.as_ref().and_then(|c| c.lift.as_ref()).is_some_and(|l| l.bands) {
+        if let Some((_, _, points)) = runs.last() {
+            let bound = |hi: bool| {
+                curve(points, |p| {
+                    let b = bowshock_cfd::uncertainty::cn_alpha_band(p.mach);
+                    p.cn_alpha * if hi { 1.0 + b.high } else { 1.0 - b.low }
+                })
+            };
+            cna = cna
+                .with(Series::new("CNα low", bound(false)).color(SeriesColor::Muted).style(LineStyle::Dashed))
+                .with(Series::new("CNα high", bound(true)).color(SeriesColor::Muted).style(LineStyle::Dashed));
+        }
+    }
+    group = group.panel(cna).panel(cmq);
     group.x_range = Some(out.conditions.mach);
     group
 }
@@ -426,6 +439,7 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary
 
     let mut margin = Vec::new();
     let mut cn = Panel::new("Normal force CN", "");
+    let mut cm = Panel::new("Pitching moment Cm", "").hline(HLine::dashed(0.0, "0", SeriesColor::Muted));
     let mut cpcg = Panel::new("CP and CG", format!("{} from tip", len.symbol)).value_unit(len.symbol);
     if let Some((_, _, points)) = alpha_runs.last() {
         cpcg = cpcg.with(Series::new(label3d(out, "CP"), points.iter().map(|p| deg(p, to(p.cp))).collect()).color(SeriesColor::Cp));
@@ -436,12 +450,15 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary
         let cg = to(run.cg(out.conditions.burnout));
         let m: Vec<_> = points.iter().map(|p| deg(p, p.margin_cal)).collect();
         let cn_pts: Vec<_> = points.iter().map(|p| deg(p, p.cn)).collect();
+        let cm_pts: Vec<_> = points.iter().map(|p| deg(p, -p.cn * p.margin_cal)).collect();
         if single {
             margin.push(Series::new(label3d(out, "Margin"), m));
             cn = cn.with(Series::new("CN", cn_pts));
+            cm = cm.with(Series::new("Cm", cm_pts));
         } else {
             margin.push(Series::new(run.name.clone(), m).color(color));
             cn = cn.with(Series::new(run.name.clone(), cn_pts).color(color));
+            cm = cm.with(Series::new(run.name.clone(), cm_pts).color(color));
         }
         let name = if single { "CG".to_string() } else { format!("CG · {}", short[*i]) };
         cpcg = cpcg.with(Series::new(name, points.iter().map(|p| deg(p, cg)).collect()).color(if single { SeriesColor::Cg } else { color }));
@@ -453,7 +470,7 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary
     if cpcg_on {
         group = group.panel(overlaid(cpcg, overlay, a, Field::Cp, deg, to));
     }
-    group = group.panel(overlaid(cn, overlay, a, Field::Cn, deg, id));
+    group = group.panel(overlaid(cn, overlay, a, Field::Cn, deg, id)).panel(cm);
     group.x_range = Some((0.0, out.conditions.alpha_max.to_degrees()));
     group
 }

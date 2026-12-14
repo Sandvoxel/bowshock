@@ -92,6 +92,7 @@ impl Output {
                             q(Quantity::Length, p.cp, 1),
                             q(Quantity::Length, cg, 1),
                             s(p.cn_alpha, 3),
+                            s(p.cmq, 3),
                             s(p.drag.total, 3),
                             s(p.drag.friction, 3),
                             s(p.drag.pressure, 3),
@@ -109,6 +110,7 @@ impl Output {
                     format!("CP ({length})"),
                     format!("CG ({length})"),
                     "CNa (/rad)".to_string(),
+                    "Cmq (/rad)".to_string(),
                     "Cd".to_string(),
                     "Cd skin".to_string(),
                     "Cd press".to_string(),
@@ -131,6 +133,7 @@ impl Output {
                             q(Quantity::Length, cg, 1),
                             s(p.cn_alpha, 3),
                             s(p.cn, 4),
+                            s(-p.cn * p.margin_cal, 4),
                             s(p.drag.total, 4),
                         ]);
                     }
@@ -144,6 +147,7 @@ impl Output {
                     format!("CG ({length})"),
                     "CNa (/rad)".to_string(),
                     "CN".to_string(),
+                    "Cm".to_string(),
                     "Cd".to_string(),
                 ]
             }

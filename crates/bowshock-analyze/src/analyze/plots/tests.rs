@@ -75,7 +75,7 @@ fn assert_stack(panel: &Panel) {
     }
 }
 
-/// The Cd panel of `b` (first of the Drag breakdown, last of Aerodynamics).
+/// The Cd panel of `b` (first of the Drag breakdown).
 fn cd_panel_of(b: &Built) -> &Panel {
     b.group.panels.iter().find(|p| p.title == "Drag coefficient Cd").expect("a Cd panel")
 }
@@ -105,16 +105,28 @@ fn first_two_config_colors_are_distinct_hues() {
 }
 
 #[test]
-fn aerodynamics_is_the_margin_and_the_total_drag_with_the_cp_and_cg_as_an_overlay() {
+fn aerodynamics_and_stability_have_three_panels_and_cp_cg_as_an_overlay() {
     let b = built(Analysis::Aerodynamics, 1);
     let titles: Vec<&str> = b.group.panels.iter().map(|p| p.title.as_str()).collect();
-    assert_eq!(titles, ["Static margin", "Drag coefficient Cd"]);
+    assert_eq!(titles, ["Static margin", "Normal-force slope CNα", "Pitch damping Cmq"]);
     assert_eq!(b.group.panels[0].hlines.len(), 2);
-    assert!(!b.group.panels[1].is_stacked());
     assert_eq!(b.group.panels[1].series.len(), 1);
+    assert_eq!(b.group.panels[2].hlines.len(), 1);
+    assert_eq!(b.group.panels[2].hlines[0].y, 0.0);
+    assert!(b.group.panels[2].series[0].points.iter().all(|&(_, y)| y < 0.0));
     let with = plots_in(&example(1), Analysis::Aerodynamics, None, true, &HashSet::new());
     let titles: Vec<&str> = with.group.panels.iter().map(|p| p.title.as_str()).collect();
-    assert_eq!(titles, ["Static margin", "CP and CG", "Drag coefficient Cd"]);
+    assert_eq!(titles, ["Static margin", "CP and CG", "Normal-force slope CNα", "Pitch damping Cmq"]);
+
+    let s = built(Analysis::Stability, 1);
+    let titles: Vec<&str> = s.group.panels.iter().map(|p| p.title.as_str()).collect();
+    assert_eq!(titles, ["Static margin", "Normal force CN", "Pitching moment Cm"]);
+    assert_eq!(s.group.panels[2].hlines.len(), 1);
+    assert_eq!(s.group.panels[2].hlines[0].y, 0.0);
+    assert!(s.group.panels[2].series[0].points.iter().skip(1).all(|&(_, y)| y < 0.0));
+    let s_with = plots_in(&example(1), Analysis::Stability, None, true, &HashSet::new());
+    let titles: Vec<&str> = s_with.group.panels.iter().map(|p| p.title.as_str()).collect();
+    assert_eq!(titles, ["Static margin", "CP and CG", "Normal force CN", "Pitching moment Cm"]);
 }
 
 #[test]
@@ -210,8 +222,8 @@ fn legend_marks_active_config_overlay_flutter_key_and_multi_config_visibility() 
     let hide_alpha = HashSet::from([alpha]);
     let two = plots_in(&rocket, Analysis::Aerodynamics, Some(&overlay), false, &hide_alpha);
     assert_eq!(two.legend.runs.iter().map(|r| r.visible).collect::<Vec<_>>(), [false, true, true]);
-    let cd = cd_panel_of(&two);
-    let non_overlay: Vec<&Series> = cd.series.iter().filter(|s| s.name != "OpenRocket").collect();
+    let margin = &two.group.panels[0];
+    let non_overlay: Vec<&Series> = margin.series.iter().filter(|s| s.name != "OpenRocket").collect();
     assert_eq!(non_overlay.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Charlie", "Bravo"]);
     assert_eq!(non_overlay.iter().map(|s| s.color).collect::<Vec<_>>(), [config_color(2), config_color(1)]);
 
@@ -227,8 +239,8 @@ fn legend_marks_active_config_overlay_flutter_key_and_multi_config_visibility() 
     let only_charlie = HashSet::from([alpha, bravo]);
     let soloed = plots_in(&rocket, Analysis::Aerodynamics, Some(&overlay), false, &only_charlie);
     assert_eq!(soloed.legend.runs.iter().map(|r| r.visible).collect::<Vec<_>>(), [false, false, true]);
-    let cd = cd_panel_of(&soloed);
-    let non_overlay: Vec<&Series> = cd.series.iter().filter(|s| s.name != "OpenRocket").collect();
+    let margin = &soloed.group.panels[0];
+    let non_overlay: Vec<&Series> = margin.series.iter().filter(|s| s.name != "OpenRocket").collect();
     assert_eq!(non_overlay.len(), 1);
     assert_eq!(non_overlay[0].name, "Charlie");
     assert_eq!(non_overlay[0].color, config_color(2));
@@ -260,7 +272,7 @@ fn legend_marks_active_config_overlay_flutter_key_and_multi_config_visibility() 
     let all_hidden = HashSet::from([alpha, bravo, charlie]);
     let guarded = plots_in(&rocket, Analysis::Aerodynamics, None, false, &all_hidden);
     assert_eq!(guarded.legend.runs.iter().map(|r| r.visible).collect::<Vec<_>>(), [true, true, true]);
-    assert_eq!(cd_panel_of(&guarded).series.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Alpha", "Charlie", "Bravo"]);
+    assert_eq!(guarded.group.panels[0].series.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Alpha", "Charlie", "Bravo"]);
 }
 
 #[test]
@@ -295,16 +307,16 @@ fn a_comparison_is_a_dashed_line_over_the_curves_never_instead_of_them() {
     let overlay = imported_overlay();
     for (configs, analysis) in [(1, Analysis::Aerodynamics), (1, Analysis::Drag), (3, Analysis::Aerodynamics), (3, Analysis::Drag)] {
         let b = plots_of(&example(configs), analysis, Some(&overlay));
-        let cd = cd_panel_of(&b);
+        let panel = if analysis == Analysis::Drag { cd_panel_of(&b) } else { &b.group.panels[0] };
         if analysis == Analysis::Drag {
-            assert_stack(cd);
+            assert_stack(panel);
         }
         let theirs =
-            cd.series.iter().find(|s| s.name == "OpenRocket").unwrap_or_else(|| panic!("{configs} configurations, {analysis:?}: the comparison is drawn"));
+            panel.series.iter().find(|s| s.name == "OpenRocket").unwrap_or_else(|| panic!("{configs} configurations, {analysis:?}: the comparison is drawn"));
         assert_eq!(theirs.style, LineStyle::Dashed);
         assert!(matches!(theirs.color, SeriesColor::Muted), "never a colour of the stack");
         assert_eq!(theirs.points.len(), 3);
-        let ours = if analysis == Analysis::Drag { lines_over(cd).len() } else { cd.series.len() };
+        let ours = if analysis == Analysis::Drag { lines_over(panel).len() } else { panel.series.len() };
         assert_eq!(ours, if analysis == Analysis::Drag { configs } else { configs + 1 }, "{configs} configurations, {analysis:?}");
     }
 }
@@ -320,7 +332,7 @@ fn an_imported_openrocket_design_has_the_stack_with_one_configuration_and_with_s
         let cd = cd_panel_of(&b);
         assert_stack(cd);
         assert_eq!(lines_over(cd).len(), flying - 1);
-        assert_eq!(cd_panel_of(&plots_of(rocket, Analysis::Aerodynamics, None)).series.len(), flying);
+        assert!(plots_of(rocket, Analysis::Aerodynamics, None).group.panels.iter().all(|p| p.series.len() == flying));
     };
     check(&rocket, 1);
     for _ in 0..2 {

@@ -17,12 +17,16 @@ pub struct Normal {
 
 /// Normal-force slope `CNα` (per radian, on the reference area) and centre of pressure (m from the tip) of Barrowman's theory.
 pub fn normal_force(vehicle: &Vehicle) -> Normal {
+    normal_with_damping(vehicle).0
+}
+
+fn normal_with_damping(vehicle: &Vehicle) -> (Normal, f64, f64, f64) {
     let d = vehicle.reference_diameter;
-    let mut slope = 0.0;
-    let mut moment = 0.0;
+    let (mut slope, mut moment, mut moment2) = (0.0, 0.0, 0.0);
     let mut add = |cn: f64, x: f64| {
         slope += cn;
         moment += cn * x;
+        moment2 += cn * x * x;
     };
     for seg in &vehicle.body {
         match seg.kind {
@@ -45,7 +49,8 @@ pub fn normal_force(vehicle: &Vehicle) -> Normal {
         let (cn, x) = fin_normal_force(fins, d);
         add(cn, x);
     }
-    Normal { cn_alpha: slope, cp: if slope != 0.0 { moment / slope } else { 0.0 } }
+    let normal = Normal { cn_alpha: slope, cp: if slope != 0.0 { moment / slope } else { 0.0 } };
+    (normal, slope, moment, moment2)
 }
 
 /// Distance from the fore face of a nose to its CP.
@@ -257,15 +262,12 @@ pub fn point(vehicle: &Vehicle, cg: f64, mach: f64, re_per_m: f64) -> MachPoint 
 
 /// [`point`] for each `(mach, re_per_m)` of `at`: the stability, which does not depend on the Mach number, is worked out once.
 pub fn points(vehicle: &Vehicle, cg: f64, at: &[(f64, f64)]) -> Vec<MachPoint> {
-    let nf = normal_force(vehicle);
+    let (nf, d0, d1, d2) = normal_with_damping(vehicle);
+    let d = vehicle.reference_diameter;
+    let damp = (d2 - 2.0 * cg * d1 + cg * cg * d0).max(0.0);
+    let cmq = if d > 0.0 { -2.0 * damp / (d * d) } else { 0.0 };
     at.iter()
-        .map(|&(mach, re_per_m)| MachPoint {
-            mach,
-            margin_cal: (nf.cp - cg) / vehicle.reference_diameter,
-            cp: nf.cp,
-            cn_alpha: nf.cn_alpha,
-            drag: drag(vehicle, mach, re_per_m),
-        })
+        .map(|&(mach, re_per_m)| MachPoint { mach, margin_cal: (nf.cp - cg) / d, cp: nf.cp, cn_alpha: nf.cn_alpha, cmq, drag: drag(vehicle, mach, re_per_m) })
         .collect()
 }
 

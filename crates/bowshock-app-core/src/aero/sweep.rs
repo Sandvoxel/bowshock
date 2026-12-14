@@ -58,6 +58,7 @@ pub fn mach_at(points: &[MachPoint], mach: f64) -> Option<MachPoint> {
         margin_cal: l(a.margin_cal, b.margin_cal),
         cp: l(a.cp, b.cp),
         cn_alpha: l(a.cn_alpha, b.cn_alpha),
+        cmq: l(a.cmq, b.cmq),
         drag: lerp_drag(&a.drag, &b.drag, t),
     })
 }
