@@ -73,7 +73,15 @@ pub fn fit(ctx: &Ctx, width: f32) -> Fit {
     let left =
         |logo: f32, file: f32, title: f32| logo + 2.0 * RULE_W + TopMenu::ALL.len() as f32 * LABEL_W + 4.0 * BAR_SPACING + title + file + TITLE_GAP + 7.0;
     let modes = MODE_COUNT as f32 * MODE_TAB_W;
-    let right = 3.0 * CONTROL_H + RULE_W + RUN_W + 5.0 * BAR_SPACING + if matches!(ctx.update, UpdateStatus::Available { .. }) { UPDATE_W } else { 0.0 };
+    let right = 3.0 * CONTROL_H
+        + RULE_W
+        + RUN_W
+        + 5.0 * BAR_SPACING
+        + if matches!(ctx.update, UpdateStatus::Available { .. } | UpdateStatus::Downloading { .. } | UpdateStatus::Installing { .. }) {
+            UPDATE_W
+        } else {
+            0.0
+        };
     let inner = width - WINDOW_CONTROLS_W - 2.0 * BAR_PAD;
     let half = (inner - modes) / 2.0 - BAR_SPACING;
     if left(LOGO_W, file, title) <= half && right <= half {
@@ -284,10 +292,18 @@ fn with_word<'a>(body: Element<'a, Message>, word: &'static str) -> Element<'a, 
     stack![body, hidden].width(CONTROL_H).height(CONTROL_H).boxed()
 }
 
-/// A small outlined label that is a button: `pick` is its colour; a click opens Preferences > About.
-fn chip<'a>(label: String, pick: fn(&bowshock_ui::tokens::Tokens) -> Color) -> Element<'a, Message> {
+/// A small outlined label that is a button: `pick` is its colour; `on_press` is its action (`None` = disabled).
+fn chip_with<'a>(label: String, pick: fn(&bowshock_ui::tokens::Tokens) -> Color, on_press: Option<Message>) -> Element<'a, Message> {
     let body = container(text(label).font(SANS_SEMIBOLD).size(TEXT_LABEL)).padding([1.0, SPACE_1 + 2.0]).style(theme::outlined(pick));
-    iced::widget::button(body).padding(0).style(theme::ghost).on_press(Message::Request(Request::PrefsOpen(PrefsSection::About))).boxed()
+    let mut b = iced::widget::button(body).padding(0).style(theme::ghost);
+    if let Some(msg) = on_press {
+        b = b.on_press(msg);
+    }
+    b.boxed()
+}
+
+fn chip<'a>(label: String, pick: fn(&bowshock_ui::tokens::Tokens) -> Color) -> Element<'a, Message> {
+    chip_with(label, pick, Some(Message::Request(Request::PrefsOpen(PrefsSection::About))))
 }
 
 /// The pre-alpha chip and its tooltip (see the module's notes).
@@ -296,10 +312,15 @@ fn stage_chip<'a>() -> Element<'a, Message> {
     iced::widget::tooltip(chip(update::STAGE.to_uppercase(), |t| t.warn), tip).position(iced::widget::tooltip::Position::Bottom).boxed()
 }
 
-/// `Update` while a newer release is known, else nothing.
+/// `Update` while a newer release is known (1-click install when signed manifest present, else opens About).
 fn update_chip(ctx: &Ctx) -> Element<'_, Message> {
     match &ctx.update {
-        UpdateStatus::Available { version, .. } => chip(format!("UPDATE {version}"), |t| t.accent),
+        UpdateStatus::Available { version, asset, .. } => {
+            let msg = if asset.is_some() { Request::InstallUpdate } else { Request::PrefsOpen(PrefsSection::About) };
+            chip_with(format!("UPDATE {version}"), |t| t.accent, Some(Message::Request(msg)))
+        }
+        UpdateStatus::Downloading { .. } => chip_with("UPDATING…".into(), |t| t.accent, None),
+        UpdateStatus::Installing { .. } => chip_with("RESTARTING…".into(), |t| t.accent, None),
         _ => Space::new().width(0).boxed(),
     }
 }
