@@ -241,7 +241,10 @@ fn fs_main(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
         // A part being dragged in: a see-through grey body with an accent edge (design/components/ViewportOverlay).
         let k = pow(1.0 - facing, 2.0);
         c = mix(c, accent, k);
-        alpha = max(0.34, k);
+        // A parked ghost under the cursor or selected (state 1.25) is more opaque and a little brighter.
+        let lit = in.state > 1.2;
+        c = mix(c, accent, select(0.0, 0.25, lit));
+        alpha = max(select(0.34, 0.62, lit), k);
     }
 
     // A thin bg-000 line (50 %) where stacked parts meet.

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use bowshock_model::{AssemblyId, FragmentKind, InternalKind, PartId, PartKind, RadialKind};
+use bowshock_model::{AssemblyId, FragmentKind, InternalKind, ParkedId, PartId, PartKind, RadialKind};
 use bowshock_ui::camera::Camera;
 use iced::Point;
 
@@ -12,7 +12,8 @@ use crate::build::BuildRef;
 use crate::drag;
 use crate::viewport::pick::SurfaceTarget;
 use bowshock_app_core::render::mesh::{Carried, Cut, Free, FreeKind, Ghost, GhostRadial, Marks, Mesh, ParkedMark};
-use bowshock_app_core::Ctx;
+use bowshock_app_core::render::scene::InsideView;
+use bowshock_app_core::{Ctx, Selection};
 
 /// What the mesh was last built from; it is rebuilt when this changes.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +29,8 @@ pub(super) struct MeshKey {
     radial: Option<(Option<SurfaceTarget>, u8)>,
     cut: Cut,
     flash: Option<(PartId, f32, f32)>,
+    /// The parked ghosts drawn brighter: the one under the cursor and the selected one.
+    lit: Vec<ParkedId>,
 }
 
 /// A carried part held in the air, as far as the mesh is concerned: what, where the cursor is and the camera it is placed through.
@@ -60,6 +63,7 @@ impl View {
         let flash = ctx.flash_levels();
         // A carried part that is over no target is held in the air at the cursor (see [`View::free_marks`]).
         let free = self.free_key(ctx);
+        let lit = self.lit_ghosts(ctx);
         let key = MeshKey {
             revision: ctx.doc.revision(),
             hovered: self.hover.part(),
@@ -71,6 +75,7 @@ impl View {
             radial: ctx.drag.radial.as_ref().map(|d| (d.target, d.count)),
             cut: self.cut,
             flash,
+            lit: lit.clone(),
         };
         if self.mesh_key.as_ref() == Some(&key) {
             return;
@@ -120,6 +125,7 @@ impl View {
             .map(|p| ParkedMark {
                 id: p.id,
                 def: &p.def,
+                lit: lit.contains(&p.id),
                 at: glam::Vec3::new(p.side[0] as f32, p.side[1] as f32, (p.station - p.def.fragment.origin()) as f32),
             })
             .collect();
@@ -139,6 +145,17 @@ impl View {
         };
         self.mesh = Arc::new(Mesh::from_rocket(landed.as_ref().unwrap_or(rocket), marks));
         self.mesh_key = Some(key);
+    }
+
+    /// The parked ghosts to draw brighter: the selected one, and the one under the cursor while nothing is in hand.
+    fn lit_ghosts(&self, ctx: BuildRef<'_>) -> Vec<ParkedId> {
+        let mut lit = Vec::new();
+        if let Selection::Parked(id) = ctx.selection {
+            lit.push(id);
+        }
+        let hover = self.local_cursor(ctx.core).filter(|_| !ctx.drag.in_hand() && self.inside != InsideView::Exploded);
+        lit.extend(hover.and_then(|at| super::markers::ghost_under(&self.mesh.parked, &self.camera, self.size, at)));
+        lit
     }
 
     /// The mesh on show (for the tests).

@@ -19,7 +19,7 @@ use bowshock_motors::MotorDb;
 use glam::Vec3;
 
 use super::held::{self, Origin};
-use super::scene::GHOST;
+use super::scene::{GHOST, GHOST_LIT};
 use super::solids::GpuVertex;
 use builder::Builder;
 
@@ -116,6 +116,8 @@ pub struct ParkedMark<'a> {
     pub def: &'a AssemblyDef,
     /// World position of the section's fore face on its own axis.
     pub at: Vec3,
+    /// Under the cursor or selected: drawn more opaque.
+    pub lit: bool,
 }
 
 /// World bounds of a parked section's ghost.
@@ -239,7 +241,7 @@ impl Mesh {
         };
         if let Some(free) = marks.free {
             if let Some(part) = Mesh::free_part(&free.what, marks.motors, marks.cut) {
-                mesh.append(part, free.at);
+                mesh.append(part, free.at, GHOST);
             }
         }
         for parked in marks.parked {
@@ -253,7 +255,7 @@ impl Mesh {
                 if min.x <= max.x {
                     mesh.parked.push(ParkedBox { id: parked.id, min, max });
                 }
-                mesh.append(part, parked.at);
+                mesh.append(part, parked.at, if parked.lit { GHOST_LIT } else { GHOST });
             }
         }
         mesh
@@ -279,7 +281,7 @@ impl Mesh {
 
     /// Adds the ghost-state vertices of `other` to the mesh, moved by `shift`: its parts and leaders are not listed (a free ghost
     /// is not pickable) and the bounds stay the rocket's.
-    fn append(&mut self, other: Mesh, shift: Vec3) {
+    fn append(&mut self, other: Mesh, shift: Vec3, state: f32) {
         let theirs = [&other.inner, &other.caps, &other.outer];
         let ghosts: usize = theirs.iter().map(|r| other.vertices[r.start as usize..r.end as usize].iter().filter(|v| v.state == GHOST).count()).sum();
         let mut vertices = Vec::with_capacity(self.vertices.len() + ghosts);
@@ -290,6 +292,7 @@ impl Mesh {
             vertices.extend(other.vertices[theirs.start as usize..theirs.end as usize].iter().filter(|v| v.state == GHOST).map(|v| {
                 let mut v = *v;
                 v.position = (Vec3::from(v.position) + shift).to_array();
+                v.state = state;
                 v
             }));
             ranges.push(start..vertices.len() as u32);

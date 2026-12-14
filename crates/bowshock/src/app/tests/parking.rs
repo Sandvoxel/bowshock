@@ -557,3 +557,16 @@ fn a_ctrl_dragged_ghost_carries_a_copy_that_lands_on_the_rocket_or_parks_a_secon
     let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &parked);
 }
+
+#[test]
+fn a_selected_ghost_is_drawn_more_opaque_not_framed() {
+    use bowshock_app_core::render::scene::{GHOST, GHOST_LIT};
+    let (mut app, _, can) = rig();
+    vp(&mut app, Vp::Grab(Pick::Axial(can)));
+    vp(&mut app, Vp::DropAxial);
+    let id = app.ctx.doc.rocket().parked()[0].id;
+    let state = |app: &App, lit| app.viewport.mesh().vertices.iter().any(|v| v.state == if lit { GHOST_LIT } else { GHOST });
+    assert!(state(&app, false) && !state(&app, true));
+    vp(&mut app, Vp::SelectParked(id));
+    assert!(state(&app, true) && !state(&app, false), "the selected ghost is brighter");
+}

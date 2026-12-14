@@ -11,7 +11,7 @@ use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Renderer
 
 use super::{Camera, InsideView, Message};
 use bowshock_app_core::physics::BALANCE_MACH;
-use bowshock_app_core::render::mesh::Mesh;
+use bowshock_app_core::render::mesh::{Mesh, ParkedBox};
 use bowshock_app_core::Selection;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_3, SPACE_4, TEXT_LABEL};
@@ -43,6 +43,28 @@ const PIN_EDGE: f32 = 24.0;
 const PIN_TOP: f32 = super::CUBE_TOP + GLYPH_R + ARROW + 2.0;
 /// Width of the hover target of the margin bracket, px, and the extra reach above and below it.
 const BRACKET_HIT: f32 = 16.0;
+
+/// The parked ghost under `at` (px in the viewport): the one whose screen box, with a little reach, holds it; the smallest if several.
+pub(super) fn ghost_under(boxes: &[ParkedBox], camera: &Camera, size: Size, at: Point) -> Option<ParkedId> {
+    boxes
+        .iter()
+        .map(|b| {
+            let (mut lo, mut hi) = (Point::new(f32::MAX, f32::MAX), Point::new(f32::MIN, f32::MIN));
+            for i in 0..8 {
+                let c = Vec3::new(
+                    if i & 1 == 0 { b.min.x } else { b.max.x },
+                    if i & 2 == 0 { b.min.y } else { b.max.y },
+                    if i & 4 == 0 { b.min.z } else { b.max.z },
+                );
+                let p = camera.project(c, size);
+                (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(p.x), lo.y.min(p.y), hi.x.max(p.x), hi.y.max(p.y));
+            }
+            (b.id, Rectangle::new(Point::new(lo.x - 3.0, lo.y - 3.0), Size::new(hi.x - lo.x + 6.0, hi.y - lo.y + 6.0)))
+        })
+        .filter(|(_, r)| r.contains(at))
+        .min_by(|a, b| (a.1.width * a.1.height).total_cmp(&(b.1.width * b.1.height)))
+        .map(|(id, _)| id)
+}
 
 /// What the markers draw, and the state they read.
 pub struct Markers<'a> {
@@ -313,21 +335,9 @@ impl Markers<'_> {
         Some(Action::publish(Message::SeparationTo(press.stage, Some(aft))).and_capture())
     }
 
-    /// The screen rectangles of the parked ghosts (in the exploded view they are not shown).
-    fn ghosts(&self, size: Size) -> Vec<(ParkedId, Rectangle)> {
-        if self.inside == InsideView::Exploded {
-            return Vec::new();
-        }
-        self.mesh.parked.iter().map(|b| (b.id, self.exploded_rect(b.min, b.max, Vec3::ZERO, size))).collect()
-    }
-
-    /// The parked ghost under `at` (the smallest if several), with a little reach round its outline.
+    /// The parked ghost under `at` (in the exploded view they are not shown).
     fn ghost_at(&self, at: Point, size: Size) -> Option<ParkedId> {
-        self.ghosts(size)
-            .into_iter()
-            .filter(|(_, r)| Rectangle::new(Point::new(r.x - 3.0, r.y - 3.0), Size::new(r.width + 6.0, r.height + 6.0)).contains(at))
-            .min_by(|a, b| (a.1.width * a.1.height).total_cmp(&(b.1.width * b.1.height)))
-            .map(|(id, _)| id)
+        (self.inside != InsideView::Exploded).then(|| ghost_under(&self.mesh.parked, &self.camera, size, at)).flatten()
     }
 
     fn seams(&self) -> Vec<Seam> {
@@ -544,11 +554,6 @@ impl canvas::Program<Message> for Markers<'_> {
         if self.mesh.is_empty() {
             return vec![frame.into_geometry()];
         }
-        let local = Rectangle::with_size(size);
-        let over = self.cursor.map(|c| Point::new(c.x - bounds.x, c.y - bounds.y)).filter(|c| self.interactive && local.contains(*c));
-        if !self.hit {
-            self.draw_ghosts(&mut frame, t, over.and_then(|at| self.ghost_at(at, size)), size);
-        }
         if self.hit {
             // The top layer draws only the hover tips, above everything else. The cursor is the app's (window coordinates), as
             // the manipulation overlay reads it.
@@ -737,32 +742,6 @@ impl canvas::Program<Message> for Markers<'_> {
             frame.stroke(&bracket, Stroke::default().with_color(color).with_width(1.5));
         }
         vec![frame.into_geometry()]
-    }
-}
-
-impl Markers<'_> {
-    /// The parked ghosts' frames and names: a dashed outline round each, the name above it; accent while hovered or selected.
-    fn draw_ghosts(&self, frame: &mut Frame, t: &Tokens, hovered: Option<ParkedId>, size: Size) {
-        for (id, r) in self.ghosts(size) {
-            let lit = hovered == Some(id) || self.selection == Selection::Parked(id);
-            let color = if lit { t.accent } else { t.ink_faint };
-            let outline = Stroke {
-                line_dash: LineDash { segments: &[4.0, 3.0], offset: 0 },
-                ..Stroke::default().with_color(color).with_width(if lit { 1.5 } else { 1.0 })
-            };
-            let pad = 3.0;
-            frame.stroke_rectangle(Point::new(r.x - pad, r.y - pad), Size::new(r.width + 2.0 * pad, r.height + 2.0 * pad), outline);
-            let Some(parked) = self.rocket.parked_section(id) else { continue };
-            let words = format!("PARKED · {}", parked.name().to_uppercase());
-            label(
-                frame,
-                words,
-                Point::new(r.x + r.width / 2.0, r.y - pad - 4.0),
-                if lit { t.accent } else { t.ink_muted },
-                alignment::Horizontal::Center,
-                alignment::Vertical::Bottom,
-            );
-        }
     }
 }
 

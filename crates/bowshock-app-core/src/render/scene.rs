@@ -33,6 +33,8 @@ pub struct Vertex {
 pub const NORMAL: f32 = 0.0;
 /// The part being dragged in: tinted towards the accent colour.
 pub const GHOST: f32 = 1.0;
+/// A parked ghost under the cursor or selected: the ghost tint, more opaque.
+pub const GHOST_LIT: f32 = 1.25;
 /// Under the cursor: slightly brighter.
 pub const HOVERED: f32 = 2.0;
 /// Selected: an accent tint on the silhouette edge.
