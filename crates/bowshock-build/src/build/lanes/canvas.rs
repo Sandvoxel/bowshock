@@ -353,6 +353,9 @@ impl canvas::Program<Message> for Lanes<'_> {
                 _ => None,
             },
             Event::Mouse(mouse::Event::WheelScrolled { .. } | mouse::Event::PinchGesture { .. }) => {
+                if self.scene.bars.is_empty() {
+                    return None;
+                }
                 let p = local.filter(|&p| within(p, bounds))?;
                 let fit = Axis::fit(bounds.width, self.scene.length);
                 let zoomed = axis.ppm.abs() > fit.ppm.abs() * 1.001;
