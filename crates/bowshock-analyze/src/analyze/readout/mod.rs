@@ -218,7 +218,15 @@ pub fn drag_parts(d: &bowshock_sim::DragBreakdown, show_other: bool) -> [f64; 4]
 
 /// The right panel for `out` at `x_si` (Mach, radians or seconds by analysis; `None` = the default cursor) for `active`.
 /// `overlays`: whether the CP and CG curves are plotted; `hidden`: configurations excluded from multi-config rows.
-pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem, overlays: bool, flutter_min: Option<f64>, hidden: &HashSet<ConfigId>) -> Readout {
+pub fn readout(
+    out: &Output,
+    x_si: Option<f64>,
+    active: ConfigId,
+    units: UnitSystem,
+    overlays: bool,
+    flutter_min: Option<f64>,
+    hidden: &HashSet<ConfigId>,
+) -> Readout {
     let empty = HashSet::new();
     let hidden = if out.runs.len() <= 1 || out.runs.iter().all(|r| hidden.contains(&r.id)) { &empty } else { hidden };
     let Some(run) = primary_run(out, active, hidden) else { return Readout::none() };

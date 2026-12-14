@@ -188,13 +188,7 @@ impl Message {
                 | Message::Export(export::Message::Path(..) | export::Message::Written(..))
                 | Message::Print(print::Message::Path(..) | print::Message::Built(..))
                 | Message::BugReport(bug_report::Message::SendFinished { .. } | bug_report::Message::CopyFinished { .. })
-                | Message::Analyze(
-                    Analyze::OptEvent(..)
-                        | Analyze::Done(..)
-                        | Analyze::CompareDone(..)
-                        | Analyze::CompareFile(..)
-                        | Analyze::Exported(..)
-                )
+                | Message::Analyze(Analyze::OptEvent(..) | Analyze::Done(..) | Analyze::CompareDone(..) | Analyze::CompareFile(..) | Analyze::Exported(..))
                 | Message::Simulate(
                     Simulate::Done(..)
                         | Simulate::Band(..)

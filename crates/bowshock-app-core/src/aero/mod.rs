@@ -338,11 +338,7 @@ pub fn flight_jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(V
     let several = flights.len() > 1;
     let names: Vec<&str> = flights.iter().map(|(_, f)| f.name.as_str()).collect();
     for (number, flight) in flights {
-        let name = if names.iter().filter(|&&n| n == flight.name).count() > 1 {
-            format!("{} · Flight {number}", flight.name)
-        } else {
-            flight.name.clone()
-        };
+        let name = if names.iter().filter(|&&n| n == flight.name).count() > 1 { format!("{} · Flight {number}", flight.name) } else { flight.name.clone() };
         let spec = crate::flight::Spec::of(flight);
         match crate::flight::prepare_rocket_for(rocket.clone(), motors, &spec, phase) {
             Ok((input, _)) => {

@@ -170,15 +170,7 @@ fn build_legend(out: &Output, overlay: Option<&Overlay>, active: ConfigId, cpcg:
                 SeriesColor::Ink
             };
             let no_data = matches!(run.data, Data::Flutter(None) | Data::Dispersion(None));
-            LegendRun {
-                id: run.id,
-                label,
-                full_name: run.name.clone(),
-                color,
-                active: run.id == active,
-                visible: !hidden.contains(&run.id),
-                no_data,
-            }
+            LegendRun { id: run.id, label, full_name: run.name.clone(), color, active: run.id == active, visible: !hidden.contains(&run.id), no_data }
         })
         .collect();
     Legend {

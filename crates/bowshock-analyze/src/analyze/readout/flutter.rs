@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
-use bowshock_model::ConfigId;
 use bowshock_app_core::aero::{Data, Output, Run};
 use bowshock_app_core::flutter::FlutterAnalysis;
+use bowshock_model::ConfigId;
 use bowshock_sim::flutter::FlutterWarning;
 use bowshock_ui::ui;
 use bowshock_ui::units::{Quantity, UnitSystem};
@@ -14,7 +14,15 @@ use bowshock_ui::widgets::plot::SeriesColor;
 
 use super::{config_color, named, tone_of, Readout, Row, Section, Tag};
 
-pub(super) fn flutter(out: &Output, run: &Run, analysis: Option<&FlutterAnalysis>, t: f64, units: UnitSystem, flutter_min: Option<f64>, hidden: &HashSet<ConfigId>) -> Readout {
+pub(super) fn flutter(
+    out: &Output,
+    run: &Run,
+    analysis: Option<&FlutterAnalysis>,
+    t: f64,
+    units: UnitSystem,
+    flutter_min: Option<f64>,
+    hidden: &HashSet<ConfigId>,
+) -> Readout {
     let Some(f) = analysis else {
         let rows = vec![Row::new("Flutter trace", "No usable flight samples. Check that this configuration can fly and has fins.", "")];
         return Readout::at_cursor(String::new(), vec![Section::new("margin", named("Flutter margin", out, run), "No data", rows)]);

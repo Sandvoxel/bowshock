@@ -82,11 +82,7 @@ pub fn example_flights(bigger_motor: Option<ConfigId>) -> Vec<FlightDef> {
         f(&mut def);
         def
     };
-    let mut flights = vec![
-        nominal,
-        with(2, "Windy", &|d| d.conditions.wind_speed = 7.0),
-        with(3, "Hot day", &|d| d.conditions.temperature = 273.15 + 35.0),
-    ];
+    let mut flights = vec![nominal, with(2, "Windy", &|d| d.conditions.wind_speed = 7.0), with(3, "Hot day", &|d| d.conditions.temperature = 273.15 + 35.0)];
     if let Some(config) = bigger_motor {
         flights.push(with(4, "Bigger motor", &|d| d.motor = FlightMotor::Config(config)));
     }

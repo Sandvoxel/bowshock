@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
-use bowshock_model::ConfigId;
 use bowshock_app_core::aero::{alpha_at, altitude_label, mach_at, AltitudeCurve, Analysis, Data, Output, Run};
+use bowshock_model::ConfigId;
 use bowshock_sim::MachPoint;
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::plot::SeriesColor;
@@ -35,7 +35,15 @@ fn cn_alpha_bounds(out: &Output, cn_alpha: f64, mach: f64) -> Option<(f64, f64)>
     Some((cn_alpha * (1.0 - band.low), cn_alpha * (1.0 + band.high)))
 }
 
-fn stability_rows(run: &Run, p: &StabilityPoint, #[cfg(feature = "cfd")] mach: f64, units: UnitSystem, out: &Output, overlays: bool, hidden: &HashSet<ConfigId>) -> Vec<Row> {
+fn stability_rows(
+    run: &Run,
+    p: &StabilityPoint,
+    #[cfg(feature = "cfd")] mach: f64,
+    units: UnitSystem,
+    out: &Output,
+    overlays: bool,
+    hidden: &HashSet<ConfigId>,
+) -> Vec<Row> {
     let (cp, u) = length(p.cp, units);
     let burnout = out.conditions.burnout;
     #[cfg(feature = "cfd")]

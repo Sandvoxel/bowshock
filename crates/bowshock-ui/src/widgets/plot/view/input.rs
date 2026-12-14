@@ -90,7 +90,7 @@ impl PlotView<'_> {
     /// [`PlotView::hot_events`] over the plots and the tag row above them.
     pub(super) fn plots_hot(&self, layout: &Layout, p: Point) -> Vec<usize> {
         let Some((first, last)) = layout.plots_span() else { return Vec::new() };
-        if p.x < layout.x0 || p.x > layout.x1 || p.y < first - layout.tags_h - 2.0 || p.y > last {
+        if p.x < layout.x0 || p.x > layout.x1 || p.y < first - layout.tags_h - PANEL_TOP || p.y > last {
             return Vec::new();
         }
         if let Some((events, _)) = self.tag_boxes(layout).into_iter().find(|(_, r)| r.contains(p)) {

@@ -127,7 +127,11 @@ fn config_motors(rocket: &Rocket, cfg: &Configuration) -> String {
         })
         .collect();
     motors.sort_by(|a, b| b.0.total_cmp(&a.0));
-    if motors.is_empty() { "No motor".to_string() } else { motors.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" → ") }
+    if motors.is_empty() {
+        "No motor".to_string()
+    } else {
+        motors.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" → ")
+    }
 }
 
 /// Simulate-style configuration visibility picker at the bottom of the left panel.
@@ -140,11 +144,8 @@ fn configurations_section<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mes
         Some(o) => (o.runs.iter().filter(|r| !state.hidden_configs.contains(&r.id)).count(), o.runs.len()),
         None => (configs.iter().filter(|c| !state.hidden_configs.contains(&c.id)).count(), configs.len()),
     };
-    let rows: Vec<Element<'a, Message>> = configs
-        .iter()
-        .enumerate()
-        .map(|(doc_idx, cfg)| config_row(state, rocket, cfg, doc_idx, active_id, out, visible_count))
-        .collect();
+    let rows: Vec<Element<'a, Message>> =
+        configs.iter().enumerate().map(|(doc_idx, cfg)| config_row(state, rocket, cfg, doc_idx, active_id, out, visible_count)).collect();
     picker_section("CONFIGURATIONS", visible_count, total, rows)
 }
 
@@ -158,11 +159,8 @@ fn flights_section<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         Some(o) => (o.runs.iter().filter(|r| !state.hidden_flights.contains(&r.id)).count(), o.runs.len()),
         None => (flights.iter().filter(|f| !state.hidden_flights.contains(&f.id)).count(), flights.len()),
     };
-    let rows: Vec<Element<'a, Message>> = flights
-        .iter()
-        .enumerate()
-        .map(|(doc_idx, flight)| flight_row(state, ctx, flight, doc_idx, active_id, out, visible_count))
-        .collect();
+    let rows: Vec<Element<'a, Message>> =
+        flights.iter().enumerate().map(|(doc_idx, flight)| flight_row(state, ctx, flight, doc_idx, active_id, out, visible_count)).collect();
     picker_section("FLIGHTS", visible_count, total, rows)
 }
 
@@ -190,10 +188,7 @@ fn config_row<'a>(
     let visible = plotted && !state.hidden_configs.contains(&cfg.id);
     let no_data = run_match.is_some_and(|(_, r)| matches!(r.data, Data::Flutter(None) | Data::Dispersion(None)));
     let is_active = cfg.id == active_id;
-    let name = run_match
-        .map(|(_, r)| r.name.clone())
-        .or_else(|| rocket.configuration_name(cfg.id))
-        .unwrap_or_else(|| cfg.display_name());
+    let name = run_match.map(|(_, r)| r.name.clone()).or_else(|| rocket.configuration_name(cfg.id)).unwrap_or_else(|| cfg.display_name());
     let motors = config_motors(rocket, cfg);
     let mut sub_parts: Vec<String> = Vec::new();
     if !cfg.name.is_empty() {
@@ -290,11 +285,8 @@ fn picker_row<'a>(
     .width(Fill);
 
     let content = row![swatch, text_col].spacing(SPACE_2).align_y(iced::Center);
-    let mut entry = button(content)
-        .width(Fill)
-        .height(Fill)
-        .padding(Padding { top: 0.0, right: SPACE_3, bottom: 0.0, left: SPACE_2 })
-        .style(move |theme: &Theme, status| {
+    let mut entry = button(content).width(Fill).height(Fill).padding(Padding { top: 0.0, right: SPACE_3, bottom: 0.0, left: SPACE_2 }).style(
+        move |theme: &Theme, status| {
             let t = theme::tokens(theme);
             let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
             let bg = if !plotted {
@@ -309,7 +301,8 @@ fn picker_row<'a>(
                 None
             };
             button::Style { background: bg, text_color: if visible { t.ink } else { t.ink_faint }, ..button::Style::default() }
-        });
+        },
+    );
     if plotted {
         entry = entry.on_press(Message::ToggleConfig(id));
     }

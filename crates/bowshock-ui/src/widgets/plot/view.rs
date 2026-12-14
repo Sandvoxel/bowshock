@@ -371,7 +371,7 @@ impl Layout {
             .enumerate()
             .map(|(i, p)| {
                 let slot = (bottom - top) * p.weight.max(0.01) / total.max(0.01);
-                let lead = if i == 0 && tag_rows > 0 { tags_h + 2.0 } else { PANEL_TOP };
+                let lead = if i == 0 && tag_rows > 0 { tags_h + PANEL_TOP } else { PANEL_TOP };
                 // Panels that share the bottom one's axis keep no room for tick labels.
                 let tick_h = if opts.shared_x && i + 1 < group.panels.len() { 4.0 } else { TICK_H };
                 let plot = Rectangle::new(Point::new(x0, y + lead), Size::new(x1 - x0, (slot - lead - tick_h).max(8.0)));
@@ -385,7 +385,7 @@ impl Layout {
     /// The block of event tag rows above the first plot, when there are events.
     fn tag_row(&self) -> Option<Rectangle> {
         let first = self.plots.first()?;
-        (self.tags_h > 0.0).then(|| Rectangle::new(Point::new(self.x0, first.y - self.tags_h - 2.0), Size::new(self.x1 - self.x0, self.tags_h)))
+        (self.tags_h > 0.0).then(|| Rectangle::new(Point::new(self.x0, first.y - self.tags_h - PANEL_TOP), Size::new(self.x1 - self.x0, self.tags_h)))
     }
 
     fn width(&self) -> f32 {
