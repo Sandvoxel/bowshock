@@ -20,6 +20,7 @@ fn candidate(problem: &Problem, index: usize, feasible: bool) -> Event {
         stage: Stage::Sweep,
         values,
         motor: None,
+        nose_shape: None,
         goal: 300.0,
         score: if feasible { -300.0 } else { 1000.0 },
         feasible,
@@ -41,7 +42,7 @@ fn base_values(problem: &Problem) -> Vec<f64> {
 }
 
 fn done(best: Vec<f64>) -> Event {
-    Event::Done { best, best_motor: None, reason: "evaluation limit" }
+    Event::Done { best, best_motor: None, best_nose_shape: None, reason: "evaluation limit" }
 }
 
 fn rows(state: &State, ctx: &Ctx) -> impl Iterator<Item = Row> {
@@ -177,6 +178,7 @@ fn failed_evaluation_stays_selected_for_inspection_without_falling_back_on_apply
             stage: Stage::Sweep,
             values: base_values(&problem),
             motor: None,
+            nose_shape: None,
             goal: f64::NAN,
             score: f64::INFINITY,
             feasible: false,

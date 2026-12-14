@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use bowshock_model::MotorRef;
+use bowshock_model::{MotorRef, NoseShape, PartId};
 use bowshock_sim::Summary;
 
 use super::fly::{prepare, Measured, Prepared};
@@ -72,12 +72,28 @@ pub fn score(goal: Goal, c: &Constraints, m: &Metrics) -> (f64, bool) {
     score_from(goal.objective(goal.metric(m)), &violations(c, m))
 }
 
+/// One design asked of the evaluator: unit-box coordinates and optional discrete choices.
+#[derive(Clone, PartialEq)]
+pub(super) struct Point {
+    pub(super) u: Vec<f64>,
+    pub(super) motor: Option<MotorRef>,
+    pub(super) nose_shape: Option<(PartId, NoseShape)>,
+}
+
+/// Resolved design key queued for flight.
+struct Fresh {
+    values: Vec<f64>,
+    motor: Option<MotorRef>,
+    nose_shape: Option<(PartId, NoseShape)>,
+}
+
 /// A design flown, at the point `u` of the unit box it was asked for.
 #[derive(Clone)]
 pub(super) struct Candidate {
     pub(super) u: Vec<f64>,
     pub(super) values: Vec<f64>,
     pub(super) motor: Option<MotorRef>,
+    pub(super) nose_shape: Option<(PartId, NoseShape)>,
     pub(super) score: f64,
     pub(super) feasible: bool,
     /// The goal's objective (minimised), before penalties; infinite for a design that did not fly.
@@ -183,14 +199,14 @@ impl<'a> Search<'a> {
         self.count.get()
     }
 
-    /// Flies the design at `u` (and optional `motor`) and reports it: a batch of one.
-    pub(super) fn eval(&self, u: &[f64], motor: Option<&MotorRef>, stage: Stage, cap: usize) -> Result<Candidate, Stop> {
-        let (mut candidates, stop) = self.eval_batch(&[(u.to_vec(), motor.cloned())], stage, cap);
+    /// Flies one design `point` and reports it: a batch of one.
+    pub(super) fn eval(&self, point: &Point, stage: Stage, cap: usize) -> Result<Candidate, Stop> {
+        let (mut candidates, stop) = self.eval_batch(std::slice::from_ref(point), stage, cap);
         candidates.pop().ok_or_else(|| stop.unwrap_or(Stop::Limit))
     }
 
     /// [`Search::eval_batch`] over `points` in chunks of [`batch_size`], so rows keep arriving during a long sweep; stops at the first chunk cut short.
-    pub(super) fn eval_chunks(&self, points: &[(Vec<f64>, Option<MotorRef>)], stage: Stage, cap: usize) -> (Vec<Candidate>, Option<Stop>) {
+    pub(super) fn eval_chunks(&self, points: &[Point], stage: Stage, cap: usize) -> (Vec<Candidate>, Option<Stop>) {
         let mut all = Vec::with_capacity(points.len());
         for chunk in points.chunks(batch_size()) {
             let (flown, stop) = self.eval_batch(chunk, stage, cap);
@@ -205,9 +221,9 @@ impl<'a> Search<'a> {
     /// Flies the designs in two parallel passes, so a few designs with many flights still keep every core busy: first each design is built,
     /// then every flight of every built design is flown as one flat job list. Returns the outcomes of the leading designs that finished before
     /// a cancel, in design order.
-    fn fly_all(&self, fresh: &[(Vec<f64>, Option<MotorRef>)]) -> Vec<Result<Measured, String>> {
+    fn fly_all(&self, fresh: &[Fresh]) -> Vec<Result<Measured, String>> {
         let problem = self.problem;
-        let built = par_map(fresh, self.cancel, |(values, motor)| prepare(problem, values, motor.as_ref()));
+        let built = par_map(fresh, self.cancel, |f| prepare(problem, &f.values, f.motor.as_ref(), f.nose_shape));
         let built: Vec<Result<Prepared, String>> = built.into_iter().map_while(|r| r).collect();
         let jobs: Vec<(&Prepared, usize)> = built.iter().filter_map(|r| r.as_ref().ok()).flat_map(|p| (0..p.flights()).map(move |i| (p, i))).collect();
         let flown: Vec<Option<Summary>> = par_map(&jobs, self.cancel, |&(p, i)| p.fly(i));
@@ -229,35 +245,35 @@ impl<'a> Search<'a> {
         outcomes
     }
 
-    /// Flies the designs at `points` (a point of the unit box and an optional motor each) in parallel and reports them.
+    /// Flies the designs at `points` in parallel and reports them.
     ///
     /// A design flown before the batch, or asked for earlier in it, is reused and not reported again. The new designs take consecutive indices
     /// in point order, cut at the budget (`cap` or the search's limit, the lower); their events go out in index order from the calling
     /// thread once they have all flown, so the same problem gives the same events whatever the thread timing. Returns the candidates of the
     /// points before the first one that could not be answered, and why the batch stopped if it did not answer them all.
-    pub(super) fn eval_batch(&self, points: &[(Vec<f64>, Option<MotorRef>)], stage: Stage, cap: usize) -> (Vec<Candidate>, Option<Stop>) {
+    pub(super) fn eval_batch(&self, points: &[Point], stage: Stage, cap: usize) -> (Vec<Candidate>, Option<Stop>) {
         if self.cancel.load(Ordering::Relaxed) {
             return (Vec::new(), Some(Stop::Cancelled));
         }
         let room = self.limit.min(cap).saturating_sub(self.evals());
         let mut slots: Vec<Slot> = Vec::with_capacity(points.len());
-        let mut fresh: Vec<(Vec<f64>, Option<MotorRef>)> = Vec::new();
+        let mut fresh: Vec<Fresh> = Vec::new();
         // The point each new design was first asked at.
         let mut first: Vec<usize> = Vec::new();
         let mut stop = None;
         {
             let flown = self.flown.borrow();
-            for (u, motor) in points {
-                let values = self.value_of(u);
-                let slot = if let Some(at) = flown.iter().position(|(key, c)| c.motor == *motor && *key == values) {
+            for point in points {
+                let values = self.value_of(&point.u);
+                let slot = if let Some(at) = flown.iter().position(|(key, c)| c.motor == point.motor && c.nose_shape == point.nose_shape && *key == values) {
                     Slot::Known(at)
-                } else if let Some(k) = fresh.iter().position(|(v, m)| *v == values && m == motor) {
+                } else if let Some(k) = fresh.iter().position(|f| f.values == values && f.motor == point.motor && f.nose_shape == point.nose_shape) {
                     Slot::New(k)
                 } else if fresh.len() >= room {
                     stop = Some(Stop::Limit);
                     break;
                 } else {
-                    fresh.push((values, motor.clone()));
+                    fresh.push(Fresh { values, motor: point.motor.clone(), nose_shape: point.nose_shape });
                     first.push(slots.len());
                     slots.push(Slot::New(fresh.len() - 1));
                     continue;
@@ -278,9 +294,9 @@ impl<'a> Search<'a> {
         let base = self.evals();
         let mut made: Vec<Candidate> = Vec::with_capacity(done);
         let mut events = Vec::with_capacity(done);
-        for (k, (outcome, (requested, motor))) in outcomes.into_iter().zip(fresh).enumerate() {
+        for (k, (outcome, Fresh { values: requested, motor, nose_shape })) in outcomes.into_iter().zip(fresh).enumerate() {
             let index = base + k;
-            let u = points[first[k]].0.clone();
+            let u = points[first[k]].u.clone();
             let (event, cand) = match outcome {
                 Ok(m) => {
                     let violations = violations(&self.problem.constraints, &m.metrics);
@@ -289,6 +305,7 @@ impl<'a> Search<'a> {
                         u,
                         values: m.values.clone(),
                         motor: motor.clone(),
+                        nose_shape,
                         score,
                         feasible,
                         objective: m.objective,
@@ -296,7 +313,7 @@ impl<'a> Search<'a> {
                         metrics: Some(m.metrics),
                     };
                     self.flown.borrow_mut().push((requested, cand.clone()));
-                    (Event::Evaluated { index, stage, values: m.values, motor, goal: m.goal, score, feasible, metrics: Some(m.metrics) }, cand)
+                    (Event::Evaluated { index, stage, values: m.values, motor, nose_shape, goal: m.goal, score, feasible, metrics: Some(m.metrics) }, cand)
                 }
                 Err(e) => {
                     *self.last_error.borrow_mut() = Some(e);
@@ -304,13 +321,27 @@ impl<'a> Search<'a> {
                         u,
                         values: requested.clone(),
                         motor: motor.clone(),
+                        nose_shape,
                         score: f64::INFINITY,
                         feasible: false,
                         objective: f64::INFINITY,
                         violation: f64::INFINITY,
                         metrics: None,
                     };
-                    (Event::Evaluated { index, stage, values: requested, motor, goal: f64::NAN, score: f64::INFINITY, feasible: false, metrics: None }, cand)
+                    (
+                        Event::Evaluated {
+                            index,
+                            stage,
+                            values: requested,
+                            motor,
+                            nose_shape,
+                            goal: f64::NAN,
+                            score: f64::INFINITY,
+                            feasible: false,
+                            metrics: None,
+                        },
+                        cand,
+                    )
                 }
             };
             if cand.score.is_finite() {
@@ -328,10 +359,10 @@ impl<'a> Search<'a> {
         }
 
         let mut answered = Vec::with_capacity(slots.len());
-        for (slot, (u, _)) in slots.into_iter().zip(points) {
+        for (slot, point) in slots.into_iter().zip(points) {
             match slot {
-                Slot::Known(at) => answered.push(Candidate { u: u.clone(), ..self.flown.borrow()[at].1.clone() }),
-                Slot::New(k) if k < done => answered.push(Candidate { u: u.clone(), ..made[k].clone() }),
+                Slot::Known(at) => answered.push(Candidate { u: point.u.clone(), ..self.flown.borrow()[at].1.clone() }),
+                Slot::New(k) if k < done => answered.push(Candidate { u: point.u.clone(), ..made[k].clone() }),
                 Slot::New(_) => {
                     stop = Some(Stop::Cancelled);
                     break;

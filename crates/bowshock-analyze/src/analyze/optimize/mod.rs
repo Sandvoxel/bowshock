@@ -1,10 +1,11 @@
 //! Design optimiser, flying `Fidelity::Summary` flights off the UI thread. Every design is flown in parallel batches (see [`evaluate`]); a
 //! robust problem flies each design over dispersed draws and scores it by what [`ROBUST_QUANTILE`] of them reach.
 //!
-//! [`Mode::Best`] finds the one design that best meets the goal: the baseline, then (with a motor search) every candidate motor at the baseline
-//! dimensions to screen out the few worth searching, a Latin Hypercube sweep per kept motor, and CMA-ES from the best diverse sweep designs of
-//! each, all instances advancing together so each round is one batch. A motor-only search just flies the motors. [`Mode::TradeOff`] evolves a
-//! population with NSGA-II over the goal and one more metric, the motor an extra gene, and reports the best single design as the default.
+//! [`Mode::Best`] finds the one design that best meets the goal: the baseline, then (with a motor or nose-shape search) every candidate
+//! discrete choice at the baseline dimensions to screen out the few worth searching, a Latin Hypercube sweep per kept choice, and CMA-ES
+//! from the best diverse sweep designs of each, all instances advancing together so each round is one batch. A discrete-only search just
+//! flies the choices. [`Mode::TradeOff`] evolves a population with NSGA-II over the goal and one more metric, each discrete choice an extra
+//! gene, and reports the best single design as the default.
 
 mod best;
 mod evaluate;
@@ -16,7 +17,7 @@ mod tradeoff;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
-use bowshock_model::{ConfigId, FieldRef, MotorRef, PartId, Rocket};
+use bowshock_model::{ConfigId, FieldRef, MotorRef, NoseShape, PartId, PartKind, Rocket};
 use bowshock_motors::MotorDb;
 
 use bowshock_app_core::flight::{MotorChoice as FlightMotorChoice, Spec};
@@ -25,6 +26,7 @@ use crate::analyze::search::rng::Rng;
 
 pub use evaluate::score;
 use evaluate::{Candidate, Search};
+pub(crate) use fly::apply_nose_shape;
 
 /// The most variables a problem takes.
 pub const MAX_VARIABLES: usize = 12;
@@ -38,7 +40,7 @@ pub const DEFAULT_EVALUATIONS: usize = 600;
 pub enum Stage {
     /// Starting (current) rocket design.
     Baseline,
-    /// Every candidate motor at the starting dimensions, to pick the ones worth searching.
+    /// Candidate discrete choices (motors / nose shapes) at the starting dimensions, to pick the ones worth searching.
     Screen,
     /// Latin Hypercube global sweep.
     Sweep,
@@ -53,7 +55,7 @@ impl Stage {
     pub fn tag(self) -> &'static str {
         match self {
             Stage::Baseline => "Base",
-            Stage::Screen => "Motor",
+            Stage::Screen => "Screen",
             Stage::Sweep => "LHS",
             Stage::Polish => "CMA",
             Stage::Evolve => "GA",
@@ -166,6 +168,13 @@ pub struct MotorSearch {
     pub choices: Vec<MotorRef>,
 }
 
+/// Candidate nose cone shapes to search on one nose cone part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoseShapeSearch {
+    pub part: PartId,
+    pub choices: Vec<NoseShape>,
+}
+
 /// How the search treats the goal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -194,10 +203,12 @@ pub struct Problem {
     pub rocket: Rocket,
     pub motors: Arc<MotorDb>,
     pub spec: Spec,
-    /// Dimensions to move (0 to [`MAX_VARIABLES`]; empty allowed when `motor_search` is set).
+    /// Dimensions to move (0 to [`MAX_VARIABLES`]; empty allowed when `motor_search` or `nose_shape` is set).
     pub variables: Vec<Variable>,
     /// Optional motor sweep over candidate motors in one mount.
     pub motor_search: Option<MotorSearch>,
+    /// Optional nose cone shape search over discrete profile families.
+    pub nose_shape: Option<NoseShapeSearch>,
     pub goal: Goal,
     pub constraints: Constraints,
     pub max_evaluations: usize,
@@ -222,16 +233,31 @@ pub struct Metrics {
 /// What the worker reports.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
-    Evaluated { index: usize, stage: Stage, values: Vec<f64>, motor: Option<MotorRef>, goal: f64, score: f64, feasible: bool, metrics: Option<Metrics> },
-    Done { best: Vec<f64>, best_motor: Option<MotorRef>, reason: &'static str },
+    Evaluated {
+        index: usize,
+        stage: Stage,
+        values: Vec<f64>,
+        motor: Option<MotorRef>,
+        nose_shape: Option<(PartId, NoseShape)>,
+        goal: f64,
+        score: f64,
+        feasible: bool,
+        metrics: Option<Metrics>,
+    },
+    Done {
+        best: Vec<f64>,
+        best_motor: Option<MotorRef>,
+        best_nose_shape: Option<(PartId, NoseShape)>,
+        reason: &'static str,
+    },
     Failed(String),
     Tick,
 }
 
 /// Why `problem` cannot be searched, if it cannot.
 pub fn check(problem: &Problem) -> Result<(), String> {
-    if problem.variables.is_empty() && problem.motor_search.is_none() {
-        return Err(format!("Choose 1 to {MAX_VARIABLES} variables or enable motor search"));
+    if problem.variables.is_empty() && problem.motor_search.is_none() && problem.nose_shape.is_none() {
+        return Err(format!("Choose 1 to {MAX_VARIABLES} variables, motor search, or nose cone shape"));
     }
     if problem.variables.len() > MAX_VARIABLES {
         return Err(format!("Choose 1 to {MAX_VARIABLES} variables"));
@@ -259,6 +285,17 @@ pub fn check(problem: &Problem) -> Result<(), String> {
         }
         if !problem.rocket.motor_mounts().iter().any(|m| m.id == ms.mount) {
             return Err("Motor search mount no longer exists".to_string());
+        }
+    }
+    if let Some(ns) = &problem.nose_shape {
+        if ns.choices.is_empty() {
+            return Err("Choose at least one nose cone shape to search".to_string());
+        }
+        if ns.choices.iter().any(|s| s.parameter().is_some_and(|p| !p.is_finite())) {
+            return Err("A nose cone shape has an invalid parameter".to_string());
+        }
+        if !matches!(problem.rocket.part(ns.part).map(|p| &p.kind), Some(PartKind::NoseCone { .. })) {
+            return Err("Nose cone part no longer exists".to_string());
         }
     }
     Ok(())
@@ -329,9 +366,13 @@ pub fn run(problem: &Problem, cancel: &AtomicBool, emit: &(dyn Fn(Event) + Sync)
         FlightMotorChoice::Motor(m) => Some(m.clone()),
         _ => problem.rocket.configuration(ms.config).and_then(|c| c.slot(ms.mount)).and_then(|s| s.motor.clone()),
     });
+    let base_nose: Option<(PartId, NoseShape)> = problem.nose_shape.as_ref().and_then(|ns| match problem.rocket.part(ns.part).map(|p| &p.kind) {
+        Some(PartKind::NoseCone { shape, .. }) => Some((ns.part, *shape)),
+        _ => None,
+    });
     match problem.mode {
-        Mode::Best => best::best(&search, &x0, base_motor),
-        Mode::TradeOff(axis) => tradeoff::tradeoff(&search, axis, &x0, base_motor),
+        Mode::Best => best::best(&search, &x0, base_motor, base_nose),
+        Mode::TradeOff(axis) => tradeoff::tradeoff(&search, axis, &x0, base_motor, base_nose),
     }
 }
 
@@ -340,7 +381,8 @@ fn finish(search: &Search<'_>, reason: &'static str) -> Event {
     let best = search.best.borrow();
     let values = best.as_ref().map(|c| c.values.clone()).unwrap_or_default();
     let best_motor = best.as_ref().and_then(|c| c.motor.clone());
-    Event::Done { best: values, best_motor, reason }
+    let best_nose_shape = best.as_ref().and_then(|c| c.nose_shape);
+    Event::Done { best: values, best_motor, best_nose_shape, reason }
 }
 
 /// The search flew nothing usable: why the last design failed.

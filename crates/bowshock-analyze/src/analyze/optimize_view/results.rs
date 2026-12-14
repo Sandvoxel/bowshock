@@ -8,6 +8,7 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{button, column, container, row, scrollable, text, Space};
 use iced::{alignment, mouse, Color, Element, Fill, Length, Pixels, Point, Rectangle, Renderer, Size, Theme, Widget};
 
+use super::picks::nose_shape_label;
 use super::{duplicates_axis, y_axis, Msg, Run, YSense};
 use crate::analyze::optimize::{Goal, ParetoAxis, Stage};
 use crate::analyze::Message;
@@ -56,6 +57,7 @@ pub(super) fn score_plot(run: &Run) -> PlotGroup {
 struct ScatterPoint {
     index: usize,
     motor: Option<String>,
+    nose_shape: Option<String>,
     x: f64,
     y: f64,
     margin: f64,
@@ -116,6 +118,7 @@ impl ParetoCanvas {
             points.push(ScatterPoint {
                 index: r.index,
                 motor: r.motor.as_ref().map(|m| m.designation.clone()),
+                nose_shape: r.nose_shape.map(|(_, s)| nose_shape_label(s)),
                 x,
                 y,
                 margin: m.margin,
@@ -343,7 +346,9 @@ impl canvas::Program<Message> for ParetoCanvas {
                 ""
             };
             let motor_part = p.motor.as_deref().map_or_else(String::new, |m| format!(" · {m}"));
-            let raw_tip = format!("#{}{motor_part} · {:.1} {} · {:.2} {} · {:.2} cal{tag}", p.index + 1, p.y, self.y_unit, p.x, self.x_unit, p.margin);
+            let nose_part = p.nose_shape.as_deref().map_or_else(String::new, |s| format!(" · {s}"));
+            let raw_tip =
+                format!("#{}{motor_part}{nose_part} · {:.1} {} · {:.2} {} · {:.2} cal{tag}", p.index + 1, p.y, self.y_unit, p.x, self.x_unit, p.margin);
             let max_w = (plot.width - 8.0).max(24.0);
             let max_chars = ((max_w - 12.0) / 6.2).floor().max(1.0) as usize;
             let tip = if raw_tip.chars().count() > max_chars {
@@ -443,9 +448,13 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
     };
 
     let has_motor = run.has_motor();
-    let mut heads = vec![head_cell("Eval".into(), Length::Fixed(38.0), true), head_cell("Stage".into(), Length::Fixed(42.0), true)];
+    let has_nose = run.has_nose_shape();
+    let mut heads = vec![head_cell("Eval".into(), Length::Fixed(38.0), true), head_cell("Stage".into(), Length::Fixed(48.0), true)];
     if has_motor {
         heads.push(head_cell("Motor".into(), Length::Fixed(96.0), true));
+    }
+    if has_nose {
+        heads.push(head_cell("Nose".into(), Length::Fixed(96.0), true));
     }
     heads.extend([
         head_cell(format!("{primary_label} · {}{robust_note}", primary_q.unit_for(units).symbol), Length::FillPortion(2), false),
@@ -507,10 +516,14 @@ pub(super) fn table<'a>(run: &'a Run, axis: ParetoAxis, units: UnitSystem) -> El
                 };
 
                 let mut cells =
-                    vec![val_cell(evaluation, Length::Fixed(38.0), true, rank_style), val_cell(r.stage.tag().into(), Length::Fixed(42.0), true, theme::faint)];
+                    vec![val_cell(evaluation, Length::Fixed(38.0), true, rank_style), val_cell(r.stage.tag().into(), Length::Fixed(48.0), true, theme::faint)];
                 if has_motor {
                     let motor_str = r.motor.as_ref().map_or_else(|| "—".into(), |m| m.designation.clone());
                     cells.push(val_cell(motor_str, Length::Fixed(96.0), true, theme::ink));
+                }
+                if has_nose {
+                    let nose_str = r.nose_shape.map_or_else(|| "—".into(), |(_, s)| nose_shape_label(s));
+                    cells.push(val_cell(nose_str, Length::Fixed(96.0), true, theme::ink));
                 }
                 cells.extend([
                     val_cell(primary_val, Length::FillPortion(2), false, theme::ink),

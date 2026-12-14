@@ -18,6 +18,7 @@ fn problem(goal: Goal, max_evaluations: usize) -> Problem {
         spec,
         variables,
         motor_search: None,
+        nose_shape: None,
         goal,
         constraints: Constraints::default(),
         max_evaluations,
@@ -112,12 +113,12 @@ fn sweep_then_cma_improves_apogee_over_baseline_while_feasible() {
     assert!(best_feasible > baseline_apogee, "expected {best_feasible} > {baseline_apogee}");
 }
 
-/// The `(index, stage, values, motor, score)` of every design a run reports, in report order.
-fn designs(p: &Problem) -> Vec<(usize, Stage, Vec<f64>, Option<MotorRef>, f64)> {
+/// The `(index, stage, values, motor, nose_shape, score)` of every design a run reports, in report order.
+fn designs(p: &Problem) -> Vec<(usize, Stage, Vec<f64>, Option<MotorRef>, Option<(PartId, NoseShape)>, f64)> {
     let rows = Mutex::new(Vec::new());
     let end = run(p, &AtomicBool::new(false), &|e| {
-        if let Event::Evaluated { index, stage, values, motor, score, .. } = e {
-            rows.lock().unwrap().push((index, stage, values, motor, score));
+        if let Event::Evaluated { index, stage, values, motor, nose_shape, score, .. } = e {
+            rows.lock().unwrap().push((index, stage, values, motor, nose_shape, score));
         }
     });
     assert!(matches!(end, Event::Done { .. }), "{end:?}");
@@ -276,4 +277,69 @@ fn motor_only_optimization_picks_higher_apogee_fitting_motor() {
     let base_apogee = rows[0].2.unwrap().apogee;
     let best_apogee = rows.iter().filter_map(|(_, _, m)| m.map(|m| m.apogee)).fold(f64::NEG_INFINITY, f64::max);
     assert!(best_motor.is_some() && best_apogee > base_apogee, "expected motor search {best_apogee} > baseline {base_apogee}");
+}
+
+#[test]
+fn nose_shape_only_optimization_screens_shapes_and_applies_winner() {
+    let mut p = problem(Goal::MaxApogee, 25);
+    let nose_id = p.rocket.parts().iter().find(|part| matches!(part.kind, PartKind::NoseCone { .. })).unwrap().id;
+    apply_nose_shape(&mut p.rocket, nose_id, NoseShape::Conical).unwrap();
+    p.variables.clear();
+    p.nose_shape = Some(NoseShapeSearch { part: nose_id, choices: NoseShape::LIST.to_vec() });
+
+    let rows = Mutex::new(Vec::new());
+    let end = run(&p, &AtomicBool::new(false), &|e| {
+        if let Event::Evaluated { stage, nose_shape, metrics, feasible, score, .. } = e {
+            rows.lock().unwrap().push((stage, nose_shape, metrics, feasible, score));
+        }
+    });
+    let Event::Done { best, best_nose_shape, reason, .. } = end else { panic!("{end:?}") };
+    assert!(best.is_empty());
+    assert_eq!(reason, "converged");
+    let rows = rows.into_inner().unwrap();
+    assert_eq!(rows.len(), NoseShape::LIST.len());
+    assert_eq!(rows[0].0, Stage::Baseline);
+    assert!(rows[1..].iter().all(|r| r.0 == Stage::Screen));
+
+    let (win_part, win_shape) = best_nose_shape.expect("best nose shape reported");
+    assert_eq!(win_part, nose_id);
+    assert_ne!(win_shape, NoseShape::Conical);
+    let base_apogee = rows[0].2.unwrap().apogee;
+    let best_apogee = rows.iter().filter(|r| r.3).filter_map(|r| r.2.map(|m| m.apogee)).fold(f64::NEG_INFINITY, f64::max);
+    assert!(best_apogee > base_apogee, "expected {best_apogee} > {base_apogee}");
+
+    let mut applied = p.rocket.clone();
+    apply_nose_shape(&mut applied, win_part, win_shape).unwrap();
+    assert!(matches!(applied.part(nose_id).map(|p| &p.kind), Some(PartKind::NoseCone { shape, .. }) if *shape == win_shape));
+}
+
+#[test]
+fn nose_shape_and_continuous_variables_optimize_jointly_in_best_and_tradeoff() {
+    let mut p = constrained_fins(Goal::MaxApogee, 90);
+    let nose_id = p.rocket.parts().iter().find(|part| matches!(part.kind, PartKind::NoseCone { .. })).unwrap().id;
+    apply_nose_shape(&mut p.rocket, nose_id, NoseShape::Conical).unwrap();
+    p.nose_shape =
+        Some(NoseShapeSearch { part: nose_id, choices: vec![NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Elliptical] });
+
+    let rows = Mutex::new(Vec::new());
+    let end = run(&p, &AtomicBool::new(false), &|e| {
+        if let Event::Evaluated { stage, values, nose_shape, feasible, score, metrics, .. } = e {
+            rows.lock().unwrap().push((stage, values, nose_shape, feasible, score, metrics));
+        }
+    });
+    let Event::Done { best, best_nose_shape, .. } = end else { panic!("{end:?}") };
+    let rows = rows.into_inner().unwrap();
+    for stage in [Stage::Baseline, Stage::Screen, Stage::Sweep, Stage::Polish] {
+        assert!(rows.iter().any(|r| r.0 == stage), "no {stage:?} rows");
+    }
+    assert!(best_nose_shape.is_some());
+    let reported = rows.iter().find(|r| r.1 == best && r.2 == best_nose_shape).expect("reported best was evaluated");
+    let base_apogee = rows[0].5.unwrap().apogee;
+    assert!(reported.3 && reported.5.unwrap().apogee > base_apogee);
+
+    let trade = Problem { mode: Mode::TradeOff(ParetoAxis::Mass), max_evaluations: 60, ..p };
+    let (first, second) = (designs(&trade), designs(&trade));
+    assert_eq!(first, second, "trade-off with nose shape is deterministic");
+    assert!(first.iter().any(|r| r.1 == Stage::Evolve), "trade-off evolved");
+    assert!(first.iter().all(|r| r.4.is_some()), "every trade-off row carries a nose shape");
 }

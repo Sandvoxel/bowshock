@@ -4,7 +4,7 @@ use super::VarRow;
 use crate::analyze::optimize::Metrics;
 use bowshock_app_core::refs::dim_quantity;
 use bowshock_model::snap::{FIN_STOCK_MM, MOTOR_DIAMETERS_MM, TUBE_LENGTHS_IN, TUBE_SIZES};
-use bowshock_model::{Dim, FlightId, InternalKind, MotorMount, MotorRef, PartId, PartKind, PartRef, Rocket};
+use bowshock_model::{Dim, FlightId, InternalKind, MotorMount, MotorRef, NoseShape, PartId, PartKind, PartRef, Rocket};
 use bowshock_motors::{Motor, MotorDb};
 use bowshock_sim::from_model;
 use bowshock_ui::units::Quantity;
@@ -199,6 +199,23 @@ pub(super) fn fitting_motors(db: &MotorDb, mount: &MotorMount, filter: ImpulseFi
     });
     let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
     fits.into_iter().filter(|m| seen.insert((m.designation.to_ascii_uppercase(), m.manufacturer.to_ascii_uppercase()))).map(from_model::motor_ref).collect()
+}
+
+/// Primary nose cone part of `rocket` (its id and current profile), if any.
+pub(super) fn nose_cone_of(rocket: &Rocket) -> Option<(PartId, NoseShape)> {
+    rocket.parts().iter().find_map(|p| match p.kind {
+        PartKind::NoseCone { shape, .. } => Some((p.id, shape)),
+        _ => None,
+    })
+}
+
+/// Display label for a nose cone shape (shows non-default parameter when custom).
+pub(super) fn nose_shape_label(shape: NoseShape) -> String {
+    match shape {
+        NoseShape::PowerSeries(n) if (n - 0.5).abs() > 1e-6 => format!("Power series ({n:.2})"),
+        NoseShape::Haack(c) if (c - 1.0 / 3.0).abs() > 1e-6 => format!("Haack ({c:.2})"),
+        _ => shape.name().to_string(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -474,6 +491,7 @@ mod tests {
             spec,
             variables: vec![Variable { field: FieldRef::new(fins, Dim::Thickness), min: 0.0015, max: 0.0065, choices: thick_vals.clone() }],
             motor_search: None,
+            nose_shape: None,
             goal: Goal::MaxApogee,
             constraints: Constraints::default(),
             max_evaluations: 20,

@@ -1,6 +1,6 @@
 //! Flying one design: building it from its variables, the flights it takes (one, or one per dispersed draw) and the [`Metrics`] they add up to.
 
-use bowshock_model::{ConfigId, MotorRef, PartId, Rocket};
+use bowshock_model::{ConfigId, MotorRef, NoseShape, PartId, PartKind, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Phase};
 use bowshock_sim::{simulate_summary, Atmosphere, DispersedFlights, SimInput, Summary};
@@ -55,13 +55,27 @@ fn apply_motor(rocket: &mut Rocket, db: &MotorDb, config: ConfigId, mount: PartI
     Ok(())
 }
 
-/// Builds the design with `values` (SI) and optional `motor`: its dimensions, balance, flight input and, when robust, its dispersed draws.
-pub(super) fn prepare(problem: &Problem, values: &[f64], motor: Option<&MotorRef>) -> Result<Prepared, String> {
+/// Replaces the profile family of nose cone `part` on `rocket`, keeping its dimensions and valid tip radius.
+pub(crate) fn apply_nose_shape(rocket: &mut Rocket, part: PartId, shape: NoseShape) -> Result<(), String> {
+    let Some(PartKind::NoseCone { length, diameter, tip_radius, .. }) = rocket.part(part).map(|p| p.kind.clone()) else {
+        return Err("nose cone part no longer exists".to_string());
+    };
+    if !rocket.set_kind(part, PartKind::NoseCone { shape, length, diameter, tip_radius }) {
+        return Err("nose cone shape cannot be set".to_string());
+    }
+    Ok(())
+}
+
+/// Builds the design with `values` (SI) and optional `motor`/`nose_shape`: its dimensions, balance, flight input and, when robust, its dispersed draws.
+pub(super) fn prepare(problem: &Problem, values: &[f64], motor: Option<&MotorRef>, nose_shape: Option<(PartId, NoseShape)>) -> Result<Prepared, String> {
     let mut rocket = problem.rocket.clone();
     let mut spec = problem.spec.clone();
     if let (Some(ms), Some(mref)) = (&problem.motor_search, motor) {
         apply_motor(&mut rocket, &problem.motors, ms.config, ms.mount, mref)?;
         spec.motor = FlightMotorChoice::Config(ms.config);
+    }
+    if let Some((part, shape)) = nose_shape {
+        apply_nose_shape(&mut rocket, part, shape)?;
     }
     let mut set = Vec::with_capacity(values.len());
     for (v, &value) in problem.variables.iter().zip(values) {

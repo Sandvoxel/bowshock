@@ -4,7 +4,9 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{checkbox as checkbox_widget, column, container, row, text, Space};
 use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
-use super::picks::{eligible_dims, part_choices, stock_choices, stock_label, DimChoice, FlightChoice, ImpulseFilter, PartChoice};
+use super::picks::{
+    eligible_dims, nose_cone_of, nose_shape_label, part_choices, stock_choices, stock_label, DimChoice, FlightChoice, ImpulseFilter, PartChoice,
+};
 use super::results::{pareto_legend, pareto_plot, table};
 use super::{same_value, y_axis, ChartMode, End, GoalKind, Limit, Msg, SearchMode, State};
 use crate::analyze::optimize::{Goal, ParetoAxis, Stage, ROBUST_DRAWS, ROBUST_QUANTILE};
@@ -12,6 +14,7 @@ use crate::analyze::readout::{Row as ReadoutRow, Section, Tag};
 use crate::analyze::Message;
 use bowshock_app_core::refs::{dim_name, dim_quantity};
 use bowshock_app_core::Ctx;
+use bowshock_model::NoseShape;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
@@ -105,6 +108,46 @@ impl State {
 
         let parts = part_choices(rocket);
         let mut variables: Vec<Element<'a, Message>> = Vec::new();
+        if nose_cone_of(rocket).is_some() {
+            let count = self.nose_shapes.iter().filter(|&&on| on).count();
+            let total = NoseShape::LIST.len();
+            let pill = if count == total { format!("{total} shapes") } else { format!("{count} / {total} shapes") };
+            let toggle: Element<'a, Message> = checkbox_widget(self.optimize_nose_shape)
+                .size(12)
+                .spacing(0)
+                .style(theme::check)
+                .on_toggle(|on| Message::Optimize(Msg::OptimizeNoseShape(on)))
+                .boxed();
+            let label = text("Nose cone · Shape")
+                .size(TEXT_BODY)
+                .wrapping(Wrapping::None)
+                .ellipsis(Ellipsis::End)
+                .width(Fill)
+                .style(if self.optimize_nose_shape { theme::ink } else { theme::muted });
+            let header = row![toggle, label.boxed(), stock_pill(pill, self.optimize_nose_shape)].spacing(SPACE_1).align_y(iced::Center);
+            let mut card_rows: Vec<Element<'a, Message>> = vec![header.boxed()];
+            if self.optimize_nose_shape {
+                for base in (0..NoseShape::LIST.len()).step_by(2) {
+                    let item = |idx: usize| -> Element<'a, Message> {
+                        container(
+                            checkbox_widget(self.nose_shapes[idx])
+                                .label(NoseShape::LIST[idx].name())
+                                .size(12)
+                                .text_size(TEXT_LABEL)
+                                .spacing(SPACE_1)
+                                .style(theme::check)
+                                .on_toggle(move |on| Message::Optimize(Msg::ToggleNoseShape(idx, on))),
+                        )
+                        .width(Fill)
+                        .boxed()
+                    };
+                    let right = if base + 1 < NoseShape::LIST.len() { item(base + 1) } else { Space::new().width(Fill).boxed() };
+                    card_rows.push(row![item(base), right].spacing(SPACE_1).align_y(iced::Center).boxed());
+                }
+            }
+            let enabled = self.optimize_nose_shape;
+            variables.push(container(column(card_rows).spacing(SPACE_1)).padding(SPACE_2).width(Fill).style(var_card(enabled)).boxed());
+        }
         for (i, v) in self.variables.iter().enumerate() {
             let taken_other = |p, d| self.variables.iter().enumerate().any(|(j, o)| j != i && (o.part, o.dim) == (p, d));
             let row_parts: Vec<PartChoice> =
@@ -261,7 +304,11 @@ impl State {
                     Some(Stage::Evolve) => "EVOLVE (NSGA-II)",
                     Some(Stage::Polish) => "POLISH (CMA-ES)",
                     Some(Stage::Sweep) => "SWEEP (LHS)",
-                    Some(Stage::Screen) => "MOTORS",
+                    Some(Stage::Screen) => match (run.has_motor(), run.has_nose_shape()) {
+                        (true, false) => "MOTORS",
+                        (false, true) => "NOSE SHAPES",
+                        _ => "SCREEN",
+                    },
                     Some(Stage::Baseline) => "BASELINE",
                     None => "STARTING",
                 };
@@ -380,10 +427,14 @@ impl State {
             } else {
                 ("feasible", Severity::Ok)
             };
-            let summary_val = match &c.motor {
-                Some(m) => format!("#{} · {} ({})", c.index + 1, m.designation, c.stage.tag()),
-                None => format!("#{} ({})", c.index + 1, c.stage.tag()),
-            };
+            let mut tag_parts = vec![format!("#{}", c.index + 1)];
+            if let Some(m) = &c.motor {
+                tag_parts.push(m.designation.clone());
+            }
+            if let Some((_, shape)) = c.nose_shape {
+                tag_parts.push(nose_shape_label(shape));
+            }
+            let summary_val = format!("{} ({})", tag_parts.join(" · "), c.stage.tag());
             let mut r = plain(label, summary_val, "");
             r.tag = Some(Tag::Chip(sev, badge.to_string()));
             summary.push(r);
@@ -391,7 +442,7 @@ impl State {
         let mut sections = vec![Section::new("optimize", "Summary", "", summary)];
 
         if let Some(c) = chosen {
-            let diff_title = match (run.has_motor(), is_best) {
+            let diff_title = match (run.has_motor() || run.has_nose_shape(), is_best) {
                 (true, true) => "Best design · start → best",
                 (true, false) => "Selected · start → selected",
                 (false, true) => "Variables · start → best",
@@ -402,6 +453,12 @@ impl State {
                 let base_motor = run.base_motor.as_deref().unwrap_or("None");
                 let mut r = plain("Motor", m.designation.clone(), "");
                 r.share = Some(format!("{base_motor} →"));
+                vars.push(r);
+            }
+            if let Some((_, shape)) = c.nose_shape {
+                let base_shape = run.base_nose_shape.map(nose_shape_label).unwrap_or_else(|| "—".to_string());
+                let mut r = plain("Nose cone · Shape", nose_shape_label(shape), "");
+                r.share = Some(format!("{base_shape} →"));
                 vars.push(r);
             }
             for (i, (((name, q), &base), &value)) in run.names.iter().zip(&run.base).zip(&c.values).enumerate() {
