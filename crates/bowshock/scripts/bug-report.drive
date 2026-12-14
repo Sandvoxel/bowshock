@@ -5,7 +5,7 @@ click "Help"
 click "Found an issue…"
 click #bug-report-description
 type "Open the fin editor"
-click (10, 10)
+click (10, 80)
 click "Help"
 click "Found an issue…"
 expect "Open the fin editor"

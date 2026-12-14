@@ -104,7 +104,7 @@ pub struct Nsga {
 
 impl Nsga {
     pub fn new(n: usize, size: usize, seed: u64) -> Nsga {
-        assert!(size >= 4 && size % 2 == 0, "population size must be even and at least 4");
+        assert!(size >= 4 && size.is_multiple_of(2), "population size must be even and at least 4");
         Nsga { n, size, rng: Rng::new(seed), pop: Vec::new(), rank: Vec::new(), crowd: Vec::new() }
     }
 

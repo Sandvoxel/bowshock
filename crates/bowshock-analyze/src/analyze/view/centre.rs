@@ -163,7 +163,7 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool, any_hidden: bool, last
     let btn = button(content).padding([2.0, 5.0]).on_press(Message::ToggleConfig(run.id)).style(move |theme: &Theme, status| {
         let t = theme::tokens(theme);
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let bg = hovered.then(|| Background::Color(t.bg_400));
+        let bg = hovered.then_some(Background::Color(t.bg_400));
         button::Style { background: bg, text_color: t.ink, border: Border::default(), ..button::Style::default() }
     });
     tooltip(btn, bubble).position(tooltip::Position::Bottom).gap(SPACE_1).boxed()
