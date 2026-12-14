@@ -1,7 +1,7 @@
 //! The fin flutter estimate as the app shows it: one [`FinStock`] per simulated fin set (panel and stock shear modulus) flown along the nominal flight
 //! by `bowshock_sim::flutter`; the Analyze screen and the inspector chip share it.
 
-use bowshock_model::{PartId, Rocket};
+use bowshock_model::{PartId, Rocket, TipToTipLayup};
 use bowshock_sim::flutter::{FlutterFin, FlutterGeometry, FlutterInputs, FlutterTrace, FlutterWarning};
 use bowshock_sim::from_model;
 use bowshock_sim::{Atmosphere, FlightResult, Launch, Vehicle};
@@ -22,8 +22,10 @@ pub struct FinStock {
     pub g_source: String,
     /// Whether the shear modulus is the fin set's own (a measured value) and not the material's.
     pub overridden: bool,
-    /// Whether the tip-to-tip allowance doubled the shear modulus.
+    /// Whether the fins have a tip-to-tip composite layup.
     pub tip_to_tip: bool,
+    /// The tip-to-tip CLT composite layup applied to this fin set, if any.
+    pub layup: Option<TipToTipLayup>,
     /// Whether the fins have a through-the-wall tab (the estimate takes the root as clamped either way).
     pub tabbed: bool,
 }
@@ -47,7 +49,8 @@ pub fn stocks(rocket: &Rocket, vehicle: &Vehicle) -> Vec<FinStock> {
                 let letters = copies.iter().map(|&c| char::from(b'A' + (c.min(25)) as u8).to_string()).collect::<Vec<_>>().join(", ");
                 name = format!("{name} · fin{} {letters}", if copies.len() > 1 { "s" } else { "" });
             }
-            let (g, g_source, overridden, tip_to_tip, tabbed) = match radial {
+            let mut geom = FlutterGeometry::of(set);
+            let (g, g_source, overridden, layup, tabbed) = match radial {
                 Some(r) => {
                     let (label, overridden) = match r.shear_modulus {
                         Some(_) => ("Fin's own value".to_string(), true),
@@ -56,11 +59,13 @@ pub fn stocks(rocket: &Rocket, vehicle: &Vehicle) -> Vec<FinStock> {
                             (format!("{} · {source}", r.material.name()), false)
                         }
                     };
-                    (r.flutter_shear_modulus(), label, overridden, r.tip_to_tip, r.tab.is_some())
+                    let (t_eff, g_eff) = r.flutter_thickness_and_shear(geom.thickness);
+                    geom.thickness = t_eff;
+                    (g_eff, label, overridden, r.tip_to_tip, r.tab.is_some())
                 }
-                None => (FALLBACK_G, "Birch plywood estimate".to_string(), false, false, false),
+                None => (FALLBACK_G, "Birch plywood estimate".to_string(), false, None, false),
             };
-            FinStock { source, name, fin: FlutterFin { geometry: FlutterGeometry::of(set), shear_modulus: g }, g_source, overridden, tip_to_tip, tabbed }
+            FinStock { source, name, fin: FlutterFin { geometry: geom, shear_modulus: g }, g_source, overridden, tip_to_tip: layup.is_some(), layup, tabbed }
         })
         .collect()
 }
@@ -154,18 +159,27 @@ mod tests {
 
     #[test]
     fn a_fin_group_with_its_own_shear_modulus_and_tip_to_tip_changes_only_its_stock() {
+        use bowshock_model::{TipToTipCloth, TipToTipWeave};
         let motors = MotorDb::bundled();
         let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
         let input = |r: &Rocket| from_model::sim_input(r, &motors, Phase::Full, bowshock_sim::Launch::default()).unwrap();
         let base = stocks(&rocket, &input(&rocket).vehicle)[0].clone();
         assert!(!base.overridden && base.g_source.contains(rocket.radials().iter().find(|r| r.kind.is_fin()).unwrap().material.material().name));
         let id = base.source;
-        assert!(rocket.set_fin_tip_to_tip(id, true));
+        let glass = TipToTipLayup::new(TipToTipCloth::Fiberglass, 1, TipToTipWeave::ZeroNinety);
+        assert!(rocket.set_fin_tip_to_tip(id, Some(glass)));
         let tip = stocks(&rocket, &input(&rocket).vehicle)[0].clone();
-        assert!((tip.fin.shear_modulus / base.fin.shear_modulus - 2.0).abs() < 1e-12 && tip.tip_to_tip);
+        let (exp_t, exp_g) = glass.effective_thickness_and_shear(base.fin.geometry.thickness, base.fin.shear_modulus);
+        assert!((tip.fin.geometry.thickness - exp_t).abs() < 1e-12);
+        assert!((tip.fin.shear_modulus - exp_g).abs() < 1.0 && tip.tip_to_tip && tip.layup == Some(glass));
+        let carbon45 = TipToTipLayup::new(TipToTipCloth::Carbon, 2, TipToTipWeave::PlusMinus45);
+        assert!(rocket.set_fin_tip_to_tip(id, Some(carbon45)));
+        let carb = stocks(&rocket, &input(&rocket).vehicle)[0].clone();
+        assert!(carb.fin.shear_modulus > tip.fin.shear_modulus && carb.fin.geometry.thickness > tip.fin.geometry.thickness);
         assert!(rocket.set_fin_shear_modulus(id, Some(3.0e9)));
         let own = stocks(&rocket, &input(&rocket).vehicle)[0].clone();
-        assert!((own.fin.shear_modulus - 6.0e9).abs() < 1.0 && own.overridden);
+        let (_, exp_own_g) = carbon45.effective_thickness_and_shear(base.fin.geometry.thickness, 3.0e9);
+        assert!((own.fin.shear_modulus - exp_own_g).abs() < 1.0 && own.overridden);
     }
 
     /// The HYPERLOC L2 `.ork`'s freeform plywood fins (`Aircraft plywood (LOC)`, 725 kg/m³) fly as plywood; the sea-level estimate agrees with

@@ -40,9 +40,13 @@ impl Rocket {
         self.edit_fin(id, |r| r.shear_modulus = shear_modulus)
     }
 
-    /// Sets whether fin group `id` is laminated tip to tip (see [`crate::RadialPart::tip_to_tip`]). Returns whether it was applied.
-    pub fn set_fin_tip_to_tip(&mut self, id: PartId, tip_to_tip: bool) -> bool {
-        self.edit_fin(id, |r| r.tip_to_tip = tip_to_tip)
+    /// Sets the tip-to-tip composite layup of fin group `id` (`None` for plain fins). Clamps `plies` to `1..=6`.
+    pub fn set_fin_tip_to_tip(&mut self, id: PartId, layup: Option<crate::TipToTipLayup>) -> bool {
+        let layup = layup.map(|mut l| {
+            l.plies = l.clamped_plies();
+            l
+        });
+        self.edit_fin(id, |r| r.tip_to_tip = layup)
     }
 
     /// The `(z, height)` vertex `index` of freeform fin `id`.

@@ -23,22 +23,34 @@ fn diameter_follows_neighbours_that_matched() {
 }
 
 #[test]
-fn fin_stiffness_overrides_the_material_and_tip_to_tip_doubles_it() {
+fn fin_stiffness_uses_clt_layup_and_material_override() {
+    use crate::{TipToTipCloth, TipToTipLayup, TipToTipWeave};
     let (mut r, _, fins, _, _) = finned();
     let g = |r: &Rocket| r.radial(fins).unwrap().flutter_shear_modulus();
     let plywood = crate::MaterialId::BIRCH_PLYWOOD.shear_modulus();
     assert_eq!(g(&r), plywood);
-    assert!(r.set_fin_tip_to_tip(fins, true));
-    assert_eq!(g(&r), 2.0 * plywood);
+    let glass = TipToTipLayup::new(TipToTipCloth::Fiberglass, 1, TipToTipWeave::ZeroNinety);
+    let carbon45 = TipToTipLayup::new(TipToTipCloth::Carbon, 1, TipToTipWeave::PlusMinus45);
+    assert!(r.set_fin_tip_to_tip(fins, Some(glass)));
+    let (t_glass, g_glass) = r.radial(fins).unwrap().flutter_thickness_and_shear(0.003);
+    assert!((t_glass - (0.003 + 2.0 * 0.00018)).abs() < 1e-12);
+    let r3 = (0.003 / t_glass).powi(3);
+    assert!((g_glass - (plywood * r3 + 4.0e9 * (1.0 - r3))).abs() < 1.0);
+    assert!(g_glass > plywood);
+    assert!(r.set_fin_tip_to_tip(fins, Some(carbon45)));
+    let (t_carbon, g_carbon) = r.radial(fins).unwrap().flutter_thickness_and_shear(0.003);
+    assert!((t_carbon - (0.003 + 2.0 * 0.00020)).abs() < 1e-12);
+    assert!(g_carbon > g_glass && g_glass > plywood, "carbon ±45° ({g_carbon}) > glass 0/90° ({g_glass}) > bare ({plywood})");
+    // Plies clamp to 1..=6.
+    assert!(r.set_fin_tip_to_tip(fins, Some(TipToTipLayup { cloth: TipToTipCloth::Carbon, plies: 99, weave: TipToTipWeave::PlusMinus45 })));
+    assert_eq!(r.radial(fins).unwrap().tip_to_tip.unwrap().plies, 6);
     assert!(r.set_fin_shear_modulus(fins, Some(4.14e9)));
-    assert_eq!(g(&r), 8.28e9);
-    // A non-positive value is refused; `None` goes back to the material's.
     assert!(!r.set_fin_shear_modulus(fins, Some(0.0)));
-    assert!(r.set_fin_shear_modulus(fins, None) && r.set_fin_tip_to_tip(fins, false));
+    assert!(r.set_fin_shear_modulus(fins, None) && r.set_fin_tip_to_tip(fins, None));
     assert_eq!(g(&r), plywood);
     // Only fins have a stiffness.
     let tube = r.parts()[1].id;
-    assert!(!r.set_fin_tip_to_tip(tube, true));
+    assert!(!r.set_fin_tip_to_tip(tube, Some(glass)));
 }
 
 /// Fins at Bottom +0 and a ring at Top +0.02 on the tail tube.

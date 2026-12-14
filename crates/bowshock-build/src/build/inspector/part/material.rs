@@ -1,6 +1,8 @@
 //! Section 03: material and finish, the stiffness rows and the drag override.
 
-use bowshock_model::{materials_of_kind, Finish, InternalKind, InternalPart, Material, MaterialKind, PartRef, RadialPart};
+use bowshock_model::{
+    materials_of_kind, Finish, InternalKind, InternalPart, Material, MaterialKind, PartRef, RadialPart, TipToTipCloth, TipToTipLayup, TipToTipWeave,
+};
 use iced::Element;
 
 use crate::build::inspector::edit::Field;
@@ -99,9 +101,35 @@ pub(super) fn stiffness_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Ele
             rows.push(value_row("From material", gpa(material_g), Some(ghost_button("Clear", Message::ClearOverride(Field::ShearModulus)))));
         }
     }
-    rows.push(labeled("Laminate", segmented_fill(&[(false, "Plain"), (true, "Tip-to-tip")], radial.tip_to_tip, Message::TipToTip)));
-    if radial.tip_to_tip {
-        rows.push(text_row("Flutter G", format!("{} (×2, an estimate)", gpa(radial.flutter_shear_modulus()))));
+    let current = radial.tip_to_tip;
+    let cloth_options = vec![
+        (None, "None".to_string()),
+        (Some(TipToTipCloth::Fiberglass), TipToTipCloth::Fiberglass.label().to_string()),
+        (Some(TipToTipCloth::Carbon), TipToTipCloth::Carbon.label().to_string()),
+    ];
+    rows.push(labeled(
+        "Tip-to-tip",
+        choose(cloth_options, &current.map(|l| l.cloth), move |cloth| {
+            Message::TipToTip(cloth.map(|c| match current {
+                Some(l) => TipToTipLayup { cloth: c, ..l },
+                None => TipToTipLayup::new(c, 1, TipToTipWeave::ZeroNinety),
+            }))
+        }),
+    ));
+    if let Some(layup) = current {
+        const PLIES: [(u8, &str); 6] = [(1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5"), (6, "6")];
+        rows.push(labeled("Plies", segmented_fill(&PLIES, layup.clamped_plies(), move |plies| Message::TipToTip(Some(TipToTipLayup { plies, ..layup })))));
+        rows.push(labeled(
+            "Weave",
+            segmented_fill(
+                &[(TipToTipWeave::ZeroNinety, TipToTipWeave::ZeroNinety.label()), (TipToTipWeave::PlusMinus45, TipToTipWeave::PlusMinus45.label())],
+                layup.weave,
+                move |weave| Message::TipToTip(Some(TipToTipLayup { weave, ..layup })),
+            ),
+        ));
+        let core_t = radial.effective(p.copy).kind.thickness().unwrap_or(0.0);
+        let (t_eff, g_eff) = radial.flutter_thickness_and_shear(core_t);
+        rows.push(text_row("CLT", format!("{} \u{00B7} {}", bowshock_ui::ui::with_unit(t_eff, Quantity::Length, p.form.ctx.units), gpa(g_eff))));
     }
     rows
 }

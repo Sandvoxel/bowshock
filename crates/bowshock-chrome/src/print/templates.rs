@@ -161,6 +161,7 @@ pub fn fin_drawings(rocket: &Rocket, units: UnitSystem, only: Only) -> Vec<Drawi
                 out.push(d);
             }
         }
+        out.extend(tip_to_tip::for_fin(rocket, radial, units));
     }
     out
 }
@@ -883,6 +884,9 @@ pub fn emit(pdf: &mut Pdf, size: PageSize, title: &str, drawings: &[Drawing]) ->
     }
     pdf.page_count() - before
 }
+
+mod tip_to_tip;
+pub use tip_to_tip::tip_to_tip_drawings;
 
 #[cfg(test)]
 mod tests;

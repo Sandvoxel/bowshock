@@ -223,10 +223,22 @@ impl Rocket {
                     let m = n * 2.0 * r.fillet_shape.area(r.fillet_radius) * chord * bulk(r.fillet_material);
                     MassProps { mass: m, cg: chord / 2.0, i_long: m * (base * base / 2.0 + chord * chord / 12.0), i_rot: m * base * base }
                 });
-                if tab.is_none() && strip.is_none() {
+                // Tip-to-tip cured composite layup: both fin faces plus the body-tube wrap between adjacent fins.
+                let laminate = r.tip_to_tip.map(|layup| {
+                    let plies_areal = f64::from(layup.clamped_plies()) * layup.areal_mass_kg_m2();
+                    let m_faces = n * plies_areal * 2.0 * area;
+                    let faces =
+                        MassProps { mass: m_faces, cg: cz, i_long: m_faces * (radius * radius / 2.0 + chord * chord / 12.0), i_rot: m_faces * radius * radius };
+                    let arc = 2.0 * PI * base / f64::from(r.count.max(1));
+                    let m_wrap = n * plies_areal * arc * chord;
+                    let wrap =
+                        MassProps { mass: m_wrap, cg: chord / 2.0, i_long: m_wrap * (base * base / 2.0 + chord * chord / 12.0), i_rot: m_wrap * base * base };
+                    MassProps::combine([faces, wrap])
+                });
+                if tab.is_none() && strip.is_none() && laminate.is_none() {
                     return fin;
                 }
-                MassProps::combine(std::iter::once(fin).chain(tab).chain(strip))
+                MassProps::combine(std::iter::once(fin).chain(tab).chain(strip).chain(laminate))
             }
             RadialKind::LaunchLug { length, diameter } => {
                 let (ro, wall) = (diameter / 2.0, (diameter / 10.0).min(LUG_WALL_MAX));
@@ -650,5 +662,31 @@ mod tests {
         assert_eq!(back.shoulder(nose, true).unwrap().length, 0.04);
         assert_eq!(back.radial(fin).unwrap().fillet_radius, 0.004);
         assert_eq!(back, r);
+    }
+
+    #[test]
+    fn tip_to_tip_layup_adds_cured_skin_and_tube_wrap_mass() {
+        use crate::{TipToTipCloth, TipToTipLayup, TipToTipWeave};
+        let mut r = Rocket::default();
+        let d = 0.0762;
+        let tube = r.insert(0, PartKind::BodyTube { length: 0.6, diameter: d }).unwrap();
+        let fin =
+            r.attach_radial(tube, 0.45, 0.0, 3, RadialKind::FinSet { root_chord: 0.12, tip_chord: 0.05, span: 0.07, sweep: 0.06, thickness: 0.003 }).unwrap();
+        let bare = r.component_mass(fin).unwrap().mass;
+        let area = 0.5 * (0.12 + 0.05) * 0.07;
+        let wrap = PI * d * 0.12;
+        let glass1 = TipToTipLayup::new(TipToTipCloth::Fiberglass, 1, TipToTipWeave::ZeroNinety);
+        assert!(r.set_fin_tip_to_tip(fin, Some(glass1)));
+        let added_1 = r.component_mass(fin).unwrap().mass - bare;
+        let expected_1 = 0.40 * (3.0 * 2.0 * area + wrap);
+        assert!(close(added_1, expected_1, 1e-12), "{added_1} vs {expected_1}");
+        // 2 plies carbon ±45° doubles ply area at 0.38 kg/m² per ply.
+        let carbon2 = TipToTipLayup::new(TipToTipCloth::Carbon, 2, TipToTipWeave::PlusMinus45);
+        assert!(r.set_fin_tip_to_tip(fin, Some(carbon2)));
+        let added_2 = r.component_mass(fin).unwrap().mass - bare;
+        let expected_2 = 2.0 * 0.38 * (3.0 * 2.0 * area + wrap);
+        assert!(close(added_2, expected_2, 1e-12), "{added_2} vs {expected_2}");
+        assert!(r.set_fin_tip_to_tip(fin, None));
+        assert!(close(r.component_mass(fin).unwrap().mass, bare, 1e-12));
     }
 }

@@ -426,8 +426,8 @@ impl State {
             Message::FilletMaterial(material) => {
                 ctx.doc.edit("Set fillet material", |r| r.set_fillet_material(id, material));
             }
-            Message::TipToTip(on) => {
-                ctx.doc.edit("Set tip-to-tip fins", |r| r.set_fin_tip_to_tip(id, on));
+            Message::TipToTip(layup) => {
+                ctx.doc.edit("Set tip-to-tip layup", |r| r.set_fin_tip_to_tip(id, layup));
             }
             Message::OpenAft(on) => {
                 ctx.doc.edit("Set open aft end", |r| r.set_open_aft(id, on));

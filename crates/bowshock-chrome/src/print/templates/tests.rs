@@ -417,3 +417,34 @@ fn the_guide_and_fin_drawings_stay_inside_their_own_bounds() {
         }
     }
 }
+
+#[test]
+fn tip_to_tip_fin_appends_n_butterfly_cutout_templates_in_pdf() {
+    use bowshock_model::{TipToTipCloth, TipToTipLayup, TipToTipWeave};
+    let mut rocket = rocket_with_fin(0.120, 0.050, 0.080, 0.060);
+    let id = rocket.radials()[0].id;
+    let layup = TipToTipLayup::new(TipToTipCloth::Carbon, 3, TipToTipWeave::PlusMinus45);
+    assert!(rocket.set_fin_tip_to_tip(id, Some(layup)));
+
+    let t2t = tip_to_tip_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
+    assert_eq!(t2t.len(), 3);
+    let fins = fin_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
+    assert_eq!(fins.len(), 4, "1 fin outline + 3 tip-to-tip ply templates");
+
+    let arc_mm = PI * 76.0 / 3.0;
+    for (i, (d, frac)) in t2t.iter().zip([1.0, 0.75, 0.5]).enumerate() {
+        let (x0, y0, x1, y1) = d.path_bbox().unwrap();
+        let expected_w = 2.0 * (80.0 * frac) + arc_mm;
+        assert!((x1 - x0 - expected_w).abs() < 0.1, "ply {} width {} vs {expected_w}", i + 1, x1 - x0);
+        assert!((y1 - y0 - 120.0).abs() < 0.1, "ply {} height {}", i + 1, y1 - y0);
+        assert!(x0 >= -1e-9 && y0 >= -1e-9 && x1 <= d.w + 1e-9 && y1 <= d.h + 1e-9);
+        let texts: Vec<&str> = d.items.iter().filter_map(|it| if let Item::Text { s, .. } = it { Some(s.as_str()) } else { None }).collect();
+        let expected_label = format!("T2T Ply {}/3 \u{00B7} Carbon \u{00B1}45\u{00B0}", i + 1);
+        assert!(texts.iter().any(|&s| s == expected_label), "{texts:?}");
+    }
+
+    let mut pdf = Pdf::new("t2t");
+    assert!(emit(&mut pdf, PageSize::Letter, "Fin templates", &fins) >= 1);
+    let text = String::from_utf8_lossy(&pdf.to_bytes()).into_owned();
+    assert!(text.contains("T2T Ply 1/3") && text.contains("T2T Ply 3/3"));
+}

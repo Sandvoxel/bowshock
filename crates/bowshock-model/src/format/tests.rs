@@ -194,7 +194,7 @@ fn full_rocket() -> Rocket {
     r.set_fin_section(fins, FinSection::Airfoil);
     r.set_cant(fins, 0.02);
     assert!(r.set_fin_shear_modulus(fins, Some(3.5e9)));
-    assert!(r.set_fin_tip_to_tip(fins, true));
+    assert!(r.set_fin_tip_to_tip(fins, Some(crate::TipToTipLayup::new(crate::TipToTipCloth::Carbon, 2, crate::TipToTipWeave::PlusMinus45))));
     assert!(r.set_fin_tab(fins, Some(crate::FinTab { height: 0.012, length: 0.05, position: 0.02 })));
     assert!(r.set_cd_override(fins, Some(0.12)));
     r.attach_radial(upper, 0.1, 0.0, 2, RadialKind::FreeformFin { points: vec![(0.0, 0.0), (0.04, 0.05), (0.1, 0.0)], thickness: 0.003 }).unwrap();
@@ -481,4 +481,35 @@ fn the_golden_file_has_no_separation_choices() {
     let r = Rocket::from_bytes(GOLDEN).unwrap();
     assert!(r.separation_joints.is_empty());
     assert!(r.stages().iter().all(|s| s.separation.is_none_or(|sep| !sep.chosen)));
+}
+
+/// Legacy files storing `tip_to_tip: bool` deserialize cleanly in both JSON and CBOR `.bowshock` containers.
+#[test]
+fn legacy_boolean_tip_to_tip_deserializes_in_json_and_cbor() {
+    use crate::{RadialPart, TipToTipCloth, TipToTipLayup, TipToTipWeave};
+
+    let mut r = Rocket::default();
+    r.insert(0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.0762, tip_radius: 0.0 }).unwrap();
+    let tube = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.0762 }).unwrap();
+    let fin = r.attach_radial(tube, 0.3, 0.0, 3, RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.06, sweep: 0.03, thickness: 0.003 }).unwrap();
+
+    // JSON legacy bool: true -> 1-ply 0/90° fiberglass, false -> None.
+    let mut v = serde_json::to_value(r.radial(fin).unwrap()).unwrap();
+    v.as_object_mut().unwrap().insert("tip_to_tip".to_string(), serde_json::Value::Bool(true));
+    let decoded_true: RadialPart = serde_json::from_value(v.clone()).unwrap();
+    assert_eq!(decoded_true.tip_to_tip, Some(TipToTipLayup { cloth: TipToTipCloth::Fiberglass, plies: 1, weave: TipToTipWeave::ZeroNinety }));
+    v.as_object_mut().unwrap().insert("tip_to_tip".to_string(), serde_json::Value::Bool(false));
+    let decoded_false: RadialPart = serde_json::from_value(v).unwrap();
+    assert_eq!(decoded_false.tip_to_tip, None);
+
+    // CBOR legacy bool inside a `.bowshock` container.
+    for (flag, expected) in [(true, Some(TipToTipLayup::default())), (false, None)] {
+        let mut rocket_val = to_value(&r);
+        let radials = rocket_val.as_map_mut().unwrap().iter_mut().find(|(k, _)| k.as_text() == Some("radials")).unwrap().1.as_array_mut().unwrap();
+        radials[0].as_map_mut().unwrap().push((Value::Text("tip_to_tip".to_string()), Value::Bool(flag)));
+        let body = Value::Map(vec![(Value::Text("rocket".to_string()), rocket_val), (Value::Text("materials".to_string()), Value::Array(Vec::new()))]);
+        let bytes = header(FORMAT, FORMAT_BASE, &to_cbor(&Meta::default()), None, &to_cbor(&body));
+        let loaded = Rocket::from_bytes(&bytes).unwrap();
+        assert_eq!(loaded.radial(fin).unwrap().tip_to_tip, expected);
+    }
 }

@@ -23,9 +23,9 @@ mod mass;
 mod material;
 mod meta;
 mod nose;
-mod parked;
 mod notes;
 pub mod ork;
+mod parked;
 mod pod;
 mod recovery;
 mod rocket;
@@ -68,7 +68,10 @@ pub use flights::{
     Provenance, SiteCopy, SiteOrigin, SourceKind, Turbulence, ValueSource, WindLevel, MAX_PANEL_SOURCES, MAX_PLOT_PANELS,
 };
 pub use format::{peek, read_container, write_container, Container, FormatError, FormatVersion, Opened, Peek, FORMAT, FORMAT_BASE, MAGIC};
-pub use geometry::{Anchor, FilletShape, FinPlanform, FinSection, FinTab, NoseShape, Part, PartKind, PodBody, RadialKind, RadialPart, Shoulder};
+pub use geometry::{
+    Anchor, FilletShape, FinPlanform, FinSection, FinTab, NoseShape, Part, PartKind, PodBody, RadialKind, RadialPart, Shoulder, TipToTipCloth, TipToTipLayup,
+    TipToTipWeave,
+};
 pub use handles::{Dim, DimEdit, HandleKind, HandleSpec, HandleView};
 pub use internal::{DeployEvent, Deployment, InternalKind, InternalPart, MassRole, PartClass, PartRef, System};
 pub use mass::MassProps;

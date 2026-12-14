@@ -2,9 +2,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{FilletShape, FinPlanform, FinSection, FinTab, PodBody};
+use super::{FilletShape, FinPlanform, FinSection, FinTab, PodBody, TipToTipLayup};
 use crate::material::{Finish, MaterialId};
-use crate::skip::{is_false, is_zero};
+use crate::skip::is_zero;
 use crate::symmetry::FieldOverride;
 use crate::PartId;
 
@@ -379,10 +379,9 @@ pub struct RadialPart {
     /// [`crate::Material::shear_modulus`]. Fins only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shear_modulus: Option<f64>,
-    /// Whether the fins are laminated tip to tip across the body: the flutter estimate then doubles `G` (a rough allowance for
-    /// the extra root restraint, not a published correction). Fins only.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub tip_to_tip: bool,
+    /// Tip-to-tip composite sandwich layup across the fins and body tube; `None` for plain fins.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::fin::deserialize_tip_to_tip")]
+    pub tip_to_tip: Option<TipToTipLayup>,
     /// The through-the-wall tab of each fin, `None` for fins glued only to the outside of the tube. Fins only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tab: Option<FinTab>,
@@ -415,7 +414,7 @@ impl RadialPart {
             fillet_shape: FilletShape::default(),
             fillet_material: MaterialId::EPOXY,
             shear_modulus: None,
-            tip_to_tip: false,
+            tip_to_tip: None,
             tab: None,
         }
     }
@@ -431,11 +430,24 @@ impl RadialPart {
         }
     }
 
-    /// The shear modulus (Pa) the flutter estimate uses: the override (positive and finite), else
-    /// [`material_shear`](Self::material_shear), doubled for [`tip_to_tip`](RadialPart::tip_to_tip).
-    pub fn flutter_shear_modulus(&self) -> f64 {
+    /// Core shear modulus (Pa) before tip-to-tip lamination: the fin override (positive and finite), else [`material_shear`](Self::material_shear).
+    pub fn core_shear_modulus(&self) -> f64 {
         let own = self.shear_modulus.filter(|g| g.is_finite() && *g > 0.0);
-        own.unwrap_or_else(|| self.material_shear().0) * if self.tip_to_tip { 2.0 } else { 1.0 }
+        own.unwrap_or_else(|| self.material_shear().0)
+    }
+
+    /// Effective `(thickness, shear_modulus)` `(m, Pa)` for the flutter estimate, applying CLT sandwich lamination when [`tip_to_tip`](Self::tip_to_tip) is set.
+    pub fn flutter_thickness_and_shear(&self, core_thickness: f64) -> (f64, f64) {
+        let core_g = self.core_shear_modulus();
+        match self.tip_to_tip {
+            Some(layup) => layup.effective_thickness_and_shear(core_thickness, core_g),
+            None => (core_thickness, core_g),
+        }
+    }
+
+    /// Effective shear modulus (Pa) the flutter estimate uses for this fin group's nominal thickness.
+    pub fn flutter_shear_modulus(&self) -> f64 {
+        self.flutter_thickness_and_shear(self.kind.thickness().unwrap_or(0.0)).1
     }
 
     /// The stock a new part of this kind is made of: plywood fins, cardboard lugs, aluminum rail buttons.

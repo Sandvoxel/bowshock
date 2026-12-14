@@ -117,14 +117,22 @@ mod tests {
     }
 
     #[test]
-    fn tip_to_tip_in_inspector_updates_flutter_margin_by_root_two() {
+    fn tip_to_tip_in_inspector_updates_flutter_margin_by_clt() {
+        use bowshock_model::{TipToTipCloth, TipToTipLayup, TipToTipWeave};
         let mut app = app();
         let fins = app.ctx().doc.rocket().radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
         app.ctx_mut().selection = bowshock_app_core::Selection::Part(fins);
-        let before = app.ctx().physics.flight().unwrap().flutter.as_ref().unwrap().for_group(fins).unwrap().min_margin();
-        let _ = app.update(crate::app::Message::Inspector(bowshock_build::build::inspector::Message::TipToTip(true)));
-        let after = app.ctx().physics.flight().unwrap().flutter.as_ref().unwrap().for_group(fins).unwrap().min_margin();
-        assert!((after / before - std::f64::consts::SQRT_2).abs() < 1e-3, "{before} -> {after}");
+        let margin = |a: &crate::app::App| a.ctx().physics.flight().unwrap().flutter.as_ref().unwrap().for_group(fins).unwrap().min_margin();
+        let bare = margin(&app);
+        let glass = TipToTipLayup::new(TipToTipCloth::Fiberglass, 1, TipToTipWeave::ZeroNinety);
+        let _ = app.update(crate::app::Message::Inspector(bowshock_build::build::inspector::Message::TipToTip(Some(glass))));
+        let m_glass = margin(&app);
+        let carbon45 = TipToTipLayup::new(TipToTipCloth::Carbon, 2, TipToTipWeave::PlusMinus45);
+        let _ = app.update(crate::app::Message::Inspector(bowshock_build::build::inspector::Message::TipToTip(Some(carbon45))));
+        let m_carbon = margin(&app);
+        assert!(m_glass > bare && m_carbon > m_glass, "bare {bare} -> glass {m_glass} -> carbon ±45° 2-ply {m_carbon}");
+        let _ = app.update(crate::app::Message::Inspector(bowshock_build::build::inspector::Message::TipToTip(None)));
+        assert!((margin(&app) - bare).abs() < 1e-6);
     }
 
     #[test]

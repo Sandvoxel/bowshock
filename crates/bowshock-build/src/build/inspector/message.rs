@@ -69,8 +69,8 @@ pub enum Message {
     FilletShape(bowshock_model::FilletShape),
     /// The material of a fin group's fillet.
     FilletMaterial(MaterialId),
-    /// Whether a fin group is laminated tip to tip (the flutter estimate doubles its shear modulus).
-    TipToTip(bool),
+    /// Tip-to-tip CLT composite layup of a fin group (`None` for plain fins).
+    TipToTip(Option<bowshock_model::TipToTipLayup>),
     /// Whether an airframe part's aft end is open (a hollow skirt or tube) or a closed base.
     OpenAft(bool),
     /// A fin group's through-the-wall tab on or off.

@@ -38,7 +38,7 @@ pub(super) fn build_l3_cert() -> Rocket {
     assert!(r.set_material(fins, MaterialId::FIBERGLASS));
     assert!(r.set_fin_section(fins, FinSection::Rounded));
     assert!(r.set_fillet_radius(fins, 0.010));
-    assert!(r.set_fin_tip_to_tip(fins, true));
+    assert!(r.set_fin_tip_to_tip(fins, Some(bowshock_model::TipToTipLayup::default())));
     assert!(r.set_finish(fins, bowshock_model::Finish::SmoothPaint));
     let button = RadialKind::RailButton { height: 0.013, diameter: 0.022 };
     for (at, label) in [(0.10, "Forward rail button"), (0.95, "Aft rail button")] {
