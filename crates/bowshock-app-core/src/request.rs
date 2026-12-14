@@ -71,6 +71,8 @@ pub enum Request {
     ExportModel,
     /// Export the rocket as an OpenRocket `.ork` (shows the save dialog).
     ExportOrk,
+    /// Export the rocket as a RASAero II `.CDX1` (shows the save dialog).
+    ExportCdx1,
     /// Open the print dialog.
     PrintOpen,
     /// Open the print dialog on the cutouts of the selected parts.

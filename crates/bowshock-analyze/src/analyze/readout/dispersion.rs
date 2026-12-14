@@ -1,5 +1,7 @@
 //! The Monte Carlo summary panel.
 
+use std::collections::HashSet;
+
 use bowshock_app_core::aero::{Data, Output, Spread};
 use bowshock_model::ConfigId;
 use bowshock_ui::ui;
@@ -18,13 +20,13 @@ fn distance(m: f64, units: UnitSystem) -> (String, String) {
     (v, u.to_string())
 }
 
-pub(super) fn dispersion(out: &Output, units: UnitSystem, solo: Option<ConfigId>) -> Readout {
+pub(super) fn dispersion(out: &Output, units: UnitSystem, hidden: &HashSet<ConfigId>) -> Readout {
     let len = |m: f64| distance(m, units);
     let multi = out.runs.len() > 1;
     let mut sections = Vec::new();
     let mut pieces = 0;
     for (i, run) in out.runs.iter().enumerate() {
-        if solo.is_some_and(|id| id != run.id) {
+        if hidden.contains(&run.id) {
             continue;
         }
         let Data::Dispersion(Some(d)) = &run.data else { continue };

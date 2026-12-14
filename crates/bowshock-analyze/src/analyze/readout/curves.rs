@@ -1,5 +1,8 @@
 //! The Mach, altitude and angle-of-attack panels.
 
+use std::collections::HashSet;
+
+use bowshock_model::ConfigId;
 use bowshock_app_core::aero::{alpha_at, altitude_label, mach_at, AltitudeCurve, Analysis, Data, Output, Run};
 use bowshock_sim::MachPoint;
 use bowshock_ui::units::UnitSystem;
@@ -32,7 +35,7 @@ fn cn_alpha_bounds(out: &Output, cn_alpha: f64, mach: f64) -> Option<(f64, f64)>
     Some((cn_alpha * (1.0 - band.low), cn_alpha * (1.0 + band.high)))
 }
 
-fn stability_rows(run: &Run, p: &StabilityPoint, #[cfg(feature = "cfd")] mach: f64, units: UnitSystem, out: &Output, overlays: bool, solo: bool) -> Vec<Row> {
+fn stability_rows(run: &Run, p: &StabilityPoint, #[cfg(feature = "cfd")] mach: f64, units: UnitSystem, out: &Output, overlays: bool, hidden: &HashSet<ConfigId>) -> Vec<Row> {
     let (cp, u) = length(p.cp, units);
     let burnout = out.conditions.burnout;
     #[cfg(feature = "cfd")]
@@ -42,8 +45,9 @@ fn stability_rows(run: &Run, p: &StabilityPoint, #[cfg(feature = "cfd")] mach: f
     let (cg, _) = length(run.cg(burnout), units);
     // With several configurations each has its margin in a row of its own (swatched); a headline would print the active one's twice.
     let mut rows = Vec::new();
-    if !solo && out.runs.len() > 1 {
-        for (i, r) in out.runs.iter().enumerate() {
+    let visible: Vec<(usize, &Run)> = out.runs.iter().enumerate().filter(|(_, r)| !hidden.contains(&r.id)).collect();
+    if visible.len() > 1 {
+        for (i, r) in visible {
             if let Some(v) = per_run_margin(r, p.x) {
                 rows.push(Row::new(r.name.clone(), cal(v), "cal").swatch(config_color(i)));
             }
@@ -110,7 +114,7 @@ fn stability_title(out: &Output) -> String {
     "Stability".into()
 }
 
-pub(super) fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem, overlays: bool, solo: bool) -> Readout {
+pub(super) fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units: UnitSystem, overlays: bool, hidden: &HashSet<ConfigId>) -> Readout {
     let Some(at) = mach_at(points, x) else { return Readout::none() };
     let like = StabilityPoint { x, margin: at.margin_cal, cp: at.cp, cn_alpha: at.cn_alpha };
     let stability = Section::new(
@@ -125,7 +129,7 @@ pub(super) fn mach(out: &Output, run: &Run, points: &[MachPoint], x: f64, units:
             units,
             out,
             overlays,
-            solo,
+            hidden,
         ),
     )
     .tone(tone_of(severity(out.bands, at.margin_cal)));
@@ -229,7 +233,7 @@ pub(super) fn altitude(out: &Output, run: &Run, curves: &[AltitudeCurve], x: f64
     Readout::at_cursor(format!("M {x:.2}"), sections)
 }
 
-pub(super) fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, overlays: bool, solo: bool) -> Readout {
+pub(super) fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, overlays: bool, hidden: &HashSet<ConfigId>) -> Readout {
     let Data::Alpha(points) = &run.data else { unreachable!("called for an angle sweep") };
     let Some(at) = alpha_at(points, alpha_rad) else { return Readout::none() };
     let like = StabilityPoint { x: alpha_rad, margin: at.margin_cal, cp: at.cp, cn_alpha: at.cn_alpha };
@@ -245,7 +249,7 @@ pub(super) fn alpha(out: &Output, run: &Run, alpha_rad: f64, units: UnitSystem, 
             units,
             out,
             overlays,
-            solo,
+            hidden,
         ),
     )
     .tone(tone_of(severity(out.bands, at.margin_cal)));

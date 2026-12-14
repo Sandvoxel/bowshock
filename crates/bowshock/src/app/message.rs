@@ -94,6 +94,10 @@ pub enum Message {
     ExportOrk,
     /// The `.ork` export finished: where it went and what OpenRocket cannot hold (`None` when the dialog was cancelled).
     ExportedOrk(Result<Option<(PathBuf, Vec<String>)>, String>),
+    /// File > Export RASAero II (.CDX1)…: shows the save dialog.
+    ExportCdx1,
+    /// The `.CDX1` export finished: where it went and what RASAero II cannot hold (`None` when the dialog was cancelled).
+    ExportedCdx1(Option<Result<(PathBuf, Vec<String>), String>>),
     /// File > a recent file.
     OpenRecent(PathBuf),
     /// A file dropped on the window: opened like a recent file (a rocket, an assembly, an OpenRocket design).
@@ -180,6 +184,7 @@ impl Message {
             self,
             Message::MotorsFetched(..)
                 | Message::ExportedOrk(..)
+                | Message::ExportedCdx1(..)
                 | Message::Export(export::Message::Path(..) | export::Message::Written(..))
                 | Message::Print(print::Message::Path(..) | print::Message::Built(..))
                 | Message::BugReport(bug_report::Message::SendFinished { .. } | bug_report::Message::CopyFinished { .. })
@@ -189,7 +194,6 @@ impl Message {
                         | Analyze::CompareDone(..)
                         | Analyze::CompareFile(..)
                         | Analyze::Exported(..)
-                        | Analyze::ExportedCdx1(..)
                 )
                 | Message::Simulate(
                     Simulate::Done(..)

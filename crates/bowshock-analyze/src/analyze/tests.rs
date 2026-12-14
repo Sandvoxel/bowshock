@@ -3,8 +3,18 @@ use bowshock_app_core::aero::Data;
 use bowshock_app_core::document::Document;
 use bowshock_model::Rocket;
 
-fn example() -> (State, Ctx, ConfigId, ConfigId) {
+fn single_config_rocket() -> Rocket {
     let mut rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let active = rocket.active_config_id();
+    let extras: Vec<_> = rocket.configurations().iter().map(|c| c.id).filter(|&id| id != active).collect();
+    for id in extras {
+        rocket.remove_configuration(id).unwrap();
+    }
+    rocket
+}
+
+fn example() -> (State, Ctx, ConfigId, ConfigId) {
+    let mut rocket = single_config_rocket();
     let active = rocket.active_config_id();
     rocket.rename_configuration(active, "Powered");
     let coast = rocket.add_configuration("Unpowered");
@@ -19,7 +29,11 @@ fn press(state: &mut State, ctx: &mut Ctx, message: Message) {
 }
 
 fn complete(state: &mut State, ctx: &mut Ctx, key: Key, comparison: bool) -> Arc<aero::Output> {
-    let (jobs, _) = aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), key.phase).unwrap();
+    let (jobs, _) = if key.analysis == Analysis::Dispersion {
+        aero::flight_jobs(ctx.doc.rocket(), ctx.physics.motors(), key.phase).unwrap()
+    } else {
+        aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), key.phase).unwrap()
+    };
     let out = Arc::new(aero::compute(&aero::Request {
         analysis: key.analysis,
         method: key.method,
@@ -36,7 +50,7 @@ fn complete(state: &mut State, ctx: &mut Ctx, key: Key, comparison: bool) -> Arc
 }
 
 #[test]
-fn solo_uses_the_same_configuration_for_plot_cursor_readout_table_and_comparison() {
+fn hiding_active_uses_the_remaining_configuration_for_plot_cursor_readout_table_and_comparison() {
     let (mut state, mut ctx, active, coast) = example();
     press(&mut state, &mut ctx, Message::CompareWith(Method::Barrowman));
     let main_key = state.wanted.clone().unwrap();
@@ -45,7 +59,7 @@ fn solo_uses_the_same_configuration_for_plot_cursor_readout_table_and_comparison
     let comparison = complete(&mut state, &mut ctx, cmp_key, true);
     let powered_mach = state.plot.hover_x();
     assert_eq!(state.shown_run().unwrap().id, active);
-    press(&mut state, &mut ctx, Message::SoloConfig(coast));
+    press(&mut state, &mut ctx, Message::ToggleConfig(active));
 
     assert_eq!(state.shown_run().unwrap().id, coast);
     assert_eq!(state.plot.hover_x(), Some(readout::default_cursor(&main, coast)));
@@ -65,7 +79,9 @@ fn solo_uses_the_same_configuration_for_plot_cursor_readout_table_and_comparison
     assert!(!table.rows.is_empty());
     assert!(table.csv().lines().skip(1).all(|line| line.starts_with("Unpowered,")));
     assert_eq!(state.csv_blocker(), None);
-    press(&mut state, &mut ctx, Message::SoloConfig(coast));
+    // Clicking the last visible config restores all configs.
+    press(&mut state, &mut ctx, Message::ToggleConfig(coast));
+    assert!(state.hidden_configs.is_empty());
     assert!(state.table.as_ref().unwrap().rows.iter().any(|r| r[0] == "Powered"));
 }
 
@@ -103,7 +119,7 @@ fn method_swap_never_pairs_results_from_different_requests_or_exports_the_stale_
 }
 
 #[test]
-fn soloing_flutter_without_a_trace_does_not_display_another_configurations_trace() {
+fn hiding_powered_flutter_does_not_display_another_configurations_trace() {
     let (mut state, mut ctx, active, coast) = example();
     press(&mut state, &mut ctx, Message::Select(Analysis::Flutter));
     let key = state.wanted.clone().unwrap();
@@ -113,7 +129,7 @@ fn soloing_flutter_without_a_trace_does_not_display_another_configurations_trace
     assert!(built.legend.runs.iter().any(|r| r.id == active && !r.no_data));
     assert!(built.legend.runs.iter().any(|r| r.id == coast && r.no_data));
 
-    press(&mut state, &mut ctx, Message::SoloConfig(coast));
+    press(&mut state, &mut ctx, Message::ToggleConfig(active));
     assert!(state.built.as_ref().unwrap().group.panels.iter().all(|p| p.series.is_empty()));
     assert_eq!(state.shown_run().unwrap().id, coast);
     let section = &state.readout.as_ref().unwrap().sections[0];
@@ -121,6 +137,51 @@ fn soloing_flutter_without_a_trace_does_not_display_another_configurations_trace
     assert!(section.title.contains("Unpowered"));
     assert!(state.table.as_ref().unwrap().rows.is_empty());
     assert_eq!(state.csv_blocker(), Some("No data to export"));
+}
+
+#[test]
+fn multi_config_toggle_filters_subset_restores_on_last_visible_and_prunes_removed() {
+    let mut rocket = single_config_rocket();
+    let alpha = rocket.active_config_id();
+    rocket.rename_configuration(alpha, "Alpha");
+    let bravo = rocket.duplicate_configuration(alpha).unwrap();
+    rocket.rename_configuration(bravo, "Bravo");
+    let charlie = rocket.duplicate_configuration(alpha).unwrap();
+    rocket.rename_configuration(charlie, "Charlie");
+    let mut ctx = Ctx::new();
+    ctx.doc = Document::new(rocket);
+    let mut state = State::new();
+    press(&mut state, &mut ctx, Message::Ignore);
+    let key = state.wanted.clone().unwrap();
+    complete(&mut state, &mut ctx, key, false);
+
+    // Hide Charlie -> 2 of 3 visible (Bravo, Alpha with active Alpha drawn last on top).
+    press(&mut state, &mut ctx, Message::ToggleConfig(charlie));
+    let names: Vec<&str> = state.built.as_ref().unwrap().group.panels[0].series.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Bravo", "Alpha"]);
+    let stab_rows: Vec<&str> = state.readout.as_ref().unwrap().sections[0].rows.iter().map(|r| r.label.as_str()).collect();
+    assert!(stab_rows.contains(&"Alpha") && stab_rows.contains(&"Bravo") && !stab_rows.contains(&"Charlie"));
+    assert!(state.table.as_ref().unwrap().rows.iter().all(|r| r[0] != "Charlie"));
+
+    // Hide Alpha -> only Bravo visible; toggling last visible Bravo restores all 3.
+    press(&mut state, &mut ctx, Message::ToggleConfig(alpha));
+    assert_eq!(state.shown_run().unwrap().id, bravo);
+    press(&mut state, &mut ctx, Message::ToggleConfig(bravo));
+    assert!(state.hidden_configs.is_empty());
+    assert_eq!(state.built.as_ref().unwrap().group.panels[0].series.len(), 3);
+
+    // ShowAllConfigs clears hidden_configs; removing a hidden config prunes its ID on revision change.
+    press(&mut state, &mut ctx, Message::ToggleConfig(charlie));
+    press(&mut state, &mut ctx, Message::ShowAllConfigs);
+    assert!(state.hidden_configs.is_empty());
+
+    press(&mut state, &mut ctx, Message::ToggleConfig(charlie));
+    assert!(state.hidden_configs.contains(&charlie));
+    ctx.doc.edit("Remove config", |r| {
+        r.remove_configuration(charlie).unwrap();
+    });
+    drop(state.refresh(&ctx));
+    assert!(!state.hidden_configs.contains(&charlie));
 }
 
 #[test]
@@ -186,4 +247,61 @@ fn invalid_mach_drafts_are_preserved_and_only_the_visible_fields_commit() {
     assert_eq!(state.cond.mach, (0.15, 0.2));
     assert_eq!(state.mach_error(), None);
     assert!(!state.mach_dirty());
+}
+
+#[test]
+fn dispersion_runs_per_simulate_flight_and_toggles_flights_independently_of_configs() {
+    let mut rocket = single_config_rocket();
+    let alpha = rocket.active_config_id();
+    rocket.rename_configuration(alpha, "Alpha");
+    let bravo = rocket.duplicate_configuration(alpha).unwrap();
+    rocket.rename_configuration(bravo, "Bravo");
+
+    let mut calm = bowshock_model::FlightDef::nominal(1);
+    calm.name = "Calm".into();
+    calm.conditions.wind_speed = 0.0;
+    let mut windy = bowshock_model::FlightDef::nominal(2);
+    windy.name = "Windy".into();
+    windy.conditions.wind_speed = 9.0;
+    windy.conditions.wind_from = 120f64.to_radians();
+    let mut hot = bowshock_model::FlightDef::nominal(3);
+    hot.name = "Hot day".into();
+    hot.conditions.wind_speed = 4.0;
+    hot.conditions.temperature = 313.15;
+    rocket.set_flights(vec![calm, windy, hot]);
+
+    let mut ctx = Ctx::new();
+    ctx.doc = Document::new(rocket);
+    ctx.selected_flight = Some(1);
+    let mut state = State::new();
+    state.cond.runs = 8;
+    // Hide Bravo in Aerodynamics first.
+    press(&mut state, &mut ctx, Message::Ignore);
+    let aero_key = state.wanted.clone().unwrap();
+    complete(&mut state, &mut ctx, aero_key, false);
+    press(&mut state, &mut ctx, Message::ToggleConfig(bravo));
+    assert!(state.hidden_configs.contains(&bravo));
+
+    // Switch to Dispersion: runs per flight (Calm, Windy, Hot day), unaffected by hidden_configs.
+    press(&mut state, &mut ctx, Message::Select(Analysis::Dispersion));
+    let disp_key = state.wanted.clone().unwrap();
+    complete(&mut state, &mut ctx, disp_key.clone(), false);
+    let names: Vec<&str> = state.built.as_ref().unwrap().group.panels[0].series.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Windy", "Hot day", "Calm"]);
+
+    // Toggle Windy off -> 2 of 3 flights shown, hidden_configs untouched.
+    press(&mut state, &mut ctx, Message::ToggleConfig(2));
+    let names: Vec<&str> = state.built.as_ref().unwrap().group.panels[0].series.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Hot day", "Calm"]);
+    assert!(state.hidden_flights.contains(&2));
+    assert!(state.hidden_configs.contains(&bravo));
+
+    // Editing a flight in Simulate changes the Dispersion key to trigger recompute.
+    ctx.doc.edit("Edit flight wind", |r| {
+        let mut f = r.flights().to_vec();
+        f[0].conditions.wind_speed = 6.0;
+        r.set_flights(f);
+    });
+    drop(state.refresh(&ctx));
+    assert_ne!(state.wanted.as_ref().unwrap(), &disp_key);
 }

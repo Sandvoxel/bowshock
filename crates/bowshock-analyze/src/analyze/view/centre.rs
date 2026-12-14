@@ -6,7 +6,6 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{button, column, container, responsive, row, scrollable, text, tooltip, Space};
 use iced::{alignment, Background, Border, Element, Fill, Length, Theme, Widget};
 
-use super::left::export_menu;
 use crate::analyze::plots::{Built, LegendRun};
 use crate::analyze::{Message, State};
 use bowshock_app_core::aero::{Analysis, Output};
@@ -81,7 +80,7 @@ pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message>
         return centred("Solving…");
     };
     let body: Element<'a, Message> = if (state.show_table && state.table.as_ref().is_some_and(|t| t.rows.is_empty()))
-        || (!state.show_table && built.legend.runs.iter().all(|r| r.no_data || r.dimmed))
+        || (!state.show_table && built.legend.runs.iter().all(|r| r.no_data || !r.visible))
     {
         centred(no_data(out.analysis))
     } else if state.show_table {
@@ -94,33 +93,24 @@ pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message>
             .height(Fill)
             .boxed()
     };
-    column![
-        bar(
-            state,
-            #[cfg(feature = "cfd")]
-            ctx,
-            out,
-            built
-        ),
-        body
-    ]
-    .height(Fill)
-    .boxed()
+    column![bar(state, out, built), body].height(Fill).boxed()
 }
 
-/// The wrapping result legend: config swatches (click to solo), dashed overlay, and Flutter style key.
+/// The wrapping result legend: config swatches (click to toggle visibility), dashed overlay, and Flutter style key.
 fn legend_strip<'a>(built: &'a Built, analysis: Analysis, plots: bool) -> Element<'a, Message> {
     let legend = &built.legend;
     let multi = legend.runs.len() > 1;
+    let visible_count = legend.runs.iter().filter(|r| r.visible).count();
+    let any_hidden = visible_count < legend.runs.len();
     let mut items: Vec<Element<'a, Message>> = Vec::new();
     for run in &legend.runs {
-        items.push(legend_chip(run, multi));
+        items.push(legend_chip(run, multi, any_hidden, visible_count == 1 && run.visible));
     }
     if plots {
         if let Some(label) = &legend.overlay {
             items.push(dashed_entry(label.as_str()));
         }
-        let has_data = legend.runs.iter().any(|r| !r.dimmed && !r.no_data);
+        let has_data = legend.runs.iter().any(|r| r.visible && !r.no_data);
         if let Some(hint) = legend.style_hint.filter(|_| has_data) {
             items.push(text(hint).font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::faint).boxed());
         } else if analysis == Analysis::Flutter && !multi && has_data {
@@ -133,8 +123,9 @@ fn legend_strip<'a>(built: &'a Built, analysis: Analysis, plots: bool) -> Elemen
         .boxed()
 }
 
-fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message> {
-    let (color, dimmed, active, solo) = (run.color, run.dimmed, run.active, run.solo);
+fn legend_chip<'a>(run: &'a LegendRun, interactive: bool, any_hidden: bool, last_visible: bool) -> Element<'a, Message> {
+    let (color, visible, active) = (run.color, run.visible, run.active);
+    let dimmed = !visible;
     let swatch = container(Space::new()).width(8).height(8).style(move |theme: &Theme| {
         let c = color.resolve(theme::tokens(theme));
         let c = if dimmed || run.no_data { c.scale_alpha(0.3) } else { c };
@@ -142,12 +133,12 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message
     });
     let name = text(run.label.as_str())
         .size(TEXT_LABEL)
-        .font(if active || solo { SANS_SEMIBOLD } else { SANS })
+        .font(if active || (visible && any_hidden) { SANS_SEMIBOLD } else { SANS })
         .wrapping(Wrapping::None)
         .ellipsis(Ellipsis::End)
         .style(if dimmed {
             theme::faint
-        } else if active || solo {
+        } else if active || any_hidden {
             theme::ink
         } else {
             theme::muted
@@ -165,25 +156,27 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool) -> Element<'a, Message
         parts.push(pip.boxed());
     }
     let content = row(parts).spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center);
-    let tip = if solo {
-        format!("Showing only {} · click to show all", run.full_name)
-    } else if active && interactive {
-        format!("{} (active) · click to solo", run.full_name)
-    } else if interactive {
-        format!("{} · click to solo", run.full_name)
-    } else {
+    let tip = if !interactive {
         run.full_name.clone()
+    } else if !visible {
+        format!("{} (hidden) · click to show", run.full_name)
+    } else if last_visible {
+        format!("Showing only {} · click to show all", run.full_name)
+    } else if active {
+        format!("{} (active) · click to hide", run.full_name)
+    } else {
+        format!("{} · click to hide", run.full_name)
     };
     let bubble = container(text(tip).size(TEXT_LABEL)).width(320).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
     if !interactive {
         return tooltip(content, bubble).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
     }
-    let btn = button(content).padding([2.0, 5.0]).on_press(Message::SoloConfig(run.id)).style(move |theme: &Theme, status| {
+    let btn = button(content).padding([2.0, 5.0]).on_press(Message::ToggleConfig(run.id)).style(move |theme: &Theme, status| {
         let t = theme::tokens(theme);
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let (bg, border) = if solo {
+        let (bg, border) = if last_visible {
             (Some(Background::Color(t.bg_300)), theme::frame(t.accent))
-        } else if active && !dimmed {
+        } else if visible && (active || any_hidden) {
             (Some(Background::Color(if hovered { t.bg_400 } else { t.bg_300 })), theme::frame(t.line_200))
         } else if hovered {
             (Some(Background::Color(t.bg_400)), Border::default())
@@ -230,7 +223,7 @@ fn flutter_single_key<'a>() -> Element<'a, Message> {
 
 /// The bar over the plots, the tools of the plots and the only words about them: what the analysis is (behind an `i`), the zoom
 /// breadcrumb while zoomed, what the shading is, the CP and CG overlay, `Export` and the `?` with what the keys do.
-fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output, built: &'a Built) -> Element<'a, Message> {
+fn bar<'a>(state: &'a State, out: &'a Output, built: &'a Built) -> Element<'a, Message> {
     let fill = |t: iced::widget::Text<'a>| t.size(TEXT_LABEL).width(Fill).wrapping(Wrapping::None).ellipsis(Ellipsis::End).boxed();
     let about = match out.analysis {
         Analysis::Flutter => Some(("how this is estimated", "flutter_about", FLUTTER_ABOUT)),
@@ -257,7 +250,8 @@ fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output,
         flex.push(fill(text(beyond.as_str()).font(MONO).style(theme::faint).align_x(alignment::Horizontal::Right)));
     }
     if state.omitted > 0 {
-        flex.push(chip(Severity::Info, format!("Showing {} of {} configurations", out.runs.len(), out.runs.len() + state.omitted)).into());
+        let kind = if out.analysis == Analysis::Dispersion { "flights" } else { "configurations" };
+        flex.push(chip(Severity::Info, format!("Showing {} of {} {kind}", out.runs.len(), out.runs.len() + state.omitted)).into());
     }
     if let Some(note) = &state.skipped_note {
         flex.push(chip(Severity::Warn, note.as_str()).into());
@@ -275,11 +269,12 @@ fn bar<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx, out: &'a Output,
             .on_press(Message::CpCg(!on));
         cells.push(toggle.into());
     }
-    cells.push(export_menu(
-        state,
-        #[cfg(feature = "cfd")]
-        ctx,
-    ));
+    let export = push("Export CSV", Weight::Ghost).small();
+    let export: Element<'a, Message> = match state.csv_blocker() {
+        Some(why) => export.disabled(why).into(),
+        None => export.tooltip("Export the table as CSV").on_press(Message::ExportCsv).into(),
+    };
+    cells.push(export);
     if !state.show_table {
         cells.push(help_mark(state, out, built));
     }

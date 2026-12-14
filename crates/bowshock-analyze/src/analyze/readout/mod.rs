@@ -1,6 +1,8 @@
 //! The right panel's "values at cursor" as data: sections of rows built from an [`Output`], the cursor position and the
 //! unit system, so the numbers can be tested without a UI. `view.rs` draws them.
 
+use std::collections::HashSet;
+
 use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::MachPoint;
 
@@ -173,6 +175,15 @@ pub fn active_run(out: &Output, active: ConfigId) -> Option<&Run> {
     out.runs.iter().find(|r| r.id == active).or_else(|| out.runs.first())
 }
 
+/// The primary visible run: `active` when visible, else the first visible run, else [`active_run`].
+pub fn primary_run<'a>(out: &'a Output, active: ConfigId, hidden: &HashSet<ConfigId>) -> Option<&'a Run> {
+    out.runs
+        .iter()
+        .find(|r| r.id == active && !hidden.contains(&r.id))
+        .or_else(|| out.runs.iter().find(|r| !hidden.contains(&r.id)))
+        .or_else(|| active_run(out, active))
+}
+
 /// The Mach number the cursor starts at: the maximum Mach of the configuration's nominal flight when it has one inside the
 /// sweep, else Mach 0.3; zero angle of attack; the altitude of maximum velocity.
 pub fn default_cursor(out: &Output, active: ConfigId) -> f64 {
@@ -206,16 +217,18 @@ pub fn drag_parts(d: &bowshock_sim::DragBreakdown, show_other: bool) -> [f64; 4]
 }
 
 /// The right panel for `out` at `x_si` (Mach, radians or seconds by analysis; `None` = the default cursor) for `active`.
-/// `overlays`: whether the CP and CG curves are plotted; `solo`: only this configuration is shown.
-pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem, overlays: bool, flutter_min: Option<f64>, solo: bool) -> Readout {
-    let Some(run) = active_run(out, active) else { return Readout::none() };
-    let x = x_si.unwrap_or_else(|| default_cursor(out, active));
+/// `overlays`: whether the CP and CG curves are plotted; `hidden`: configurations excluded from multi-config rows.
+pub fn readout(out: &Output, x_si: Option<f64>, active: ConfigId, units: UnitSystem, overlays: bool, flutter_min: Option<f64>, hidden: &HashSet<ConfigId>) -> Readout {
+    let empty = HashSet::new();
+    let hidden = if out.runs.len() <= 1 || out.runs.iter().all(|r| hidden.contains(&r.id)) { &empty } else { hidden };
+    let Some(run) = primary_run(out, active, hidden) else { return Readout::none() };
+    let x = x_si.unwrap_or_else(|| default_cursor(out, run.id));
     match &run.data {
-        Data::Mach(points) => mach(out, run, points, x, units, overlays, solo),
+        Data::Mach(points) => mach(out, run, points, x, units, overlays, hidden),
         Data::Altitude(curves) => altitude(out, run, curves, x, units),
-        Data::Alpha(_) => alpha(out, run, x, units, overlays, solo),
-        Data::Flutter(f) => flutter(out, run, f.as_ref(), x, units, flutter_min, solo),
-        Data::Dispersion(_) => dispersion(out, units, solo.then_some(run.id)),
+        Data::Alpha(_) => alpha(out, run, x, units, overlays, hidden),
+        Data::Flutter(f) => flutter(out, run, f.as_ref(), x, units, flutter_min, hidden),
+        Data::Dispersion(_) => dispersion(out, units, hidden),
     }
 }
 

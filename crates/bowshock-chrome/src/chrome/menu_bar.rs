@@ -132,6 +132,7 @@ fn file_rows(ctx: &Ctx) -> Vec<Row> {
         let cutouts = bowshock_app_core::cutouts::any_cutout(ctx.doc.rocket(), &ctx.selected_parts());
         rows.push(sub("Cutouts of selection (PDF)…", "", cutouts.then_some(Message::Request(Request::PrintSelection))));
         rows.push(sub("OpenRocket (.ork)…", "", Some(Message::Request(Request::ExportOrk))));
+        rows.push(sub("RASAero II (.CDX1)…", "", Some(Message::Request(Request::ExportCdx1))));
     }
     rows.push(item("Print / export PDF…", format!("{MOD}P"), Message::Request(Request::PrintOpen)));
     rows
@@ -324,10 +325,11 @@ mod tests {
         assert!(!shown.iter().any(|l| l == "3D model (OBJ, STL)…"), "only one group folds out");
         let (rows, shown, _) = unfolded(MenuGroup::Export);
         let at = shown.iter().position(|l| l == "Export").unwrap();
-        assert_eq!(shown[at + 1..at + 4], ["3D model (OBJ, STL)…", "Cutouts of selection (PDF)…", "OpenRocket (.ork)…"]);
+        assert_eq!(shown[at + 1..at + 5], ["3D model (OBJ, STL)…", "Cutouts of selection (PDF)…", "OpenRocket (.ork)…", "RASAero II (.CDX1)…"]);
         assert!(matches!(message(&rows, "3D model (OBJ, STL)…"), Some(Message::Request(Request::ExportModel))));
         assert!(message(&rows, "Cutouts of selection (PDF)…").is_none(), "greyed with nothing selected");
         assert!(matches!(message(&rows, "OpenRocket (.ork)…"), Some(Message::Request(Request::ExportOrk))));
+        assert!(matches!(message(&rows, "RASAero II (.CDX1)…"), Some(Message::Request(Request::ExportCdx1))));
         let Some(Row::Item(save)) = rows.iter().find(|r| matches!(r, Row::Item(i) if i.label == "Save")) else { panic!() };
         assert_eq!(save.hint, format!("{MOD}S"));
     }

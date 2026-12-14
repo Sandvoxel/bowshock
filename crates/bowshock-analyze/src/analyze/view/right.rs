@@ -41,7 +41,7 @@ pub(super) fn right<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> 
         head = head.push(text(readout.cursor.as_str()).font(MONO).size(12).style(theme::colored(|t| t.accent)).boxed());
     }
     let mut heading = column![head].spacing(SPACE_1);
-    if state.analysis != Analysis::Dispersion || state.solo_config.is_some() {
+    if state.analysis != Analysis::Dispersion || state.visible_run_count() == 1 {
         if let Some(run) = state.shown_run() {
             let name = text(run.name.as_str()).size(TEXT_BODY).width(Fill).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::muted);
             heading = heading.push(tooltip(name, super::left::bubble(&run.name)).position(tooltip::Position::Bottom).gap(SPACE_1).boxed());

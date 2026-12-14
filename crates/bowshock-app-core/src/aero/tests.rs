@@ -317,7 +317,7 @@ fn otherwise_identical_configurations_get_distinct_analysis_labels() {
     assert!(rocket.rename_configuration(copy, "Same motor"));
     let (runs, _) = jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap();
     let labels: Vec<_> = runs.iter().filter(|run| [original, copy].contains(&run.id)).map(|run| run.name.as_str()).collect();
-    assert_eq!(labels, ["Same motor · Config 1", "Same motor · Config 2"]);
+    assert_eq!(labels, ["Same motor · Config 1", "Same motor · Config 3"]);
 }
 
 #[test]
@@ -389,7 +389,7 @@ fn the_export_is_a_mach_by_altitude_table_with_a_power_on_group_when_the_motor_i
     for header in ["Cd power-off @ 12000 m", "Cd power-on @ site 1400 m", "CNa (/rad) @ 6000 m", "Xcp (m) @ 3000 m"] {
         assert!(table.headers.iter().any(|h| h == header), "{header} in {:?}", table.headers);
     }
-    assert_eq!(table.rows.len(), mach_grid((0.3, 1.5)).len());
+    assert_eq!(table.rows.len(), out.runs.len() * mach_grid((0.3, 1.5)).len());
     assert!(table.rows.iter().all(|r| r.len() == table.headers.len() && r.iter().all(|c| !c.is_empty())));
     let csv = table.csv();
     assert_eq!(csv.lines().count(), table.rows.len() + 1);
@@ -417,4 +417,47 @@ fn a_site_on_a_standard_altitude_adds_no_curve_and_a_motorless_rocket_has_no_pow
     let table = out.table(UnitSystem::M_KG_S, None);
     assert_eq!(table.headers.len(), 2 + 3 * ALTITUDES.len());
     assert!(!table.headers.iter().any(|h| h.contains("power-on")));
+}
+
+#[test]
+fn flight_jobs_carry_each_flights_own_wind_and_weather() {
+    let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let mut calm = bowshock_model::FlightDef::nominal(1);
+    calm.name = "Calm".into();
+    calm.conditions.wind_speed = 0.0;
+    calm.conditions.wind_from = 90f64.to_radians();
+    let mut windy = bowshock_model::FlightDef::nominal(2);
+    windy.name = "Windy".into();
+    windy.conditions.wind_speed = 10.0;
+    windy.conditions.wind_from = 270f64.to_radians();
+    windy.conditions.site_altitude = 1200.0;
+    rocket.set_flights(vec![calm, windy]);
+
+    let (fjobs, left) = flight_jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap();
+    assert_eq!(left, Left::default());
+    assert_eq!(fjobs.len(), 2);
+    assert_eq!((fjobs[0].id, fjobs[0].name.as_str()), (1, "Calm"));
+    assert_eq!((fjobs[1].id, fjobs[1].name.as_str()), (2, "Windy"));
+    let calm_launch = &fjobs[0].input.as_ref().unwrap().launch;
+    let windy_launch = &fjobs[1].input.as_ref().unwrap().launch;
+    assert_eq!(calm_launch.wind_speed, 0.0);
+    assert_eq!(windy_launch.wind_speed, 10.0);
+    assert_eq!(windy_launch.direction, 270f64.to_radians());
+    assert_eq!(windy_launch.site_altitude, 1200.0);
+
+    let out = compute(&Request {
+        analysis: Analysis::Dispersion,
+        method: Method::Extended,
+        conditions: Conditions { runs: 10, ..Conditions::default() },
+        jobs: fjobs,
+        bands: Default::default(),
+        #[cfg(feature = "cfd")]
+        cfd: None,
+        #[cfg(feature = "cfd")]
+        drag_tables: Vec::new(),
+    });
+    let Data::Dispersion(Some(calm_d)) = &out.runs[0].data else { panic!("calm flies") };
+    let Data::Dispersion(Some(windy_d)) = &out.runs[1].data else { panic!("windy flies") };
+    let dist = |p: [f64; 2]| p[0].hypot(p[1]);
+    assert!(dist(windy_d.nominal_landing) > dist(calm_d.nominal_landing) + 10.0);
 }

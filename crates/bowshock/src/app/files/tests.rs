@@ -79,8 +79,14 @@ fn build_example() -> Rocket {
     // Supplied with a 10 s delay (the longest listed) and drilled to 8 s, near the flight's optimum.
     r.set_motor_shipped(id, mount, motor.shipped_delay()).unwrap();
     r.set_motor_delay(id, mount, 8.0).unwrap();
+    // Second configuration for the Bigger motor flight: AeroTech I284W in the same 38 mm mount.
+    let bigger = r.add_configuration("I284W");
+    let i284 = db.find("I284W").expect("I284W is bundled");
+    r.set_motor(bigger, mount, Some(bowshock_model::MotorRef::new(i284.designation.clone(), i284.manufacturer.clone()))).unwrap();
+    r.set_motor_shipped(bigger, mount, i284.shipped_delay()).unwrap();
+    r.set_motor_delay(bigger, mount, 10.0).unwrap();
     // The kit's four flights (Nominal, Windy, Hot day, Bigger motor) ship with the example; a new document has only Nominal.
-    r.set_flights(bowshock_model::example_flights());
+    r.set_flights(bowshock_model::example_flights(Some(bigger)));
     r
 }
 
@@ -352,7 +358,7 @@ fn build_two_stage() -> Rocket {
         r.set_motor_shipped(id, mount, motor.shipped_delay()).unwrap();
         r.set_motor_delay(id, mount, if name == "H128W" { 8.0 } else { 10.0 }).unwrap();
     }
-    r.set_flights(bowshock_model::example_flights().into_iter().take(3).collect());
+    r.set_flights(bowshock_model::example_flights(None));
     r
 }
 

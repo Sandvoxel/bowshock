@@ -73,21 +73,24 @@ pub(crate) fn default_flights() -> Vec<FlightDef> {
     vec![FlightDef::nominal(1)]
 }
 
-/// The kit's four example flights (SimulateScreen): Nominal, Windy (7 m/s), Hot day (35 °C) and Bigger motor (an AeroTech I284W in
-/// the first mount). The shipped example rockets store them; a new document has only `Nominal`.
-pub fn example_flights() -> Vec<FlightDef> {
+/// The kit's example flights (SimulateScreen): Nominal, Windy (7 m/s), Hot day (35 °C) and, when a second configuration id is
+/// given, Bigger motor on that configuration. The shipped example rockets store them; a new document has only `Nominal`.
+pub fn example_flights(bigger_motor: Option<ConfigId>) -> Vec<FlightDef> {
     let nominal = FlightDef::nominal(1);
     let with = |id, name: &str, f: &dyn Fn(&mut FlightDef)| {
         let mut def = FlightDef { id, name: name.to_string(), ..FlightDef::nominal(id) };
         f(&mut def);
         def
     };
-    vec![
+    let mut flights = vec![
         nominal,
         with(2, "Windy", &|d| d.conditions.wind_speed = 7.0),
         with(3, "Hot day", &|d| d.conditions.temperature = 273.15 + 35.0),
-        with(4, "Bigger motor", &|d| d.motor = FlightMotor::Motor(MotorRef::new("I284W", "AeroTech"))),
-    ]
+    ];
+    if let Some(config) = bigger_motor {
+        flights.push(with(4, "Bigger motor", &|d| d.motor = FlightMotor::Config(config)));
+    }
+    flights
 }
 
 impl Rocket {

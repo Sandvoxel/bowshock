@@ -119,7 +119,7 @@ fn comparing_adds_the_other_configurations_motors_as_dashed_bars() {
     let alone = build(&rocket, false, Phase::Full);
     let all = build(&rocket, true, Phase::Full);
     let motors = |s: &Scene| s.bars.iter().filter(|b| matches!(b.key, BarKey::Motor { .. })).count();
-    assert_eq!((motors(&alone), motors(&all)), (1, 2));
+    assert_eq!((motors(&alone), motors(&all)), (1, rocket.configurations().len()));
     let alt = all.bars.iter().find(|b| b.alt).unwrap();
     assert!(alt.dashed && alt.sub >= 1);
 }

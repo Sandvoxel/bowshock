@@ -64,7 +64,7 @@ impl Output {
             }
             Analysis::Stability => format!("{n} AoA points at Mach {:.2}", self.conditions.mach_fixed),
             Analysis::Flutter => format!("{n} flight samples"),
-            Analysis::Dispersion => format!("{n} runs per configuration"),
+            Analysis::Dispersion => format!("{n} runs per flight"),
             Analysis::Optimize => String::new(),
         }
     }
@@ -188,7 +188,7 @@ impl Output {
                     }
                 }
                 vec![
-                    "Configuration".to_string(),
+                    "Flight".to_string(),
                     format!("Landing east ({})", sym(Quantity::Altitude)),
                     format!("Landing north ({})", sym(Quantity::Altitude)),
                     format!("Apogee ({})", sym(Quantity::Altitude)),

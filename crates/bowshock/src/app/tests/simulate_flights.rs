@@ -192,10 +192,11 @@ fn a_completion_after_removal_and_undo_releases_the_run_without_updating_the_res
     let restored = state.flight(id).unwrap();
     assert!(!restored.running && restored.run.is_none() && restored.error.is_none());
 
-    // A rocket without a motor mount cannot fly the bigger motor: the flight reports it instead of running.
+    // A rocket without that configuration cannot fly the bigger motor: the flight reports it instead of running.
+    let bigger_cfg = app.ctx().doc.rocket().configurations()[1].id;
     app.ctx_mut().doc.new_document();
     let bigger = named(&state, "Bigger motor").id;
-    assert_eq!(named(&state, "Bigger motor").spec.motor, MotorChoice::Motor(bowshock_model::MotorRef::new("I284W", "AeroTech")));
+    assert_eq!(named(&state, "Bigger motor").spec.motor, MotorChoice::Config(bigger_cfg));
     let _ = state.launch(bigger, app.ctx());
     assert!(named(&state, "Bigger motor").error.is_some() && !named(&state, "Bigger motor").running);
 }
@@ -255,7 +256,7 @@ fn per_configuration_schedules_all_five_and_preserves_the_comparison() {
 
     app.ctx_mut().doc.edit("Duplicate configurations", |r| {
         let id = r.active_config_id();
-        for _ in 0..4 {
+        for _ in 0..3 {
             r.duplicate_configuration(id).unwrap();
         }
     });
@@ -465,7 +466,8 @@ fn flights_are_saved_with_the_file_and_loaded_back_without_results() {
     assert_eq!(names, ["Nominal", "Windy", "Hot day", "Bigger motor", "Flight 5"]);
     let spec = &named(&loaded, "Hot day").spec;
     assert_eq!(spec.temperature, 300.0);
-    assert_eq!(named(&loaded, "Bigger motor").spec.motor, MotorChoice::Motor(bowshock_model::MotorRef::new("I284W", "AeroTech")));
+    let bigger_cfg = fresh.ctx().doc.rocket().configurations().iter().find(|c| c.name == "I284W").unwrap().id;
+    assert_eq!(named(&loaded, "Bigger motor").spec.motor, MotorChoice::Config(bigger_cfg));
     assert_eq!(named(&loaded, "Flight 5").spec.turbulence, bowshock_sim::Turbulence::High);
     assert!(loaded.flights.iter().all(|f| f.run.is_none()), "results are not saved: run again");
     assert_eq!(loaded.primary(), loaded.flights[0].id);

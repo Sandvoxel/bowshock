@@ -9,7 +9,7 @@ use bowshock_app_core::{history, recovery, thumbnail};
 use bowshock_model::ork::OrkImport;
 use bowshock_model::{FlightMotor, MotorRef, Rocket, SaveInfo, Summary};
 use bowshock_motors::{same_motor_name, Motor};
-use bowshock_sim::from_model::{find_motor, motor_ref};
+use bowshock_sim::from_model::{find_motor, motor_ref, Phase};
 use iced::Task;
 
 use super::dialogs;
@@ -499,6 +499,45 @@ pub(super) fn export_ork(ctx: &Ctx) -> Task<Message> {
             None => Ok(None),
         })
     })
+}
+
+/// File > Export RASAero II (.CDX1)…: asks where, then writes the airframe as a RASAero II file ([`bowshock_model::cdx1`]).
+/// The answer arrives as [`Message::ExportedCdx1`].
+pub(super) fn export_cdx1(ctx: &Ctx) -> Task<Message> {
+    let rocket = ctx.doc.rocket();
+    let nozzle_exit = bowshock_sim::from_model::vehicle(rocket, ctx.physics.motors(), Phase::Full)
+        .map(|v| v.stages.iter().rev().map(|s| s.motor.as_ref().map_or(0.0, |m| m.curve.nozzle_exit_diameter())).collect())
+        .unwrap_or_default();
+    let export = match bowshock_model::cdx1::export(rocket, &bowshock_model::cdx1::Options { nozzle_exit, ..Default::default() }) {
+        Ok(e) => e,
+        Err(e) => return Task::done(Message::ExportedCdx1(Some(Err(e)))),
+    };
+    let name = format!("{}.CDX1", ctx.doc.title());
+    dialogs::save_file(ctx.env.export_file.clone(), "Export RASAero II file", name, ("RASAero II", &["CDX1", "cdx1"]), move |path| {
+        Message::ExportedCdx1(path.map(|p| {
+            std::fs::write(&p, &export.xml)
+                .map(|()| {
+                    log::info!(
+                        target: "bowshock::files",
+                        "exported RASAero II file {} ({} bytes, {} warning(s))",
+                        p.display(),
+                        export.xml.len(),
+                        export.warnings.len()
+                    );
+                    (p, export.warnings)
+                })
+                .map_err(|e| e.to_string())
+        }))
+    })
+}
+
+/// The status line after a `.CDX1` export: the file's name, how many things RASAero II could not hold and the first of them.
+pub(super) fn cdx1_notice(path: &Path, warnings: &[String]) -> String {
+    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    match warnings.first() {
+        None => format!("Wrote {name}"),
+        Some(first) => format!("Wrote {name}; {} not carried over (listed in its Comments): {first}", warnings.len()),
+    }
 }
 
 /// The suffix an imported design's name gets, so the top bar says where the untitled document came from.

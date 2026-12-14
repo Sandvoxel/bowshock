@@ -18,7 +18,7 @@ use std::time::Duration;
 use crate::flutter::{FinStock, FlutterAnalysis};
 #[cfg(feature = "cfd")]
 use bowshock_model::{CfdGrid, CfdTable};
-use bowshock_model::{ConfigId, Finish, Rocket, StabilityBands};
+use bowshock_model::{ConfigId, Finish, FlightDef, Rocket, StabilityBands};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Phase};
 #[cfg(feature = "cfd")]
@@ -181,8 +181,6 @@ pub struct Conditions {
     pub finish: FinishChoice,
     /// Monte Carlo runs.
     pub runs: usize,
-    /// Mean wind of the Monte Carlo (m/s).
-    pub wind: f64,
 }
 
 impl Default for Conditions {
@@ -201,7 +199,6 @@ impl Default for Conditions {
             burnout: false,
             finish: FinishChoice::AsBuilt,
             runs: 100,
-            wind: 3.0,
         }
     }
 }
@@ -313,6 +310,54 @@ pub fn jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(Vec<Conf
                     other => other.to_string(),
                 };
                 left.skipped.push((name, why));
+            }
+        }
+    }
+    if out.is_empty() {
+        Err(first_error.unwrap_or_else(|| "the rocket has no parts".to_string()))
+    } else {
+        Ok((out, left))
+    }
+}
+
+/// Every Simulate flight of `rocket` as a [`ConfigJob`] in document order, at most [`MAX_CONFIGS`],
+/// carrying each flight's own bound motor/configuration and full launch conditions (weather, site, rail, wind profile).
+pub fn flight_jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(Vec<ConfigJob>, Left), String> {
+    let fallback;
+    let slice: &[FlightDef] = if rocket.flights().is_empty() {
+        fallback = [FlightDef::nominal(0)];
+        &fallback
+    } else {
+        rocket.flights()
+    };
+    let mut flights: Vec<(usize, &FlightDef)> = slice.iter().enumerate().map(|(i, f)| (i + 1, f)).collect();
+    let mut left = Left { over_limit: flights.len().saturating_sub(MAX_CONFIGS), skipped: Vec::new() };
+    flights.truncate(MAX_CONFIGS);
+    let mut out = Vec::new();
+    let mut first_error = None;
+    let several = flights.len() > 1;
+    let names: Vec<&str> = flights.iter().map(|(_, f)| f.name.as_str()).collect();
+    for (number, flight) in flights {
+        let name = if names.iter().filter(|&&n| n == flight.name).count() > 1 {
+            format!("{} · Flight {number}", flight.name)
+        } else {
+            flight.name.clone()
+        };
+        let spec = crate::flight::Spec::of(flight);
+        match crate::flight::prepare_rocket_for(rocket.clone(), motors, &spec, phase) {
+            Ok((input, _)) => {
+                let vehicle = input.vehicle.clone();
+                out.push(ConfigJob { id: flight.id, name, vehicle, cg_liftoff: 0.0, cg_burnout: 0.0, stocks: Vec::new(), input: Some(input) });
+            }
+            Err(e) => {
+                if e.contains("no motor") {
+                    if let Ok(vehicle) = from_model::vehicle(rocket, motors, phase) {
+                        out.push(ConfigJob { id: flight.id, name, vehicle, cg_liftoff: 0.0, cg_burnout: 0.0, stocks: Vec::new(), input: None });
+                        continue;
+                    }
+                }
+                first_error.get_or_insert(if several { format!("{name}: {e}") } else { e.clone() });
+                left.skipped.push((name, e));
             }
         }
     }

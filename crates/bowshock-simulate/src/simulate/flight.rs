@@ -227,16 +227,15 @@ impl Shared {
 mod tests {
     use super::*;
     use bowshock_app_core::flight::MotorChoice;
-    use bowshock_model::MotorRef;
 
     #[test]
     fn the_kit_flights_are_nominal_windy_hot_and_bigger() {
-        let flights: Vec<Flight> = bowshock_model::example_flights().iter().map(Flight::from_def).collect();
+        let flights: Vec<Flight> = bowshock_model::example_flights(Some(2)).iter().map(Flight::from_def).collect();
         let names: Vec<&str> = flights.iter().map(|f| f.name.as_str()).collect();
         assert_eq!(names, ["Nominal", "Windy", "Hot day", "Bigger motor"]);
         assert_eq!(flights[1].spec.wind_speed, 7.0);
         assert!((flights[2].spec.temperature - 308.15).abs() < 1e-9);
-        assert_eq!(flights[3].spec.motor, MotorChoice::Motor(MotorRef::new("I284W", "AeroTech")));
+        assert_eq!(flights[3].spec.motor, MotorChoice::Config(2));
         // Ids are unique.
         assert!(flights.windows(2).all(|w| w[0].id != w[1].id));
         // A flight survives the trip through its stored form.

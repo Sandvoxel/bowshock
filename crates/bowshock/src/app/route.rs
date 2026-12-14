@@ -392,6 +392,18 @@ impl App {
                     ctx.file_error = Some(format!("Export failed: {e}"));
                 }
             },
+            Message::ExportCdx1 => return files::export_cdx1(ctx),
+            Message::ExportedCdx1(result) => match result {
+                Some(Ok((path, warnings))) => {
+                    ctx.file_error = None;
+                    ctx.notify(files::cdx1_notice(&path, &warnings));
+                }
+                None => {}
+                Some(Err(e)) => {
+                    log::error!(target: "bowshock::files", "export_cdx1 failed: {e}");
+                    ctx.file_error = Some(format!("Export failed: {e}"));
+                }
+            },
             Message::OpenRecent(path) | Message::OpenDropped(path) => {
                 if files::guard(ctx, Pending::Recent(path.clone())) {
                     let prev_ticket = ctx.load_ticket;
@@ -664,6 +676,7 @@ pub(super) fn request_message(r: Request) -> Message {
         Request::ScaleOpenWhole => Message::Scale(scale::Message::OpenWhole),
         Request::ExportModel => Message::Export(export::Message::Open),
         Request::ExportOrk => Message::ExportOrk,
+        Request::ExportCdx1 => Message::ExportCdx1,
         Request::PrintOpen => Message::Print(print::Message::Open),
         Request::PrintSelection => Message::Print(print::Message::OpenSelection),
         // analyze/ (add here)

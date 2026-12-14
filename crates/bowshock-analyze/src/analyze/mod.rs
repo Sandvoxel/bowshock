@@ -1,6 +1,7 @@
 //! The Analyze screen (design/components/AnalyzeScreen): analyses and conditions on the left, linked plots in the centre, values at the cursor on the right.
 //! [`State`] and [`Message`] follow the module contract (`ARCHITECTURE.md`); [`State::refresh`] is the hook the app calls after every message while Analyze is showing.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -12,7 +13,7 @@ use bowshock_app_core::aero::{self, Analysis, Conditions, FinishChoice, Method};
 use bowshock_app_core::{Action, Ctx, Mode, Request};
 #[cfg(feature = "cfd")]
 use bowshock_model::CfdGrid;
-use bowshock_model::{ConfigId, Finish};
+use bowshock_model::{ConfigId, Finish, FlightDef, FlightId};
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::accordion::{self, Accordion};
 use bowshock_ui::widgets::info::{self, Infos};
@@ -49,7 +50,6 @@ mod view;
 use cfd_state::uses_cfd;
 #[cfg(feature = "cfd")]
 pub(crate) use cfd_state::{Cfd, Stopped};
-use export::cdx1_notice;
 
 /// Which of the Mach fields a text edit belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,8 +96,6 @@ pub enum Message {
     FinishRoughness(f64),
     /// Monte Carlo runs.
     Runs(usize),
-    /// Mean wind of the Monte Carlo (m/s).
-    Wind(f64),
     /// From the plots (hover, zoom).
     Plot(PlotMessage),
     /// A press on a head of the right panel's accordion.
@@ -106,13 +104,13 @@ pub enum Message {
     Info(info::Message),
     /// Show or hide the CP and CG curves under the margin plot (an overlay: the margin is their difference).
     CpCg(bool),
-    /// Solo one configuration in the plots (clicking the already-soloed one restores all).
-    SoloConfig(ConfigId),
+    /// Toggle a configuration's visibility in the plots and legend (clicking the last visible one restores all).
+    ToggleConfig(ConfigId),
+    /// Restore all hidden configurations in the plots and legend.
+    ShowAllConfigs,
     /// Show or hide a side panel in the compact layout.
     TogglePane(Pane),
-    /// Open or close the `Export` menu.
-    ExportMenu,
-    /// A press landed outside the open menu (`Export`, `Compare`): close it.
+    /// A press landed outside the open `Compare` menu: close it.
     CloseMenus,
     /// Leave for Build (the one action of the empty state).
     GoToBuild,
@@ -122,10 +120,6 @@ pub enum Message {
     Table(bool),
     /// Export the numbers as CSV (opens the save dialog).
     ExportCsv,
-    /// Export the rocket as a RASAero II `.CDX1` file (opens the save dialog).
-    ExportCdx1,
-    /// The `.CDX1` was written (or not): the path and what RASAero II could not hold.
-    ExportedCdx1(Result<Option<(PathBuf, Vec<String>)>, String>),
     /// Export the CFD table as OpenRocket lookup tables (opens the save dialog).
     #[cfg(feature = "cfd")]
     ExportOpenRocket,
@@ -186,6 +180,7 @@ pub struct Key {
     analysis: Analysis,
     method: Method,
     conditions: Conditions,
+    flights: Vec<FlightDef>,
     serial: u64,
     /// The CFD table the drag comes from (its key and when it was solved), for the CFD table method.
     #[cfg(feature = "cfd")]
@@ -213,14 +208,14 @@ enum MachEdit {
 }
 
 /// Cache key for the built plots and table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct BuiltKey {
     generation: u64,
     units: UnitSystem,
     compare_rev: Option<u64>,
     show_cpcg: bool,
     flutter_min: Option<u64>,
-    solo: Option<ConfigId>,
+    hidden: Vec<ConfigId>,
 }
 
 /// The Analyze screen's state.
@@ -246,15 +241,15 @@ pub struct State {
     pub(crate) show_table: bool,
     /// Whether the CP and CG curves are drawn under the margin plot.
     pub(crate) show_cpcg: bool,
-    /// Configuration soloed from the plot bar's legend, if any.
-    pub(crate) solo_config: Option<ConfigId>,
+    /// Configurations hidden from the plots, table and readout.
+    pub(crate) hidden_configs: HashSet<ConfigId>,
+    /// Flights hidden from Dispersion's plots, table and readout (independent of `hidden_configs`).
+    pub(crate) hidden_flights: HashSet<FlightId>,
     /// Which section of the right panel is open, per analysis.
     pub(crate) accordion: Accordion,
     compact_pane: Option<Pane>,
     /// Which info popover is open.
     pub(crate) infos: Infos,
-    /// Whether the `Export` menu is open.
-    pub(crate) export_open: bool,
     /// The right panel's rows at the crosshair, rebuilt by [`State::refresh`] after every message.
     pub(crate) readout: Option<readout::Readout>,
     pub(crate) plot: PlotState,
@@ -321,10 +316,10 @@ impl State {
             compact_pane: Some(Pane::Setup),
             show_table: false,
             show_cpcg: false,
-            solo_config: None,
+            hidden_configs: HashSet::new(),
+            hidden_flights: HashSet::new(),
             accordion: Accordion::default(),
             infos: Infos::default(),
-            export_open: false,
             readout: None,
             plot: PlotState::new((0.0, 1.0)),
             default_x: None,
@@ -355,7 +350,48 @@ impl State {
 
     fn shown_run(&self) -> Option<&aero::Run> {
         let active = self.done.as_ref()?.key.active;
-        readout::active_run(self.output()?, self.solo_config.unwrap_or(active))
+        readout::primary_run(self.output()?, active, self.active_hidden())
+    }
+
+    pub(crate) fn active_hidden(&self) -> &HashSet<u64> {
+        if self.analysis == Analysis::Dispersion {
+            &self.hidden_flights
+        } else {
+            &self.hidden_configs
+        }
+    }
+
+    fn active_hidden_mut(&mut self) -> &mut HashSet<u64> {
+        if self.analysis == Analysis::Dispersion {
+            &mut self.hidden_flights
+        } else {
+            &mut self.hidden_configs
+        }
+    }
+
+    pub(crate) fn visible_run_count(&self) -> usize {
+        let Some(out) = self.output() else { return 0 };
+        let hidden = self.active_hidden();
+        out.runs.iter().filter(|r| !hidden.contains(&r.id)).count()
+    }
+
+    fn toggle_config(&mut self, id: ConfigId, ctx: &Ctx) {
+        let ids: Vec<u64> = match self.output() {
+            Some(out) => out.runs.iter().map(|r| r.id).collect(),
+            None if self.analysis == Analysis::Dispersion => ctx.doc.rocket().flights().iter().map(|f| f.id).collect(),
+            None => ctx.doc.rocket().configurations().iter().map(|c| c.id).collect(),
+        };
+        if ids.len() <= 1 || !ids.contains(&id) {
+            return;
+        }
+        let hidden = self.active_hidden_mut();
+        if hidden.contains(&id) {
+            hidden.remove(&id);
+        } else if ids.iter().filter(|cid| !hidden.contains(cid)).count() <= 1 {
+            hidden.clear();
+        } else {
+            hidden.insert(id);
+        }
     }
 
     fn csv_blocker(&self) -> Option<&'static str> {
@@ -384,7 +420,6 @@ impl State {
                 }
                 self.analysis = a;
                 self.show_table = false;
-                self.export_open = false;
                 self.compare_open = false;
                 #[cfg(feature = "cfd")]
                 {
@@ -421,27 +456,27 @@ impl State {
             Message::Finish(f) => self.cond.finish = f,
             Message::FinishRoughness(m) => self.cond.finish = FinishChoice::All(Finish::custom(m)),
             Message::Runs(n) => self.cond.runs = n,
-            Message::Wind(w) => self.cond.wind = w.clamp(0.0, 25.0),
             Message::Plot(PlotMessage::Hover(None)) => self.plot.set_hover(self.default_x),
             Message::Plot(m) => self.plot.update(m),
             Message::Section(m) => self.accordion.update(m),
             Message::Info(m) => self.infos.update(m),
             Message::CpCg(on) => self.show_cpcg = on,
-            Message::SoloConfig(id) => {
-                self.solo_config = if self.solo_config == Some(id) { None } else { Some(id) };
+            Message::ToggleConfig(id) => {
+                self.toggle_config(id, ctx);
                 self.plot.set_hover(None);
+            }
+            Message::ShowAllConfigs => {
+                let hidden = self.active_hidden_mut();
+                if !hidden.is_empty() {
+                    hidden.clear();
+                    self.plot.set_hover(None);
+                }
             }
             Message::TogglePane(pane) => {
                 self.compact_pane = if self.compact_pane == Some(pane) { None } else { Some(pane) };
-                self.export_open = false;
-                self.compare_open = false;
-            }
-            Message::ExportMenu => {
-                self.export_open = !self.export_open;
                 self.compare_open = false;
             }
             Message::CloseMenus => {
-                self.export_open = false;
                 self.compare_open = false;
             }
             Message::GoToBuild => return Task::done(Action::Request(Request::Mode(Mode::Build))),
@@ -461,22 +496,9 @@ impl State {
                 }
                 self.flow.update(m);
             }
-            Message::ExportCsv => {
-                self.export_open = false;
-                return self.export(ctx);
-            }
-            Message::ExportCdx1 => {
-                self.export_open = false;
-                return self.export_cdx1(ctx);
-            }
-            Message::ExportedCdx1(result) => match result {
-                Ok(Some((path, warnings))) => ctx.notify(cdx1_notice(&path, &warnings)),
-                Ok(None) => {}
-                Err(e) => ctx.file_error = Some(format!("Export failed: {e}")),
-            },
+            Message::ExportCsv => return self.export(ctx),
             #[cfg(feature = "cfd")]
             Message::ExportOpenRocket => {
-                self.export_open = false;
                 return self.export_openrocket(ctx);
             }
             #[cfg(feature = "cfd")]
@@ -495,7 +517,7 @@ impl State {
                     if let Some(left) = self.pending.take() {
                         match out {
                             Some(out) => {
-                                log_analysis_done(key.active, &out);
+                                refresh::log_analysis_done(key.active, &out);
                                 self.done = Some(Completed { key, out });
                                 self.generation += 1;
                                 self.omitted = left.over_limit;
@@ -513,7 +535,6 @@ impl State {
             }
             Message::CompareMenu => {
                 self.compare_open = !self.compare_open;
-                self.export_open = false;
             }
             Message::CompareWith(m) => {
                 self.compare_open = false;
@@ -728,92 +749,9 @@ fn compare_from_path(path: &str) -> Option<Comparison> {
         }
     }
 }
-
 pub(crate) fn percentile(sorted: &[f64], p: f64) -> f64 {
     if sorted.is_empty() {
         return f64::NAN;
     }
     sorted[(((sorted.len() - 1) as f64 * p).round() as usize).min(sorted.len() - 1)]
-}
-
-fn log_analysis_done(active: ConfigId, out: &aero::Output) {
-    let (dt_ms, configs, method) = (out.elapsed.as_secs_f64() * 1000.0, out.runs.len(), out.method.name());
-    match out.analysis {
-        Analysis::Aerodynamics | Analysis::Stability => {
-            let (mut lo, mut hi, mut peak_cd) = (f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
-            let mut push = |m: f64, cd: f64| {
-                lo = lo.min(m);
-                hi = hi.max(m);
-                peak_cd = peak_cd.max(cd);
-            };
-            for r in &out.runs {
-                match &r.data {
-                    aero::Data::Mach(pts) => pts.iter().for_each(|p| push(p.margin_cal, p.drag.total)),
-                    aero::Data::Alpha(pts) => pts.iter().for_each(|p| push(p.margin_cal, p.drag.total)),
-                    _ => {}
-                }
-            }
-            if out.analysis == Analysis::Aerodynamics {
-                log::info!(target: "bowshock::analyze", "analysis=Aerodynamics method={method} configs={configs} mach={:.2}..{:.2} margin={lo:.2}..{hi:.2}cal peak_cd={peak_cd:.3} dt_ms={dt_ms:.1}", out.conditions.mach.0, out.conditions.mach.1);
-            } else {
-                log::info!(target: "bowshock::analyze", "analysis=Stability method={method} configs={configs} mach={:.2} alpha=0..{:.0}deg margin={lo:.2}..{hi:.2}cal peak_cd={peak_cd:.3} dt_ms={dt_ms:.1}", out.conditions.mach_fixed, out.conditions.alpha_max.to_degrees());
-            }
-        }
-        Analysis::Flutter => {
-            let worst = out
-                .runs
-                .iter()
-                .filter_map(|r| match &r.data {
-                    aero::Data::Flutter(Some(fa)) => Some(fa),
-                    _ => None,
-                })
-                .min_by(|a, b| a.min_margin().total_cmp(&b.min_margin()));
-            if let Some(fa) = worst {
-                let (margin, pt, fin) = (fa.min_margin(), fa.trace.worst(), &fa.governing().name);
-                let level = if margin < 1.0 { log::Level::Warn } else { log::Level::Info };
-                log::log!(target: "bowshock::analyze", level, "analysis=Flutter configs={configs} min_margin={margin:.2}x fin={fin:?} speed={:.1}m/s mach={:.2} dt_ms={dt_ms:.1}", pt.speed, pt.mach);
-            } else {
-                log::info!(target: "bowshock::analyze", "analysis=Flutter configs={configs} fins=none dt_ms={dt_ms:.1}");
-            }
-        }
-        Analysis::Dispersion => {
-            let scatter = out.runs.iter().find(|r| r.id == active).or_else(|| out.runs.first()).and_then(|r| match &r.data {
-                aero::Data::Dispersion(Some(s)) => Some(s),
-                _ => None,
-            });
-            if let Some(sc) = scatter {
-                let mut apogees: Vec<f64> = sc.apogees.iter().copied().filter(|x| x.is_finite()).collect();
-                apogees.sort_by(f64::total_cmp);
-                let [mx, my] = sc.stats.landing_mean;
-                let mut radii: Vec<f64> = sc.landings.iter().map(|l| (l[0] - mx).hypot(l[1] - my)).filter(|x| x.is_finite()).collect();
-                radii.sort_by(f64::total_cmp);
-                log::info!(target: "bowshock::analyze", "analysis=Dispersion method={method} configs={configs} runs={} wind={:.1}m/s apogee_p10={:.0}m apogee_p50={:.0}m apogee_p90={:.0}m r90={:.0}m dt_ms={dt_ms:.1}", sc.apogees.len(), out.conditions.wind, percentile(&apogees, 0.10), percentile(&apogees, 0.50), percentile(&apogees, 0.90), percentile(&radii, 0.90));
-            } else {
-                log::info!(target: "bowshock::analyze", "analysis=Dispersion method={method} configs={configs} runs=0 dt_ms={dt_ms:.1}");
-            }
-        }
-        Analysis::Drag | Analysis::Altitude => {
-            let (mut peak_cd, mut curves) = (f64::NEG_INFINITY, 0usize);
-            for r in &out.runs {
-                match &r.data {
-                    aero::Data::Mach(pts) => {
-                        curves += 1;
-                        pts.iter().for_each(|p| peak_cd = peak_cd.max(p.drag.total));
-                    }
-                    aero::Data::Altitude(cs) => {
-                        curves += cs.len();
-                        for c in cs {
-                            c.points.iter().for_each(|p| peak_cd = peak_cd.max(p.drag.total));
-                            if let Some(on) = &c.cd_power_on {
-                                on.iter().for_each(|&cd| peak_cd = peak_cd.max(cd));
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            log::info!(target: "bowshock::analyze", "analysis={} method={method} configs={configs} curves={curves} mach={:.2}..{:.2} peak_cd={peak_cd:.3} dt_ms={dt_ms:.1}", out.analysis.name(), out.conditions.mach.0, out.conditions.mach.1);
-        }
-        Analysis::Optimize => log::info!(target: "bowshock::analyze", "analysis=Optimize configs={configs} dt_ms={dt_ms:.1}"),
-    }
 }

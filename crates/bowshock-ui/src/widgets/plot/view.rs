@@ -34,8 +34,8 @@ const GUTTER: f32 = 54.0;
 const PAD_R: f32 = 12.0;
 /// Row under each plot for x tick labels.
 const TICK_H: f32 = 18.0;
-/// Gap above each plot (room for the first y tick label).
-const PANEL_TOP: f32 = 6.0;
+/// Gap above each plot (room for the y-axis label and first y tick label).
+const PANEL_TOP: f32 = 18.0;
 const STRIP_TIMELINE_H: f32 = 40.0;
 const STRIP_MINI_H: f32 = 26.0;
 const STRIP_GAP: f32 = 4.0;

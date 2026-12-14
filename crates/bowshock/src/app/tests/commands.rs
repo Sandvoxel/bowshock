@@ -177,10 +177,11 @@ fn configuration_commands_undo_and_the_status_values_follow_the_document() {
     assert!(margin > 1.0 && app.ctx.physics.config_margin(first) == Some(margin));
 
     // Duplicate makes the copy current; Undo brings the first back.
+    let before = app.ctx.doc.rocket().configurations().len();
     let _ = app.update(Message::Chrome(Chrome::DuplicateConfig));
     let copy = app.ctx.doc.rocket().active_config_id();
     assert_ne!(copy, first);
-    assert_eq!(app.ctx.doc.rocket().configurations().len(), 2);
+    assert_eq!(app.ctx.doc.rocket().configurations().len(), before + 1);
     let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket().active_config_id(), first);
 
@@ -192,10 +193,13 @@ fn configuration_commands_undo_and_the_status_values_follow_the_document() {
     let rocket = app.ctx.doc.rocket();
     assert_eq!(rocket.configuration_name(rocket.active_config_id()).as_deref(), Some("Windy day"));
 
-    // Delete: one is removed, the last one stays (with a message).
-    let active = rocket.active_config_id();
-    let _ = app.update(Message::Chrome(Chrome::DeleteConfig(active)));
-    assert_eq!(app.ctx.doc.rocket().configurations().len(), 1);
+    // Delete: removes configurations down to the last one, which stays (with a message).
+    while app.ctx.doc.rocket().configurations().len() > 1 {
+        let active = app.ctx.doc.rocket().active_config_id();
+        let count = app.ctx.doc.rocket().configurations().len();
+        let _ = app.update(Message::Chrome(Chrome::DeleteConfig(active)));
+        assert_eq!(app.ctx.doc.rocket().configurations().len(), count - 1);
+    }
     let last = app.ctx.doc.rocket().active_config_id();
     let _ = app.update(Message::Chrome(Chrome::DeleteConfig(last)));
     assert_eq!(app.ctx.doc.rocket().configurations().len(), 1);

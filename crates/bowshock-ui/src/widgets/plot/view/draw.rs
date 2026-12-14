@@ -234,6 +234,13 @@ impl PlotView<'_> {
                 }
             }
         }
+        let y_unit = panel.value_unit.as_deref().or_else(|| (!panel.unit.is_empty() && !panel.unit.contains(' ')).then_some(panel.unit.as_str()));
+        let y_label = match y_unit {
+            Some(u) if !u.is_empty() => format!("{} ({u})", panel.title.to_uppercase()),
+            _ => panel.title.to_uppercase(),
+        };
+        let y_room = (plot.x + plot.width * if panel.right.is_some() { 0.5 } else { 1.0 } - 10.0).max(0.0);
+        put(f, &ellipsize_mono(&y_label, y_room, FONT_SMALL), Point::new(6.0, plot.y - 4.0), t.ink_muted, FONT_SMALL, Alignment::Left, alignment::Vertical::Bottom, MONO);
         let x_target = ((plot.width / 80.0) as usize).clamp(2, 12);
         let xdec = decimals_for(nice_step(w1 - w0, x_target));
         let shared_last = !self.opts.shared_x || self.group.panels.last().is_some_and(|p| std::ptr::eq(p, panel));
@@ -359,7 +366,7 @@ impl PlotView<'_> {
             f.stroke(&path, stroke(s.color.resolve(t), 1.5, s.style));
         }
 
-        // The right axis: its lines against its own y, tick labels in the right gutter, its name at the bottom right.
+        // The right axis: its lines against its own y, tick labels and vertical axis label in the right gutter.
         if let (Some(axis), Some((rlo, rhi))) = (&panel.right, rrange) {
             let rmap = |y: f64| bottom - ((y - rlo) / (rhi - rlo)) as f32 * plot.height;
             for s in &axis.series {
@@ -383,19 +390,11 @@ impl PlotView<'_> {
             let rdec = decimals_for(nice_step(rhi - rlo, y_target));
             for v in nice_ticks(rlo, rhi, y_target) {
                 let y = crisp(rmap(v));
-                put(
-                    f,
-                    &fmt_fixed(v, rdec),
-                    Point::new(right + RIGHT_GUTTER - 4.0, y),
-                    t.ink_faint,
-                    FONT_TICK,
-                    Alignment::Right,
-                    alignment::Vertical::Center,
-                    MONO,
-                );
+                put(f, &fmt_fixed(v, rdec), Point::new(right + RIGHT_GUTTER - 4.0, y), t.ink_faint, FONT_TICK, Alignment::Right, alignment::Vertical::Center, MONO);
             }
-            let name = if axis.unit.is_empty() { axis.title.to_uppercase() } else { format!("{} · {}", axis.title.to_uppercase(), axis.unit) };
-            put(f, &name, Point::new(right - 6.0, bottom - 4.0), t.ink_faint, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
+            let name = if axis.unit.is_empty() { axis.title.to_uppercase() } else { format!("{} ({})", axis.title.to_uppercase(), axis.unit) };
+            let r_room = (plot.width * 0.5 + RIGHT_GUTTER - 10.0).max(0.0);
+            put(f, &ellipsize_mono(&name, r_room, FONT_SMALL), Point::new(right + RIGHT_GUTTER - 4.0, plot.y - 4.0), t.ink_muted, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
         }
 
         // Direct labels: margin labels (de-overlapped), inside + hline labels (spread together), and end labels.
@@ -587,6 +586,7 @@ fn place_end_label(occupied: &[Rectangle], x: f32, ax: Alignment, w: f32, y0: f3
         .unwrap_or(y0);
     (y, spot(y))
 }
+
 
 #[cfg(test)]
 mod tests {

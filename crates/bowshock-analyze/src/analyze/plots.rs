@@ -1,10 +1,12 @@
 //! Plot data of the Analyze screen: turns an [`Output`] into the linked [`PlotGroup`] of its analysis (and the Monte Carlo's ground track and apogee histogram), y values in display units ([`Scale`] converts x back).
 //! Hovering draws a guide line and a dot per curve, the At cursor panel has the values, the plot bar carries the persistent legend, and dashed reference lines carry inline labels.
+use std::collections::HashSet;
+
 use bowshock_model::{ConfigId, StabilityBands};
 use bowshock_sim::{AlphaPoint, MachPoint};
 
 use super::overlay::{Field, Overlay};
-use super::readout::{active_run, config_color, drag_parts, other_visible, DRAG_PARTS};
+use super::readout::{active_run, config_color, drag_parts, other_visible, primary_run, DRAG_PARTS};
 use bowshock_app_core::aero::{altitude_label, AltitudeCurve, Analysis, Data, Output, Run};
 use bowshock_ui::units::{Quantity, Unit, UnitSystem};
 use bowshock_ui::widgets::ground_track::{GroundTrack, Track, TrackPoint};
@@ -35,8 +37,7 @@ pub struct LegendRun {
     pub full_name: String,
     pub color: SeriesColor,
     pub active: bool,
-    pub solo: bool,
-    pub dimmed: bool,
+    pub visible: bool,
     pub no_data: bool,
 }
 
@@ -72,7 +73,7 @@ fn unit(q: Quantity, units: UnitSystem) -> &'static Unit {
 
 /// Builds the plots of `out` for `units`, the comparison `overlay` drawn dashed where it has the quantity. `active` is the document's active configuration
 /// (drawn on top of overlapping curves; the Cd panels stack its drag by source); `cpcg` adds the CP and CG curves to the margin plots;
-/// `solo`, when matching a run in a multi-configuration output, restricts the plotted curves to that configuration alone.
+/// `hidden` excludes configurations from the plotted curves while keeping at least one visible.
 pub fn build(
     out: &Output,
     units: UnitSystem,
@@ -80,23 +81,25 @@ pub fn build(
     active: ConfigId,
     cpcg: bool,
     flutter_min: Option<f64>,
-    solo: Option<ConfigId>,
+    hidden: &HashSet<ConfigId>,
 ) -> Built {
-    let solo = solo.filter(|id| out.runs.len() > 1 && out.runs.iter().any(|r| r.id == *id));
+    let empty = HashSet::new();
+    let hidden = if out.runs.len() <= 1 || out.runs.iter().all(|r| hidden.contains(&r.id)) { &empty } else { hidden };
+    let primary = primary_run(out, active, hidden).map_or(active, |r| r.id);
     let (mut group, ground, scale) = match out.analysis {
-        Analysis::Aerodynamics => (aero(out, units, overlay, active, cpcg, solo), None, Scale { x_si: 1.0 }),
-        Analysis::Drag => (drag(out, overlay, active, solo), None, Scale { x_si: 1.0 }),
-        Analysis::Altitude => (altitude(out, units, active, solo), None, Scale { x_si: 1.0 }),
-        Analysis::Stability => (stability(out, units, overlay, active, cpcg, solo), None, Scale { x_si: std::f64::consts::PI / 180.0 }),
-        Analysis::Flutter => (flutter(out, units, active, flutter_min, solo), None, Scale { x_si: 1.0 }),
+        Analysis::Aerodynamics => (aero(out, units, overlay, primary, cpcg, hidden), None, Scale { x_si: 1.0 }),
+        Analysis::Drag => (drag(out, overlay, primary, hidden), None, Scale { x_si: 1.0 }),
+        Analysis::Altitude => (altitude(out, units, primary), None, Scale { x_si: 1.0 }),
+        Analysis::Stability => (stability(out, units, overlay, primary, cpcg, hidden), None, Scale { x_si: std::f64::consts::PI / 180.0 }),
+        Analysis::Flutter => (flutter(out, units, primary, flutter_min, hidden), None, Scale { x_si: 1.0 }),
         // The optimiser has no plot (it is parked; see `compute::Analysis::Optimize`).
         Analysis::Optimize => (PlotGroup::new(Axis::mach()), None, Scale { x_si: 1.0 }),
         Analysis::Dispersion => {
-            let (hist, ground) = dispersion(out, units, active, solo);
+            let (hist, ground) = dispersion(out, units, primary, hidden);
             (hist, Some(ground), Scale { x_si: unit(Quantity::Altitude, units).to_si })
         }
     };
-    let legend = build_legend(out, overlay, active, cpcg, solo);
+    let legend = build_legend(out, overlay, active, cpcg, hidden);
     group.y_ticks = YTicks::Even(5);
     // The numbers are the At cursor panel's: a hover draws the guide line and a dot on each curve, no tag and no tooltip.
     for panel in &mut group.panels {
@@ -123,7 +126,7 @@ pub fn build(
     // above the plots, because a label on it meets the curves.
     let mut beyond = None;
     if matches!(out.analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Altitude) {
-        let flown = out.runs.iter().filter(|r| solo.is_none_or(|id| r.id == id)).filter_map(|r| r.max_mach).fold(f64::NEG_INFINITY, f64::max);
+        let flown = out.runs.iter().filter(|r| !hidden.contains(&r.id)).filter_map(|r| r.max_mach).fold(f64::NEG_INFINITY, f64::max);
         if flown.is_finite() && flown < out.conditions.mach.1 {
             group.beyond = Some((flown, String::new()));
             beyond = Some(format!("beyond the flight · M {flown:.2}"));
@@ -149,7 +152,7 @@ fn overlay_active(o: &Overlay, analysis: Analysis, cpcg: bool) -> bool {
     }
 }
 
-fn build_legend(out: &Output, overlay: Option<&Overlay>, active: ConfigId, cpcg: bool, solo: Option<ConfigId>) -> Legend {
+fn build_legend(out: &Output, overlay: Option<&Overlay>, active: ConfigId, cpcg: bool, hidden: &HashSet<ConfigId>) -> Legend {
     let multi = out.runs.len() > 1;
     let names: Vec<&str> = out.runs.iter().map(|r| r.name.as_str()).collect();
     let labels = short_names(&names);
@@ -166,7 +169,6 @@ fn build_legend(out: &Output, overlay: Option<&Overlay>, active: ConfigId, cpcg:
             } else {
                 SeriesColor::Ink
             };
-            let is_solo = solo == Some(run.id);
             let no_data = matches!(run.data, Data::Flutter(None) | Data::Dispersion(None));
             LegendRun {
                 id: run.id,
@@ -174,8 +176,7 @@ fn build_legend(out: &Output, overlay: Option<&Overlay>, active: ConfigId, cpcg:
                 full_name: run.name.clone(),
                 color,
                 active: run.id == active,
-                solo: is_solo,
-                dimmed: solo.is_some() && !is_solo,
+                visible: !hidden.contains(&run.id),
                 no_data,
             }
         })
@@ -187,11 +188,12 @@ fn build_legend(out: &Output, overlay: Option<&Overlay>, active: ConfigId, cpcg:
     }
 }
 
-/// Filters `runs` to `solo` (when present) and moves `active` last so its curves draw on top.
-fn order_runs<T>(mut runs: Vec<(usize, &Run, T)>, active: ConfigId, solo: Option<ConfigId>) -> Vec<(usize, &Run, T)> {
-    if let Some(id) = solo {
-        runs.retain(|(_, r, _)| r.id == id);
-    } else if let Some(pos) = runs.iter().position(|(_, r, _)| r.id == active) {
+/// Filters out `hidden` runs and moves `primary` last so its curves draw on top.
+fn order_runs<'a, T>(mut runs: Vec<(usize, &'a Run, T)>, primary: ConfigId, hidden: &HashSet<ConfigId>) -> Vec<(usize, &'a Run, T)> {
+    if !hidden.is_empty() {
+        runs.retain(|(_, r, _)| !hidden.contains(&r.id));
+    }
+    if let Some(pos) = runs.iter().position(|(_, r, _)| r.id == primary) {
         let act = runs.remove(pos);
         runs.push(act);
     }
@@ -218,7 +220,7 @@ fn help(out: &Output, flutter_min: Option<f64>) -> Vec<String> {
             );
             lines
         }
-        Analysis::Dispersion => vec!["Each line counts the runs whose apogee falls in a bin, one line per configuration, on the same bins.".to_string()],
+        Analysis::Dispersion => vec!["Each line counts the runs whose apogee falls in a bin, one line per flight, on the same bins.".to_string()],
         Analysis::Altitude => vec![
             "One curve per altitude, cyan at the ground to magenta at 12 km; a dashed curve is the launch site's own air. Hover to read each one in the right panel.".to_string(),
             "Only the Reynolds number differs between the curves. The power-on panel has the first stage's motor burning at its average thrust.".to_string(),
@@ -320,9 +322,9 @@ fn cd_total_panel(runs: &[(usize, &Run, &[MachPoint])], single: bool) -> Panel {
     panel
 }
 
-fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId, cpcg: bool, solo: Option<ConfigId>) -> PlotGroup {
+fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary: ConfigId, cpcg: bool, hidden: &HashSet<ConfigId>) -> PlotGroup {
     let single = out.runs.len() == 1;
-    let runs = order_runs(mach_runs(out), active, solo);
+    let runs = order_runs(mach_runs(out), primary, hidden);
     let len = unit(Quantity::Length, units);
     let to = |m: f64| m / len.to_si;
 
@@ -361,9 +363,9 @@ fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: Conf
 
 /// The family of curves of the Altitude analysis, one per altitude, for the active configuration: Cd power-off, Cd power-on (when its first stage has a motor),
 /// `CNα` and the CP station. The colour runs along [`SeriesColor::Ramp`] with the altitude, the launch site dashed.
-fn altitude(out: &Output, units: UnitSystem, active: ConfigId, solo: Option<ConfigId>) -> PlotGroup {
+fn altitude(out: &Output, units: UnitSystem, primary: ConfigId) -> PlotGroup {
     let len = unit(Quantity::Length, units);
-    let run = active_run(out, solo.unwrap_or(active));
+    let run = active_run(out, primary);
     let curves: &[AltitudeCurve] = match run.map(|r| &r.data) {
         Some(Data::Altitude(c)) => c,
         _ => &[],
@@ -394,9 +396,9 @@ fn altitude(out: &Output, units: UnitSystem, active: ConfigId, solo: Option<Conf
     group
 }
 
-fn drag(out: &Output, overlay: Option<&Overlay>, active: ConfigId, solo: Option<ConfigId>) -> PlotGroup {
+fn drag(out: &Output, overlay: Option<&Overlay>, primary: ConfigId, hidden: &HashSet<ConfigId>) -> PlotGroup {
     let single = out.runs.len() == 1;
-    let runs = order_runs(mach_runs(out), active, solo);
+    let runs = order_runs(mach_runs(out), primary, hidden);
     let active = runs.len().saturating_sub(1);
     // The shares are the active (or soloed) configuration's, like the stack above them.
     let shares_of = match runs.get(active) {
@@ -421,13 +423,13 @@ fn drag(out: &Output, overlay: Option<&Overlay>, active: ConfigId, solo: Option<
     group
 }
 
-fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active: ConfigId, cpcg_on: bool, solo: Option<ConfigId>) -> PlotGroup {
+fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary: ConfigId, cpcg_on: bool, hidden: &HashSet<ConfigId>) -> PlotGroup {
     let len = unit(Quantity::Length, units);
     let to = |m: f64| m / len.to_si;
     let single = out.runs.len() == 1;
     let alpha_runs: Vec<(usize, &Run, &[AlphaPoint])> =
         out.runs.iter().enumerate().filter_map(|(i, r)| if let Data::Alpha(p) = &r.data { Some((i, r, p.as_slice())) } else { None }).collect();
-    let alpha_runs = order_runs(alpha_runs, active, solo);
+    let alpha_runs = order_runs(alpha_runs, primary, hidden);
     let deg = |p: &AlphaPoint, y: f64| (p.alpha.to_degrees(), y);
 
     let mut margin = Vec::new();
@@ -467,7 +469,7 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, active:
 /// The highest margin the margin panel draws (a rocket nearly at rest has an unbounded one).
 const MARGIN_CAP: f64 = 5.0;
 
-fn flutter(out: &Output, units: UnitSystem, active: ConfigId, flutter_min: Option<f64>, solo: Option<ConfigId>) -> PlotGroup {
+fn flutter(out: &Output, units: UnitSystem, primary: ConfigId, flutter_min: Option<f64>, hidden: &HashSet<ConfigId>) -> PlotGroup {
     let vel = unit(Quantity::Velocity, units);
     let single = out.runs.len() == 1;
     let mut speed = Panel::new("Speed and flutter speed", vel.symbol).value_unit(vel.symbol).zero_based();
@@ -476,7 +478,7 @@ fn flutter(out: &Output, units: UnitSystem, active: ConfigId, flutter_min: Optio
         margin = margin.hline(HLine::dashed(min, format!("min {min:.2}×"), SeriesColor::Warn));
     }
     let runs: Vec<_> = out.runs.iter().enumerate().filter_map(|(i, r)| if let Data::Flutter(Some(f)) = &r.data { Some((i, r, f)) } else { None }).collect();
-    let runs = order_runs(runs, active, solo);
+    let runs = order_runs(runs, primary, hidden);
     let mut group_events = Vec::new();
     let mut end: f64 = 0.0;
     for (i, run, f) in runs {
@@ -524,7 +526,7 @@ fn flutter(out: &Output, units: UnitSystem, active: ConfigId, flutter_min: Optio
     group
 }
 
-fn dispersion(out: &Output, units: UnitSystem, active: ConfigId, solo: Option<ConfigId>) -> (PlotGroup, GroundTrack) {
+fn dispersion(out: &Output, units: UnitSystem, primary: ConfigId, hidden: &HashSet<ConfigId>) -> (PlotGroup, GroundTrack) {
     let len = unit(Quantity::Altitude, units);
     let mut tracks = Vec::new();
     let disp_runs: Vec<_> =
@@ -539,7 +541,7 @@ fn dispersion(out: &Output, units: UnitSystem, active: ConfigId, solo: Option<Co
     let bins = if hi > lo { ((hi - lo) / width).floor() as usize + 1 } else { 1 };
 
     let mut hist = Panel::new("Apogee", "runs per bin").value_unit("runs").zero_based();
-    for (i, run, d) in order_runs(disp_runs, active, solo) {
+    for (i, run, d) in order_runs(disp_runs, primary, hidden) {
         let color = config_color(i);
         let points = d.nominal.iter().map(|&(t, east, north, alt)| TrackPoint { t, east, north, alt }).collect();
         tracks.push(Track::new(color, points).with_scatter(d.landings.iter().map(|l| (l[0], l[1])).collect()));

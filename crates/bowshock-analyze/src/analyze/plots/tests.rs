@@ -10,8 +10,13 @@ const NAMES: [&str; 4] = ["Alpha", "Bravo", "Charlie", "Delta"];
 /// The example with `configs` configurations named [`NAMES`] (copies of the first), the first active.
 fn example(configs: usize) -> Rocket {
     let mut rocket = Rocket::from_bytes(include_bytes!("../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let active = rocket.active_config_id();
+    let extras: Vec<_> = rocket.configurations().iter().map(|c| c.id).filter(|&id| id != active).collect();
+    for id in extras {
+        rocket.remove_configuration(id).unwrap();
+    }
     for _ in 1..configs {
-        rocket.duplicate_configuration(rocket.active_config_id());
+        rocket.duplicate_configuration(active);
     }
     let ids: Vec<_> = rocket.configurations().iter().map(|c| c.id).collect();
     for (id, name) in ids.into_iter().zip(NAMES) {
@@ -22,11 +27,11 @@ fn example(configs: usize) -> Rocket {
 
 /// The plots of `analysis` for `rocket` (Extended method), the way the screen builds them.
 fn plots_of(rocket: &Rocket, analysis: Analysis, overlay: Option<&Overlay>) -> Built {
-    plots_in(rocket, analysis, overlay, false, None)
+    plots_in(rocket, analysis, overlay, false, &HashSet::new())
 }
 
-/// [`plots_of`] with the CP and CG overlay and optional solo configuration.
-fn plots_in(rocket: &Rocket, analysis: Analysis, overlay: Option<&Overlay>, cpcg: bool, solo: Option<ConfigId>) -> Built {
+/// [`plots_of`] with the CP and CG overlay and optional hidden configurations.
+fn plots_in(rocket: &Rocket, analysis: Analysis, overlay: Option<&Overlay>, cpcg: bool, hidden: &HashSet<ConfigId>) -> Built {
     let (jobs, _) = jobs(rocket, &MotorDb::bundled(), Phase::Full).unwrap();
     let bands = rocket.stability_bands();
     let out = compute(&Request {
@@ -40,7 +45,7 @@ fn plots_in(rocket: &Rocket, analysis: Analysis, overlay: Option<&Overlay>, cpcg
         #[cfg(feature = "cfd")]
         drag_tables: Vec::new(),
     });
-    build(&out, UnitSystem::MM_G_S, overlay, rocket.active_config_id(), cpcg, Some(1.25), solo)
+    build(&out, UnitSystem::MM_G_S, overlay, rocket.active_config_id(), cpcg, Some(1.25), hidden)
 }
 
 fn built(analysis: Analysis, configs: usize) -> Built {
@@ -107,7 +112,7 @@ fn aerodynamics_is_the_margin_and_the_total_drag_with_the_cp_and_cg_as_an_overla
     assert_eq!(b.group.panels[0].hlines.len(), 2);
     assert!(!b.group.panels[1].is_stacked());
     assert_eq!(b.group.panels[1].series.len(), 1);
-    let with = plots_in(&example(1), Analysis::Aerodynamics, None, true, None);
+    let with = plots_in(&example(1), Analysis::Aerodynamics, None, true, &HashSet::new());
     let titles: Vec<&str> = with.group.panels.iter().map(|p| p.title.as_str()).collect();
     assert_eq!(titles, ["Static margin", "CP and CG", "Drag coefficient Cd"]);
 }
@@ -184,52 +189,78 @@ fn flutter_speed_y_axis_never_goes_negative() {
 }
 
 #[test]
-fn legend_marks_active_config_overlay_flutter_key_and_solo_filtering() {
+fn legend_marks_active_config_overlay_flutter_key_and_multi_config_visibility() {
     let mut rocket = example(3);
+    let alpha = rocket.configurations()[0].id;
     let bravo = rocket.configurations()[1].id;
     let charlie = rocket.configurations()[2].id;
     rocket.select_configuration(bravo);
     let overlay = imported_overlay();
 
-    // Multi-config Aerodynamics with overlay, no solo.
-    let b = plots_in(&rocket, Analysis::Aerodynamics, Some(&overlay), false, None);
+    // Multi-config Aerodynamics with overlay, all visible.
+    let b = plots_in(&rocket, Analysis::Aerodynamics, Some(&overlay), false, &HashSet::new());
     assert_eq!(b.legend.runs.len(), 3);
     assert_eq!(b.legend.runs.iter().map(|r| r.active).collect::<Vec<_>>(), [false, true, false]);
+    assert_eq!(b.legend.runs.iter().map(|r| r.visible).collect::<Vec<_>>(), [true, true, true]);
     assert_eq!(b.legend.runs.iter().map(|r| r.color).collect::<Vec<_>>(), [config_color(0), config_color(1), config_color(2)]);
     assert_eq!(b.legend.overlay.as_deref(), Some("OpenRocket"));
     assert_eq!(b.legend.style_hint, None);
 
-    // Soloing Charlie filters plotted curves to Charlie alone while keeping its colour, and dims other legend entries.
-    let soloed = plots_in(&rocket, Analysis::Aerodynamics, Some(&overlay), false, Some(charlie));
-    assert_eq!(soloed.legend.runs.iter().map(|r| (r.solo, r.dimmed)).collect::<Vec<_>>(), [(false, true), (false, true), (true, false)]);
+    // Hiding Alpha shows 2 of 3 configs (Charlie and active Bravo), preserving colours and active-on-top order.
+    let hide_alpha = HashSet::from([alpha]);
+    let two = plots_in(&rocket, Analysis::Aerodynamics, Some(&overlay), false, &hide_alpha);
+    assert_eq!(two.legend.runs.iter().map(|r| r.visible).collect::<Vec<_>>(), [false, true, true]);
+    let cd = cd_panel_of(&two);
+    let non_overlay: Vec<&Series> = cd.series.iter().filter(|s| s.name != "OpenRocket").collect();
+    assert_eq!(non_overlay.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Charlie", "Bravo"]);
+    assert_eq!(non_overlay.iter().map(|s| s.color).collect::<Vec<_>>(), [config_color(2), config_color(1)]);
+
+    // Drag with 2 of 3 shown stacks active Bravo and overlays only visible Charlie.
+    let drag_two = plots_in(&rocket, Analysis::Drag, None, false, &hide_alpha);
+    let drag_two_cd = cd_panel_of(&drag_two);
+    assert_stack(drag_two_cd);
+    assert!(drag_two_cd.unit.contains("Bravo"), "{}", drag_two_cd.unit);
+    assert_eq!(lines_over(drag_two_cd).iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Charlie"]);
+    assert_eq!(lines_over(drag_two_cd)[0].color, config_color(2));
+
+    // Hiding Alpha and Bravo leaves Charlie alone while keeping its colour, and dims the other legend entries.
+    let only_charlie = HashSet::from([alpha, bravo]);
+    let soloed = plots_in(&rocket, Analysis::Aerodynamics, Some(&overlay), false, &only_charlie);
+    assert_eq!(soloed.legend.runs.iter().map(|r| r.visible).collect::<Vec<_>>(), [false, false, true]);
     let cd = cd_panel_of(&soloed);
     let non_overlay: Vec<&Series> = cd.series.iter().filter(|s| s.name != "OpenRocket").collect();
     assert_eq!(non_overlay.len(), 1);
     assert_eq!(non_overlay[0].name, "Charlie");
     assert_eq!(non_overlay[0].color, config_color(2));
 
-    // Multi-config Flutter shows the solid/dashed key and filters both panels when soloed.
-    let fl = plots_in(&rocket, Analysis::Flutter, Some(&overlay), false, Some(charlie));
+    // Multi-config Flutter shows the solid/dashed key and filters both panels to visible configs.
+    let fl = plots_in(&rocket, Analysis::Flutter, Some(&overlay), false, &only_charlie);
     assert_eq!(fl.legend.style_hint, Some("— flutter · -- speed"));
     assert_eq!(fl.legend.overlay, None);
     assert_eq!(fl.group.panels[0].series.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Charlie flutter", "Charlie speed"]);
     assert_eq!(fl.group.panels[1].series.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Charlie"]);
     assert_eq!(fl.group.panels[1].series[0].color, config_color(2));
 
-    // Soloing in Drag stacks the soloed config without dashed lines for the others; Dispersion keeps the shared bin grid.
-    let drag = plots_in(&rocket, Analysis::Drag, None, false, Some(charlie));
+    // Drag with only Charlie visible stacks Charlie without dashed lines; Dispersion keeps the shared bin grid.
+    let drag = plots_in(&rocket, Analysis::Drag, None, false, &only_charlie);
     let drag_cd = cd_panel_of(&drag);
     assert_stack(drag_cd);
     assert!(drag_cd.unit.contains("Charlie"), "{}", drag_cd.unit);
     assert!(lines_over(drag_cd).is_empty());
 
-    let disp_all = plots_in(&rocket, Analysis::Dispersion, None, false, None);
-    let disp_solo = plots_in(&rocket, Analysis::Dispersion, None, false, Some(charlie));
-    assert_eq!(disp_solo.group.panels[0].series.len(), 1);
-    assert_eq!(disp_solo.group.panels[0].series[0].name, "Charlie");
-    assert_eq!(disp_solo.group.panels[0].series[0].color, config_color(2));
+    let disp_all = plots_in(&rocket, Analysis::Dispersion, None, false, &HashSet::new());
+    let disp_one = plots_in(&rocket, Analysis::Dispersion, None, false, &only_charlie);
+    assert_eq!(disp_one.group.panels[0].series.len(), 1);
+    assert_eq!(disp_one.group.panels[0].series[0].name, "Charlie");
+    assert_eq!(disp_one.group.panels[0].series[0].color, config_color(2));
     let xs = |s: &Series| s.points.iter().map(|p| p.0).collect::<Vec<_>>();
-    assert_eq!(xs(&disp_solo.group.panels[0].series[0]), xs(&disp_all.group.panels[0].series[0]));
+    assert_eq!(xs(&disp_one.group.panels[0].series[0]), xs(&disp_all.group.panels[0].series[0]));
+
+    // Last-visible guard: hiding every config falls back to showing all configs.
+    let all_hidden = HashSet::from([alpha, bravo, charlie]);
+    let guarded = plots_in(&rocket, Analysis::Aerodynamics, None, false, &all_hidden);
+    assert_eq!(guarded.legend.runs.iter().map(|r| r.visible).collect::<Vec<_>>(), [true, true, true]);
+    assert_eq!(cd_panel_of(&guarded).series.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Alpha", "Charlie", "Bravo"]);
 }
 
 #[test]
@@ -300,7 +331,7 @@ fn an_imported_openrocket_design_has_the_stack_with_one_configuration_and_with_s
 
 #[test]
 fn cg_line_names_are_short_and_distinct() {
-    let b = plots_in(&example(3), Analysis::Aerodynamics, None, true, None);
+    let b = plots_in(&example(3), Analysis::Aerodynamics, None, true, &HashSet::new());
     let cg: Vec<&str> = b.group.panels[1].series.iter().filter(|s| s.name.starts_with("CG")).map(|s| s.name.as_str()).collect();
     assert_eq!(cg, ["CG · Bravo", "CG · Charlie", "CG · Alpha"]);
 }

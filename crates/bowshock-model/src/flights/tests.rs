@@ -1,8 +1,8 @@
 use super::conditions::{MAX_LAUNCH_ANGLE, MAX_WIND_LEVELS};
 use super::plots::MAX_PLOT_VIEWS;
 use super::{
-    sanitized_levels, AirStart, Conditions, DragSource, FlightDef, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX, Provenance, SiteCopy,
-    SiteOrigin, SourceKind, Turbulence, ValueSource, WindLevel, MAX_PLOT_PANELS,
+    example_flights, sanitized_levels, AirStart, Conditions, DragSource, FlightDef, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX, Provenance,
+    SiteCopy, SiteOrigin, SourceKind, Turbulence, ValueSource, WindLevel, MAX_PLOT_PANELS,
 };
 use crate::config::MotorRef;
 use crate::rocket::Rocket;
@@ -74,6 +74,17 @@ fn a_new_document_has_one_nominal_flight() {
     let c = &r.flights()[0].conditions;
     assert_eq!((c.rail_length, c.wind_speed, c.site_altitude, c.field_radius), (1.52, 2.2, 120.0, 300.0));
     assert!((c.launch_angle - 5f64.to_radians()).abs() < 1e-12 && (c.temperature - 288.15).abs() < 1e-12);
+}
+
+#[test]
+fn example_flights_binds_bigger_motor_to_a_real_configuration() {
+    let with_bigger = example_flights(Some(2));
+    assert_eq!(with_bigger.len(), 4);
+    assert_eq!(with_bigger[3].name, "Bigger motor");
+    assert_eq!(with_bigger[3].motor, FlightMotor::Config(2));
+    let without_bigger = example_flights(None);
+    assert_eq!(without_bigger.len(), 3);
+    assert!(without_bigger.iter().all(|f| f.motor == FlightMotor::Active));
 }
 
 #[test]

@@ -44,8 +44,9 @@ fn an_issue_with_a_field_selects_its_part() {
 #[test]
 fn the_simulate_menu_runs_one_flight_per_configuration() {
     let mut app = App::with_example();
+    let before = app.ctx().doc.rocket().configurations().len();
     let _ = app.update(Message::Chrome(Chrome::DuplicateConfig));
-    assert_eq!(app.ctx().doc.rocket().configurations().len(), 2);
+    assert_eq!(app.ctx().doc.rocket().configurations().len(), before + 1);
     let _ = app.update(Message::Chrome(Chrome::ToggleRunMenu));
     let _ = app.update(Message::Chrome(Chrome::RunPerConfiguration));
     let _ = app.update(Message::RunPerConfiguration);
@@ -132,6 +133,9 @@ fn issue_drawer_shrinks_and_scrolls_wrapped_notes() {
 fn the_run_menu_has_rows_only_where_there_is_a_choice() {
     let mut app = App::with_example();
     let menu_wanted = |app: &App| bowshock_chrome::chrome::run_menu_wanted(app.ctx());
+    assert!(menu_wanted(&app), "the example has two configurations, so Build offers the run menu");
+    let second = app.ctx().doc.rocket().configurations()[1].id;
+    let _ = app.update(Message::Chrome(Chrome::DeleteConfig(second)));
     assert!(!menu_wanted(&app), "multiple flights alone give no menu outside Simulate");
     let _ = app.update(Message::RunSelected);
     assert!(app.simulate.launched().iter().all(|&launched| !launched), "a hidden selection is not flown");

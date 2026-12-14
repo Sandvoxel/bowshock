@@ -1,17 +1,20 @@
 //! The left panel: analyses, view switch, method, comparison and export menus, and the conditions.
 
 use iced::widget::{button, column, container, popover, row, scrollable, text, tooltip, Space};
-use iced::{Element, Fill, Theme, Widget};
+use iced::{Background, Element, Fill, Length, Padding, Theme, Widget};
 
 use super::muted;
 use crate::analyze::import::Source;
+use crate::analyze::readout::config_color;
 use crate::analyze::{MachEdit, MachField, Message, State};
-use bowshock_app_core::aero::{Analysis, FinishChoice, Method};
+use bowshock_app_core::aero::{Analysis, Data, FinishChoice, Method};
+use bowshock_app_core::flight::{motor_label, Spec};
 use bowshock_app_core::Ctx;
-use bowshock_ui::theme::{self, MONO};
+use bowshock_model::{Configuration, FlightDef, Rocket};
+use bowshock_ui::theme::{self, MONO, SANS, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
-use bowshock_ui::units::Quantity;
+use bowshock_ui::units::{self, Quantity};
 use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_ui::widgets::field::{self, rule};
 use bowshock_ui::widgets::segmented::{segmented_dense_tips, Dense};
@@ -21,6 +24,10 @@ use bowshock_ui::widgets::unit_input::unit_input;
 const LABEL_W: f32 = 112.0;
 /// Height of an analyses list row.
 const ROW_H: f32 = 36.0;
+/// Height of a configuration picker row (matching Simulate's 44 px flight rows).
+const CONFIG_ROW_H: f32 = 44.0;
+/// Width of the active indicator edge on a configuration row.
+const EDGE_W: f32 = 2.0;
 /// Width of an open menu (`Export`, `Compare`).
 const MENU_W: f32 = 232.0;
 
@@ -90,6 +97,13 @@ pub(super) fn left<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         if state.analysis != Analysis::Flutter {
             body.extend([head("CONDITIONS", true), padded(conditions(state, ctx))]);
         }
+        if state.analysis == Analysis::Dispersion {
+            if ctx.doc.rocket().flights().len() > 1 {
+                body.push(flights_section(state, ctx));
+            }
+        } else if ctx.doc.rocket().configurations().len() > 1 {
+            body.push(configurations_section(state, ctx));
+        }
         body.push(Space::new().height(SPACE_3).boxed());
     }
     let scroll = scrollable(column(body).spacing(SPACE_1)).direction(theme::thin_scrollbar()).style(theme::scroll).width(Fill).height(Fill);
@@ -98,6 +112,227 @@ pub(super) fn left<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     } else {
         scroll.boxed()
     }
+}
+
+/// Motor summary of `cfg` in firing order (aft-most mount first), or `"No motor"`.
+fn config_motors(rocket: &Rocket, cfg: &Configuration) -> String {
+    let mounts = rocket.motor_mounts();
+    let mut motors: Vec<(f64, String)> = cfg
+        .motors
+        .iter()
+        .filter_map(|s| {
+            let label = s.fitted_label()?;
+            let mount = mounts.iter().find(|m| m.id == s.mount);
+            Some((mount.map_or(0.0, |m| m.fore_station), mount.map_or_else(|| label.clone(), |m| m.labelled(&label))))
+        })
+        .collect();
+    motors.sort_by(|a, b| b.0.total_cmp(&a.0));
+    if motors.is_empty() { "No motor".to_string() } else { motors.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" → ") }
+}
+
+/// Simulate-style configuration visibility picker at the bottom of the left panel.
+fn configurations_section<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
+    let rocket = ctx.doc.rocket();
+    let configs = rocket.configurations();
+    let active_id = rocket.active_config_id();
+    let out = state.output();
+    let (visible_count, total) = match out {
+        Some(o) => (o.runs.iter().filter(|r| !state.hidden_configs.contains(&r.id)).count(), o.runs.len()),
+        None => (configs.iter().filter(|c| !state.hidden_configs.contains(&c.id)).count(), configs.len()),
+    };
+    let rows: Vec<Element<'a, Message>> = configs
+        .iter()
+        .enumerate()
+        .map(|(doc_idx, cfg)| config_row(state, rocket, cfg, doc_idx, active_id, out, visible_count))
+        .collect();
+    picker_section("CONFIGURATIONS", visible_count, total, rows)
+}
+
+/// Simulate-style flight visibility picker at the bottom of the left panel for Dispersion.
+fn flights_section<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
+    let rocket = ctx.doc.rocket();
+    let flights = rocket.flights();
+    let active_id = ctx.selected_flight.or_else(|| flights.first().map(|f| f.id)).unwrap_or(0);
+    let out = state.output();
+    let (visible_count, total) = match out {
+        Some(o) => (o.runs.iter().filter(|r| !state.hidden_flights.contains(&r.id)).count(), o.runs.len()),
+        None => (flights.iter().filter(|f| !state.hidden_flights.contains(&f.id)).count(), flights.len()),
+    };
+    let rows: Vec<Element<'a, Message>> = flights
+        .iter()
+        .enumerate()
+        .map(|(doc_idx, flight)| flight_row(state, ctx, flight, doc_idx, active_id, out, visible_count))
+        .collect();
+    picker_section("FLIGHTS", visible_count, total, rows)
+}
+
+fn picker_section<'a>(title: &'a str, visible_count: usize, total: usize, rows: Vec<Element<'a, Message>>) -> Element<'a, Message> {
+    let mut head_row = row![ui::label(format!("{title} {visible_count}/{total}")), Space::new().width(Fill)].align_y(iced::Center);
+    if visible_count < total {
+        head_row = head_row.push(Element::from(push("Show all", Weight::Ghost).on_press(Message::ShowAllConfigs)));
+    }
+    let head = container(head_row).padding([SPACE_2, SPACE_3]);
+    column![rule(), head, column(rows)].boxed()
+}
+
+fn config_row<'a>(
+    state: &'a State,
+    rocket: &'a Rocket,
+    cfg: &'a Configuration,
+    doc_idx: usize,
+    active_id: bowshock_model::ConfigId,
+    out: Option<&'a bowshock_app_core::aero::Output>,
+    visible_count: usize,
+) -> Element<'a, Message> {
+    let run_match = out.and_then(|o| o.runs.iter().enumerate().find(|(_, r)| r.id == cfg.id));
+    let plotted = out.is_none() || run_match.is_some();
+    let color = config_color(run_match.map_or(doc_idx, |(i, _)| i));
+    let visible = plotted && !state.hidden_configs.contains(&cfg.id);
+    let no_data = run_match.is_some_and(|(_, r)| matches!(r.data, Data::Flutter(None) | Data::Dispersion(None)));
+    let is_active = cfg.id == active_id;
+    let name = run_match
+        .map(|(_, r)| r.name.clone())
+        .or_else(|| rocket.configuration_name(cfg.id))
+        .unwrap_or_else(|| cfg.display_name());
+    let motors = config_motors(rocket, cfg);
+    let mut sub_parts: Vec<String> = Vec::new();
+    if !cfg.name.is_empty() {
+        sub_parts.push(motors);
+    }
+    if !plotted {
+        sub_parts.push(if state.omitted > 0 && doc_idx >= 4 { "Over limit" } else { "Skipped" }.to_string());
+    } else if no_data {
+        sub_parts.push("No data".to_string());
+    } else if let Some((_, r)) = run_match {
+        if let Some(m) = r.max_mach {
+            sub_parts.push(format!("M {m:.2}"));
+        }
+    }
+    if plotted && !visible {
+        sub_parts.push("Hidden".to_string());
+    }
+    if sub_parts.is_empty() {
+        sub_parts.push(if is_active { "Active" } else { "Shown" }.to_string());
+    }
+    picker_row(cfg.id, name, sub_parts.join(" · "), color, plotted, visible, no_data, is_active, visible && visible_count == 1)
+}
+
+fn flight_row<'a>(
+    state: &'a State,
+    ctx: &'a Ctx,
+    flight: &'a FlightDef,
+    doc_idx: usize,
+    active_id: bowshock_model::FlightId,
+    out: Option<&'a bowshock_app_core::aero::Output>,
+    visible_count: usize,
+) -> Element<'a, Message> {
+    let run_match = out.and_then(|o| o.runs.iter().enumerate().find(|(_, r)| r.id == flight.id));
+    let plotted = out.is_none() || run_match.is_some();
+    let color = config_color(run_match.map_or(doc_idx, |(i, _)| i));
+    let visible = plotted && !state.hidden_flights.contains(&flight.id);
+    let no_data = run_match.is_some_and(|(_, r)| matches!(r.data, Data::Dispersion(None)));
+    let is_active = flight.id == active_id;
+    let name = run_match.map(|(_, r)| r.name.clone()).unwrap_or_else(|| flight.name.clone());
+    let motor = motor_label(ctx, &Spec::of(flight));
+    let wind = units::with_unit_scaled(flight.conditions.wind_speed, Quantity::Velocity, ctx.units, 1);
+    let mut sub_parts = vec![motor, wind];
+    if !plotted {
+        sub_parts.push(if state.omitted > 0 && doc_idx >= 4 { "Over limit" } else { "Skipped" }.to_string());
+    } else if no_data {
+        sub_parts.push("No data".to_string());
+    }
+    if plotted && !visible {
+        sub_parts.push("Hidden".to_string());
+    }
+    picker_row(flight.id, name, sub_parts.join(" · "), color, plotted, visible, no_data, is_active, visible && visible_count == 1)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn picker_row<'a>(
+    id: u64,
+    name: String,
+    sub: String,
+    color: bowshock_ui::widgets::plot::SeriesColor,
+    plotted: bool,
+    visible: bool,
+    no_data: bool,
+    is_active: bool,
+    last_visible: bool,
+) -> Element<'a, Message> {
+    let swatch = container(Space::new()).width(12).height(12).style(move |theme: &Theme| {
+        let t = theme::tokens(theme);
+        let c = color.resolve(t);
+        if !plotted {
+            container::Style { border: theme::frame(t.line_200), ..container::Style::default() }
+        } else if visible {
+            let fill = if no_data { c.scale_alpha(0.3) } else { c };
+            container::Style { background: Some(Background::Color(fill)), border: theme::frame(fill), ..container::Style::default() }
+        } else {
+            container::Style { border: theme::frame(c.scale_alpha(0.45)), ..container::Style::default() }
+        }
+    });
+
+    let title = text(name.clone())
+        .size(TEXT_BODY)
+        .font(if is_active && visible { SANS_SEMIBOLD } else { SANS })
+        .style(if visible { theme::ink } else { theme::faint })
+        .wrapping(text::Wrapping::None)
+        .ellipsis(text::Ellipsis::End);
+    let mut title_parts: Vec<Element<'a, Message>> = vec![title.boxed()];
+    if is_active {
+        title_parts.push(container(text("ACTIVE").font(MONO).size(9)).padding([0.0, 3.0]).style(theme::keycap).boxed());
+    }
+    let text_col = column![
+        row(title_parts).spacing(SPACE_2).align_y(iced::Center),
+        text(sub).font(MONO).size(TEXT_LABEL - 1.0).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
+    ]
+    .spacing(1)
+    .width(Fill);
+
+    let content = row![swatch, text_col].spacing(SPACE_2).align_y(iced::Center);
+    let mut entry = button(content)
+        .width(Fill)
+        .height(Fill)
+        .padding(Padding { top: 0.0, right: SPACE_3, bottom: 0.0, left: SPACE_2 })
+        .style(move |theme: &Theme, status| {
+            let t = theme::tokens(theme);
+            let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
+            let bg = if !plotted {
+                None
+            } else if hot {
+                Some(Background::Color(if visible { t.bg_400 } else { t.bg_300.scale_alpha(0.6) }))
+            } else if visible && is_active {
+                Some(Background::Color(t.bg_300))
+            } else if visible {
+                Some(Background::Color(t.bg_300.scale_alpha(0.5)))
+            } else {
+                None
+            };
+            button::Style { background: bg, text_color: if visible { t.ink } else { t.ink_faint }, ..button::Style::default() }
+        });
+    if plotted {
+        entry = entry.on_press(Message::ToggleConfig(id));
+    }
+
+    let edge = container(Space::new()).width(EDGE_W).height(Fill).style(move |theme: &Theme| {
+        let bg = is_active.then(|| {
+            let c = theme::tokens(theme).accent;
+            Background::Color(if visible { c } else { c.scale_alpha(0.35) })
+        });
+        container::Style { background: bg, ..container::Style::default() }
+    });
+    let row_box = container(row![edge, entry].align_y(iced::Center)).width(Fill).height(Length::Fixed(CONFIG_ROW_H));
+    let tip_text = if !plotted {
+        format!("{name} · not included in plots")
+    } else if !visible {
+        format!("Show {name} in plots")
+    } else if last_visible {
+        format!("Showing only {name} · click to show all")
+    } else {
+        format!("Hide {name} from plots")
+    };
+    let tip = container(text(tip_text).size(TEXT_BODY)).padding([SPACE_1, SPACE_2]).style(theme::tooltip);
+    tooltip(row_box, tip).position(tooltip::Position::Right).gap(SPACE_1).boxed()
 }
 
 fn analyses(state: &State) -> Element<'_, Message> {
@@ -288,22 +523,6 @@ fn compare_menu<'a>(state: &'a State, methods: &[Method]) -> Element<'a, Message
     menu(menu_trigger(caption, "compare-menu", Message::CompareMenu), state.compare_open, items)
 }
 
-/// `Export ▾`: the numbers as a CSV, and the other tools' formats.
-pub(super) fn export_menu<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx) -> Element<'a, Message> {
-    let items: Vec<Element<'a, Message>> =
-        vec![menu_item("CSV", Message::ExportCsv, state.csv_blocker()), menu_item("RASAero .CDX1", Message::ExportCdx1, None)];
-    #[cfg(feature = "cfd")]
-    let items = {
-        let mut items = items;
-        if ctx.cfd_enabled() {
-            let reason = state.cfd.table.is_none().then_some("Solve a CFD table first");
-            items.push(menu_item("OpenRocket CFD tables", Message::ExportOpenRocket, reason));
-        }
-        items
-    };
-    menu(menu_trigger("Export".to_string(), "export-menu", Message::ExportMenu), state.export_open, items)
-}
-
 /// A Conditions row: the label column and `control`.
 pub(super) fn row_of<'a>(name: &'a str, control: Element<'a, Message>) -> Element<'a, Message> {
     let label = container(text(name).size(TEXT_BODY).style(theme::muted)).width(LABEL_W).height(CONTROL_H).center_y(CONTROL_H);
@@ -409,7 +628,7 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         }
         Analysis::Dispersion => {
             rows.push(row_of("Runs", bowshock_ui::widgets::segmented::segmented(&[(50, "50"), (100, "100"), (200, "200")], c.runs, Message::Runs)));
-            rows.push(input("Mean wind", c.wind, Quantity::Velocity, Message::Wind));
+            rows.push(muted("Uses each flight's motor and weather from Simulate", TEXT_LABEL));
         }
         Analysis::Flutter | Analysis::Optimize => {}
     }

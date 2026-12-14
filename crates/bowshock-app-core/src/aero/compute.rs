@@ -120,8 +120,8 @@ pub(super) fn flutter(job: &ConfigJob) -> Option<FlutterAnalysis> {
 
 fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, #[cfg(feature = "cfd")] drag_tables: &[Option<DragTable>]) -> Option<Scatter> {
     let input = job.input.as_ref()?;
+    #[cfg_attr(not(feature = "cfd"), allow(unused_mut))]
     let mut input = SimInput { vehicle: vehicle.clone(), ..input.clone() };
-    input.launch.wind_speed = cond.wind;
     #[cfg(feature = "cfd")]
     if !drag_tables.is_empty() {
         input.drag_tables = drag_tables.to_vec();

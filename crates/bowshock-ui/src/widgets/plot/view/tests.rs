@@ -63,7 +63,7 @@ fn panel_titles_reclaim_idle_space_and_only_visible_controls_accept_presses() {
     let s = PlotState::new((0.0, 100.0));
     let v = PlotView::new(&g, &s);
     let panel = &g.panels[0];
-    let layout = v.layout(Size::new(425.0, 260.0));
+    let layout = v.layout(Size::new(GUTTER + PAD_R + 359.0, 260.0));
     let plot = layout.plots[0];
     let idle = v.header(panel, plot, None, true).unwrap();
     let hovered = v.header(panel, plot, Some(plot.center()), true).unwrap();
@@ -80,7 +80,7 @@ fn panel_titles_reclaim_idle_space_and_only_visible_controls_accept_presses() {
     assert_eq!(status, iced::event::Status::Captured);
     assert!(interaction.drag.is_none(), "pressing a visible control must not start a band");
 
-    let narrow = v.layout(Size::new(261.0, 260.0));
+    let narrow = v.layout(Size::new(GUTTER + PAD_R + 195.0, 260.0));
     let plot = narrow.plots[0];
     let header = v.header(panel, plot, Some(plot.center()), true).unwrap();
     assert!(header.chips().all(|c| c.action != PanelAction::AddRight && c.rect.is_within(&plot)));
