@@ -8,13 +8,12 @@ use bowshock_model::PlotX;
 use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
-use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::empty::empty;
 use bowshock_ui::widgets::glyph::{Mark, Tone};
 use bowshock_ui::widgets::plot::{zoom_crumbs, PlotView, Readout};
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
+use bowshock_ui::widgets::stale;
 
-use super::flight::Flight;
 use super::layout::Preset;
 use super::replay_link::replayed;
 use super::{left, map, plots, results, table, CentreView, LayoutEdit, Message, State};
@@ -71,10 +70,12 @@ impl State {
             None
         };
         let mut over: Vec<Element<'a, Message>> = Vec::new();
+        let out_of_date = self.out_of_date(ctx);
+        over.extend(out_of_date.as_ref().map(|why| stale::banner(why.as_str())));
         if !summary_open {
             over.push(results::key_strip(self, ctx));
         }
-        over.push(self.switcher(ctx, summary_open, compact));
+        over.push(self.switcher(summary_open, compact));
         if self.shown.compare {
             let status = self.comparison_status(ctx);
             let label = self.reference_flight().map_or_else(|| format!("{status} · No reference yet"), |f| format!("{status} · Reference: {}", f.name));
@@ -84,7 +85,8 @@ impl State {
             let restore: Element<'a, Message> = push("Return to comparison", Weight::Ghost).on_press(Message::RestoreComparison).into();
             over.push(container(row![hint, restore].spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3]).boxed());
         }
-        over.push(self.centre_view(ctx));
+        let body = self.centre_view(ctx);
+        over.push(if out_of_date.is_some() { stale::dim(body, |t| t.bg_100) } else { body });
         let centre = container(column(over).height(Fill)).width(Fill).height(Fill).style(bowshock_ui::widgets::plot::surface).boxed();
         let right: Option<Element<'_, Message>> = if summary_open {
             Some(container(results::view(self, ctx)).width(RIGHT_PANEL_W).height(Fill).style(theme::panel).boxed())
@@ -98,15 +100,11 @@ impl State {
         screen.boxed()
     }
 
-    /// `Plots | Map | 3D | Table`: which view fills the centre, and at the right whether what it shows is out of date.
-    fn switcher<'a>(&'a self, ctx: &'a Ctx, summary_open: bool, compact: bool) -> Element<'a, Message> {
+    /// `Plots | Map | 3D | Table`: which view fills the centre.
+    fn switcher<'a>(&'a self, summary_open: bool, compact: bool) -> Element<'a, Message> {
         let options = [(CentreView::Plots, "Plots"), (CentreView::Map, "Map"), (CentreView::ThreeD, "3D"), (CentreView::Table, "Table")];
         let views = segmented_dense(&options, self.view, Message::View, Dense { height: 24.0, pad: 6.0, size: 12.0 }, false);
         let mut items: Vec<Element<'a, Message>> = vec![views, Space::new().width(Fill).boxed()];
-        // With the summary open its head says it (and the row of the flight); the note is for the centre alone.
-        if !summary_open && !self.shown.compare {
-            items.extend(self.stale_note(ctx));
-        }
         if compact {
             let label = if summary_open { "Show flights" } else { "Show summary" };
             items.push(push(label, Weight::Secondary).small().on_press(Message::CompactFlights(summary_open)).into());
@@ -141,17 +139,6 @@ impl State {
                 }
             }
         }
-    }
-
-    /// The note over the centre when a result shown no longer matches its conditions: which flights, and what to do.
-    fn stale_note<'a>(&'a self, ctx: &'a Ctx) -> Option<Element<'a, Message>> {
-        let stale: Vec<&Flight> = self.shown.ids.iter().filter_map(|id| self.flight(*id)).filter(|f| f.is_stale(self.stamp(ctx, &f.spec))).collect();
-        let label = match stale.as_slice() {
-            [] => return None,
-            [one] => format!("{} changed · run again", one.name),
-            many => format!("{} flights changed · run again", many.len()),
-        };
-        Some(chip(Severity::Warn, label).into())
     }
 
     /// The plots view: the zoom range (only while zoomed), the presets row and the plots (with the source picker over them while

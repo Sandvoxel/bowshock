@@ -36,6 +36,7 @@ mod simulate_replay;
 mod simulate_results;
 mod simulate_selection;
 mod simulate_sites;
+mod simulate_stale;
 mod simulate_support;
 mod start_size;
 mod view;

@@ -23,6 +23,7 @@ pub mod plot;
 pub mod press_outside;
 pub mod segmented;
 pub mod spinner;
+pub mod stale;
 pub mod status;
 pub mod target;
 pub mod tip;

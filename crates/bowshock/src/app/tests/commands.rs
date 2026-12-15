@@ -428,3 +428,20 @@ fn cmd_e_opens_the_example_and_the_lanes_show_it() {
     let names = app.lanes.debug_names(&app.ctx);
     assert!(names.iter().any(|n| n == "Nose cone"), "the lanes list the example's parts: {names:?}");
 }
+
+#[test]
+fn clicking_mass_steps_through_every_mass_unit_and_back() {
+    use bowshock_ui::units::Family;
+    let mut app = App::with_example();
+    let start = app.ctx.units.unit(Family::Mass).symbol;
+    let mut seen = vec![start];
+    for _ in 1..Family::Mass.quantity().units().len() {
+        let _ = app.update(Message::Chrome(chrome::Message::NextMassUnit));
+        seen.push(app.ctx.units.unit(Family::Mass).symbol);
+    }
+    seen.sort_unstable();
+    seen.dedup();
+    assert_eq!(seen.len(), Family::Mass.quantity().units().len(), "each click shows a new mass unit: {seen:?}");
+    let _ = app.update(Message::Chrome(chrome::Message::NextMassUnit));
+    assert_eq!(app.ctx.units.unit(Family::Mass).symbol, start, "after the last unit it wraps around");
+}

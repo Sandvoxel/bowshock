@@ -69,7 +69,8 @@ fn strip<'a>(state: &'a State, ctx: &'a Ctx, width: f32) -> Element<'a, Message>
         let d_mass = delta(|b| b.mass, Quantity::Mass);
         let d_margin = shown.committed.map(|was| b.margin_cal - was.margin_cal).filter(|d| d.abs() >= 0.005).map(|d| format!("{d:+.2}"));
         let live = |changing: bool, delta: Option<String>| status::Live { changing, delta, color: None };
-        cells.push(status::readout_live("MASS", ui::with_unit(b.mass, Quantity::Mass, units), None, live(changing.mass, d_mass)));
+        let mass = status::readout_live("MASS", ui::with_unit(b.mass, Quantity::Mass, units), Some(Message::NextMassUnit), live(changing.mass, d_mass));
+        cells.push(Tip::text("Click to show mass in another unit").over(mass, tooltip::Position::Top));
         // A margin that is changing takes its stability band's colour as well.
         let bands = rocket.stability_bands();
         let margin = status::Live {

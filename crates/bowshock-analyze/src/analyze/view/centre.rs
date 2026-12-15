@@ -20,6 +20,7 @@ use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::glyph::Tone;
 use bowshock_ui::widgets::ground_track::GroundTrackView;
 use bowshock_ui::widgets::plot::{self, PlotView, Readout, SeriesColor};
+use bowshock_ui::widgets::stale;
 use bowshock_ui::widgets::tip::Tip;
 
 const NO_PARTS: &str = "the rocket has no parts";
@@ -85,6 +86,10 @@ pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message>
             .height(Fill)
             .boxed()
     };
+    // A result made for an older request: said once in a banner over the tools, and the plots or table faded until the new one lands.
+    if state.recomputing() {
+        return column![stale::banner("Out of date — recomputing…"), bar(state, out, built), stale::dim(body, |t| t.bg_100)].height(Fill).boxed();
+    }
     column![bar(state, out, built), body].height(Fill).boxed()
 }
 
@@ -210,9 +215,6 @@ fn bar<'a>(state: &'a State, out: &'a Output, built: &'a Built) -> Element<'a, M
         flex.push(state.infos.view(key, paragraph, Message::Info));
         flex.push(fill(text(label).style(theme::muted)));
     }
-    if !state.output_is_current() && matches!(out.analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability) {
-        flex.push(fill(text(format!("Previous result · {}", out.method.name())).style(theme::muted)));
-    }
     // The zoom breadcrumb is there only while zoomed: the full range is what the axis already says.
     if !state.show_table && state.plot.is_zoomed() {
         flex.push(plot::header_parts(&built.group, &state.plot, true).0.map(Message::Plot).boxed());
@@ -229,9 +231,6 @@ fn bar<'a>(state: &'a State, out: &'a Output, built: &'a Built) -> Element<'a, M
     }
 
     let mut cells: Vec<Element<'a, Message>> = vec![container(row(flex).spacing(SPACE_3).align_y(alignment::Vertical::Center)).width(Fill).clip(true).boxed()];
-    if !state.output_is_current() {
-        cells.insert(0, chip(Severity::Info, "Updating").into());
-    }
     if !state.show_table && matches!(out.analysis, Analysis::Aerodynamics | Analysis::Stability) {
         let on = state.show_cpcg;
         let toggle = push("CP · CG", if on { Weight::Secondary } else { Weight::Ghost })

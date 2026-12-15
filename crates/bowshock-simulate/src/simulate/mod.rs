@@ -449,6 +449,27 @@ impl State {
         status
     }
 
+    /// Whether any flight holds a result that no longer matches its conditions or the rocket. Nothing is stale before a run. While
+    /// the screen shows, stale flights are flown again at once; the top bar's Simulate tab says so while it does not.
+    pub fn has_stale(&self, ctx: &Ctx) -> bool {
+        self.flights.iter().any(|f| f.is_stale(self.stamp(ctx, &f.spec)))
+    }
+
+    /// The banner over the centre when a result on show is not the latest: it is being flown again, or the last run failed and
+    /// the old result is what remains. `None` when every result shown is current (or none is shown).
+    fn out_of_date(&self, ctx: &Ctx) -> Option<String> {
+        let shown = || self.shown.ids.iter().filter_map(|id| self.flight(*id)).filter(|f| f.run.is_some());
+        if let Some(f) = shown().find(|f| f.error.is_some() && !f.running) {
+            let error = f.error.as_deref().unwrap_or_default();
+            return Some(if self.shown.compare {
+                format!("Out of date — {}: the last run failed: {error}. Press Run to retry.", f.name)
+            } else {
+                format!("Out of date — the last run failed: {error}. Press Run to retry.")
+            });
+        }
+        shown().any(|f| f.running || f.is_stale(self.stamp(ctx, &f.spec))).then(|| "Out of date — re-flying…".to_string())
+    }
+
     fn result_status(&self, ctx: &Ctx, flight: &Flight) -> ResultStatus {
         if flight.running {
             ResultStatus::Running

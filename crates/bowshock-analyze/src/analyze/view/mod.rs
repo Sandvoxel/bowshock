@@ -11,6 +11,7 @@ use bowshock_ui::theme;
 use bowshock_ui::tokens::{BIN_W, RAIL_W, RIGHT_PANEL_W, SPACE_1, SPACE_2};
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::plot;
+use bowshock_ui::widgets::stale;
 
 mod centre;
 mod left;
@@ -34,7 +35,8 @@ pub fn screen<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         }
         cells.push(container(centre(state, ctx)).width(Fill).height(Fill).style(plot::surface).boxed());
         if has_readout && (!compact || state.compact_pane == Some(Pane::Readout)) {
-            cells.push(panel(right(state, ctx), RIGHT_PANEL_W).boxed());
+            let readout = if state.recomputing() { stale::dim(right(state, ctx), |t| t.bg_200) } else { right(state, ctx) };
+            cells.push(panel(readout, RIGHT_PANEL_W).boxed());
         }
         let content = row(cells).height(Fill);
         if !compact {

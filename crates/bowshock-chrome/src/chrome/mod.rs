@@ -24,7 +24,7 @@ use bowshock_ui::widgets::tip::Tip;
 pub use menu_bar::overlay as menu_overlay;
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
-pub use top_bar::{top_bar, MIN_WIDTH};
+pub use top_bar::{top_bar, StaleTabs, MIN_WIDTH};
 pub use window_controls::{window_frame, OWN_TITLE_BAR, WINDOW_CONTROLS_W};
 
 /// Id of the rename field, so it can take focus when it appears.
@@ -56,6 +56,8 @@ pub enum Message {
     ToggleConfigMenu,
     /// Open or close the list of issues and import notes.
     ToggleIssues,
+    /// The MASS cell: show masses in the next mass unit.
+    NextMassUnit,
     /// The Run button's caret: open or close its menu.
     ToggleRunMenu,
     /// "Run selected flights" in that menu.
@@ -174,6 +176,12 @@ impl State {
                 self.rename = None;
             }
             Message::ToggleIssues => self.menu = if self.menu == Menu::Issues { Menu::Closed } else { Menu::Issues },
+            Message::NextMassUnit => {
+                let family = bowshock_ui::units::Family::Mass;
+                let units = family.quantity().units();
+                let next = (family.quantity().unit_index(ctx.units.unit(family)) + 1) % units.len();
+                ctx.set_units(ctx.units.with(family, units[next].symbol));
+            }
             Message::ToggleRunMenu => self.menu = if self.menu == Menu::Run { Menu::Closed } else { Menu::Run },
             Message::RunSelected => {
                 self.dismiss();
