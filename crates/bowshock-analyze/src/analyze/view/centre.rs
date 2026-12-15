@@ -207,7 +207,6 @@ fn bar<'a>(state: &'a State, out: &'a Output, built: &'a Built) -> Element<'a, M
         Analysis::Altitude => Some(("what changes with altitude", "altitude_about", ALTITUDE_ABOUT)),
         _ => None,
     };
-    let beyond = built.beyond.as_ref().filter(|_| !state.show_table);
 
     // The wrapping legend owns its row; secondary details clip before they can push Export or `?` away.
     let mut flex: Vec<Element<'a, Message>> = Vec::new();
@@ -218,9 +217,6 @@ fn bar<'a>(state: &'a State, out: &'a Output, built: &'a Built) -> Element<'a, M
     // The zoom breadcrumb is there only while zoomed: the full range is what the axis already says.
     if !state.show_table && state.plot.is_zoomed() {
         flex.push(plot::header_parts(&built.group, &state.plot, true).0.map(Message::Plot).boxed());
-    }
-    if let Some(beyond) = beyond {
-        flex.push(fill(text(beyond.as_str()).font(MONO).style(theme::faint).align_x(alignment::Horizontal::Right)));
     }
     if state.omitted > 0 {
         let kind = if out.analysis == Analysis::Dispersion { "flights" } else { "configurations" };

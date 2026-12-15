@@ -269,8 +269,15 @@ impl PlotView<'_> {
         for &(x0, x1, _, label, labelled) in &bands {
             let band = if t.bg_200.r > 0.5 { 0.07 } else { 0.16 };
             f.fill_rectangle(Point::new(x0, plot.y), Size::new((x1 - x0).max(0.0), plot.height), Color { a: band, ..t.ink_muted });
-            if labelled {
-                put(f, &label.to_uppercase(), Point::new(x0 + 6.0, bottom - 3.0), t.ink_muted, FONT_SMALL, Alignment::Left, alignment::Vertical::Bottom, MONO);
+            // The label sits on a backing at the band's top, so a curve crossing it cannot hide it.
+            if labelled && !label.is_empty() {
+                let upper = label.to_uppercase();
+                let text = ellipsize_mono(&upper, (x1 - x0 - 12.0).max(0.0), FONT_SMALL);
+                if !text.is_empty() {
+                    let w = mono_width(text.chars().count(), FONT_SMALL) + 8.0;
+                    f.fill_rectangle(Point::new(x0 + 2.0, plot.y + 2.0), Size::new(w, 14.0), t.bg_200);
+                    put(f, &text, Point::new(x0 + 6.0, plot.y + 9.0), t.ink_muted, FONT_SMALL, Alignment::Left, alignment::Vertical::Center, MONO);
+                }
             }
         }
 

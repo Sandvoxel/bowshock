@@ -62,8 +62,6 @@ pub struct Built {
     pub scale: Scale,
     /// Persistent legend for the plot bar.
     pub legend: Legend,
-    /// What the shaded stretch at the right of the plots is (`beyond the flight · M 0.53`), said once above them, not on the plots.
-    pub beyond: Option<String>,
     /// What the plots do not say themselves, one sentence a line: the dashed reference lines, the colours of the flutter plot.
     pub help: Vec<String>,
 }
@@ -105,17 +103,14 @@ pub fn build(
     for panel in &mut group.panels {
         panel.tag = Tag::Off;
     }
-    // Mach beyond what the nominal flight reaches is shaded (the worst case there is out of the envelope); the shading is named once,
-    // above the plots, because a label on it meets the curves.
-    let mut beyond = None;
+    // Mach beyond what the nominal flight reaches is shaded (the worst case there is out of the envelope), and says so on the shading.
     if matches!(out.analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Altitude) {
         let flown = out.runs.iter().filter(|r| !hidden.contains(&r.id)).filter_map(|r| r.max_mach).fold(f64::NEG_INFINITY, f64::max);
         if flown.is_finite() && flown < out.conditions.mach.1 {
-            group.beyond = Some((flown, String::new()));
-            beyond = Some(format!("beyond the flight · M {flown:.2}"));
+            group.beyond = Some((flown, "Beyond flight envelope".to_string()));
         }
     }
-    Built { group, ground, scale, legend, beyond, help: help(out, flutter_min) }
+    Built { group, ground, scale, legend, help: help(out, flutter_min) }
 }
 
 fn overlay_active(o: &Overlay, analysis: Analysis, cpcg: bool) -> bool {

@@ -166,7 +166,7 @@ fn reference_lines_carry_inline_labels_and_series_keep_no_end_labels() {
                 assert!(panel.series.iter().all(|s| s.label.is_none()), "{analysis:?}: no end labels");
                 assert!(panel.hlines.iter().all(|l| !l.label.is_empty()), "{analysis:?}: reference lines carry inline labels");
             }
-            assert!(b.group.beyond.as_ref().is_none_or(|(_, label)| label.is_empty()), "the shading is named once, above the plots");
+            assert!(b.group.beyond.as_ref().is_none_or(|(_, label)| label == "Beyond flight envelope"), "the shading names itself");
         }
     }
     let aero = built(Analysis::Aerodynamics, 1);
