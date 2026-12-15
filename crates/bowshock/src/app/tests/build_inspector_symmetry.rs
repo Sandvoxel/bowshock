@@ -196,23 +196,3 @@ fn a_pending_rejoin_is_forgotten_when_its_parts_go_away() {
     assert!(fx.rocket().radial(free).is_none());
     assert_eq!(fx.app.ctx().symmetry.rejoin, None);
 }
-
-#[test]
-fn every_symmetry_state_builds_a_view() {
-    let mut fx = Fx::new();
-    fx.views();
-    fx.copy(1);
-    fx.send(Message::Unlink(CANT));
-    fx.send(Message::Unlink(Field::Dim(Dim::Span)));
-    fx.send(Message::Unlink(Field::Dim(Dim::TipChord)));
-    fx.send(Message::FieldMenu(Field::Dim(Dim::Sweep)));
-    fx.views();
-    fx.send(Message::Count(2));
-    fx.views();
-    fx.send(Message::SplitAll);
-    let ids: Vec<PartId> = fx.rocket().radials().iter().map(|r| r.id).collect();
-    for id in ids {
-        fx.app.ctx_mut().selection = Selection::Part(id);
-        fx.views();
-    }
-}

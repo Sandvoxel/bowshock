@@ -208,7 +208,7 @@ fn full_rocket() -> Rocket {
         .attach_internal(booster, 0.2, InternalKind::InnerTube { outer_diameter: 0.038, thickness: 0.0016, length: 0.2, motor_mount: true, overhang: 0.01 })
         .unwrap();
     r.attach_internal(upper, 0.45, InternalKind::Bulkhead(Bulkhead::new(0.006))).unwrap();
-    r.attach_internal(upper, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.006).with_outer(0.07).with_hole(Hole::Solid))).unwrap();
+    r.attach_internal(upper, 0.0, InternalKind::Bulkhead(Bulkhead { outer_diameter: Some(0.07), ..Bulkhead::new(0.006) }.with_hole(Hole::Solid))).unwrap();
     r.attach_internal(upper, 0.05, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
     r.attach_internal(booster, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hole(Hole::Custom(0.02)))).unwrap();
     r.attach_internal(

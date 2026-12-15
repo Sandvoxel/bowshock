@@ -202,13 +202,3 @@ fn escape_drops_the_pick_then_the_selection() {
     let _ = state.update(m, &mut ctx);
     assert_eq!(ctx.selection, Selection::None);
 }
-
-#[test]
-fn the_screen_builds_before_and_after_the_catalog_loads() {
-    let ctx = Ctx::new();
-    let _ = State::new().view(&ctx);
-    let (ctx, state) = example();
-    let _ = state.view(&ctx);
-    let (ctx, state, _) = chute();
-    let _ = state.view(&ctx);
-}

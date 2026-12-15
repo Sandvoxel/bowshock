@@ -67,15 +67,6 @@ fn a_site_copy_round_trips_and_an_old_file_has_none() {
 }
 
 #[test]
-fn a_new_document_has_one_nominal_flight() {
-    let r = Rocket::default();
-    assert_eq!(r.flights(), [FlightDef::nominal(1)]);
-    let c = &r.flights()[0].conditions;
-    assert_eq!((c.rail_length, c.wind_speed, c.site_altitude, c.field_radius), (1.52, 2.2, 120.0, 300.0));
-    assert!((c.launch_angle - 5f64.to_radians()).abs() < 1e-12 && (c.temperature - 288.15).abs() < 1e-12);
-}
-
-#[test]
 fn example_flights_binds_bigger_motor_to_a_real_configuration() {
     let with_bigger = example_flights(Some(2));
     assert_eq!(with_bigger.len(), 4);

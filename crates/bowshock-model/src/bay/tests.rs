@@ -142,7 +142,9 @@ fn a_default_bay_weighs_the_coupler_two_stepped_bulkheads_rods_and_hardware() {
         (c_aft - plug, plug, size.inner_diameter),
         (c_aft, cap, size.outer_diameter),
     ] {
-        let id = without.attach_internal(tube, offset, Bulkhead::new(thickness).with_outer(diameter).with_stepped(Stepped::Off).into()).unwrap();
+        let id = without
+            .attach_internal(tube, offset, Bulkhead { outer_diameter: Some(diameter), ..Bulkhead::new(thickness) }.with_stepped(Stepped::Off).into())
+            .unwrap();
         parts.push(without.component_mass(id).unwrap());
     }
     // Rods and hardware by hand: steel all-thread between the outer faces plus a nut thickness each side, two nuts each; U-bolts.

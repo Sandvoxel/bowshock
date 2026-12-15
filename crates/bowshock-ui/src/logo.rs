@@ -288,18 +288,4 @@ mod tests {
         assert_eq!(Cut::for_size(16.0 * 0.75), Cut::SMALL, "the 16 px icon uses the optical cut");
         assert_eq!(Cut::for_size(64.0 * 44.0 / 72.0), Cut::MASTER);
     }
-
-    /// With `BOWSHOCK_WRITE_ICONS=<dir>` the icons are written as PNGs for inspection.
-    #[test]
-    fn writes_icon_pngs_on_request() {
-        let Some(dir) = std::env::var_os("BOWSHOCK_WRITE_ICONS") else { return };
-        std::fs::create_dir_all(&dir).unwrap();
-        for px in ICON_SIZES {
-            let file = std::fs::File::create(std::path::Path::new(&dir).join(format!("icon-{px}.png"))).unwrap();
-            let mut enc = png::Encoder::new(std::io::BufWriter::new(file), px, px);
-            enc.set_color(png::ColorType::Rgba);
-            enc.set_depth(png::BitDepth::Eight);
-            enc.write_header().unwrap().write_image_data(&icon_rgba(px)).unwrap();
-        }
-    }
 }

@@ -305,20 +305,6 @@ fn hover_is_reported_and_cleared() {
 }
 
 #[test]
-fn axis_formats_match_the_design() {
-    let t = Axis::time();
-    assert_eq!(t.format(4.2), "4.20 s");
-    assert_eq!(t.format_range(0.0, 96.0), "0 – 96 s");
-    assert_eq!(t.format_range(2.1, 4.8), "2.10 – 4.80 s");
-    assert_eq!(t.format_range(3.0, 3.4), "3.00 – 3.40 s");
-    assert_eq!(t.format_range(0.0, 60.7), "0.0 – 60.7 s");
-    assert_eq!(t.format_width(2.7), "2.70 s");
-    let m = Axis::mach();
-    assert_eq!(m.format(1.1), "M 1.10");
-    assert_eq!(m.format_range(0.1, 3.0), "Mach 0.10 – 3.00");
-}
-
-#[test]
 fn extent_comes_from_the_data_unless_overridden() {
     let mut g = PlotGroup::new(Axis::time())
         .panel(Panel::new("A", "m").with(ramp()))

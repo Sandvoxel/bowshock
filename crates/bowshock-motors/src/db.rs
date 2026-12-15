@@ -2,7 +2,6 @@
 
 use crate::motor::Motor;
 use crate::rasp::{parse_eng, ParseError};
-use crate::rse::{parse_rse, RseError};
 use crate::store::MotorFile;
 use std::fmt;
 use std::path::Path;
@@ -160,16 +159,6 @@ impl MotorDb {
         Ok(n)
     }
 
-    /// Parses `.rse` (RockSim) text and adds its motors, like [`add_eng_str`](Self::add_eng_str); returns how many were parsed.
-    pub fn add_rse_str(&mut self, src: &str) -> Result<usize, RseError> {
-        let parsed = parse_rse(src)?;
-        let n = parsed.len();
-        for motor in parsed {
-            self.upsert(motor);
-        }
-        Ok(n)
-    }
-
     /// Reads an `.eng` file and adds its motors (see [`add_eng_str`](Self::add_eng_str)); returns how many were parsed.
     pub fn load_eng_file(&mut self, path: impl AsRef<Path>) -> Result<usize, MotorError> {
         let text = std::fs::read_to_string(path)?;
@@ -204,12 +193,6 @@ impl MotorDb {
     /// `max_length` (m) when given.
     pub fn fitting(&self, diameter: f64, max_length: Option<f64>) -> impl Iterator<Item = &Motor> {
         self.motors.iter().filter(move |m| (m.diameter - diameter).abs() <= FIT_TOLERANCE + 1e-9 && max_length.is_none_or(|l| m.length <= l + 1e-9))
-    }
-
-    /// Motors of impulse class `class` (`'A'`..`'O'`, case-insensitive).
-    pub fn by_class(&self, class: char) -> impl Iterator<Item = &Motor> {
-        let class = class.to_ascii_uppercase();
-        self.motors.iter().filter(move |m| m.impulse_class() == class)
     }
 }
 
@@ -322,7 +305,7 @@ mod tests {
         let j570 = db.find("J570W").unwrap();
         assert!((j570.total_impulse() - 973.1).abs() < 1e-3 && (j570.file_impulse() - 1033.83).abs() < 0.01);
         assert!((j570.max_thrust() - j570.certified_scale() * 1149.795).abs() < 1e-3, "{}", j570.max_thrust());
-        assert!((j570.thrust(j570.points[0].0) - j570.max_thrust()).abs() < 1e-9 && (j570.impulse_to(f64::INFINITY) - j570.total_impulse()).abs() < 1e-9);
+        assert!((j570.thrust(j570.points[0].0) - j570.max_thrust()).abs() < 1e-9);
         let flown = j570.flown_points();
         assert_eq!((flown[0], flown.len()), ((0.0, 0.0), j570.points.len() + 1));
         assert!((flown[1].1 - j570.max_thrust()).abs() < 1e-9);
@@ -406,8 +389,6 @@ mod tests {
         assert!(db.fitting(0.029, Some(0.2)).all(|m| m.length <= 0.2));
         assert!(db.fitting(0.029, Some(0.2)).any(|m| m.common_name == "H128W"));
         assert!(!db.fitting(0.029, Some(0.15)).any(|m| m.common_name == "H128W"));
-        let h: Vec<_> = db.by_class('h').map(|m| m.common_name.as_str()).collect();
-        assert!(h.contains(&"H128W") && h.contains(&"H238T"));
         // Every motor of the 29 mm list fits.
         assert!(db.fitting(0.029, None).all(|m| (m.diameter - 0.029).abs() <= FIT_TOLERANCE + 1e-9));
     }

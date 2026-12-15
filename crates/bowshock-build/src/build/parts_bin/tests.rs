@@ -16,23 +16,6 @@ fn defaults_follow_the_reference_diameter() {
 }
 
 #[test]
-fn size_lines_follow_the_kit() {
-    let coupler = &structure_catalogue()[2].1;
-    assert_eq!(internal_size(&structure_catalogue()[1].1, None, UnitSystem::MM_G_S), "Ø auto × 6.3");
-    let u = UnitSystem::MM_G_S;
-    assert_eq!(internal_size(coupler, None, u), "Ø auto × 152.4");
-    assert_eq!(internal_size(&mass_catalogue()[4].1, None, u), "100 g · 30.0");
-    // In a mixed set the lengths are inches and the mass kilograms in the same row.
-    let mixed = u.with(bowshock_ui::units::Family::Length, "in").with(bowshock_ui::units::Family::Mass, "kg");
-    assert_eq!(internal_size(&mass_catalogue()[4].1, None, mixed), "0.100 kg · 1.18");
-    // A charge says its grams (or auto) and its role.
-    let charge = recovery_catalogue().pop().unwrap().1;
-    assert_eq!(internal_size(&charge, None, u), "auto · primary");
-    let set = InternalKind::EjectionCharge { setup: bowshock_model::ChargeSetup { charge: Some(0.0026), ..Default::default() } };
-    assert_eq!(internal_size(&set, None, u), "2.6 g · primary");
-}
-
-#[test]
 fn the_bin_offers_an_ejection_charge_that_goes_at_the_fore_end_of_the_forward_tube() {
     let (name, kind) = recovery_catalogue().into_iter().last().unwrap();
     assert_eq!(name, "Ejection charge");

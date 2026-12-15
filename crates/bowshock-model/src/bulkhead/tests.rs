@@ -205,7 +205,7 @@ fn the_hole_the_cap_and_the_thickness_are_dimensions_and_a_ring_alone_has_a_hole
 fn scaling_scales_every_length_of_a_bulkhead_and_a_document_round_trips_it() {
     use crate::scale::ScaleScope;
     let (mut r, tube) = tube_rocket();
-    let disc = Bulkhead::new(0.006).with_outer(0.05).with_hole(Hole::Custom(0.02)).with_hardware(Hardware::UBolt, Face::Fore);
+    let disc = Bulkhead { outer_diameter: Some(0.05), ..Bulkhead::new(0.006) }.with_hole(Hole::Custom(0.02)).with_hardware(Hardware::UBolt, Face::Fore);
     let id = r.attach_internal(tube, 0.1, disc.into()).unwrap();
     let back = Rocket::from_bytes(&r.to_bytes()).unwrap();
     assert_eq!(back.bulkhead(id), Some(&disc), "settings survive the file");

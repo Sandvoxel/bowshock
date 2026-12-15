@@ -281,11 +281,6 @@ impl Motor {
         self.certified_scale() * file
     }
 
-    /// Impulse delivered between ignition and time `t`, N·s (piecewise-quadratic, exact for the linear thrust model).
-    pub fn impulse_to(&self, t: f64) -> f64 {
-        self.certified_scale() * self.file_impulse_to(t)
-    }
-
     /// The file's own impulse between ignition and time `t`, N·s.
     fn file_impulse_to(&self, t: f64) -> f64 {
         let mut total = 0.0;
@@ -407,7 +402,6 @@ mod tests {
         assert!((m.average_thrust() - 10.0).abs() < 1e-12);
         assert_eq!(m.max_thrust(), 10.0);
         assert_eq!(m.impulse_class(), 'D');
-        assert!((m.impulse_to(0.5) - 5.0).abs() < 1e-12);
     }
 
     #[test]

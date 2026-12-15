@@ -171,11 +171,6 @@ impl TubeFinCalc {
     pub fn wetted_area(&self) -> f64 {
         self.wetted
     }
-
-    /// Interstice area of one tube (m^2).
-    pub fn interstice_area(&self) -> f64 {
-        self.interstice
-    }
 }
 
 #[cfg(test)]
@@ -302,11 +297,9 @@ mod tests {
     #[test]
     fn interstice_and_wetted_area() {
         let calc = TubeFinCalc::new(&set());
-        assert!((calc.interstice_area() - 4.528_136e-5).abs() < 1e-9, "{}", calc.interstice_area());
         assert!((calc.wetted_area() - 4.059_310e-3).abs() < 1e-8, "{}", calc.wetted_area());
         // A tube clear of the body wets its whole outer surface and has no interstice.
         let free = TubeFinCalc::new(&TubeFinSet { gap: 0.01, ..set() });
-        assert_eq!(free.interstice_area(), 0.0);
         assert!((free.wetted_area() - 0.15 * 2.0 * PI * 0.0127).abs() < 1e-12);
     }
 

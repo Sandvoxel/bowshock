@@ -1,6 +1,6 @@
 //! The inspector's multi-selection edits against a real app.
 
-use crate::app::{App, Message as AppMessage, Selection};
+use crate::app::{App, Message as AppMessage};
 use bowshock_build::build::inspector::edit::Field;
 use bowshock_build::build::inspector::multi::*;
 use bowshock_build::build::inspector::{Message, State};
@@ -114,13 +114,6 @@ fn the_mass_override_applies_to_all_and_totals_sum() {
     assert_eq!(row.mass, Shared::Same(0.05));
     send(&mut app, &mut state, Message::ClearOverride(Field::MassOverride));
     assert!(!mass_row(app.ctx().doc.rocket(), &ids).unwrap().any_overridden);
-}
-
-#[test]
-fn the_view_builds_for_a_multi_selection() {
-    let (app, state, _) = app();
-    assert!(app.ctx().is_multi() && matches!(app.ctx().selection, Selection::Part(_)));
-    let _ = state.view(app.ctx());
 }
 
 #[test]

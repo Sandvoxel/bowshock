@@ -316,12 +316,6 @@ impl Rocket {
         Ok(id)
     }
 
-    /// Inserts `matched(index, kind)` at `index` keeping `id` (a part moved within the rocket). Fails if `id` is already
-    /// present. The part gets the default material of its kind; [`restore`](Self::restore) keeps a removed part's properties.
-    pub fn insert_with_id(&mut self, index: usize, id: PartId, kind: PartKind) -> Result<(), InsertError> {
-        self.restore(index, Part::new(id, self.matched(index, &kind)))
-    }
-
     /// Puts `part` back at `index` exactly as it is, without matching diameters (undoing a removal).
     pub fn restore(&mut self, index: usize, part: Part) -> Result<(), InsertError> {
         self.check_insert(index, &part.kind)?;

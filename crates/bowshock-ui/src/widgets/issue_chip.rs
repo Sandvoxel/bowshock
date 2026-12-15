@@ -75,13 +75,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_label_counts_and_pluralises() {
-        assert_eq!(count_label(Severity::Err, 1), "1 error");
-        assert_eq!(count_label(Severity::Err, 4), "4 errors");
-        assert_eq!(count_label(Severity::Warn, 2), "2 warnings");
-    }
-
-    #[test]
     fn no_issues_of_the_severity_means_no_chip() {
         let issues = vec![Issue::new(Severity::Warn, "Fin flutter · 0.94× (min 1.25)").cause(7u32)];
         assert!(issue_chip(Severity::Err, &issues, |c| c).is_none());

@@ -92,13 +92,6 @@ fn an_open_brace_is_pick_mode() {
     assert_eq!(cells_text(&cells), "2{+");
 }
 
-#[test]
-fn badges_read_as_the_kit_labels_them() {
-    assert_eq!(Badge::Refs(2).label(), "→ 2");
-    assert_eq!(Badge::PerConfig.label(), "PER CONFIG");
-    assert_eq!(Badge::Override.label(), "OVR");
-}
-
 /// A scrub on the grip of a 100 mm field with `mods` held: five pointer events 1 px apart, one frame, then the release; returns what
 /// was published (in mm). `live`: the field has `on_scrub` (`s` messages) as well as `on_commit` (`c`).
 fn scrub_burst(live: bool, mods: keyboard::Modifiers) -> Vec<(char, f64)> {

@@ -4,16 +4,7 @@ use bowshock_app_core::cutouts::{tip_to_tip_templates, TipToTipTemplate};
 use bowshock_model::{RadialPart, Rocket, TipToTipWeave};
 use bowshock_ui::units::UnitSystem;
 
-use super::{label_lines, len, Drawing, Only, OUTLINE};
-
-/// All tip-to-tip butterfly cloth templates for the selected fin sets.
-pub fn tip_to_tip_drawings(rocket: &Rocket, units: UnitSystem, only: Only) -> Vec<Drawing> {
-    let mut out = Vec::new();
-    for radial in rocket.radials().iter().filter(|r| r.kind.is_fin() && only.has(r.id)) {
-        out.extend(for_fin(rocket, radial, units));
-    }
-    out
-}
+use super::{label_lines, len, Drawing, OUTLINE};
 
 /// One 1:1 butterfly drawing per ply of `radial`'s tip-to-tip layup (empty if plain).
 pub(super) fn for_fin(rocket: &Rocket, radial: &RadialPart, units: UnitSystem) -> Vec<Drawing> {

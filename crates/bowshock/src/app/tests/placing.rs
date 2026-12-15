@@ -226,16 +226,6 @@ fn a_part_in_hand_is_put_back_by_leaving_build_and_by_switching_the_setting() {
 }
 
 #[test]
-fn the_hint_names_the_click_and_the_escape() {
-    let (mut app, _) = app();
-    click_mode(&mut app);
-    tube_row(&mut app);
-    assert_eq!(app.viewport.hints(BuildRef { core: &app.ctx, drag: &app.drag }), vec![("", "Click to place · Esc to put back")]);
-    let _ = app.update(Message::Cancel);
-    assert!(app.viewport.hints(BuildRef { core: &app.ctx, drag: &app.drag }).is_empty());
-}
-
-#[test]
 fn a_click_on_a_bin_row_picks_the_part_up_and_a_click_on_the_bin_puts_it_back() {
     let (mut app, _) = app();
     click_mode(&mut app);

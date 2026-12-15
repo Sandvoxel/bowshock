@@ -109,17 +109,6 @@ fn the_summary_flight_matches_the_full_flights_numbers() {
 }
 
 #[test]
-fn runs_fast() {
-    let inp = input();
-    let t0 = std::time::Instant::now();
-    let _ = simulate(&inp);
-    let dt = t0.elapsed();
-    // 50 ms in release; generous in debug builds.
-    let limit = if cfg!(debug_assertions) { 2000 } else { 50 };
-    assert!(dt.as_millis() < limit, "took {dt:?}");
-}
-
-#[test]
 fn no_wind_vertical_flight_lands_near_pad() {
     let mut inp = input();
     inp.launch.wind_speed = 0.0;

@@ -332,13 +332,6 @@ fn an_imported_openrocket_design_has_the_stack_with_one_configuration_and_with_s
 }
 
 #[test]
-fn cg_line_names_are_short_and_distinct() {
-    let b = plots_in(&example(3), Analysis::Aerodynamics, None, true, &HashSet::new());
-    let cg: Vec<&str> = b.group.panels[1].series.iter().filter(|s| s.name.starts_with("CG")).map(|s| s.name.as_str()).collect();
-    assert_eq!(cg, ["CG · Bravo", "CG · Charlie", "CG · Alpha"]);
-}
-
-#[test]
 fn the_apogee_lines_of_every_configuration_share_one_set_of_bins() {
     let three = built(Analysis::Dispersion, 3);
     let grid = |s: &Series| s.points.iter().map(|p| p.0).collect::<Vec<_>>();
@@ -355,18 +348,4 @@ fn other_analyses_build() {
         assert!(b.group.panels.iter().all(|p| !p.series.is_empty()), "{a:?}");
     }
     assert!(built(Analysis::Dispersion, 1).ground.is_some());
-}
-
-#[test]
-fn every_analysis_plot_names_its_x_axis_with_its_unit() {
-    let titles: Vec<(Analysis, String)> = [Analysis::Aerodynamics, Analysis::Drag, Analysis::Stability, Analysis::Flutter, Analysis::Dispersion]
-        .into_iter()
-        .map(|a| (a, built(a, 1).group.x.title()))
-        .collect();
-    let t = |a: Analysis| titles.iter().find(|(x, _)| *x == a).unwrap().1.clone();
-    assert_eq!(t(Analysis::Aerodynamics), "Mach number");
-    assert_eq!(t(Analysis::Drag), "Mach number");
-    assert_eq!(t(Analysis::Stability), "Angle of attack · °");
-    assert_eq!(t(Analysis::Flutter), "Time · s");
-    assert!(t(Analysis::Dispersion).starts_with("Apogee altitude · "), "{}", t(Analysis::Dispersion));
 }

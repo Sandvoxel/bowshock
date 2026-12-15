@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use bowshock_model::{ConfigId, MotorMount, Rocket, Stage};
+use bowshock_model::{ConfigId, Rocket, Stage};
 use bowshock_motors::{Motor, MotorDb, FILE_ID_PREFIX};
 use bowshock_sim::from_model::{self, Balance, BridgeError, Level, Phase, Warning};
 
@@ -642,14 +642,6 @@ impl Physics {
     /// The margin of configuration `id` (whole stack at liftoff) for the config menu, `None` when it cannot be computed.
     pub fn config_margin(&self, id: ConfigId) -> Option<f64> {
         self.config_margins.iter().find(|(c, _)| *c == id).and_then(|(_, m)| *m)
-    }
-
-    /// The motor mounts of `rocket` that belong to model stage `stage` (from 1), fore to aft.
-    pub fn mounts_of_stage(&self, rocket: &Rocket, stage: usize) -> Vec<MotorMount> {
-        let Some(stage) = self.stages.iter().find(|s| s.index == stage) else {
-            return Vec::new();
-        };
-        rocket.motor_mounts().into_iter().filter(|m| stage.mounts.contains(&m.id)).collect()
     }
 
     /// The margin gauge the status strip draws; animated, see [`GaugeState`].

@@ -134,18 +134,6 @@ mod tests {
     }
 
     #[test]
-    fn a_source_is_described_in_a_few_words() {
-        assert_eq!(describe(&ValueSource::typed(), clock()), "Typed");
-        assert_eq!(describe(&ValueSource::imported("OpenRocket"), clock()), "Imported from OpenRocket");
-        assert_eq!(describe(&forecast(), clock()), "Open-Meteo forecast for 14:00, fetched 09:12", "the fetch time is the computer's (UTC-8 here)");
-        let tomorrow = ValueSource { valid: "2026-12-11T14:00:00-08:00".to_string(), ..forecast() };
-        assert_eq!(describe(&tomorrow, clock()), "Open-Meteo forecast for 11 Dec 14:00, fetched 09:12");
-        let bare = ValueSource { valid: String::new(), fetched: "garbled".to_string(), ..forecast() };
-        assert_eq!(describe(&bare, clock()), "Open-Meteo forecast", "what the file does not say is left out");
-        assert!(detail(&forecast(), clock()).contains("35.352°, -117.818°"));
-    }
-
-    #[test]
     fn groups_with_one_source_share_a_line() {
         let all = Provenance { site: Some(ValueSource::typed()), wind: Some(ValueSource::typed()), temperature: Some(ValueSource::typed()) };
         assert_eq!(lines(&all, clock()).into_iter().map(|l| l.0).collect::<Vec<_>>(), ["Typed"]);

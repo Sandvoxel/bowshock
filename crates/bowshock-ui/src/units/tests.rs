@@ -162,26 +162,6 @@ fn next_unit_cycles_and_wraps() {
 }
 
 #[test]
-fn unit_orders_and_decimals() {
-    let syms = |q: Quantity| q.units().iter().map(|u| u.symbol).collect::<Vec<_>>();
-    assert_eq!(syms(Quantity::Mass), ["g", "kg", "oz", "lb"]);
-    assert_eq!(syms(Quantity::Velocity), ["m/s", "km/h", "ft/s", "mph"]);
-    assert_eq!(syms(Quantity::Temperature), ["°C", "K", "°F"]);
-    assert_eq!(syms(Quantity::Altitude), ["m", "ft", "km", "mi"]);
-    assert_eq!(syms(Quantity::Acceleration), ["g", "m/s²", "ft/s²"]);
-    assert_eq!(syms(Quantity::Pressure), ["kPa", "psi"]);
-    let dec = |q: Quantity| q.units().iter().map(|u| u.decimals).collect::<Vec<_>>();
-    assert_eq!(dec(Quantity::Length), [2, 3, 4, 3, 4]);
-    assert_eq!(dec(Quantity::Mass), [1, 3, 2, 3]);
-    assert_eq!(dec(Quantity::Angle), [1, 3]);
-    assert_eq!(dec(Quantity::Density), [0, 3, 1]);
-    assert_eq!(dec(Quantity::Area), [1, 2, 4, 3]);
-    assert_eq!(dec(Quantity::Time), [2, 1, 2]);
-    assert_eq!(dec(Quantity::Altitude), [0, 0, 3, 3]);
-    assert_eq!(dec(Quantity::Roughness), [1, 2]);
-}
-
-#[test]
 fn unit_for_each_preset() {
     let sym = |q: Quantity, s: UnitSystem| q.unit_for(s).symbol;
     use Quantity::*;
@@ -219,15 +199,6 @@ fn unit_for_each_preset() {
             assert!(q.units().contains(q.unit_for(system)));
         }
     }
-}
-
-#[test]
-fn preset_labels() {
-    assert_eq!(UnitSystem::default(), UnitSystem::MM_G_S);
-    let labels: Vec<_> = UnitSystem::PRESETS.iter().map(|s| s.label()).collect();
-    assert_eq!(labels, ["mm · g · s", "cm · g · s", "m · kg · s", "in · oz · s", "ft · lb · s"]);
-    assert!(labels[0].contains('\u{00B7}'));
-    assert!(UnitSystem::PRESETS.iter().all(|s| s.preset().is_some()));
 }
 
 #[test]

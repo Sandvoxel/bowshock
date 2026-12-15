@@ -637,7 +637,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
 
     // Decimate.
     let samples = match fidelity {
-        Fidelity::Full => record::samples(&raws, &event_idx, aeros, ctx.a_ref, launch.site_altitude),
+        Fidelity::Full => record::samples(&raws, &event_idx, aeros, launch.site_altitude),
         Fidelity::Summary => Vec::new(),
     };
     (FlightResult { trajectory: Trajectory { samples, events }, summary, branches: Vec::new() }, handoffs, released)

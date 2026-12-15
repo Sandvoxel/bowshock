@@ -158,19 +158,3 @@ pub fn best_of(rows: &[&CatalogPart], parts: &[(f64, f64)]) -> Option<(SheetOpti
     }
     best.map(|(_, option, layout, cost)| (option, layout, cost))
 }
-
-/// [`best_of`] over every sheet of `material` at `thickness` in the catalog and the owned rows (`Inventory::to_parts`).
-pub fn best_sheet(
-    material: &str,
-    thickness: f64,
-    parts: &[(f64, f64)],
-    catalog: &Catalog,
-    owned: &[CatalogPart],
-) -> Option<(SheetOption, Vec<Vec<Placed>>, f64)> {
-    best_of(&options(Some(material), thickness, catalog, owned), parts)
-}
-
-/// [`best_sheet`] for parts with no required material: any material at `thickness`.
-pub fn best_sheet_any(thickness: f64, parts: &[(f64, f64)], catalog: &Catalog, owned: &[CatalogPart]) -> Option<(SheetOption, Vec<Vec<Placed>>, f64)> {
-    best_of(&options(None, thickness, catalog, owned), parts)
-}

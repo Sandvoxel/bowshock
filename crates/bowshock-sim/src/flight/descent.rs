@@ -487,7 +487,7 @@ pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[
         peak_opening_shock,
     };
     let samples = match fidelity {
-        Fidelity::Full => super::record::samples(&raws, &event_idx, aeros, ctx.a_ref, launch.site_altitude),
+        Fidelity::Full => super::record::samples(&raws, &event_idx, aeros, launch.site_altitude),
         Fidelity::Summary => Vec::new(),
     };
     let canopies = chute_device.iter().filter(|&&i| parent.recovery[i].cd_area > 0.0).map(|&i| parent.recovery[i].name.clone()).collect();

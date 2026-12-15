@@ -498,22 +498,4 @@ mod tests {
         let mut pdf = Pdf::new("t");
         assert!(templates::emit(&mut pdf, PageSize::Letter, "Guide", &guide) <= 2, "{} x {}", guide[0].w, guide[0].h);
     }
-
-    /// Writes the example's PDF to `$BOWSHOCK_PDF_OUT` (default `/tmp/bowshock-example.pdf`): `cargo test -p bowshock write_the_example_pdf -- --ignored`.
-    #[test]
-    #[ignore = "writes a file"]
-    fn write_the_example_pdf() {
-        let rocket = example();
-        let inputs = report::Inputs {
-            units: UnitSystem::MM_G_S,
-            balance: Err("none".into()),
-            configs: Vec::new(),
-            warnings: Vec::new(),
-            flights: Vec::new(),
-            motors: Default::default(),
-        };
-        let pdf = build(&rocket, &inputs, None, Options::default(), PageSize::Letter, "x", Only::ALL);
-        let out = std::env::var("BOWSHOCK_PDF_OUT").unwrap_or_else(|_| "/tmp/bowshock-example.pdf".into());
-        std::fs::write(out, pdf.to_bytes()).unwrap();
-    }
 }

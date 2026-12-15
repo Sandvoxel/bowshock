@@ -766,7 +766,6 @@ mod tests {
         assert_eq!(bundle.rocket, *doc.rocket());
         assert_eq!(Rocket::from_bytes(&bundle.rocket_bowshock).unwrap(), *doc.rocket());
         assert_eq!(bundle.undo_steps, vec!["undo: Add nose", "undo: Add tube", "undo: Longer", "redo: Rename"]);
-        assert_eq!(history::decode_step_summaries(&bundle.history_bowhist).unwrap(), bundle.undo_steps);
         assert_eq!(files(&dir, "bowrec").len(), 1, "peeking must not consume the recovery file");
         let _ = fs::remove_dir_all(&dir);
     }

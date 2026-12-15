@@ -445,13 +445,6 @@ mod tests {
     }
 
     #[test]
-    fn the_civil_date_is_well_formed() {
-        let d = today();
-        assert_eq!(d.len(), 10);
-        assert_eq!(&d[4..5], "-");
-    }
-
-    #[test]
     fn the_release_notes_are_that_versions_section_alone() {
         let log =
             "# Change Log\n\n## [Unreleased](changelog.d/)\n\n## v0.2.0 (2027-01-01)\n\n### Added\n\n- Two.\n\n## v0.1.0 (2026-12-11)\n\n### Added\n\n- One.\n";

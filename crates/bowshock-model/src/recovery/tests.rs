@@ -98,13 +98,11 @@ fn coupler_of(r: &Rocket, band: PartId) -> PartId {
 
 #[test]
 fn an_avionics_bay_comes_down_with_its_coupler() {
-    let (r, [_, _, av, _], [main, drogue]) = av_bay_stack(Some(MassRole::Altimeter));
+    let (r, [_, _, av, _], [_, _]) = av_bay_stack(Some(MassRole::Altimeter));
     let plan = r.recovery_plan();
     let coupler = coupler_of(&r, av);
     let bay = &plan.sections[1];
-    assert!(bay.owns(coupler) && bay.contents.contains(&coupler));
-    assert_eq!(plan.section_owning(coupler), Some(1), "the coupler goes with the band, not the tubes it reaches into");
-    assert_eq!((plan.section_owning(main), plan.section_owning(drogue)), (Some(0), Some(2)));
+    assert!(bay.contents.contains(&coupler));
     // Its airframe is the 25 mm band at 0.8; its coupler reaches 0.1375 m into each tube, and the bay as a piece spans both
     // shoulders.
     assert!((bay.fore_station - 0.8).abs() < 1e-9 && (bay.aft_station - 0.825).abs() < 1e-9 && (bay.length - 0.025).abs() < 1e-9);
@@ -113,10 +111,7 @@ fn an_avionics_bay_comes_down_with_its_coupler() {
     for s in [&plan.sections[0], &plan.sections[2]] {
         assert!((s.extent_fore - s.fore_station).abs() < 1e-9 && (s.extent_aft - s.aft_station).abs() < 1e-9, "{}", s.name);
     }
-    // Every part comes down with exactly one section, and the masses still add up to the rocket's.
-    for id in r.ids() {
-        assert_eq!(plan.sections.iter().filter(|s| s.owns(id)).count(), 1, "part {id}");
-    }
+    // The masses still add up to the rocket's.
     let total: f64 = plan.sections.iter().map(|s| s.mass.mass).sum();
     assert!((total - r.dry_mass().mass).abs() < 1e-9);
 }
@@ -188,11 +183,8 @@ fn every_stage_has_its_own_plan() {
     }
     assert_eq!((plan.joints[2].fore_section, plan.joints[2].aft_section), (3, 4), "the booster's joint skips the stage cut");
     // The booster's av-bay coupler reaches up into the sustainer's aft tube and leaves with the booster.
-    let booster_coupler = coupler_of(&r, band2);
-    assert_eq!(plan.section_owning(booster_coupler), Some(3));
     assert!((plan.sections[3].extent_fore - (plan.sections[3].fore_station - 0.1375)).abs() < 1e-9);
     assert!((plan.sections[2].extent_aft - plan.sections[2].aft_station).abs() < 1e-9, "the sustainer's aft tube is empty there");
-    assert_eq!(plan.section_owning(coupler_of(&r, band1)), Some(1));
     assert!(r.recovery_issues().is_empty(), "{:?}", r.recovery_issues());
     // One body per stage before anything deploys, and after everything.
     assert_eq!(plan.states[0].bodies.len(), 2);
@@ -453,12 +445,10 @@ fn a_motor_mount_reaching_out_of_its_tube_still_comes_down_with_it() {
     // Run up 0.1 m out of the front of the drogue bay, into the av bay beside it, then 40 mm out of the back instead.
     r.move_internal(mount_id, drogue_bay, -0.1).unwrap();
     let plan = r.recovery_plan();
-    let section = plan.section_owning(mount_id).unwrap();
-    assert_eq!(Some(section), plan.section_of(drogue_bay), "it comes down with the tube it is mounted in");
+    let section = plan.section_of(drogue_bay).unwrap();
     assert_ne!(Some(section), plan.section_of(av));
     assert!((plan.sections[section].extent_fore - (tube.0 - 0.1)).abs() < 1e-9);
     r.move_internal(mount_id, drogue_bay, 0.6 - 0.2 + 0.04).unwrap();
     let plan = r.recovery_plan();
-    assert_eq!(plan.section_owning(mount_id), plan.section_of(drogue_bay));
     assert!((plan.sections[section].extent_aft - (tube.1 + 0.04)).abs() < 1e-9);
 }

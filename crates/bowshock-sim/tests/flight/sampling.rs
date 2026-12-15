@@ -104,10 +104,14 @@ fn samples_carry_consistent_drag_mass_and_balance_channels() {
         let parts = s.cd_friction + s.cd_pressure + s.cd_base + s.cd_fins + s.cd_protuberances;
         assert!((s.cd - parts).abs() < 1e-9, "Cd build-up does not add up at t = {}", s.t);
         assert!((s.stability_margin - (s.cp - s.cg) / d_ref).abs() < 1e-9);
-        assert!((s.cd_recovery - s.recovery_cd_area / inp.vehicle.reference_area()).abs() < 1e-12);
         // F = q Cd A (the deployed devices and the airframe share one reference area in this model).
         if s.dynamic_pressure > 1.0 {
-            assert!((s.drag - s.dynamic_pressure * (s.cd + s.cd_recovery) * inp.vehicle.reference_area()).abs() < 1e-6 * s.drag.max(1.0), "t = {}", s.t);
+            assert!(
+                (s.drag - s.dynamic_pressure * (s.cd + s.recovery_cd_area / inp.vehicle.reference_area()) * inp.vehicle.reference_area()).abs()
+                    < 1e-6 * s.drag.max(1.0),
+                "t = {}",
+                s.t
+            );
         }
     }
     // A slender rocket at low Mach: Cd of order 0.3 to 0.9 with the motor lit.

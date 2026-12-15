@@ -447,7 +447,7 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff, f
         peak_opening_shock,
     };
     let samples = match fidelity {
-        Fidelity::Full => record::samples(&raws, &event_idx, &aeros, ctx.a_ref, launch.site_altitude),
+        Fidelity::Full => record::samples(&raws, &event_idx, &aeros, launch.site_altitude),
         Fidelity::Summary => Vec::new(),
     };
     let name = if parent.vehicle.stages.len() == 2 { "Booster".to_string() } else { format!("Stage {}", k + 1) };

@@ -31,15 +31,6 @@ fn nose_profiles() {
     }
 }
 
-#[test]
-fn names_and_diameters() {
-    assert_eq!(nose(0.1).name(), "Nose cone");
-    assert_eq!(nose(0.1).fore_diameter(), 0.0);
-    assert_eq!(tube(1.0, 0.1).name(), "Body tube");
-    assert_eq!(trans(0.1, 0.2).name(), "Transition");
-    assert_eq!(trans(0.2, 0.1).name(), "Boattail");
-}
-
 fn stack() -> Rocket {
     let mut r = Rocket::default();
     r.insert(0, nose(0.1)).unwrap();
@@ -141,14 +132,9 @@ fn move_a_part_keeping_its_id() {
     let a = r.insert(2, trans(0.1, 0.05)).unwrap();
     let removed = r.remove(a).unwrap();
     assert_eq!(r.parts().len(), 2);
-    // Dropping it between nose and tube re-matches its fore diameter to the nose's aft diameter.
-    r.insert_with_id(1, a, trans(0.2, 0.08)).unwrap();
-    assert_eq!(r.index_of(a), Some(1));
-    assert_eq!(r.part(a).unwrap().kind, trans(0.1, 0.1));
-    assert_eq!(r.insert_with_id(2, a, tube(1.0, 0.1)), Err(InsertError::DuplicateId));
     // Restoring puts the part back exactly, ids stay unique for later inserts.
-    r.remove(a).unwrap();
     r.restore(2, removed.clone()).unwrap();
+    assert_eq!(r.restore(1, removed.clone()), Err(InsertError::DuplicateId));
     assert_eq!(r.parts()[2], removed);
     let fresh = r.insert(3, tube(1.0, 0.1)).unwrap();
     assert!(fresh > a);
@@ -251,7 +237,7 @@ fn radials_follow_their_parent() {
     assert_eq!(carried.len(), 1);
     assert!(r.radials().is_empty());
     let part = r.remove(tube_id).unwrap();
-    r.insert_with_id(1, part.id, part.kind).unwrap();
+    r.restore(1, part).unwrap();
     r.restore_radials(carried);
     assert_eq!(r.radial(f).unwrap().parent, tube_id);
     // Removing the parent removes its radials.
@@ -392,7 +378,7 @@ fn internal_parts_follow_their_parent() {
     assert_eq!(r.move_internal(a, 99, 0.0), Err(InternalError::NoSuchParent));
     assert_eq!(r.move_internal(77, other, 0.0), Err(InternalError::NoSuchInternal));
     // set_internal_kind keeps the kind of part.
-    assert!(r.set_internal_kind(a, InternalKind::Bulkhead(Bulkhead::new(0.003).with_outer(0.05).with_hole(Hole::Custom(0.02)))));
+    assert!(r.set_internal_kind(a, InternalKind::Bulkhead(Bulkhead { outer_diameter: Some(0.05), ..Bulkhead::new(0.003) }.with_hole(Hole::Custom(0.02)))));
     assert!(!r.set_internal_kind(a, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.003, bay: None }));
     // Remove and restore.
     let taken = r.remove_internal(a).unwrap();

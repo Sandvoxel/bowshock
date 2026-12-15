@@ -15,11 +15,6 @@ pub fn matches_materials(part: &CatalogPart, picked: &BTreeSet<String>) -> bool 
     picked.is_empty() || material_of(part).is_some_and(|m| picked.contains(m))
 }
 
-/// The products of `parts` that pass the material filter `picked` (the union of the picked materials), in order.
-pub fn filter_materials<'a>(parts: impl IntoIterator<Item = &'a CatalogPart>, picked: &BTreeSet<String>) -> Vec<&'a CatalogPart> {
-    parts.into_iter().filter(|p| matches_materials(p, picked)).collect()
-}
-
 /// How many of `parts` are of each material they list. Products with no material are not counted.
 pub fn material_counts<'a>(parts: impl IntoIterator<Item = &'a CatalogPart>) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
@@ -78,6 +73,10 @@ mod tests {
             part("e", Some("cardboard")),
             part("f", Some("  ")),
         ]
+    }
+
+    fn filter_materials<'a>(parts: &'a [CatalogPart], picked: &BTreeSet<String>) -> Vec<&'a CatalogPart> {
+        parts.iter().filter(|p| matches_materials(p, picked)).collect()
     }
 
     #[test]

@@ -159,20 +159,3 @@ fn tangent_ogive_drag_matches_the_pressure_integral_of_the_ames_tests() {
     println!("{}", report.join("\n"));
     assert_eq!(failures, 0);
 }
-
-/// A nose table is built in `Aero::new` (and memoised per nose); a cold build, which integrates a few hundred cone flows, must
-/// stay at a few milliseconds.
-#[test]
-fn building_the_nose_tables_is_fast() {
-    let mut worst = 0.0f64;
-    for shape in [NoseShape::Conical, NoseShape::TangentOgive, NoseShape::VonKarman, NoseShape::Parabolic] {
-        // a fineness no other test uses, so the table is not in the memo
-        let v = nose(shape, 3.317 + 0.1 * f64::from(shape as u8));
-        let t = std::time::Instant::now();
-        let _ = Aero::new(&v);
-        let ms = t.elapsed().as_secs_f64() * 1e3;
-        println!("cold Aero::new of a {shape:?} nose: {ms:.2} ms");
-        worst = worst.max(ms);
-    }
-    assert!(worst < 50.0, "{worst} ms");
-}

@@ -131,13 +131,7 @@ fn emit_motor(b: &mut Builder, m: &Loaded, y: f32, state: f32) {
             b.cap_offset_tube(c, radius, 0.0, fore, aft, 2.0, state);
         }
     }
-    b.leaders.push(Leader {
-        origin: Vec3::new(0.0, 0.0, (fore + aft) / 2.0),
-        offset: explode,
-        radius,
-        #[cfg(test)]
-        half_length: (aft - fore) / 2.0,
-    });
+    b.leaders.push(Leader { origin: Vec3::new(0.0, 0.0, (fore + aft) / 2.0), offset: explode, radius });
 }
 
 /// A tube `(outer, inner)` from `z0` to `z1` at each of `centres` across the axis.
@@ -221,13 +215,7 @@ impl Item<'_> {
             b.cap_section(section, a, c, sys, state);
         }
         b.bound(Some(part.id), start, explode);
-        b.leaders.push(Leader {
-            origin: Vec3::new(0.0, 0.0, z0 + len / 2.0),
-            offset: explode,
-            radius,
-            #[cfg(test)]
-            half_length: len / 2.0,
-        });
+        b.leaders.push(Leader { origin: Vec3::new(0.0, 0.0, z0 + len / 2.0), offset: explode, radius });
     }
 
     /// A plain solid cylinder of radius `ro` along the part's length.

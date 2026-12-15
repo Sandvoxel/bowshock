@@ -426,7 +426,7 @@ fn tip_to_tip_fin_appends_n_butterfly_cutout_templates_in_pdf() {
     let layup = TipToTipLayup::new(TipToTipCloth::Carbon, 3, TipToTipWeave::PlusMinus45);
     assert!(rocket.set_fin_tip_to_tip(id, Some(layup)));
 
-    let t2t = tip_to_tip_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
+    let t2t = tip_to_tip::for_fin(&rocket, &rocket.radials()[0], UnitSystem::MM_G_S);
     assert_eq!(t2t.len(), 3);
     let fins = fin_drawings(&rocket, UnitSystem::MM_G_S, Only::ALL);
     assert_eq!(fins.len(), 4, "1 fin outline + 3 tip-to-tip ply templates");

@@ -473,7 +473,9 @@ mod tests {
         let tube_mass = 680.0 * PI / 4.0 * (0.054_f64.powi(2) - 0.0508_f64.powi(2)) * 0.2;
         assert!(close(r.component_mass(inner).unwrap().mass, tube_mass, 1e-9));
         // The bulkhead is a solid disc of the bore, and an explicit diameter is not auto.
-        let bh = r.attach_internal(tube, 0.0, InternalKind::Bulkhead(Bulkhead::new(0.006).with_outer(0.05).with_hole(Hole::Solid))).unwrap();
+        let bh = r
+            .attach_internal(tube, 0.0, InternalKind::Bulkhead(Bulkhead { outer_diameter: Some(0.05), ..Bulkhead::new(0.006) }.with_hole(Hole::Solid)))
+            .unwrap();
         assert!(!r.resolved(bh).unwrap().outer_auto);
         assert!(close(r.component_mass(bh).unwrap().mass, 630.0 * PI / 4.0 * 0.0025 * 0.006, 1e-9));
         // Auto sizes follow the parent's wall.

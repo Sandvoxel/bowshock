@@ -886,7 +886,6 @@ pub fn emit(pdf: &mut Pdf, size: PageSize, title: &str, drawings: &[Drawing]) ->
 }
 
 mod tip_to_tip;
-pub use tip_to_tip::tip_to_tip_drawings;
 
 #[cfg(test)]
 mod tests;

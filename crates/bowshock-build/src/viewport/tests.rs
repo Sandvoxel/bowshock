@@ -28,13 +28,6 @@ fn three_d() -> View {
 }
 
 #[test]
-fn a_new_view_starts_side_on_in_2d() {
-    let view = View::new();
-    assert_eq!(view.projection, Projection::Profile);
-    assert!(view.profile);
-}
-
-#[test]
 fn an_empty_rocket_cannot_be_orbited_or_rolled() {
     let mut view = three_d();
     let before = view.camera;

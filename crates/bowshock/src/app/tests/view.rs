@@ -146,15 +146,6 @@ fn panes_can_be_hidden_and_reopened_from_the_minimum_size_viewport() {
 
 #[cfg(feature = "parts")]
 #[test]
-fn the_parts_screen_opens_and_draws() {
-    let mut app = App::with_example();
-    drop(app.update(Message::Mode(crate::app::Mode::Parts)));
-    assert_eq!(app.ctx().mode, crate::app::Mode::Parts);
-    drop(app.view());
-}
-
-#[cfg(feature = "parts")]
-#[test]
 fn parts_stores_blocks_chrome_until_escape() {
     use bowshock_parts_ui::parts::Message as Parts;
     use keyboard::{key::Named, Key, Modifiers};

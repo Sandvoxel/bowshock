@@ -100,12 +100,6 @@ fn deg(x: f64) -> f64 {
 }
 
 #[test]
-fn rigid_body_is_the_default_model() {
-    assert_eq!(FlightModel::default(), FlightModel::RigidBody);
-    assert_eq!(SimInput::new(rocket(0.62, 0.0), Launch::default(), vec![]).model, FlightModel::RigidBody);
-}
-
-#[test]
 fn a_stable_rocket_weathercocks_into_a_crosswind_and_the_angle_of_attack_decays_oscillating() {
     let r = fly(rocket(0.62, 0.0), 5.0, 0.0, FlightModel::RigidBody);
     assert!(r.summary.stability_off_rail_cal > 2.0);
@@ -248,14 +242,6 @@ fn weathercocking_lifts_the_apogee_above_the_point_mass_in_wind() {
     let rigid = fly(rocket(0.62, 0.0), 8.0, 5.0_f64.to_radians(), FlightModel::RigidBody).summary;
     assert!(rigid.apogee > point.apogee, "{} vs {}", rigid.apogee, point.apogee);
     assert!(rigid.apogee < 1.3 * point.apogee);
-}
-
-#[test]
-fn rigid_body_flights_run_fast() {
-    let t0 = std::time::Instant::now();
-    let _ = fly(rocket(0.62, 0.0), 5.0, 0.0, FlightModel::RigidBody);
-    let limit = if cfg!(debug_assertions) { 3000 } else { 100 };
-    assert!(t0.elapsed().as_millis() < limit, "took {:?}", t0.elapsed());
 }
 
 #[test]

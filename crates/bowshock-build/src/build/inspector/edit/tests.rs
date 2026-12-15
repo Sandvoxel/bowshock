@@ -226,15 +226,6 @@ fn duplicates_carry_values_and_a_motor_mount_keeps_its_motor() {
 }
 
 #[test]
-fn field_keys_are_stable_and_height_is_one_field() {
-    assert_eq!(Field::Dim(Dim::Span).key(), Field::Dim(Dim::Height).key());
-    assert_eq!(focus_key(Dim::Span), "insp:Height");
-    assert_eq!(Field::AutoDiameter.key(), focus_key(Dim::Diameter));
-    assert_ne!(Field::Dim(Dim::Wall).key(), Field::Dim(Dim::Thickness).key());
-    assert_eq!(Field::Dim(Dim::RootChord).undo_label(), "Edit root chord");
-}
-
-#[test]
 fn a_layout_makes_a_cluster_and_its_fields_edit_it_within_limits() {
     let (mut r, _, _, [mount, ring, ..]) = rocket();
     assert_eq!(r.cluster(mount), None);

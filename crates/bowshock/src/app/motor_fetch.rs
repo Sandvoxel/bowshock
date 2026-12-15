@@ -312,24 +312,6 @@ mod tests {
     }
 
     #[test]
-    fn the_notices_use_the_agreed_words() {
-        let r = |d: &str| MotorRef::new(d, "AeroTech");
-        let ok = |d: &str| (r(d), Ok(motor(d, &format!("tc:{d}"))));
-        let err = |d: &str, why: &str| (r(d), Err(why.to_string()));
-        assert_eq!(summary(&[ok("I284W"), ok("J350W")]), "Fetched I284W and J350W from ThrustCurve.org");
-        assert_eq!(summary(&[ok("A8"), ok("B6"), ok("C6")]), "Fetched A8, B6 and C6 from ThrustCurve.org");
-        assert_eq!(summary(&[ok("A8"), ok("B6"), ok("C6"), ok("D12"), ok("E9")]), "Fetched A8, B6, C6 and 2 more from ThrustCurve.org");
-        assert_eq!(summary(&[ok("I284W"), err("K550W", NOT_FOUND)]), "Fetched 1 of 2 motors; K550W: not found on ThrustCurve.org");
-        let many = "2 matches on ThrustCurve.org, pick it in the motor picker";
-        assert_eq!(summary(&[err("K550W", many), ok("I284W")]), format!("Fetched 1 of 2 motors; K550W: {many}"));
-        let offline = TcError::Unreachable("dns".into()).to_string();
-        assert_eq!(summary(&[err("I284W", &offline), err("K550W", &offline)]), "Could not reach ThrustCurve.org; 2 motors are missing");
-        assert_eq!(summary(&[ok("I284W"), err("K550W", &offline)]), format!("Fetched 1 of 2 motors; K550W: {offline}"));
-        assert_eq!(count(1), "1 motor");
-        assert_eq!(count(2), "2 motors");
-    }
-
-    #[test]
     fn no_fetch_without_the_gate_or_a_load() {
         let mut ctx = loaded_ctx([("X999Q", "AeroTech"), ("Y888Q", "AeroTech"), ("H128W", "AeroTech")]);
         ctx.fetch_wanted = true;

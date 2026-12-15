@@ -353,16 +353,6 @@ pub struct Filter {
 }
 
 impl Filter {
-    /// Adds class `c` to the shown classes, or takes it out when it is there.
-    pub fn toggle_class(&mut self, c: char) {
-        match self.classes.iter().position(|x| *x == c) {
-            Some(i) => {
-                self.classes.remove(i);
-            }
-            None => self.classes.push(c),
-        }
-    }
-
     /// Whether the filter shows everything.
     pub fn is_open(&self) -> bool {
         *self == Filter::default()
@@ -658,12 +648,6 @@ mod tests {
             assert!(matches!(class_of(m), 'I' | 'J') && m.manufacturer == "Cesaroni" && m.delay_adjustable() && (m.diameter - 0.038).abs() < 0.001);
         }
         assert!(combined.windows(2).all(|w| db.motors[w[0]].average_thrust() <= db.motors[w[1]].average_thrust()));
-        // Toggling a class twice is a no-op.
-        let mut filter = Filter::default();
-        filter.toggle_class('H');
-        assert_eq!(filter.classes, ['H']);
-        filter.toggle_class('H');
-        assert!(filter.is_open());
         // The text ranks before the sort: an exact designation leads a by-name list.
         let first = run(Filter::default(), "H128W", Sort::Name)[0];
         assert_eq!(db.motors[first].designation, "H128W");

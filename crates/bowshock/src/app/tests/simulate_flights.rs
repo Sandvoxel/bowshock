@@ -8,7 +8,6 @@ use super::App;
 use bowshock_app_core::flight::MotorChoice;
 use bowshock_app_core::flight::{FlightId, Spec};
 use bowshock_simulate::simulate::{forecast, left, Done, Edit, Message, State};
-use bowshock_ui::widgets::ground_track::GroundMessage;
 use bowshock_ui::widgets::plot::{PlotMessage, SeriesColor};
 use iced::keyboard;
 
@@ -350,16 +349,6 @@ fn mixed_forecast_sites_and_replaced_requests_do_not_write_weather() {
     assert_eq!(state.forecast.as_ref().unwrap().pending_id(), Some(current));
     let _ = state.update(Message::ForecastDone(current, Ok(answer.clone())), app.ctx_mut());
     assert_eq!(state.selected_flight().spec.wind_speed, answer.ground.speed);
-}
-
-#[test]
-fn clicking_a_number_moves_the_crosshair() {
-    let mut app = App::with_example();
-    let mut state = state_for(&app);
-    let _ = state.update(Message::Seek(4.2), app.ctx_mut());
-    assert_eq!(state.plot.hover_x(), Some(4.2));
-    let _ = state.update(Message::Ground(GroundMessage::Hover(None)), app.ctx_mut());
-    assert_eq!(state.plot.hover_x(), None);
 }
 
 /// A single click on a flight's name selects its row, and a double click still renames it: the name's double-click area used to

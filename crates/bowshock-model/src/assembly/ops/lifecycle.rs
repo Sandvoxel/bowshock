@@ -118,23 +118,6 @@ impl Rocket {
         Ok(())
     }
 
-    /// Drops the records of instances that lost a member or their definition (a part taken out and never put back, a damaged document);
-    /// the remaining parts are ordinary. `take_*`/`restore_*` with the same ids keep the record. Returns the instances dropped.
-    pub fn reconcile_instances(&mut self) -> Vec<InstanceId> {
-        let keep: Vec<bool> =
-            self.instances.iter().map(|i| self.assembly(&i.assembly).is_some() && i.members.values().all(|&id| self.kind_of(id).is_some())).collect();
-        let mut dropped = Vec::new();
-        let mut flags = keep.into_iter();
-        self.instances.retain(|i| {
-            let keep = flags.next().unwrap_or(true);
-            if !keep {
-                dropped.push(i.id);
-            }
-            keep
-        });
-        dropped
-    }
-
     /// Detaches every instance that has any of `ids` as a member: the document is about to remove or restructure those parts
     /// by an ordinary operation.
     pub(crate) fn release_touching(&mut self, ids: &[PartId]) {

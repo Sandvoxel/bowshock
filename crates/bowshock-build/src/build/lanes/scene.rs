@@ -315,7 +315,7 @@ impl Scene {
                 .filter_map(|s| {
                     let sep = s.separation?;
                     let above = stages.iter().find(|u| u.index == s.index + 1)?;
-                    Some(Sep { stage: s.index, station: sep.station, upper: above.name.clone(), lower: s.name.clone(), lower_dropped: s.index < first })
+                    Some(Sep { stage: s.index, station: sep.station, upper: above.name.clone(), lower: s.name.clone() })
                 })
                 .collect()
         } else {

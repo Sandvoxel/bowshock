@@ -202,11 +202,6 @@ impl RecoverySection {
     pub fn frontal_area(&self) -> f64 {
         std::f64::consts::FRAC_PI_4 * self.max_diameter * self.max_diameter
     }
-
-    /// Whether part `id` comes down with this section: one of its airframe parts or of its [`contents`](Self::contents).
-    pub fn owns(&self, id: PartId) -> bool {
-        self.parts.contains(&id) || self.contents.contains(&id)
-    }
 }
 
 /// One piece of the rocket at some moment: sections held together.
@@ -296,12 +291,6 @@ impl RecoveryPlan {
     /// The section holding airframe part `part`.
     pub fn section_of(&self, part: PartId) -> Option<usize> {
         self.sections.iter().position(|s| s.parts.contains(&part))
-    }
-
-    /// The section part `id` comes down with: the one holding it if it is an airframe part, else the one holding the airframe
-    /// part it is on or in ([`RecoverySection::owns`]).
-    pub fn section_owning(&self, id: PartId) -> Option<usize> {
-        self.sections.iter().position(|s| s.owns(id))
     }
 
     /// The opened joint named by the airframe part just aft of it.

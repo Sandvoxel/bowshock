@@ -146,5 +146,4 @@ fn the_phase_fades_what_has_dropped_away() {
     let b = upper.part_bar(booster).unwrap();
     assert!(b.dropped && !upper.part_bar(sustainer).unwrap().dropped);
     assert!((upper.dropped_from.unwrap() - 0.8).abs() < 1e-9);
-    assert!(upper.seps[0].lower_dropped);
 }

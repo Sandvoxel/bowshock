@@ -1,6 +1,6 @@
 //! [`Rocket`] operations on the copies of a radial group: per-copy dimensions and overrides, detach, split and rejoin.
 
-use super::{instance_letter, FieldOverride, InstanceParams, RadialField};
+use super::{instance_letter, FieldOverride, RadialField};
 use crate::geometry::{RadialKind, RadialPart, MAX_COUNT};
 use crate::handles::{Dim, DimEdit};
 use crate::rocket::{RadialError, Rocket};
@@ -56,13 +56,6 @@ impl Rocket {
             letters: Vec::new(),
             ..group.clone()
         }
-    }
-
-    /// The effective values of copy `index` of radial group `id`: the group's with the copy's overrides on top. `None` if `id` is not a
-    /// radial part or `index` is past its last copy.
-    pub fn effective_params(&self, id: PartId, index: usize) -> Option<InstanceParams> {
-        let radial = self.radial(id)?;
-        (index < usize::from(radial.count.max(1))).then(|| radial.effective(index))
     }
 
     /// The effective value of `dim` for copy `index` of part `id`: the copy's override if it has one, else [`Rocket::dim`]; `None` if the part has
@@ -134,16 +127,6 @@ impl Rocket {
             radial.overrides.len() != before
         })
         .unwrap_or(false)
-    }
-
-    /// Gives radial part `id` the per-copy `overrides` (those that do not fit its count or kind are dropped), as when a part is
-    /// duplicated. Returns whether `id` is a radial part.
-    pub fn set_overrides(&mut self, id: PartId, overrides: Vec<FieldOverride>) -> bool {
-        self.edit_radial(id, |radial| {
-            radial.overrides = overrides;
-            radial.prune_overrides();
-        })
-        .is_some()
     }
 
     /// Detaches copy `index` of group `id` as a free part keeping its effective values, own angle and letter name (`Fin B`); the rest stay linked

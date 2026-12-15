@@ -196,9 +196,6 @@ pub struct Leader {
     pub origin: Vec3,
     pub offset: Vec3,
     pub radius: f32,
-    /// Half the part's length along the axis (the part spans `origin.z ± half_length` before it moves).
-    #[cfg(test)]
-    pub half_length: f32,
 }
 
 /// The triangle list in three draw ranges: `inner` (internal solids), `caps` (cutaway faces) and `outer` (airframe, fins).

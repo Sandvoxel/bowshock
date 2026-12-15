@@ -127,15 +127,6 @@ fn hovering_a_candidate_previews_it_without_touching_the_document() {
 }
 
 #[test]
-fn hovering_a_part_is_remembered_without_rederiving() {
-    let (mut ctx, mut state, part) = chute();
-    let stamp = state.stamp;
-    let _ = state.update(Message::HoverPart(Some(part)), &mut ctx);
-    assert_eq!(state.hover_part, Some(part));
-    assert_eq!(state.stamp, stamp);
-}
-
-#[test]
 fn suggest_cheapest_chooses_in_one_undo_step_and_keeps_flat_parts_on_sheet() {
     let (mut ctx, mut state) = example();
     assert!(ctx.doc.rocket().sourcing().is_empty());

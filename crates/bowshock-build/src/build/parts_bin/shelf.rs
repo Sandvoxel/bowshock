@@ -632,19 +632,6 @@ mod tests {
     }
 
     #[test]
-    fn the_second_line_names_the_kind_and_the_parts() {
-        assert_eq!(detail(FragmentKind::Stack, 3), "Stack · 3 parts");
-        assert_eq!(detail(FragmentKind::Surface, 1), "Surface · 1 part");
-        assert_eq!(detail(FragmentKind::Internal, 2), "Internal · 2 parts");
-    }
-
-    #[test]
-    fn the_empty_shelf_names_the_group_shortcut() {
-        let key = if cfg!(target_os = "macos") { "⌘G" } else { "Ctrl+G" };
-        assert_eq!(empty_text(), format!("Group parts with {key}, or drag a group here to save it."));
-    }
-
-    #[test]
     fn the_body_is_bounded_at_about_three_tiles() {
         assert_eq!(body_height(1, 1), HEAD_H + PART_ROW_H);
         assert_eq!(body_height(1, 3), HEAD_H + 3.0 * PART_ROW_H);

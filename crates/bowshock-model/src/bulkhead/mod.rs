@@ -155,11 +155,6 @@ impl Bulkhead {
         Bulkhead { disc: Disc { thickness, ..Disc::default() }, ..Bulkhead::default() }
     }
 
-    /// The same with outer diameter `d`.
-    pub fn with_outer(self, d: f64) -> Bulkhead {
-        Bulkhead { outer_diameter: Some(d), ..self }
-    }
-
     /// The same with `hole`.
     pub fn with_hole(self, hole: Hole) -> Bulkhead {
         Bulkhead { hole, ..self }

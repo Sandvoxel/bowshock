@@ -3,8 +3,8 @@ use crate::aero::Aero;
 use crate::attitude::dot;
 
 /// The recorded samples of a flight: `raws` decimated to about 2000 (always the first, the last and the `event_idx` instants), each turned into a [`Sample`].
-/// `aeros[nsep]` is the aero model of a raw state, `a_ref` the recovery drag's reference area, `site_altitude` converts to altitude above sea level.
-pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], a_ref: f64, site_altitude: f64) -> Vec<Sample> {
+/// `aeros[nsep]` is the aero model of a raw state, `site_altitude` converts to altitude above sea level.
+pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], site_altitude: f64) -> Vec<Sample> {
     let len = raws.len();
     let stride = len.div_ceil(2000).max(1);
     let mut keep = vec![false; len];
@@ -25,7 +25,6 @@ pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], a_ref: 
             let horizontal = r.vel[0].hypot(r.vel[1]);
             let aero = &aeros[r.nsep.min(aeros.len() - 1)];
             let cp = aero.normal_force(d.mach, d.air_speed * d.air.density / d.air.viscosity, 0.0).cp;
-            let recovery = d.open / a_ref;
             Sample {
                 t: r.t,
                 position: r.pos,
@@ -49,7 +48,6 @@ pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], a_ref: 
                 cd_base: d.cd.base,
                 cd_fins: d.cd.fins,
                 cd_protuberances: d.cd.protuberances,
-                cd_recovery: recovery,
                 recovery_cd_area: d.open,
                 mass: d.mass,
                 propellant_mass: d.propellant,

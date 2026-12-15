@@ -184,19 +184,6 @@ pub fn step_summaries(history: &History) -> Vec<String> {
     out
 }
 
-/// Reads step summaries back from encoded `.bowhist` bytes.
-pub fn decode_step_summaries(bytes: &[u8]) -> Result<Vec<String>, FormatError> {
-    let body = decode_file(bytes)?;
-    let mut out = Vec::with_capacity(body.history.undo.len() + body.history.redo.len());
-    for step in &body.history.undo {
-        out.push(format!("undo: {}", step.label));
-    }
-    for step in body.history.redo.iter().rev() {
-        out.push(format!("redo: {}", step.label));
-    }
-    Ok(out)
-}
-
 fn decode_file(bytes: &[u8]) -> Result<HistoryBody, FormatError> {
     let container = read_container(bytes, MAGIC)?;
     ciborium::from_reader(container.body.as_slice()).map_err(|e| FormatError::Corrupt(e.to_string()))
@@ -610,7 +597,6 @@ mod tests {
         let history = doc.history();
         let expected = vec!["undo: Add nose".to_string(), "undo: Add tube".to_string(), "redo: Rename".to_string()];
         assert_eq!(step_summaries(&history), expected);
-        let bytes = encode_history(fnv1a(&doc.rocket().to_bytes()), &history).unwrap();
-        assert_eq!(decode_step_summaries(&bytes).unwrap(), expected);
+        encode_history(fnv1a(&doc.rocket().to_bytes()), &history).unwrap();
     }
 }

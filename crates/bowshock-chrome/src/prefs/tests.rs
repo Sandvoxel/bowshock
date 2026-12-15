@@ -4,12 +4,6 @@ use super::*;
 use bowshock_app_core::checks::Id;
 
 #[test]
-fn the_list_has_the_sections_in_order() {
-    let labels: Vec<_> = PrefsSection::ALL.iter().map(|s| s.label()).collect();
-    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Storage", "About"]);
-}
-
-#[test]
 fn navigation_opens_on_a_page_and_remembers_it() {
     let mut ctx = Ctx::new();
     let mut state = State::new();

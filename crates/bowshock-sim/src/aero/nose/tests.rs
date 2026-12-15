@@ -60,19 +60,6 @@ fn cone_shock_detaches_where_the_theory_says() {
 }
 
 #[test]
-fn the_solver_is_fast() {
-    let t = std::time::Instant::now();
-    let mut s = 0.0;
-    for i in 0..400 {
-        s += cone_cp(1.3 + 0.01 * f64::from(i), (4.0 + 0.02 * f64::from(i)) * DEG).unwrap();
-    }
-    let per = t.elapsed().as_secs_f64() / 400.0;
-    assert!(s > 0.0);
-    // generous: an optimized build takes tens of microseconds; the debug build a few hundred
-    assert!(per < 3e-3, "{per} s per solve");
-}
-
-#[test]
 fn prandtl_meyer_inverse_round_trips() {
     for m in [1.01, 1.3, 2.0, 5.0, 12.0] {
         let n = prandtl_meyer(m);

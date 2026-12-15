@@ -44,11 +44,6 @@ impl Rocket {
             self.check_overrides.insert(id.to_string(), value);
         }
     }
-
-    /// Removes every check override.
-    pub fn clear_check_overrides(&mut self) {
-        self.check_overrides.clear();
-    }
 }
 
 #[cfg(test)]

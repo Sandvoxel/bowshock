@@ -306,7 +306,6 @@ mod tests {
         assert_eq!(Rocket::from_bytes(&entries["rocket.bowshock"]).unwrap(), *doc.rocket());
         assert_eq!(String::from_utf8(entries["rocket.json"].clone()).unwrap(), rocket_json);
         assert_eq!(entries["history.bowhist"], hist_bytes);
-        assert_eq!(history::decode_step_summaries(&entries["history.bowhist"]).unwrap(), vec!["undo: Add nose", "undo: Add tube"]);
         assert_eq!(String::from_utf8(entries["undo-steps.txt"].clone()).unwrap(), undo_summary);
         let _ = fs::remove_dir_all(&dir);
     }

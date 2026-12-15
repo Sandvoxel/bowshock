@@ -111,38 +111,3 @@ fn a_free_stack_instance_draws_every_member_end_to_end() {
     assert!((lo - 1.0).abs() < 1e-3 && (hi - 1.6).abs() < 1e-3, "all three tubes (0.6 m) are drawn from the hold point: {lo}..{hi}");
     assert!(free.vertices.iter().all(|v| v.state == GHOST));
 }
-
-/// The cost of building the mesh once per cursor move while a part is held in the air, on the example rocket. Run with
-/// `cargo test --release -p bowshock free_ghost_cost -- --ignored --nocapture`.
-#[test]
-#[ignore = "a measurement, not a check"]
-fn free_ghost_cost_per_cursor_move() {
-    let rocket = Rocket::from_bytes(include_bytes!("../../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
-    let db = MotorDb::bundled();
-    let timed = |what: &dyn Fn(f32) -> Mesh| {
-        let start = std::time::Instant::now();
-        let mut vertices = 0;
-        for i in 0..50 {
-            vertices = what(i as f32 * 0.01).vertices.len();
-        }
-        (start.elapsed().as_secs_f64() * 1000.0 / 50.0, vertices)
-    };
-    let tube = PartKind::BodyTube { length: 0.3, diameter: 0.1 };
-    let (rest, origin, _) = pick_up(&rocket);
-    let origin_bin = held::bin_origin(&tube);
-    let fins = RadialKind::FinSet { root_chord: 0.1, tip_chord: 0.05, span: 0.06, sweep: 0.04, thickness: 0.003 };
-    let (without, v0) = timed(&|_| Mesh::from_rocket(&rocket, Marks { motors: Some(&db), ..Marks::default() }));
-    let (axial, v1) = timed(&|x| {
-        let what = FreeKind::Axial(Carried { origin: &origin_bin, base: None });
-        Mesh::from_rocket(&rocket, Marks { motors: Some(&db), free: Some(Free { what, at: Vec3::new(x, 0.0, 0.0) }), ..Marks::default() })
-    });
-    let (picked, v2) = timed(&|x| {
-        let what = FreeKind::Axial(Carried { origin: &origin, base: Some(&rocket) });
-        Mesh::from_rocket(&rest, Marks { motors: Some(&db), free: Some(Free { what, at: Vec3::new(x, 0.0, 0.0) }), ..Marks::default() })
-    });
-    let (radial, v3) = timed(&|x| {
-        let what = FreeKind::Radial { kind: &fins, count: 3, angle: 0.0, radius: 0.04 };
-        Mesh::from_rocket(&rocket, Marks { motors: Some(&db), free: Some(Free { what, at: Vec3::new(x, 0.0, 0.0) }), ..Marks::default() })
-    });
-    println!("rocket alone: {without:.2} ms ({v0} vertices); bin tube held: {axial:.2} ms ({v1}); picked-up part held: {picked:.2} ms ({v2}); fins held: {radial:.2} ms ({v3})");
-}

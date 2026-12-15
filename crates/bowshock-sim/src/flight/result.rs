@@ -70,7 +70,7 @@ pub struct Sample {
     /// Drag force (N).
     pub drag: f64,
     /// Total airframe drag coefficient (reference-area based): the sum of the parts below, faded out as canopies fill. The
-    /// recovery devices' share is [`cd_recovery`](Self::cd_recovery), kept apart because it is hundreds of times larger.
+    /// recovery devices' share (`recovery_cd_area / A_ref`) is kept apart because it is hundreds of times larger.
     pub cd: f64,
     /// Airframe skin-friction drag coefficient.
     pub cd_friction: f64,
@@ -82,8 +82,6 @@ pub struct Sample {
     pub cd_fins: f64,
     /// Launch lug and rail button drag coefficient.
     pub cd_protuberances: f64,
-    /// Share of the drag coefficient carried by deployed recovery devices (`Cd A / A_ref`).
-    pub cd_recovery: f64,
     /// Drag area `Cd A` of the deployed recovery devices, canopy inflation included (m^2).
     pub recovery_cd_area: f64,
     /// Total mass (kg).

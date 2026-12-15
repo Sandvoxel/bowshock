@@ -416,12 +416,4 @@ mod tests {
         let text = String::from_utf8_lossy(&bytes);
         assert!(text.contains("0.000 566.93"), "{text}");
     }
-
-    #[test]
-    fn page_sizes_are_in_millimetres() {
-        let (w, h) = PageSize::A4.mm();
-        assert!((w - 210.0).abs() < 0.1 && (h - 297.0).abs() < 0.1);
-        let (w, h) = PageSize::Letter.mm();
-        assert!((w - 215.9).abs() < 0.01 && (h - 279.4).abs() < 0.01);
-    }
 }

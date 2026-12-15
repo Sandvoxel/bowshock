@@ -83,24 +83,6 @@ fn deleting_one_member_the_ordinary_way_detaches_the_instance_first() {
 }
 
 #[test]
-fn reconcile_drops_an_instance_that_lost_a_member_by_other_means() {
-    let mut rig = rig_internal_instance();
-    let instance = rig.r.instances()[0].id;
-    // A part taken out and never put back (a carried part dropped on the bin).
-    let taken = rig.r.take_internals(rig.bay);
-    assert!(!taken.is_empty());
-    assert_eq!(rig.r.members(instance).len(), 0, "members that are not there are not listed");
-    assert_eq!(rig.r.reconcile_instances(), vec![instance]);
-    assert!(rig.r.instances().is_empty());
-    // Put back first: nothing to reconcile.
-    let mut rig = rig_internal_instance();
-    let taken = rig.r.take_internals(rig.bay);
-    rig.r.restore_internals(taken);
-    assert!(rig.r.reconcile_instances().is_empty());
-    assert_eq!(rig.r.instances().len(), 1);
-}
-
-#[test]
 fn renaming_a_definition_bumps_its_version_and_its_instances() {
     let (mut rig, id, _) = bay_thrice();
     let r = &mut rig.r;

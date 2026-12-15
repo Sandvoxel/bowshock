@@ -190,8 +190,6 @@ pub struct Sep {
     pub upper: String,
     /// Name of the stage behind it.
     pub lower: String,
-    /// The stage behind has dropped away in the phase on show.
-    pub lower_dropped: bool,
 }
 
 /// A joint that opens during the descent: where the airframe comes apart under recovery.

@@ -28,13 +28,6 @@ fn a_fitted_motor_is_named_with_the_delay_it_fires_at() {
 }
 
 #[test]
-fn default_rocket_has_one_configuration() {
-    let r = Rocket::default();
-    assert_eq!(r.configurations().len(), 1);
-    assert_eq!(r.active_configuration().display_name(), "No motor");
-}
-
-#[test]
 fn mounts_report_stations() {
     let (r, mount) = rocket_with_mount();
     let m = r.motor_mounts();

@@ -167,36 +167,6 @@ impl Spec {
     }
 }
 
-/// The designations the flight burns, in firing order (`H128W`, `I284W → H128W`), or `No motor`.
-pub fn motor_label(ctx: &Ctx, spec: &Spec) -> String {
-    let rocket = ctx.doc.rocket();
-    match &spec.motor {
-        MotorChoice::Motor(m) => m.designation.clone(),
-        MotorChoice::Active => designations(rocket, rocket.active_config_id()),
-        MotorChoice::Config(id) => designations(rocket, *id),
-    }
-}
-
-fn designations(rocket: &Rocket, id: ConfigId) -> String {
-    let Some(config) = rocket.configuration(id) else { return "—".to_string() };
-    let mounts = rocket.motor_mounts();
-    let mut motors: Vec<(f64, String)> = config
-        .motors
-        .iter()
-        .filter_map(|s| {
-            let d = s.fitted_label()?;
-            let mount = mounts.iter().find(|m| m.id == s.mount);
-            Some((mount.map_or(0.0, |m| m.fore_station), mount.map_or_else(|| d.clone(), |m| m.labelled(&d))))
-        })
-        .collect();
-    motors.sort_by(|a, b| b.0.total_cmp(&a.0));
-    if motors.is_empty() {
-        "No motor".to_string()
-    } else {
-        motors.iter().map(|m| m.1.as_str()).collect::<Vec<_>>().join(" → ")
-    }
-}
-
 /// The launch conditions of `spec`. The rail leans into the wind (the usual practice, and why a track hooks back on itself).
 pub fn launch_of(spec: &Spec) -> Launch {
     Launch {

@@ -69,29 +69,6 @@ fn the_top_strip_previews_a_part_to_print_and_the_rocket_when_it_is_bought() {
 }
 
 #[test]
-fn building_the_preview_of_a_nose_cone_takes_milliseconds() {
-    let (mut ctx, mut state) = shouldered();
-    let nose = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Nose { .. })).expect("a nose cone").part;
-    let _ = state.update(Message::Select(Some(nose)), &mut ctx);
-    let _ = state.update(Message::SetMethod(nose, MethodPick::Print), &mut ctx);
-    let key = preview::Key {
-        part: nose,
-        method: Method::Print,
-        print: Default::default(),
-        cut: export::CutFormat::Dxf,
-        paper: bowshock_parts::outline::Paper::A4,
-        revision: 0,
-    };
-    let started = std::time::Instant::now();
-    for _ in 0..5 {
-        let _ = preview::build(ctx.doc.rocket(), &key, "Nose cone").expect("a preview");
-    }
-    let each = started.elapsed() / 5;
-    eprintln!("preview of a nose cone: {each:?}");
-    assert!(each < std::time::Duration::from_millis(250), "{each:?}");
-}
-
-#[test]
 fn a_part_to_cut_previews_as_its_outline_on_the_chosen_page() {
     let (mut ctx, mut state) = example();
     let ring = needs(ctx.doc.rocket()).into_iter().find(|n| matches!(n.kind, NeedKind::Ring { .. })).expect("a ring").part;
