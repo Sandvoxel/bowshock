@@ -1,0 +1,18 @@
+# Build: Fin tip-to-tip CLT lamination in Material & finish (Fiberglass, Plies, Weave, CLT readout).
+#   ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/build-tip-to-tip.drive out/build-tip-to-tip
+viewport 1280x800
+click lane "Fins"
+click section "Material & finish"
+expect "Tip-to-tip"
+click "None"
+click "Fiberglass (6 oz)"
+expect "Plies"
+expect "Weave"
+expect "0/90°"
+expect "±45°"
+expect "CLT"
+screenshot tip-to-tip-fiberglass.png
+click "2"
+click "±45°"
+expect "CLT"
+screenshot tip-to-tip-2ply-45.png

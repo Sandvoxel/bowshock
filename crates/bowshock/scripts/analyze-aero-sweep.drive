@@ -1,0 +1,20 @@
+# Analyze: Aerodynamics Mach sweep, Angle (α) sweep, CP · CG toggle, Table view, and Dispersion.
+#   ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/analyze-aero-sweep.drive out/analyze-aero-sweep
+viewport 1280x800
+click "Analyze"
+expect "Aerodynamics"
+expect "Mach"
+expect "Angle (α)"
+expect "CP · CG"
+screenshot aero-mach.png
+click "Angle (α)"
+expect "CP · CG"
+screenshot aero-alpha.png
+click "CP · CG"
+screenshot aero-cp-cg.png
+click "Table"
+expect "Plots"
+screenshot aero-table.png
+click "Dispersion"
+expect "Dispersion"
+screenshot dispersion.png

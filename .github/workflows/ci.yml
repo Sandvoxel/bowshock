@@ -96,6 +96,9 @@ jobs:
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate-compact.drive target/drive-smoke/simulate-compact
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/bug-report.drive target/drive-smoke/bug-report
       - run: cargo run -q -p bowshock -- drive --example --welcome crates/bowshock/scripts/welcome-compact.drive target/drive-smoke/welcome
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/analyze-aero-sweep.drive target/drive-smoke/analyze-aero-sweep
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/file-flyouts.drive target/drive-smoke/file-flyouts
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/build-tip-to-tip.drive target/drive-smoke/build-tip-to-tip
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/export-failures.drive target/drive-smoke/export-failures
         env:
           BOWSHOCK_EXPORT_FILE: .

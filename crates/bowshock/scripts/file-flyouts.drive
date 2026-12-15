@@ -1,0 +1,14 @@
+# File menu flyouts: Export (RASAero II & OpenRocket) and Examples.
+#   ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/file-flyouts.drive out/file-flyouts
+viewport 1280x800
+click "File"
+expect "Export"
+expect "Examples"
+click "Export"
+expect "RASAero II (.CDX1)…"
+expect "OpenRocket (.ork)…"
+screenshot export-flyout.png
+click "Examples"
+expect "Lark (low power)"
+expect "L1 certification rocket"
+screenshot examples-flyout.png
