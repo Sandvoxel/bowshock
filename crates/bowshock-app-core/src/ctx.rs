@@ -55,25 +55,6 @@ impl Selection {
     }
 }
 
-/// A file command held back by the "Save changes?" modal until the user answers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Pending {
-    /// File > New.
-    New,
-    /// Open (the file dialog comes after the answer).
-    Open,
-    /// Open the built-in example.
-    Example,
-    /// Open the example with this id (File > EXAMPLES).
-    OpenExample(&'static str),
-    /// Import an OpenRocket design (the file dialog comes after the answer).
-    Import,
-    /// Open recent file (the path is already known).
-    Recent(std::path::PathBuf),
-    /// Quit the application (the window was asked to close).
-    Exit,
-}
-
 /// Everything the areas share: the document and its physics, the selection, the unit system and the
 /// handful of app-wide settings. Modules receive it in `update(.., ctx: &mut Ctx)` and `view(.., ctx: &Ctx)`.
 pub struct Ctx {

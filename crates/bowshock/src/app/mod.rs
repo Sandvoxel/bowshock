@@ -8,16 +8,35 @@ mod files;
 pub mod import;
 mod message;
 mod motor_fetch;
+pub mod overlay;
 pub mod part_menu;
 mod route;
 pub mod scale;
 #[cfg(test)]
 mod tests;
 
-pub use bowshock_app_core::{ctx, diagnostics, dialogs, document, env, flash, library, menu, overlay, physics, recent, request, settings, worker};
+pub use bowshock_app_core::{ctx, diagnostics, dialogs, document, env, flash, library, menu, physics, recent, request, settings, worker};
 pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
-pub(crate) use ctx::Pending;
 pub use message::{KeyPress, Message};
+
+/// A file command held back by the "Save changes?" modal until the user answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pending {
+    /// File > New.
+    New,
+    /// Open (the file dialog comes after the answer).
+    Open,
+    /// Open the built-in example.
+    Example,
+    /// Open the example with this id (File > EXAMPLES).
+    OpenExample(&'static str),
+    /// Import an OpenRocket design (the file dialog comes after the answer).
+    Import,
+    /// Open recent file (the path is already known).
+    Recent(std::path::PathBuf),
+    /// Quit the application (the window was asked to close).
+    Exit,
+}
 
 use bowshock_model::PartId;
 use iced::widget::{column, mouse_area};

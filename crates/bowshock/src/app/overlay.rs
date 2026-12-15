@@ -1,11 +1,10 @@
-//! The state of the overlays and menus [`Ctx`] holds while they are open: the part context menu, the Scale overlay and the
+//! The state of the overlays and menus [`App`](crate::app::App) holds while they are open: the part context menu, the Scale overlay and the
 //! File > Import assemblies… window. Their views and actions live in `part_menu`, `scale` and `import`.
 
+use bowshock_app_core::Ctx;
 use bowshock_model::{AssemblyDef, PartId, ScaleScope};
-use iced::Point;
-
-use crate::ctx::Ctx;
 use bowshock_ui::units::{self, Quantity, Unit};
+use iced::Point;
 
 /// The factor range [`bowshock_model::Rocket::scale`] accepts.
 pub const SCALE_RANGE: (f64, f64) = (0.01, 100.0);
