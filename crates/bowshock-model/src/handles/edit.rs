@@ -84,7 +84,16 @@ impl Rocket {
                             (RadialKind::Pod { gap, .. }, Dim::Gap) => *gap = v,
                             _ => return None,
                         }
-                        self.set_radial(id, kind, count)
+                        let (old, new) = (r.kind.extent(), kind.extent());
+                        let done = self.set_radial(id, kind, count);
+                        // A size change keeps the anchored edge still, so a fin measured from the tube's bottom grows forward.
+                        if done && new != old {
+                            let anchor = self.anchor_of(id)?;
+                            let length = self.part(parent).map_or(0.0, |p| p.kind.length());
+                            let moved = anchor.offset(anchor.shown(offset, old, length), new, length).max(0.0);
+                            let _ = self.move_radial(id, parent, moved, angle);
+                        }
+                        done
                     }
                 }
             }

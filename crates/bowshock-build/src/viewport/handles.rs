@@ -268,8 +268,13 @@ fn radial(cx: &Context, up: Vec3, r: &bowshock_model::RadialPart, place: Placeme
         }
         (Dim::Span, RadialKind::FinSet { span, sweep, tip_chord, .. }) => line(camera, size, world(base + span, z0 + sweep + tip_chord / 2.0), u, 1.0),
         (Dim::Span, RadialKind::EllipticalFin { span, root_chord, .. }) => line(camera, size, world(base + span, z0 + root_chord / 2.0), u, 1.0),
+        // A fin measured from the tube's bottom grows forward, so its handle is the leading edge.
         (Dim::RootChord, RadialKind::FinSet { root_chord, .. } | RadialKind::EllipticalFin { root_chord, .. }) => {
-            line(camera, size, world(base, z0 + root_chord), Vec3::Z, 1.0)
+            if r.anchor.unwrap_or(bowshock_model::Anchor::Bottom) == bowshock_model::Anchor::Bottom {
+                line(camera, size, world(base, z0), -Vec3::Z, 1.0)
+            } else {
+                line(camera, size, world(base, z0 + root_chord), Vec3::Z, 1.0)
+            }
         }
         (Dim::TipChord, RadialKind::FinSet { sweep, tip_chord, span, .. }) => line(camera, size, world(base + span, z0 + sweep + tip_chord), Vec3::Z, 1.0),
         (Dim::Sweep, RadialKind::FinSet { sweep, span, .. }) => line(camera, size, world(base + span, z0 + sweep), Vec3::Z, 1.0),

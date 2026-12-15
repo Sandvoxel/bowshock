@@ -82,6 +82,21 @@ fn aft_drag_keeps_bottom_fins_flush() {
 }
 
 #[test]
+fn a_longer_root_chord_keeps_the_anchored_edge() {
+    let (mut r, tail, fins, _, _) = finned();
+    let (_, aft) = r.part_span(tail).unwrap();
+    assert!((r.part_span(fins).unwrap().1 - aft).abs() < 1e-12, "the fixture's fins start flush");
+    let chord = r.dim(fins, Dim::RootChord).unwrap();
+    r.set_dim(fins, Dim::RootChord, chord + 0.05).unwrap();
+    assert!((r.part_span(fins).unwrap().1 - aft).abs() < 1e-12, "bottom-anchored fins stay flush with the aft end");
+
+    r.set_anchor(fins, Anchor::Top);
+    let fore = r.part_span(fins).unwrap().0;
+    r.set_dim(fins, Dim::RootChord, chord).unwrap();
+    assert!((r.part_span(fins).unwrap().0 - fore).abs() < 1e-12, "top-anchored fins keep their leading edge");
+}
+
+#[test]
 fn fore_drag_keeps_the_aft_end_and_fins_in_place() {
     let (mut r, tail, fins, ring, nose) = finned();
     let (tail_aft, fins_at, nose_at) = (from_aft(&r, tail) - 0.3, from_aft(&r, fins), from_aft(&r, nose));
