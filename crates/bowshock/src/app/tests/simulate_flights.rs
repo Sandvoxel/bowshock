@@ -159,6 +159,19 @@ fn a_result_goes_stale_when_conditions_or_the_rocket_change() {
 }
 
 #[test]
+fn an_outdated_result_is_flown_again_and_an_unrun_flight_is_left_alone() {
+    let mut app = App::with_example();
+    let mut state = state_for(&app);
+    let (flown, unrun) = (state.primary(), ids_of(&state)[1]);
+    fly(&mut state, app.ctx(), flown);
+    app.ctx_mut().doc.edit("Rename", |r| r.designer = "someone".to_string());
+
+    let _ = state.refresh(app.ctx());
+    assert!(state.flight(flown).unwrap().running, "the outdated result is flown again");
+    assert!(!state.flight(unrun).unwrap().running && state.flight(unrun).unwrap().run.is_none(), "a flight never run stays unrun");
+}
+
+#[test]
 fn a_completion_after_removal_and_undo_releases_the_run_without_updating_the_restored_flight() {
     let mut app = App::with_example();
     let mut state = state_for(&app);
