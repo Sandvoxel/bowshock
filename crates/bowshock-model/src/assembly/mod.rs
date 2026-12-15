@@ -33,13 +33,10 @@ pub const ASSEMBLY_MAGIC: &[u8; 8] = b"BOWSHASM";
 pub struct AssemblyId(String);
 
 impl AssemblyId {
-    /// A new identity from the operating system's random source; if it gives none the bytes come from the clock, a counter and the
-    /// std hasher's per-process random keys.
+    /// A new identity from the operating system's random source (a machine without one cannot run Bowshock).
     pub fn random() -> AssemblyId {
         let mut bytes = [0u8; 16];
-        if getrandom::fill(&mut bytes).is_err() {
-            bytes = fallback_bytes();
-        }
+        getrandom::fill(&mut bytes).expect("the operating system's random source failed");
         AssemblyId(bytes.iter().map(|b| format!("{b:02x}")).collect())
     }
 
@@ -72,24 +69,6 @@ impl From<AssemblyId> for String {
     fn from(id: AssemblyId) -> String {
         id.0
     }
-}
-
-fn fallback_bytes() -> [u8; 16] {
-    use std::collections::hash_map::RandomState;
-    use std::hash::{BuildHasher, Hasher};
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let mut out = [0u8; 16];
-    for half in out.chunks_mut(8) {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write_u128(nanos);
-        hasher.write_u64(count);
-        hasher.write_u32(std::process::id());
-        half.copy_from_slice(&hasher.finish().to_le_bytes());
-    }
-    out
 }
 
 /// A reusable definition: identity, version, name and the fragment that is its content. Members are edited through it

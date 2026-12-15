@@ -1,11 +1,10 @@
 use super::*;
 use bowshock_app_core::aero::{compute, jobs, Analysis, Conditions, Method, Request};
-use bowshock_model::Rocket;
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::Phase;
 
 fn out(analysis: Analysis) -> (Output, ConfigId) {
-    let mut rocket = Rocket::from_bytes(include_bytes!("../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let mut rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let active = rocket.active_config_id();
     let extras: Vec<_> = rocket.configurations().iter().map(|c| c.id).filter(|&id| id != active).collect();
     for id in extras {

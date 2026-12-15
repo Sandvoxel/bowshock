@@ -5,10 +5,8 @@ use bowshock_sim::from_model;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-const EXAMPLE: &[u8] = include_bytes!("../../../../bowshock/assets/examples/hpr_l1_cert.bowshock");
-
 fn problem(goal: Goal, max_evaluations: usize) -> Problem {
-    let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
     let spec = Spec::of(&rocket.flights()[0]);
     let variables = vec![Variable { field: FieldRef::new(fins, Dim::Span), min: 0.03, max: 0.12, choices: Vec::new() }];

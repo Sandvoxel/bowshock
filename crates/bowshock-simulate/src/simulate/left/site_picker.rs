@@ -1,7 +1,7 @@
 //! The Site picker: the field that shows where the flights are, the actions under it and the searchable list it opens.
 
 use iced::widget::text::{Ellipsis, Wrapping};
-use iced::widget::{button, column, container, popover, row, scrollable, text, text_input, Space};
+use iced::widget::{button, column, container, popover, row, scrollable, text, Space};
 use iced::{Border, Element, Fill, Theme, Widget};
 
 use crate::simulate::{sites, Message, SitePick, State};
@@ -11,7 +11,7 @@ use bowshock_model::{SiteCopy, SiteOrigin};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
-use bowshock_ui::widgets::field::labeled;
+use bowshock_ui::widgets::field::{input_field, labeled, row_edge, rule};
 use bowshock_ui::widgets::glyph::Mark;
 
 /// The widget id of the Site picker's search field.
@@ -115,14 +115,7 @@ pub(super) fn site_row<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Messag
 pub(super) fn site_actions<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     let note = |s: String| text(s).size(TEXT_BODY - 1.0).style(theme::muted).boxed();
     if let Some(save) = &state.site_save {
-        let name = text_input("Name of the site", &save.name)
-            .id(SITE_SAVE_ID)
-            .on_input(Message::SaveSiteName)
-            .on_submit(Message::SaveSiteCommit)
-            .size(TEXT_BODY)
-            .padding([4.0, SPACE_2])
-            .style(theme::input)
-            .width(Fill);
+        let name = input_field("Name of the site", &save.name).id(SITE_SAVE_ID).on_input(Message::SaveSiteName).on_submit(Message::SaveSiteCommit).width(Fill);
         let replaces = ctx.user_sites.find(&save.name).and_then(|i| ctx.user_sites.sites().get(i));
         let ok = push(replaces.map_or_else(|| "Save".to_string(), |s| format!("Replace {}", s.name)), Weight::Ghost);
         let ok: Element<'a, Message> = if save.name.trim().is_empty() { ok.into() } else { ok.on_press(Message::SaveSiteCommit).into() };
@@ -187,7 +180,7 @@ pub(super) fn site_actions<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a
 /// The card of the Site picker: the search field, then `Custom` and the sites that match `query`: the user's, the rocket's, the
 /// built-in ones with a heading over each region's. `shown` is what the flights are at (see [`site_shown`]).
 fn site_menu<'a>(state: &'a State, ctx: &'a Ctx, query: &'a str, shown: Option<(sites::Resolved, Option<&SiteCopy>)>) -> Element<'a, Message> {
-    let search = text_input("Search sites", query).id(SITE_SEARCH_ID).on_input(Message::SiteQuery).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input);
+    let search = input_field("Search sites", query).id(SITE_SEARCH_ID).on_input(Message::SiteQuery);
     let chosen = shown.map(|(r, _)| r.chosen);
     let here = shown.and_then(|(_, copy)| copy);
     let heading = |label: String| -> Element<'a, Message> {
@@ -209,13 +202,10 @@ fn site_menu<'a>(state: &'a State, ctx: &'a Ctx, query: &'a str, shown: Option<(
         let current = chosen == Some(sites::Chosen::User(i));
         match &state.site_rename {
             Some((at, buffer)) if *at == i => {
-                let field = text_input("Name of the site", buffer)
+                let field = input_field("Name of the site", buffer)
                     .id(SITE_RENAME_ID)
                     .on_input(Message::SiteRenameInput)
                     .on_submit(Message::SiteRenameCommit)
-                    .size(TEXT_BODY)
-                    .padding([4.0, SPACE_2])
-                    .style(theme::input)
                     .width(Fill);
                 let cancel: Element<'a, Message> = icon_button(Mark::Close, "Cancel the rename").on_press(Message::SiteRenameCancel).width(22).into();
                 list.push(
@@ -259,8 +249,7 @@ fn site_menu<'a>(state: &'a State, ctx: &'a Ctx, query: &'a str, shown: Option<(
         list.push(container(text("No site matches").size(TEXT_LABEL).style(theme::faint)).padding([SPACE_2, 12.0]).boxed());
     }
     let list = scrollable(column(list).width(Fill)).height(height.min(SITE_LIST_MAX)).direction(theme::thin_scrollbar()).style(theme::scroll);
-    let rule = container(Space::new()).width(Fill).height(1).style(theme::hairline);
-    let mut body: Vec<Element<'a, Message>> = vec![container(search).padding(8.0).boxed(), rule.boxed()];
+    let mut body: Vec<Element<'a, Message>> = vec![container(search).padding(8.0).boxed(), rule()];
     let problem = ctx.user_sites.problem().map(|_| "Your sites file could not be read; fix it or remove it (see the log). It is left as it is.".to_string());
     for line in problem.into_iter().chain(state.site_notice.clone()) {
         body.push(container(text(line).size(TEXT_LABEL).style(theme::muted)).padding([SPACE_1, 12.0]).boxed());
@@ -282,21 +271,13 @@ fn site_option<'a>(name: &str, detail: &str, current: bool, message: Message) ->
 
 /// [`site_option`] with `trailing` controls after the pick area.
 fn site_row_with<'a>(name: &str, detail: String, current: bool, message: Message, trailing: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    let edge = container(Space::new())
-        .width(2)
-        .height(SITE_ROW_H)
-        .style(move |theme: &Theme| container::Style { background: current.then(|| theme::tokens(theme).accent.into()), ..container::Style::default() });
+    let edge = row_edge(current, 2.0, SITE_ROW_H);
     let lines = column![
         text(name.to_string()).size(TEXT_BODY).style(theme::ink).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill),
         text(detail).size(TEXT_LABEL).style(theme::faint).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill)
     ]
     .width(Fill);
-    let press = button(lines).width(Fill).height(SITE_ROW_H).padding([4.0, 10.0]).on_press(message).style(move |theme: &Theme, status| {
-        let t = theme::tokens(theme);
-        let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let background = if hot { Some(t.bg_400) } else { current.then_some(t.bg_300) };
-        button::Style { background: background.map(Into::into), text_color: t.ink, border: Border::default(), ..button::Style::default() }
-    });
+    let press = button(lines).width(Fill).height(SITE_ROW_H).padding([4.0, 10.0]).on_press(message).style(theme::row(current, false));
     let mut row = row![edge, press].align_y(iced::Center);
     for control in trailing {
         row = row.push(control);

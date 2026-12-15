@@ -6,11 +6,6 @@ pub(super) fn chosen_id(choice: &Choice) -> Option<String> {
     choice.inventory.map(owned_id).or_else(|| choice.product.clone())
 }
 
-/// A length in the display unit, without the unit.
-pub(super) fn len(m: f64, u: UnitSystem) -> String {
-    units::len(m, u)
-}
-
 /// The display name of a material key.
 pub(super) fn material_name(key: &str) -> String {
     MaterialId::from_key(key).map_or_else(|| key.replace('_', " "), |m| m.name().to_string())

@@ -1,11 +1,12 @@
 //! Drive targets: ids a drive script (`drive.rs`) can press where no text names a thing (an icon tile, a dropdown face, a
 //! canvas bar). [`mark`] wraps a widget in an id'd container, [`over`] reports a canvas's bars; layout is unchanged.
 
-use iced::advanced::layout::{self, Layout};
+use super::forward::forward;
+use iced::advanced::layout::Layout;
 use iced::advanced::widget::{Operation, Tree};
-use iced::advanced::{overlay, renderer, Shell, Widget};
+use iced::advanced::Widget;
 use iced::widget::{container, Id};
-use iced::{mouse, Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, Widget as _};
+use iced::{Element, Rectangle, Renderer, Size, Theme, Vector, Widget as _};
 
 /// A parts-bin tile or row (named as its hover tip names it: `Nose cone`, `H128W`).
 pub const TILE: &str = "tile";
@@ -56,57 +57,12 @@ struct Over<'a, M> {
 impl<M> iced::advanced::widget::Meta for Over<'_, M> {}
 
 impl<M> Widget<M, Theme, Renderer> for Over<'_, M> {
-    fn diff(&mut self, tree: &mut Tree) {
-        tree.diff_children(std::slice::from_mut(&mut self.content));
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.content.size()
-    }
-
-    fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
-        self.content.layout(&mut tree.children[0], renderer, limits);
-        tree.size = tree.children[0].size;
-    }
-
+    forward!(diff, size, layout, update, mouse_interaction, draw, overlay);
     fn operate(&mut self, tree: &mut Tree, layout: Layout, viewport: &Rectangle, renderer: &Renderer, operation: &mut dyn Operation) {
         let bounds = layout.bounds();
         for (id, rect) in (self.targets)(bounds.size()) {
             operation.container(Some(&id), rect + Vector::new(bounds.x, bounds.y), viewport);
         }
         self.content.operate(&mut tree.children[0], layout, viewport, renderer, operation);
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut Tree,
-        event: &Event,
-        layout: Layout,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        shell: &mut Shell<'_, M>,
-        viewport: &Rectangle,
-    ) {
-        self.content.update(&mut tree.children[0], event, layout, cursor, renderer, shell, viewport);
-    }
-
-    fn mouse_interaction(&self, tree: &Tree, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle, renderer: &Renderer) -> mouse::Interaction {
-        self.content.mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
-    }
-
-    fn draw(&self, tree: &Tree, renderer: &mut Renderer, theme: &Theme, style: &renderer::Style, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle) {
-        self.content.draw(&tree.children[0], renderer, theme, style, layout, cursor, viewport);
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut Tree,
-        layout: Layout,
-        renderer: &Renderer,
-        viewport: &Rectangle,
-        translation: Vector,
-        window: Size,
-    ) -> Vec<overlay::Element<'b, M, Theme, Renderer>> {
-        self.content.overlay(&mut tree.children[0], layout, renderer, viewport, translation, window)
     }
 }

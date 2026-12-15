@@ -6,14 +6,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bowshock_model::Location;
-use bowshock_sim::terrain::Terrain;
+use bowshock_sim::terrain::{smoothstep, Terrain};
 
-use super::imagery::{get, lat_lon, tile_xy, tiles_over, zoom_for, Got, Source, TileKey, MAX_FETCHES, TILE_PX};
+use super::imagery::{get, lat_lon, level_half, tile_xy, tiles_over, zoom_for, Got, Source, TileKey, LEVEL_RATIO, MAX_FETCHES, TILE_PX};
 
-/// Half the side (m) of the finest square of elevation tiles.
-const LEVEL0_HALF: f64 = 1024.0;
-/// How many times wider each square is than the one inside it.
-const LEVEL_RATIO: f64 = 4.0;
 /// How many squares.
 const LEVELS: usize = 4;
 /// Metres per elevation sample wanted in the finest square (the next ones LEVEL_RATIO times coarser each).
@@ -82,11 +78,6 @@ pub fn fetch(key: TileKey, cache: Option<&Path>, network: bool) -> Outcome {
     }
 }
 
-/// Half the side (m) of square `k`.
-fn level_half(k: usize) -> f64 {
-    LEVEL0_HALF * LEVEL_RATIO.powi(k as i32)
-}
-
 /// The tile zoom of each square at `site`.
 fn zooms(site: Location) -> [u8; LEVELS] {
     std::array::from_fn(|k| zoom_for(site.latitude, LEVEL0_SAMPLE * LEVEL_RATIO.powi(k as i32), MAX_ZOOM))
@@ -104,12 +95,6 @@ fn wanted(site: Location) -> Vec<TileKey> {
         }
     }
     keys
-}
-
-/// 0 below `a`, 1 above `b`, smooth between.
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
-    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// The height above sea level (m) at `east`, `north` metres from the pad at `site` from `tiles` (each square's zoom in

@@ -14,7 +14,7 @@ fn pick_up(rocket: &Rocket) -> (Rocket, Origin, usize) {
 
 #[test]
 fn a_carried_ghost_is_the_part_landed_with_all_it_carries_in_every_layer() {
-    let rocket = Rocket::from_bytes(include_bytes!("../../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let rocket = crate::examples::load("hpr_l1_cert");
     let db = MotorDb::bundled();
     let whole = Mesh::from_rocket(&rocket, Marks { motors: Some(&db), ..Marks::default() });
     let (rest, origin, index) = pick_up(&rocket);
@@ -38,7 +38,7 @@ fn a_carried_ghost_is_the_part_landed_with_all_it_carries_in_every_layer() {
 
 #[test]
 fn a_carried_ghost_moves_with_its_node_and_a_free_one_with_its_position() {
-    let rocket = Rocket::from_bytes(include_bytes!("../../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let rocket = crate::examples::load("hpr_l1_cert");
     let (rest, origin, index) = pick_up(&rocket);
     let kind = origin.part.kind.clone();
     let carried = Carried { origin: &origin, base: None };
@@ -67,7 +67,7 @@ fn a_carried_ghost_moves_with_its_node_and_a_free_one_with_its_position() {
 
 #[test]
 fn a_held_radial_group_and_internal_part_are_ghosts_in_the_air_without_their_stand_in() {
-    let rocket = Rocket::from_bytes(include_bytes!("../../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let rocket = crate::examples::load("hpr_l1_cert");
     let bare = Mesh::from_rocket(&rocket, Marks::default());
     let ghosted = |m: &Mesh, layer: f32| m.vertices.iter().filter(|v| v.state == GHOST && v.layer == layer).count();
     let at = Vec3::new(0.2, 0.1, 0.5);

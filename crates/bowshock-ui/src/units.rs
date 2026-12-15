@@ -445,6 +445,20 @@ pub fn bare(value_si: f64, quantity: Quantity, system: UnitSystem) -> String {
     readout(value_si, quantity, system).0
 }
 
+/// A time as a delay row shows it: whole seconds when it is whole (`4 s`), else one decimal.
+pub fn secs(v: f64) -> String {
+    if (v - v.round()).abs() < 0.05 {
+        format!("{:.0} s", v.round())
+    } else {
+        format!("{v:.1} s")
+    }
+}
+
+/// Whether `system` shows lengths in inches or feet.
+pub fn is_imperial(system: UnitSystem) -> bool {
+    matches!(Quantity::Length.unit_for(system).symbol, "in" | "ft")
+}
+
 /// A length in the display unit of `system`, number only and a decimal short of an input field's, as the viewport tags, the
 /// parts bin and the size lines show lengths (`76.2` in mm, `3.00` in in). Pair it with [`len_unit`].
 pub fn len(metres: f64, system: UnitSystem) -> String {

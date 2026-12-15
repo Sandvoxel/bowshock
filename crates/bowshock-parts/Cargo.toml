@@ -13,7 +13,7 @@ name = "bowshock_parts"
 [features]
 # The blocking HTTP client that pulls newer catalog snapshots from a user-run server. Reading the bundled catalog needs no
 # network and is always built.
-server = ["dep:ureq"]
+server = ["dep:ureq", "bowshock-motors/thrustcurve"]
 
 [dependencies]
 bowshock-model = { path = "../bowshock-model" }

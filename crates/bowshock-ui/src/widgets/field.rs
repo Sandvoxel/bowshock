@@ -5,7 +5,7 @@ use std::borrow::Borrow;
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{checkbox as checkbox_widget, column, container, pick_list, row, text, Space};
-use iced::{Element, Fill, Length, Widget};
+use iced::{Element, Fill, Length, Theme, Widget};
 
 use crate::theme::{self, MONO};
 use crate::tokens::{CONTROL_H, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
@@ -19,6 +19,25 @@ pub const CONTROL_MIN_W: f32 = 88.0;
 /// A 1 px `line-100` horizontal rule.
 pub fn rule<'a, M: 'a>() -> Element<'a, M> {
     container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed()
+}
+
+/// A `vrule`: a 1 px `line-100` vertical rule `height` tall.
+pub fn vrule<'a, M: 'a>(height: impl Into<Length>) -> Element<'a, M> {
+    container(Space::new()).width(1).height(height).style(theme::hairline).boxed()
+}
+
+/// The accent edge down the left of a picked row (transparent when it is not).
+pub fn row_edge<'a, M: 'a>(picked: bool, width: f32, height: impl Into<Length>) -> Element<'a, M> {
+    container(Space::new())
+        .width(width)
+        .height(height)
+        .style(move |theme: &Theme| container::Style { background: picked.then(|| theme::tokens(theme).accent.into()), ..container::Style::default() })
+        .boxed()
+}
+
+/// A text field in the kit's look: body-size text, `4 / space-2` padding, [`theme::input`].
+pub fn input_field<'a, M: Clone + 'a>(placeholder: &'a str, value: &'a str) -> iced::widget::TextInput<'a, M> {
+    iced::widget::text_input(placeholder, value).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input)
 }
 
 /// The numbered, uppercase, mono section head: `01 GEOMETRY`.

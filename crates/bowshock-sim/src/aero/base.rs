@@ -1,6 +1,8 @@
 //! Power-off base drag: Hoerner's subsonic law `K / sqrt(C_fB)` ([`SUBSONIC_K`] fitted to free-flight base pressures) to Mach 0.9, a rise to the
 //! Aeroprediction (Moore & Hymer, NSWCDD/TR-00/67) base pressure at Mach 1, that curve above; on the base area unless "on `A_ref`" is said.
 
+use bowshock_model::interp::lerp_table;
+
 /// Moore & Hymer (2001) Table 3: `-Cp_B` of a cylindrical base, zero incidence, as `(Mach, -Cp_B)`.
 const MEAN_BASE_PRESSURE: [(f64, f64); 18] = [
     (0.0, 0.127),
@@ -25,11 +27,7 @@ const MEAN_BASE_PRESSURE: [(f64, f64); 18] = [
 
 /// The mean body-alone base drag coefficient `-Cp_B` at `mach`, linearly interpolated, held beyond the ends of the table.
 pub(super) fn mean_base_drag(mach: f64) -> f64 {
-    let t = &MEAN_BASE_PRESSURE;
-    let m = mach.clamp(t[0].0, t[t.len() - 1].0);
-    let i = t.partition_point(|p| p.0 <= m).clamp(1, t.len() - 1);
-    let ((m0, c0), (m1, c1)) = (t[i - 1], t[i]);
-    c0 + (c1 - c0) * (m - m0) / (m1 - m0)
+    lerp_table(&MEAN_BASE_PRESSURE, mach)
 }
 
 /// Hoerner's constant `K` of `C_DB = K / sqrt(C_fB)` from the base pressures measured with no sting behind the base (see the module documentation).

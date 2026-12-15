@@ -13,7 +13,7 @@ pub fn export(rocket: &Rocket, db: &MotorDb) -> OrkExport {
 
 /// The status line after an export: the file's name, then how many things OpenRocket could not hold and the first of them.
 pub fn notice(path: &std::path::Path, warnings: &[String]) -> String {
-    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let name = crate::files_name::file_name(path);
     match warnings.first() {
         None => format!("Wrote {name}"),
         Some(first) => format!("Wrote {name}; {} not carried over to OpenRocket: {first}", warnings.len()),

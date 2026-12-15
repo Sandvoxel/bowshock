@@ -493,13 +493,9 @@ pub fn design_report(pdf: &mut Pdf, rocket: &Rocket, inputs: &Inputs, flown: Opt
 mod tests {
     use super::*;
 
-    fn example() -> Rocket {
-        Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
-    }
-
     #[test]
     fn the_parts_list_has_every_part_and_a_total() {
-        let rocket = example();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let rows = parts_rows(&rocket, UnitSystem::MM_G_S);
         let n = rocket.parts().len() + rocket.radials().len() + rocket.internals().len();
         assert_eq!(rows.len(), n + 1);
@@ -585,7 +581,7 @@ mod tests {
 
     #[test]
     fn the_report_without_flights_still_lays_out_two_pages() {
-        let rocket = example();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let inputs = Inputs {
             units: UnitSystem::MM_G_S,
             balance: Err("no motor".into()),
@@ -604,7 +600,7 @@ mod tests {
 
     #[test]
     fn the_flights_are_prepared_and_flown_off_the_document() {
-        let rocket = example();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let flights = rocket.flights().iter().map(|def| (def.name.clone(), Spec::of(def))).collect();
         let inputs = Inputs {
             units: UnitSystem::MM_G_S,

@@ -170,7 +170,7 @@ fn bar(ctx: &Ctx, fit: Fit) -> Element<'_, Message> {
     let simulate = run_control(ctx, fit.short_run);
 
     // Centred, the sides take equal shares so the switch sits on the window's centre line; otherwise it sits between them.
-    let left = row![logo, rule(), menu_bar::labels(ctx.menu), rule(), title].spacing(BAR_SPACING).align_y(Center);
+    let left = row![logo, rule(), menu_bar::labels(ctx.menu, false), rule(), title].spacing(BAR_SPACING).align_y(Center);
     let right = row![update_chip(ctx), undo, redo, rule(), prefs_button(), simulate].spacing(BAR_SPACING).align_y(Center);
     let line = if fit.centred {
         row![container(left).width(Fill).clip(true), modes, container(right).width(Fill).align_right(Fill)]

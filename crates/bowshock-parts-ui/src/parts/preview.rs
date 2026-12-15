@@ -11,7 +11,7 @@ use bowshock_app_core::render::dynamic::DynamicGeometry;
 use bowshock_app_core::render::mesh::{Cut, Mesh as RenderMesh};
 use bowshock_app_core::render::scene::{InsideView, Instance, Nav, Scene};
 use bowshock_app_core::render::solids::{GpuVertex, LAYER_CAP, LAYER_RADIAL, LAYER_SHELL, NO_EDGE};
-use bowshock_build::export::solid::{self, Piece};
+use bowshock_build::export::solid::{self, cross3, sub, unit, Piece};
 use bowshock_model::{PartId, PrintOptions, Rocket};
 use bowshock_parts::dxf::{self, Shape};
 use bowshock_parts::outline::{self, Page, Paper};
@@ -233,7 +233,7 @@ fn push_piece(piece: &Piece, k: usize, origin: (f64, f64), shell: &mut Vec<GpuVe
         let material = if piece.section.is_some() {
             let c = [(p[0][0] + p[1][0] + p[2][0]) / 3.0 - origin.0, (p[0][1] + p[1][1] + p[2][1]) / 3.0 - origin.1];
             let l = c[0].hypot(c[1]);
-            let face = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+            let face = cross3(sub(p[1], p[0]), sub(p[2], p[0]));
             let n = unit(face);
             if l > 1e-9 && (n[0] * c[0] + n[1] * c[1]) / l < -0.25 {
                 BORE
@@ -285,23 +285,6 @@ fn vertex(position: Vec3, normal: Vec3, material: f32, layer: f32, owner: usize)
     }
 }
 
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-
-fn unit(a: [f64; 3]) -> [f64; 3] {
-    let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
-    if l > 0.0 {
-        [a[0] / l, a[1] / l, a[2] / l]
-    } else {
-        [0.0, 0.0, 1.0]
-    }
-}
-
 /// The normal at each corner of each triangle: the average of the area-weighted normals of the triangles that share the vertex and
 /// lie within [`CREASE`] of this one, so a curved surface shades smoothly and a step or an edge stays sharp.
 fn smooth_normals(mesh: &solid::Mesh) -> Vec<[[f64; 3]; 3]> {
@@ -310,7 +293,7 @@ fn smooth_normals(mesh: &solid::Mesh) -> Vec<[[f64; 3]; 3]> {
         .iter()
         .map(|t| {
             let v = |i: u32| mesh.vertices[i as usize];
-            cross(sub(v(t[1]), v(t[0])), sub(v(t[2]), v(t[0])))
+            cross3(sub(v(t[1]), v(t[0])), sub(v(t[2]), v(t[0])))
         })
         .collect();
     let mut around: Vec<Vec<u32>> = vec![Vec::new(); mesh.vertices.len()];

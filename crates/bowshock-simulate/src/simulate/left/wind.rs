@@ -1,7 +1,7 @@
 //! The wind profile row and its editor card, with the forecast fetch row.
 
 use iced::widget::{button, column, container, popover, row, scrollable, text, Space};
-use iced::{Background, Element, Fill, Theme, Widget};
+use iced::{Element, Fill, Widget};
 use std::fmt;
 
 use crate::simulate::flight::Shared;
@@ -91,15 +91,7 @@ fn wind_editor<'a>(state: &'a State, spec: &'a Spec, shared: &Shared, count: usi
         let line = button(text(summary).font(MONO).size(TEXT_BODY - 1.0))
             .width(Fill)
             .padding([2.0, SPACE_1])
-            .style(move |theme: &Theme, status| {
-                let t = theme::tokens(theme);
-                let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
-                button::Style {
-                    background: (selected || hot).then_some(Background::Color(if selected { t.bg_300 } else { t.bg_400 })),
-                    text_color: t.ink,
-                    ..button::Style::default()
-                }
-            })
+            .style(theme::row_picked(selected, false))
             .on_press(Message::WindLevel((!selected).then_some(i)));
         let mut without = levels.clone();
         without.remove(i);

@@ -61,12 +61,7 @@ pub fn fetch(lat: f64, lon: f64, site_altitude: f64, local_hour: &str) -> Result
         "{API}?latitude={lat:.5}&longitude={lon:.5}&elevation={site_altitude:.0}&timezone=auto&wind_speed_unit=ms&start_hour={hour}&end_hour={hour}&hourly={}",
         variables()
     );
-    let config = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(std::time::Duration::from_secs(15)))
-        .user_agent(concat!("Bowshock/", env!("CARGO_PKG_VERSION"), " (rocket flight simulator)"))
-        .build();
-    let agent: ureq::Agent = config.into();
+    let agent = bowshock_motors::thrustcurve::http_agent(std::time::Duration::from_secs(15), None, "rocket flight simulator");
     let unavailable = |e: &dyn std::fmt::Display| format!("Forecast unavailable: {e}");
     let started = std::time::Instant::now();
     let fetched = (|| {

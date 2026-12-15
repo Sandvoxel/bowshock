@@ -22,7 +22,7 @@ use bowshock_motors::MotorDb;
 
 use bowshock_app_core::flight::{MotorChoice as FlightMotorChoice, Spec};
 
-use crate::analyze::search::rng::Rng;
+use bowshock_sim::rng::Rng;
 
 pub use evaluate::score;
 use evaluate::{Candidate, Search};
@@ -315,7 +315,7 @@ pub fn latin_hypercube(dims: usize, count: usize) -> Vec<Vec<f64>> {
             perm.swap(i, j);
         }
         for (i, &stratum) in perm.iter().enumerate() {
-            samples[i][d] = (stratum as f64 + rng.next_f64()) / count as f64;
+            samples[i][d] = (stratum as f64 + rng.uniform()) / count as f64;
         }
     }
     samples

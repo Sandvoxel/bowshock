@@ -177,7 +177,7 @@ pub fn paste_clipboard(ctx: &mut BuildCtx<'_>) {
     let Some(bytes) = bowshock_app_core::clipboard::read_fragment() else {
         return;
     };
-    let def = match bowshock_app_core::clipboard::decode_fragment(&bytes) {
+    let def = match bowshock_model::AssemblyDef::from_bytes(&bytes) {
         Ok(def) => def,
         Err(e) => {
             ctx.notify(format!("Cannot paste: {e}"));

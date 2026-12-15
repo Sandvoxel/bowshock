@@ -11,9 +11,9 @@ mod tests;
 mod triangulate;
 
 pub use body::body_pieces;
-pub use formats::{stl, threemf};
+pub use formats::{stl, stl_bytes, threemf};
 pub use layout::{layout, section_triangles, Layout, Piece, Section, PIECE_GAP};
-pub use mesh::{lathe, Mesh};
+pub use mesh::{cross3, dot3, lathe, sub, unit, Mesh};
 pub use plate::{plates, Plate};
 
 use std::f64::consts::TAU;
@@ -21,7 +21,7 @@ use std::fmt::Write;
 
 use bowshock_model::{Joint, PartId, PartKind, Pieces, PrintOptions, Rocket};
 
-use mesh::{area2, clean, cross3, dot3, sub};
+use mesh::{area2, clean};
 use plate::oriented;
 use triangulate::{inside, triangulate, P};
 

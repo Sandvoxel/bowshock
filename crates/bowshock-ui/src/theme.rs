@@ -134,6 +134,31 @@ pub fn segment(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style
     }
 }
 
+/// A list row's button: `ink` text, no border, `bg-400` under the cursor or when `lit`, `bg-300` when `current` and not hot.
+pub fn row(current: bool, lit: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |theme, status| {
+        let t = tokens(theme);
+        let hot = lit || matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let background = if hot { Some(t.bg_400) } else { current.then_some(t.bg_300) };
+        button::Style { background: background.map(Background::Color), text_color: t.ink, border: Border::default(), ..button::Style::default() }
+    }
+}
+
+/// [`row`] for a row whose `picked` state wins over a hover: `bg-300` when picked, else `bg-400` under the cursor or when `lit`.
+pub fn row_picked(picked: bool, lit: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |theme, status| {
+        let t = tokens(theme);
+        let hot = lit || matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let background = if picked { Some(t.bg_300) } else { hot.then_some(t.bg_400) };
+        button::Style { background: background.map(Background::Color), text_color: t.ink, border: Border::default(), ..button::Style::default() }
+    }
+}
+
+/// The ground of a picked row: `bg-300`, nothing when it is not.
+pub fn row_ground(picked: bool) -> impl Fn(&Theme) -> container::Style {
+    move |theme| container::Style { background: picked.then(|| Background::Color(tokens(theme).bg_300)), ..container::Style::default() }
+}
+
 /// A thin vertical scrollbar, so panel content is not narrowed while keeping a clear rail cue.
 pub fn thin_scrollbar() -> iced::widget::scrollable::Direction {
     iced::widget::scrollable::Direction::Vertical(iced::widget::scrollable::Scrollbar::new().width(4).scroller_width(4).margin(1))
@@ -182,6 +207,12 @@ pub fn underline(active: bool) -> impl Fn(&Theme) -> container::Style {
         let c = if active { t.accent } else { Color::TRANSPARENT };
         container::Style { background: Some(Background::Color(c)), ..container::Style::default() }
     }
+}
+
+/// A card one surface step above its ground: `bg-300` in a 1 px `line-100` frame.
+pub fn card(theme: &Theme) -> container::Style {
+    let t = tokens(theme);
+    filled(t.bg_300, t.line_100)
 }
 
 /// A text field: `bg-300` in a 1 px `line-100` frame, `accent` when focused.

@@ -146,7 +146,7 @@ fn import_files(db: &mut MotorDb, dir: Option<&Path>, paths: &[PathBuf]) -> (Str
     let mut notes = Vec::new();
     let mut changed = false;
     for path in paths {
-        let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        let name = crate::files_name::file_name(path);
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(e) => {

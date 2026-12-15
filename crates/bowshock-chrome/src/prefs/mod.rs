@@ -12,7 +12,7 @@ mod units;
 pub mod welcome;
 
 use iced::widget::{column, container, row, scrollable, text, Space};
-use iced::{Background, Element, Fill, Length, Task, Theme, Widget};
+use iced::{Element, Fill, Length, Task, Widget};
 
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::menu::PrefsSection;
@@ -23,6 +23,7 @@ use bowshock_ui::ui;
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_ui::widgets::empty::empty;
+use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::modal::modal;
 
 /// Width of the window's card.
@@ -304,13 +305,13 @@ impl State {
             (self.section.label(), blurb(self.section).to_string(), self.page(ctx))
         };
         let head = column![text(title).font(SANS_MEDIUM).size(16), text(blurb).size(TEXT_BODY).style(theme::muted)].spacing(SPACE_1);
-        let rule = container(Space::new()).width(Fill).height(1).style(theme::hairline);
-        let content = scrollable(column![head, rule, page].spacing(SPACE_3 + 4.0).width(Fill).padding(iced::Padding { right: SPACE_3, ..iced::Padding::ZERO }))
-            .id(CONTENT_ID)
-            .direction(theme::thin_scrollbar())
-            .width(Fill)
-            .height(Fill)
-            .style(theme::scroll);
+        let content =
+            scrollable(column![head, rule(), page].spacing(SPACE_3 + 4.0).width(Fill).padding(iced::Padding { right: SPACE_3, ..iced::Padding::ZERO }))
+                .id(CONTENT_ID)
+                .direction(theme::thin_scrollbar())
+                .width(Fill)
+                .height(Fill)
+                .style(theme::scroll);
         let body = row![list, content].spacing(SPACE_3 + 4.0).height(Length::Fill.max(BODY_H)).boxed();
         let mut done = push("Done", Weight::Primary).on_press(Message::Close);
         if matches!(self.escape_message(), Message::Close) {
@@ -395,16 +396,11 @@ pub(super) fn card<'a, M: 'a>(rows: Vec<Element<'a, M>>) -> Element<'a, M> {
     let mut body = iced::widget::Column::new().width(Fill);
     for (i, row) in rows.into_iter().enumerate() {
         if i > 0 {
-            body = body.push(container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed());
+            body = body.push(rule());
         }
         body = body.push(row);
     }
-    container(body).width(Fill).style(card_style).boxed()
-}
-
-fn card_style(theme: &Theme) -> container::Style {
-    let t = theme::tokens(theme);
-    container::Style { background: Some(Background::Color(t.bg_300)), border: theme::frame(t.line_100), ..container::Style::default() }
+    container(body).width(Fill).style(theme::card).boxed()
 }
 
 /// One row of a [`card`]: the label (with an optional note under it) on the left, the control on the right, centred.

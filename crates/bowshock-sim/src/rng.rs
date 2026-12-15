@@ -39,6 +39,13 @@ impl Rng {
         self.spare = Some(r * th.sin());
         r * th.cos()
     }
+
+    /// Standard normal that drops Box-Muller's second variate, so the stream keeps no state between calls.
+    pub fn normal_single(&mut self) -> f64 {
+        let u1 = 1.0 - self.uniform();
+        let u2 = self.uniform();
+        (-2.0 * u1.ln()).sqrt() * (std::f64::consts::TAU * u2).cos()
+    }
 }
 
 #[cfg(test)]

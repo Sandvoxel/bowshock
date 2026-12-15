@@ -283,20 +283,7 @@ impl Motor {
 
     /// The file's own impulse between ignition and time `t`, N·s.
     fn file_impulse_to(&self, t: f64) -> f64 {
-        let mut total = 0.0;
-        let (mut t0, mut f0) = (0.0, 0.0);
-        for &(t1, f1) in &self.points {
-            if t <= t0 {
-                break;
-            }
-            if t1 > t0 {
-                let te = t.min(t1);
-                let fe = f0 + (f1 - f0) * (te - t0) / (t1 - t0);
-                total += 0.5 * (f0 + fe) * (te - t0);
-            }
-            (t0, f0) = (t1, f1);
-        }
-        total
+        impulse_to(&self.points, (0.0, 0.0), t)
     }
 
     /// Propellant mass still in the motor at time `t`, kg. Burn-off is proportional to impulse delivered.
@@ -324,6 +311,24 @@ impl Motor {
         let q = strip_delay(q);
         strip_delay(&self.designation).eq_ignore_ascii_case(q) || self.common_name.eq_ignore_ascii_case(q)
     }
+}
+
+/// Trapezoidal impulse (N·s) of the thrust `points` (`(s, N)`, sorted) from the `start` point to time `t`, thrust linear between points.
+pub fn impulse_to(points: &[(f64, f64)], start: (f64, f64), t: f64) -> f64 {
+    let mut total = 0.0;
+    let (mut t0, mut f0) = start;
+    for &(t1, f1) in points {
+        if t <= t0 {
+            break;
+        }
+        if t1 > t0 {
+            let te = t.min(t1);
+            let fe = f0 + (f1 - f0) * (te - t0) / (t1 - t0);
+            total += 0.5 * (f0 + fe) * (te - t0);
+        }
+        (t0, f0) = (t1, f1);
+    }
+    total
 }
 
 /// Designation up to (not including) the first `-` (the delay suffix).

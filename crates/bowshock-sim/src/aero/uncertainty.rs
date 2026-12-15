@@ -4,6 +4,7 @@
 use super::calibration::Calibration;
 use crate::rng::Rng;
 use crate::vehicle::Vehicle;
+use bowshock_model::interp::{hermite, pchip_slopes, PchipEnds};
 use std::sync::Arc;
 
 /// The Mach grid of the field: denser where the error changes fast (0.7-1.5).
@@ -77,7 +78,7 @@ impl AeroUncertainty {
         });
         let delta: [Vec<f64>; 3] =
             std::array::from_fn(|a| (0..n).map(|i| self.tau[a][i] * (0..=a).map(|b| self.mix[a][b] * unit[b][i]).sum::<f64>()).collect());
-        let slope = std::array::from_fn(|q| pchip_slopes(&self.mach, &delta[q]));
+        let slope = std::array::from_fn(|q| pchip_slopes(&self.mach, &delta[q], PchipEnds::Shape));
         AeroDraw { field: Some(Arc::new(Field { mach: self.mach.clone(), delta, slope })) }
     }
 }
@@ -99,9 +100,7 @@ impl Field {
         let m = mach.clamp(x[0], x[n - 1]);
         let k = x.partition_point(|&v| v <= m).clamp(1, n - 1) - 1;
         let h = x[k + 1] - x[k];
-        let t = (m - x[k]) / h;
-        let (t2, t3) = (t * t, t * t * t);
-        (2.0 * t3 - 3.0 * t2 + 1.0) * y[k] + (t3 - 2.0 * t2 + t) * h * d[k] + (-2.0 * t3 + 3.0 * t2) * y[k + 1] + (t3 - t2) * h * d[k + 1]
+        hermite(y[k], y[k + 1], d[k], d[k + 1], h, (m - x[k]) / h)
     }
 }
 
@@ -172,34 +171,6 @@ fn cholesky(a: &[f64], n: usize) -> Vec<f64> {
         }
     }
     (0..n * n).map(|p| if p / n == p % n { 1.0 } else { 0.0 }).collect()
-}
-
-/// Fritsch-Carlson slopes of the monotone cubic through `(x, y)` (Fritsch and Butland weights inside, the shape-preserving three-point
-/// formula at the ends), so the interpolant is C1 and neither overshoots nor invents extrema.
-fn pchip_slopes(x: &[f64], y: &[f64]) -> Vec<f64> {
-    let n = x.len();
-    let h: Vec<f64> = x.windows(2).map(|w| w[1] - w[0]).collect();
-    let del: Vec<f64> = (0..n - 1).map(|k| (y[k + 1] - y[k]) / h[k]).collect();
-    let mut d = vec![0.0; n];
-    for k in 1..n - 1 {
-        if del[k - 1] * del[k] > 0.0 {
-            let (w1, w2) = (2.0 * h[k] + h[k - 1], h[k] + 2.0 * h[k - 1]);
-            d[k] = (w1 + w2) / (w1 / del[k - 1] + w2 / del[k]);
-        }
-    }
-    let end = |h0: f64, h1: f64, d0: f64, d1: f64| {
-        let s = ((2.0 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
-        if s * d0 <= 0.0 {
-            0.0
-        } else if d0 * d1 <= 0.0 && s.abs() > 3.0 * d0.abs() {
-            3.0 * d0
-        } else {
-            s
-        }
-    };
-    d[0] = end(h[0], h[1], del[0], del[1]);
-    d[n - 1] = end(h[n - 2], h[n - 3], del[n - 2], del[n - 3]);
-    d
 }
 
 #[cfg(test)]

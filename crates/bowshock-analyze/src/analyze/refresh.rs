@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use super::{accordion_key, overlay, plots, readout, supports_comparison, BuiltKey, Comparison, Key, Message, State};
+use super::{accordion_key, overlay, percentile, plots, readout, supports_comparison, BuiltKey, Comparison, Key, Message, State};
 use bowshock_app_core::aero::{self, Analysis, Method};
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::{worker, Action, Ctx};
@@ -225,13 +225,6 @@ fn spawn(request: aero::Request, key: Key, compare: bool) -> Task<Action<Message
             Action::Own(if compare { Message::CompareDone(key, out) } else { Message::Done(key, out) })
         },
     )
-}
-
-fn percentile(sorted: &[f64], p: f64) -> f64 {
-    if sorted.is_empty() {
-        return f64::NAN;
-    }
-    sorted[(((sorted.len() - 1) as f64 * p).round() as usize).min(sorted.len() - 1)]
 }
 
 pub(super) fn log_analysis_done(active: ConfigId, out: &aero::Output) {

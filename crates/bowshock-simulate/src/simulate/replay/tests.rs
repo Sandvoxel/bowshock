@@ -9,7 +9,6 @@ use glam::{DVec3, Vec3};
 use iced::{Color, Point, Size};
 
 use super::camera::{follow_frame, pose_bounds, EYE_CLEARANCE, FOLLOW_ROCKET_SHARE, FOLLOW_SHARE, MIN_ROCKET_PX};
-use super::canopy::hull;
 use super::draw::clear_of;
 use super::labels::{body_labels, event_labels};
 use super::rigged::{instances, rope_and_cloth, spread, spread_pose, Rigged, CORD_MIN_PX, CORD_SIDES};
@@ -18,6 +17,7 @@ use super::view::TINT;
 use super::{follow_target, path_of, Replay, ReplayMsg, ShownFlight};
 use crate::simulate::rig::{self, BodyPose, Pose};
 use crate::simulate::ropesim::{Baked, RigSim, RopeFrame, RopeKind, SimFrame};
+use bowshock_ui::ui::hull;
 
 #[test]
 fn an_eye_under_rising_terrain_is_lifted_to_stand_over_it() {

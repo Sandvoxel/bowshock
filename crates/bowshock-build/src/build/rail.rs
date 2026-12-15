@@ -294,7 +294,7 @@ mod tests {
 
     #[test]
     fn the_site_of_a_rocket_lists_the_other_buttons_by_their_centres() {
-        let rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads");
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let site = Site::of(&rocket, Some(0.9), None).expect("the example has a body");
         assert!(!site.others.is_empty(), "the example has rail buttons");
         assert!(site.others.windows(2).all(|w| w[0] <= w[1]));

@@ -9,7 +9,7 @@ const NAMES: [&str; 4] = ["Alpha", "Bravo", "Charlie", "Delta"];
 
 /// The example with `configs` configurations named [`NAMES`] (copies of the first), the first active.
 fn example(configs: usize) -> Rocket {
-    let mut rocket = Rocket::from_bytes(include_bytes!("../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let mut rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let active = rocket.active_config_id();
     let extras: Vec<_> = rocket.configurations().iter().map(|c| c.id).filter(|&id| id != active).collect();
     for id in extras {

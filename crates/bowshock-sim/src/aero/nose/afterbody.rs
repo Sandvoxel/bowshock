@@ -1,7 +1,9 @@
 //! Method-of-characteristics pressure drag of converging afterbody frustums.
 
 use super::cone::GAMMA;
-use super::shock_expansion::{mach_from_prandtl_meyer, prandtl_meyer, total_over_static, MIN_FAN_MACH};
+use super::shock_expansion::{mach_from_prandtl_meyer, total_over_static, MIN_FAN_MACH};
+use bowshock_gasdynamics::bisect;
+use bowshock_gasdynamics::shock_expansion::prandtl_meyer;
 
 /// Free-stream Mach numbers of the afterbody pressure tables ([`afterbody_pressure_cd`]).
 pub(super) const AFTERBODY_MACH: &[f64] = &[1.2, 1.3, 1.4, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0];
@@ -77,16 +79,7 @@ pub(in crate::aero) fn afterbody_pressure_cd(run: &[(f64, f64, f64)], m: f64) ->
             let (mu, q, _) = coef(th, nu)?;
             let slope = (0.5 * (tha - mua + th - mu)).tan();
             // the C- from (xa, ra) meets the wall: bisect on x
-            let (mut lo, mut hi) = (xa, xa + 20.0 * r0 + 2.0 * x_end);
-            for _ in 0..60 {
-                let mid = 0.5 * (lo + hi);
-                if ra + slope * (mid - xa) > wall(mid).0 {
-                    lo = mid
-                } else {
-                    hi = mid
-                }
-            }
-            x = 0.5 * (lo + hi);
+            x = bisect(xa, xa + 20.0 * r0 + 2.0 * x_end, 60, |mid| ra + slope * (mid - xa) > wall(mid).0);
             let (rw, slope_w) = wall(x);
             r = rw;
             th = slope_w;

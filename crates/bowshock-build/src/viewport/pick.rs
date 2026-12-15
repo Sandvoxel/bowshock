@@ -9,6 +9,7 @@ use super::pods::PodView;
 use super::Camera;
 use bowshock_app_core::render::mesh::{self, InternalShape};
 use bowshock_app_core::render::radial::{self, Placement};
+use bowshock_ui::ui::hull;
 
 /// Samples around the axis when bounding a part on screen.
 const ROUND: usize = 16;
@@ -487,31 +488,6 @@ pub fn axis_station(camera: &Camera, at: Point, size: Size) -> Option<f64> {
     let one_metre = camera.project(Vec3::Z, size) - origin;
     let n = one_metre.x * one_metre.x + one_metre.y * one_metre.y;
     (n >= 1e-6).then(|| f64::from(((at.x - origin.x) * one_metre.x + (at.y - origin.y) * one_metre.y) / n))
-}
-
-/// The convex hull of `points` (Andrew's monotone chain), anticlockwise.
-fn hull(mut points: Vec<Point>) -> Vec<Point> {
-    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
-    points.dedup();
-    if points.len() < 3 {
-        return points;
-    }
-    let cross = |o: Point, a: Point, b: Point| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-    let mut chain: Vec<Point> = Vec::with_capacity(points.len() * 2);
-    for pass in 0..2 {
-        let start = chain.len();
-        for &p in &points {
-            while chain.len() >= start + 2 && cross(chain[chain.len() - 2], chain[chain.len() - 1], p) <= 0.0 {
-                chain.pop();
-            }
-            chain.push(p);
-        }
-        chain.pop();
-        if pass == 0 {
-            points.reverse();
-        }
-    }
-    chain
 }
 
 /// Distance (px) from `p` to the convex polygon `poly`: 0 inside.

@@ -141,7 +141,7 @@ fn planar(a: [f64; 3], b: [f64; 3], c: [f64; 3], x: f64, y: f64) -> f64 {
 }
 
 /// 0 below `a`, 1 above `b`, smooth between.
-fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
+pub fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }

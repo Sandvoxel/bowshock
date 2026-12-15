@@ -2,6 +2,8 @@
 
 use std::f64::consts::FRAC_PI_2;
 
+use bowshock_gasdynamics::taylor_maccoll::{rhs, rk4};
+
 /// Ratio of specific heats of air.
 pub(super) const GAMMA: f64 = 1.4;
 pub(super) const GM1: f64 = GAMMA - 1.0;
@@ -34,19 +36,6 @@ pub(super) fn oblique(m: f64, beta: f64) -> (f64, f64, f64) {
     (delta, mn2sq.sqrt() / (beta - delta).sin(), 1.0 + 2.0 * GAMMA / (GAMMA + 1.0) * (mn1 * mn1 - 1.0))
 }
 
-pub(super) fn rhs(th: f64, vr: f64, vt: f64) -> (f64, f64) {
-    let k = 0.5 * GM1 * (1.0 - vr * vr - vt * vt);
-    (vt, (vt * vt * vr - k * (2.0 * vr + vt / th.tan())) / (k - vt * vt))
-}
-
-pub(super) fn rk4(th: f64, y: (f64, f64), h: f64) -> (f64, f64) {
-    let k1 = rhs(th, y.0, y.1);
-    let k2 = rhs(th + 0.5 * h, y.0 + 0.5 * h * k1.0, y.1 + 0.5 * h * k1.1);
-    let k3 = rhs(th + 0.5 * h, y.0 + 0.5 * h * k2.0, y.1 + 0.5 * h * k2.1);
-    let k4 = rhs(th + h, y.0 + h * k3.0, y.1 + h * k3.1);
-    (y.0 + h / 6.0 * (k1.0 + 2.0 * k2.0 + 2.0 * k3.0 + k4.0), y.1 + h / 6.0 * (k1.1 + 2.0 * k2.1 + 2.0 * k3.1 + k4.1))
-}
-
 /// Largest RK4 step (rad); the cone angle is located to a Newton-refined last step.
 pub(super) const STEP: f64 = 0.012;
 
@@ -56,26 +45,26 @@ pub(super) fn integrate(m: f64, beta: f64) -> Option<(f64, f64, f64, f64)> {
     let (d, m2, p21) = oblique(m, beta);
     let a = 0.5 * GM1 * m2 * m2;
     let v = (a / (1.0 + a)).sqrt();
-    let mut y = (v * (beta - d).cos(), -v * (beta - d).sin());
+    let mut y = [v * (beta - d).cos(), -v * (beta - d).sin()];
     let mut th = beta;
     // Near the Mach wave `k - Vt^2` is small, so the step grows from the distance to the shock (plus its offset from the Mach cone) up to `STEP`.
     let scale = (beta - (1.0 / m).asin()).max(1e-12);
     while th > 2e-3 {
         let h = -STEP.min(0.05 * (scale + beta - th));
         let yn = rk4(th, y, h);
-        if !(yn.0.is_finite() && yn.1.is_finite()) {
+        if !(yn[0].is_finite() && yn[1].is_finite()) {
             return None;
         }
-        if yn.1 >= 0.0 {
+        if yn[1] >= 0.0 {
             // Newton on the step length to the zero of Vt (secant start)
-            let mut hs = h * y.1 / (y.1 - yn.1);
+            let mut hs = h * y[1] / (y[1] - yn[1]);
             let mut yf = rk4(th, y, hs);
             for _ in 0..3 {
-                let r = rhs(th + hs, yf.0, yf.1);
-                hs -= yf.1 / r.1;
+                let r = rhs(th + hs, yf);
+                hs -= yf[1] / r[1];
                 yf = rk4(th, y, hs);
             }
-            return Some((th + hs, yf.0, p21, m2));
+            return Some((th + hs, yf[0], p21, m2));
         }
         y = yn;
         th += h;
@@ -341,7 +330,7 @@ pub(super) fn yawing_cone_cna_from(m: f64, half_angle: f64, beta: f64, p_ratio: 
     let v1n0 = v_inf * beta.sin();
     let v2n0 = (GM1 / (GAMMA + 1.0)) * (1.0 - u0 * u0) / v1n0;
     let v0 = -v2n0;
-    let (_, v0p) = rhs(beta, u0, v0);
+    let [_, v0p] = rhs(beta, [u0, v0]);
     let ds_dmn = (4.0 * GAMMA * mn1 / (2.0 * GAMMA * mn1 * mn1 - GM1) - GAMMA * (2.0 / mn1 - 2.0 * GM1 * mn1 / (GM1 * mn1 * mn1 + 2.0))) / GM1;
     let init = |eps: f64| {
         let om = 1.0 - eps;
@@ -369,7 +358,7 @@ pub(super) fn yawing_cone_cna_from(m: f64, half_angle: f64, beta: f64, p_ratio: 
     };
     let step_all = |th: f64, st: (f64, f64, [f64; 3], [f64; 3]), h: f64| {
         let f = |t: f64, s: (f64, f64, [f64; 3], [f64; 3])| {
-            let (du, dv) = rhs(t, s.0, s.1);
+            let [du, dv] = rhs(t, [s.0, s.1]);
             (du, dv, deriv(t, s.0, s.1, dv, s.2, sig0), deriv(t, s.0, s.1, dv, s.3, sig1))
         };
         let add = |s: (f64, f64, [f64; 3], [f64; 3]), k: (f64, f64, [f64; 3], [f64; 3]), w: f64| {

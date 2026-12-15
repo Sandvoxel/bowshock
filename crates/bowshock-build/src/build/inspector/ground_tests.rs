@@ -8,7 +8,7 @@ use iced::advanced::widget::operation::{Animation, Operation, Outcome};
 use iced::advanced::widget::{operate, Id};
 use iced::widget::operation::scrollable::{scroll_to, AbsoluteOffset};
 use iced::widget::{column, container, row, scrollable, text, text_input, Space};
-use iced::{Background, Element, Fill, Length, Rectangle, Task, Theme, Widget};
+use iced::{Element, Fill, Length, Rectangle, Task, Widget};
 
 use super::ejection::{self, ChargeEdit};
 use super::form::text_row;
@@ -18,7 +18,7 @@ use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
-use bowshock_ui::widgets::field::labeled;
+use bowshock_ui::widgets::field::{labeled, rule};
 use bowshock_ui::widgets::modal::modal;
 use bowshock_ui::widgets::unit_input::unit_input;
 
@@ -303,18 +303,12 @@ fn groups(ctx: &Ctx) -> Vec<Element<'_, Message>> {
         .boxed();
         let mut blocks: Vec<Element<'_, Message>> = vec![header];
         for id in ids {
-            blocks.push(container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed());
+            blocks.push(rule());
             blocks.push(charge_block(ctx, id));
         }
-        out.push(container(column(blocks)).width(Fill).style(panel_style).boxed());
+        out.push(container(column(blocks)).width(Fill).style(theme::card).boxed());
     }
     out
-}
-
-/// A panel one surface step above the card's ground, in a 1 px frame.
-fn panel_style(theme: &Theme) -> container::Style {
-    let t = theme::tokens(theme);
-    container::Style { background: Some(Background::Color(t.bg_300)), border: theme::frame(t.line_100), ..container::Style::default() }
 }
 
 /// One charge: its name, role, the charge in use against the calculator's, the ladder pills and the aligned log table.

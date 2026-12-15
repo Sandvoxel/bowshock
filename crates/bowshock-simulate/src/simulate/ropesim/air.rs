@@ -1,5 +1,6 @@
 //! The recorded trajectories as the simulation reads them, and the gusts the pieces fall through.
 
+use bowshock_sim::rng::Rng;
 use bowshock_sim::Sample;
 use glam::DVec3;
 
@@ -79,11 +80,8 @@ impl Gusts {
         if sigma <= 0.0 {
             return Gusts::default();
         }
-        let mut state = seed;
-        let mut next = || {
-            state = splitmix(state);
-            (state >> 11) as f64 / (1u64 << 53) as f64
-        };
+        let mut rng = Rng::new(seed);
+        let mut next = || rng.uniform();
         let unit = |u: f64, v: f64| {
             let (z, phi) = (2.0 * u - 1.0, std::f64::consts::TAU * v);
             let r = (1.0 - z * z).max(0.0).sqrt();
@@ -138,12 +136,4 @@ fn gust_sigma(samples: &[Sample]) -> f64 {
         total += (s.wind_speed - mean).powi(2);
     }
     (total / samples.len() as f64).sqrt()
-}
-
-/// A step of the SplitMix64 generator: a well-mixed `u64` from `x`.
-pub(super) fn splitmix(x: u64) -> u64 {
-    let mut z = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
 }

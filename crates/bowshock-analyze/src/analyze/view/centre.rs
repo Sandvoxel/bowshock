@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{button, column, container, responsive, row, scrollable, text, tooltip, Space};
-use iced::{alignment, Background, Border, Element, Fill, Length, Theme, Widget};
+use iced::{alignment, Element, Fill, Length, Theme, Widget};
 
 use crate::analyze::plots::{Built, LegendRun};
 use crate::analyze::{Message, State};
@@ -14,7 +14,7 @@ use bowshock_ui::theme::{self, MONO, SANS};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::widgets::button::{button as push, Weight};
-use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::chip::{self, chip, Severity};
 use bowshock_ui::widgets::empty::empty;
 use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::glyph::Tone;
@@ -121,10 +121,13 @@ fn legend_strip<'a>(built: &'a Built, analysis: Analysis, plots: bool) -> Elemen
 fn legend_chip<'a>(run: &'a LegendRun, interactive: bool, any_hidden: bool, last_visible: bool) -> Element<'a, Message> {
     let (color, visible, active) = (run.color, run.visible, run.active);
     let dimmed = !visible;
-    let swatch = container(Space::new()).width(8).height(8).style(move |theme: &Theme| {
-        let c = color.resolve(theme::tokens(theme));
-        let c = if dimmed || run.no_data { c.scale_alpha(0.3) } else { c };
-        container::Style { background: Some(c.into()), ..container::Style::default() }
+    let swatch = chip::swatch(8.0, move |t| {
+        let c = color.resolve(t);
+        if dimmed || run.no_data {
+            c.scale_alpha(0.3)
+        } else {
+            c
+        }
     });
     let name = text(run.label.as_str()).size(TEXT_LABEL).font(SANS).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(if dimmed {
         theme::faint
@@ -132,7 +135,7 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool, any_hidden: bool, last
         theme::ink
     });
     let _ = any_hidden;
-    let mut parts: Vec<Element<'a, Message>> = vec![swatch.boxed(), name.boxed()];
+    let mut parts: Vec<Element<'a, Message>> = vec![swatch, name.boxed()];
     if run.no_data {
         parts.push(text("No data").size(TEXT_LABEL).wrapping(Wrapping::None).style(theme::faint).boxed());
     }
@@ -152,12 +155,7 @@ fn legend_chip<'a>(run: &'a LegendRun, interactive: bool, any_hidden: bool, last
     if !interactive {
         return tooltip(content, bubble).position(tooltip::Position::Bottom).gap(SPACE_1).boxed();
     }
-    let btn = button(content).padding([2.0, 5.0]).on_press(Message::ToggleConfig(run.id)).style(move |theme: &Theme, status| {
-        let t = theme::tokens(theme);
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let bg = hovered.then_some(Background::Color(t.bg_400));
-        button::Style { background: bg, text_color: t.ink, border: Border::default(), ..button::Style::default() }
-    });
+    let btn = button(content).padding([2.0, 5.0]).on_press(Message::ToggleConfig(run.id)).style(theme::row(false, false));
     tooltip(btn, bubble).position(tooltip::Position::Bottom).gap(SPACE_1).boxed()
 }
 

@@ -1,7 +1,7 @@
 //! Taylor-Maccoll flow over a sharp circular cone at zero incidence (Anderson, *Modern Compressible Flow*, eq. 10.15): RK4 integration of the
 //! conical-flow ODE from behind an oblique shock; `beta` is bisected until the surface (`Vt = 0`) lies at the cone half-angle.
 
-use crate::GAMMA;
+use crate::{bisect, GAMMA};
 
 #[derive(Clone, Copy, Debug)]
 pub struct ConeSolution {
@@ -34,15 +34,17 @@ pub fn oblique_post_shock(m1: f64, beta: f64) -> (f64, f64) {
     (m2, p21)
 }
 
+/// Taylor-Maccoll derivative `[dVr/dtheta, dVt/dtheta]` of the velocity components `y` (units of `Vmax`) at cone angle `th`.
 #[inline]
-fn rhs(th: f64, y: [f64; 2]) -> [f64; 2] {
+pub fn rhs(th: f64, y: [f64; 2]) -> [f64; 2] {
     let k = 0.5 * (GAMMA - 1.0) * (1.0 - y[0] * y[0] - y[1] * y[1]);
     let vt = y[1];
     let dvt = (vt * vt * y[0] - k * (2.0 * y[0] + vt / th.tan())) / (k - vt * vt);
     [vt, dvt]
 }
 
-fn rk4(th: f64, y: [f64; 2], h: f64) -> [f64; 2] {
+/// One classical RK4 step of size `h` of [`rhs`].
+pub fn rk4(th: f64, y: [f64; 2], h: f64) -> [f64; 2] {
     let k1 = rhs(th, y);
     let k2 = rhs(th + 0.5 * h, [y[0] + 0.5 * h * k1[0], y[1] + 0.5 * h * k1[1]]);
     let k3 = rhs(th + 0.5 * h, [y[0] + 0.5 * h * k2[0], y[1] + 0.5 * h * k2[1]]);
@@ -90,16 +92,8 @@ pub fn solve_cone(m1: f64, theta_c: f64) -> Option<ConeSolution> {
         lo = b;
         b += step;
     }
-    let (mut lo, mut hi) = found?;
-    for _ in 0..50 {
-        let mid = 0.5 * (lo + hi);
-        if integrate_from_shock(m1, mid).0 >= theta_c {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    let beta = 0.5 * (lo + hi);
+    let (lo, hi) = found?;
+    let beta = bisect(lo, hi, 50, |mid| integrate_from_shock(m1, mid).0 < theta_c);
     let (_, vr) = integrate_from_shock(m1, beta);
     let (m2, p21) = oblique_post_shock(m1, beta);
     let g = GAMMA;

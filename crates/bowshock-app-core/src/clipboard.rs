@@ -1,7 +1,7 @@
 //! Cross-window OS clipboard for rocket part/stack fragments (`org.bowshock.fragment` on macOS/Windows,
 //! `application/x-bowshock-fragment` on Linux) paired with a short plain-text summary (`Bowshock: <name>`).
 
-use bowshock_model::{AssemblyDef, AssemblyError, AssemblyId, FormatError, Fragment, FragmentKind, PartId, Rocket};
+use bowshock_model::{AssemblyDef, AssemblyError, AssemblyId, Fragment, FragmentKind, PartId, Rocket};
 
 /// Custom clipboard UTI (macOS) and registered format name (Windows).
 pub const FRAGMENT_UTI: &str = "org.bowshock.fragment";
@@ -38,11 +38,6 @@ pub fn encode_fragment(rocket: &Rocket, ids: &[PartId], name_override: Option<&s
     let name = name_override.filter(|s| !s.is_empty()).map(str::to_string).unwrap_or_else(|| fragment_name(&fragment));
     let def = AssemblyDef { identity: AssemblyId::random(), version: 1, name: name.clone(), fragment, vendor: None, description: String::new() };
     Ok((def.to_bytes(), name))
-}
-
-/// Decodes and validates a clipboard fragment payload (also registering any carried custom materials).
-pub fn decode_fragment(bytes: &[u8]) -> Result<AssemblyDef, FormatError> {
-    AssemblyDef::from_bytes(bytes)
 }
 
 /// Writes `bytes` under the custom fragment type and `summary` as plain text.
@@ -402,7 +397,7 @@ mod tests {
         write_fragment(&bytes, &summary_for(&name)).unwrap();
         assert!(has_fragment());
         assert_eq!(read_test_summary().as_deref(), Some("Bowshock: Fin can"));
-        let decoded = decode_fragment(&read_fragment().unwrap()).unwrap();
+        let decoded = AssemblyDef::from_bytes(&read_fragment().unwrap()).unwrap();
         assert_eq!(decoded.name, "Fin can");
         assert_eq!(decoded.kind(), FragmentKind::Stack);
         assert_eq!((decoded.fragment.parts().len(), decoded.fragment.radials().len(), decoded.fragment.internals().len()), (1, 1, 2));
@@ -410,7 +405,7 @@ mod tests {
         // Radial part round-trip.
         let (bytes, name) = encode_fragment(&r, &[fins], None).unwrap();
         write_fragment(&bytes, &summary_for(&name)).unwrap();
-        let decoded = decode_fragment(&read_fragment().unwrap()).unwrap();
+        let decoded = AssemblyDef::from_bytes(&read_fragment().unwrap()).unwrap();
         assert_eq!(decoded.kind(), FragmentKind::Surface);
         assert_eq!(decoded.fragment.radials().len(), 1);
         assert_eq!(decoded.fragment.radials()[0].count, 3);
@@ -418,7 +413,7 @@ mod tests {
         // Internal part round-trip.
         let (bytes, name) = encode_fragment(&r, &[mount], None).unwrap();
         write_fragment(&bytes, &summary_for(&name)).unwrap();
-        let decoded = decode_fragment(&read_fragment().unwrap()).unwrap();
+        let decoded = AssemblyDef::from_bytes(&read_fragment().unwrap()).unwrap();
         assert_eq!(decoded.kind(), FragmentKind::Internal);
         assert_eq!(decoded.fragment.internals().len(), 1);
         assert!(decoded.fragment.internals()[0].kind.is_motor_mount());
@@ -429,7 +424,7 @@ mod tests {
 
     #[test]
     fn invalid_payload_is_rejected() {
-        assert!(decode_fragment(b"not a bowshock fragment").is_err());
+        assert!(AssemblyDef::from_bytes(b"not a bowshock fragment").is_err());
     }
 
     #[cfg(target_os = "macos")]

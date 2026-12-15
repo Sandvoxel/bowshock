@@ -46,10 +46,6 @@ fn lanes(rocket: &Rocket) -> Lanes<'_> {
     }
 }
 
-fn example() -> Rocket {
-    Rocket::from_bytes(include_bytes!("../../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
-}
-
 /// The panel the tests hover: 700 px along the stations, 160 px across (the default pane).
 const SIZE: Size = Size::new(700.0, 160.0);
 
@@ -62,7 +58,7 @@ fn hover(l: &Lanes, p: Point) -> Option<Over> {
 
 #[test]
 fn the_cg_and_cp_markers_in_the_foot_name_themselves_and_the_margin_between_them() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let l = lanes(&rocket);
     let axis = l.axis(SIZE.width);
     let pods = l.pod_layout(&axis, SIZE.width);
@@ -82,7 +78,7 @@ fn the_cg_and_cp_markers_in_the_foot_name_themselves_and_the_margin_between_them
 
 #[test]
 fn the_dotted_cg_line_through_the_tracks_is_hovered_where_no_bar_is_in_the_way() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let l = lanes(&rocket);
     let axis = l.axis(SIZE.width);
     // Just under the ruler, in the lanes' first row, at the CG: the structure lane's bar is there, a bar wins …
@@ -98,7 +94,7 @@ fn the_dotted_cg_line_through_the_tracks_is_hovered_where_no_bar_is_in_the_way()
 
 #[test]
 fn a_bar_is_named_with_its_lane_and_its_numbers_on_hover() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let l = lanes(&rocket);
     let axis = l.axis(SIZE.width);
     let pods = l.pod_layout(&axis, SIZE.width);
@@ -111,7 +107,7 @@ fn a_bar_is_named_with_its_lane_and_its_numbers_on_hover() {
 
 #[test]
 fn a_recovery_joint_is_hovered_in_the_ruler_and_says_when_it_opens() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let l = lanes(&rocket);
     let axis = l.axis(SIZE.width);
     let pods = l.pod_layout(&axis, SIZE.width);
@@ -126,7 +122,7 @@ fn a_recovery_joint_is_hovered_in_the_ruler_and_says_when_it_opens() {
 
 #[test]
 fn a_tip_is_kept_inside_the_panel_at_every_edge() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let l = lanes(&rocket);
     let pods = l.pod_layout(&l.axis(SIZE.width), SIZE.width);
     let tip = l.hover_tip(&Interaction { over: Some(Over::Joint(0)), ..Interaction::default() }, &pods, SIZE.height - TIP_ROOM).expect("a tip");
@@ -142,7 +138,7 @@ fn a_tip_is_kept_inside_the_panel_at_every_edge() {
 
 #[test]
 fn the_selection_is_named_above_the_nose_and_several_parts_are_counted() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let mut l = lanes(&rocket);
     assert_eq!(l.selection_name(), None);
     let bar = l.scene.bars.iter().find(|b| b.name == "Body tube" && !b.alt).expect("the example has a body tube");
@@ -170,7 +166,7 @@ fn an_empty_rocket_has_nothing_to_hover() {
 }
 #[test]
 fn every_bar_is_a_drive_target_that_a_press_on_it_hits() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let l = lanes(&rocket);
     let screen = Size::new(160.0, 723.0);
     let targets = l.drive_targets(screen);
@@ -213,7 +209,7 @@ fn escape_ends_the_lane_gesture_before_the_button_is_released() {
         repeat: false,
         text: None,
     });
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let lanes = lanes(&rocket);
     let screen = Rectangle::with_size(Size::new(160.0, 723.0));
     for target in ["Fins", "Fins:aft"] {

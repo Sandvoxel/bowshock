@@ -1,36 +1,17 @@
 //! Viscous crossflow drag of a body at angle of attack (Jorgensen's `Cd_n` and finite-length ratio `eta`, NASA TN D-7228; TR R-474 eq. 2.12),
 //! with `CN_viscous = eta Cd_n (A_plan/A_ref) sin^2(alpha)`; all tables digitised from the TR R-474 figures 1-6 (reading error ~0.01 in `Cd_n`).
 
-/// Tangent at node `k` of the monotone C1 piecewise-cubic (Fritsch & Butland 1984) interpolant of the table `(xs, ys)`: the weighted harmonic mean of
-/// the neighbouring secants (zero at a turning point and at both ends, so the table's end values continue flat with a continuous slope).
-fn tangent(xs: &[f64], ys: &[f64], k: usize) -> f64 {
-    let n = xs.len();
-    let secant = |k: usize| (ys[k + 1] - ys[k]) / (xs[k + 1] - xs[k]);
-    if k == 0 || k == n - 1 {
-        return 0.0;
-    }
-    let (d0, d1) = (secant(k - 1), secant(k));
-    if d0 * d1 <= 0.0 {
-        return 0.0;
-    }
-    let (h0, h1) = (xs[k] - xs[k - 1], xs[k + 1] - xs[k]);
-    let (w0, w1) = (2.0 * h1 + h0, h1 + 2.0 * h0);
-    (w0 + w1) / (w0 / d0 + w1 / d1)
-}
-
-/// The tangents of every node of the table `(xs, ys)`, for [`interpolate_with`].
-fn tangents(xs: &[f64], ys: &[f64]) -> Vec<f64> {
-    (0..xs.len()).map(|k| tangent(xs, ys, k)).collect()
-}
+use bowshock_model::interp::{hermite, pchip_slopes, PchipEnds};
 
 /// Monotone C1 piecewise-cubic (Fritsch & Butland 1984) interpolation of the table `(xs, ys)` at `x`, held at the end values
 /// outside the table; no allocation, so the flight model can call it every step.
 #[cfg(test)]
 fn interpolate(xs: &[f64], ys: &[f64], x: f64) -> f64 {
-    interpolate_with(xs, ys, |k| tangent(xs, ys, k), x)
+    let slopes = pchip_slopes(xs, ys, PchipEnds::Flat);
+    interpolate_with(xs, ys, |k| slopes[k], x)
 }
 
-/// [`interpolate`] with the tangent of node `k` given by `tan(k)` (precomputed, see [`tangents`]).
+/// [`interpolate`] with the tangent of node `k` given by `tan(k)` (precomputed with [`pchip_slopes`]).
 fn interpolate_with(xs: &[f64], ys: &[f64], tan: impl Fn(usize) -> f64, x: f64) -> f64 {
     let n = xs.len();
     if x <= xs[0] {
@@ -41,15 +22,13 @@ fn interpolate_with(xs: &[f64], ys: &[f64], tan: impl Fn(usize) -> f64, x: f64) 
     }
     let i = xs.partition_point(|&v| v <= x) - 1;
     let h = xs[i + 1] - xs[i];
-    let t = (x - xs[i]) / h;
-    let (t2, t3) = (t * t, t * t * t);
-    (2.0 * t3 - 3.0 * t2 + 1.0) * ys[i] + (t3 - 2.0 * t2 + t) * h * tan(i) + (-2.0 * t3 + 3.0 * t2) * ys[i + 1] + (t3 - t2) * h * tan(i + 1)
+    hermite(ys[i], ys[i + 1], tan(i), tan(i + 1), h, (x - xs[i]) / h)
 }
 
 /// `interpolate(&$xs, &$ys, $x)` with the table's tangents worked out once.
 macro_rules! lookup {
     ($xs:expr, $ys:expr, $x:expr) => {{
-        static TANGENTS: std::sync::LazyLock<Vec<f64>> = std::sync::LazyLock::new(|| tangents(&$xs, &$ys));
+        static TANGENTS: std::sync::LazyLock<Vec<f64>> = std::sync::LazyLock::new(|| pchip_slopes(&$xs, &$ys, PchipEnds::Flat));
         interpolate_with(&$xs, &$ys, |k| TANGENTS[k], $x)
     }};
 }

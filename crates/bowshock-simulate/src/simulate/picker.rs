@@ -2,8 +2,8 @@
 //! When adding a series, sources of another dimension are disabled with a hover reason; sources already plotted show a check and toggle off.
 
 use bowshock_model::{PlotLayout, MAX_PANEL_SOURCES};
-use iced::widget::{button, column, container, mouse_area, responsive, row, scrollable, stack, text, text_input, tooltip, Space};
-use iced::{Border, Element, Fill, Padding, Point, Theme, Widget};
+use iced::widget::{button, column, container, mouse_area, responsive, row, scrollable, stack, text, tooltip, Space};
+use iced::{Element, Fill, Padding, Point, Theme, Widget};
 
 use super::channels::{self, Channel, Group};
 use super::layout::{panel_dim, right_dim, Side};
@@ -11,6 +11,7 @@ use super::{LayoutEdit, Message};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::UnitSystem;
+use bowshock_ui::widgets::field::{input_field, rule};
 use bowshock_ui::widgets::glyph::{self, Mark, Tone};
 
 /// The widget id of the search field.
@@ -158,8 +159,7 @@ impl Picker {
             text(hint).font(MONO).size(TEXT_LABEL).style(theme::faint)
         ]
         .align_y(iced::Center);
-        let search =
-            text_input("Search sources", &self.query).id(SEARCH_ID).on_input(Message::PickerQuery).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input);
+        let search = input_field("Search sources", &self.query).id(SEARCH_ID).on_input(Message::PickerQuery);
 
         let mut list: Vec<Element<'a, Message>> = Vec::new();
         for (group, group_rows) in rows {
@@ -177,7 +177,6 @@ impl Picker {
             list.push(container(text("No source matches").size(TEXT_LABEL).style(theme::faint)).padding([SPACE_2, 12.0]).boxed());
         }
         let list = scrollable(column(list).width(Fill)).height(list_h).direction(theme::thin_scrollbar()).style(theme::scroll);
-        let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed();
         let body: Vec<Element<'a, Message>> = vec![
             container(head).padding(Padding { top: 8.0, left: 12.0, right: 12.0, bottom: SPACE_1 }).boxed(),
             container(search).padding(Padding { top: 0.0, left: 8.0, right: 8.0, bottom: 6.0 }).boxed(),
@@ -216,7 +215,7 @@ fn source_row<'a>(row_data: Row, units: UnitSystem) -> Element<'a, Message> {
                 right
             ]
             .align_y(iced::Center);
-            let press = button(label).width(Fill).height(ROW_H).padding([0.0, 10.0]).style(row_style(current)).on_press(message);
+            let press = button(label).width(Fill).height(ROW_H).padding([0.0, 10.0]).style(theme::row(current, false)).on_press(message);
             let line = row![edge, press].boxed();
             hinted(line, channel.hint)
         }
@@ -246,20 +245,4 @@ fn hinted<'a>(row: Element<'a, Message>, hint: &'static str) -> Element<'a, Mess
     }
     let bubble = container(text(hint).size(TEXT_LABEL).style(theme::ink)).width(260).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t));
     tooltip(row, bubble).position(tooltip::Position::Right).gap(SPACE_1).boxed()
-}
-
-/// A source row: transparent, `bg-400` under the cursor, `bg-300` when it is the current one.
-fn row_style(current: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |theme, status| {
-        let t = theme::tokens(theme);
-        let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let background = if hot {
-            Some(t.bg_400)
-        } else if current {
-            Some(t.bg_300)
-        } else {
-            None
-        };
-        button::Style { background: background.map(Into::into), text_color: t.ink, border: Border::default(), ..button::Style::default() }
-    }
 }

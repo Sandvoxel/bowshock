@@ -56,7 +56,7 @@ fn assert_clear_of_the_airframe(rocket: &Rocket) {
 
 #[test]
 fn the_example_rocket_explodes_into_separate_parts() {
-    let rocket = Rocket::from_bytes(include_bytes!("../../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let rocket = crate::examples::load("hpr_l1_cert");
     assert_clear_of_the_airframe(&rocket);
 }
 
@@ -76,7 +76,7 @@ fn a_coupler_with_a_bulkhead_and_a_streamer_inside_explodes_into_separate_parts(
 
 #[test]
 fn the_layout_ignores_the_selection() {
-    let rocket = Rocket::from_bytes(include_bytes!("../../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let rocket = crate::examples::load("hpr_l1_cert");
     let db = MotorDb::bundled();
     let plain = Mesh::from_rocket(&rocket, Marks { motors: Some(&db), ..Marks::default() });
     let id = rocket.internals().first().expect("the example has internal parts").id;

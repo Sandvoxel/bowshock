@@ -121,23 +121,9 @@ pub fn save_zip(dir: &Path, input: &BundleInput) -> Result<PathBuf, String> {
     let bytes = build_zip(input)?;
     fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
     let ts = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let path = unique_zip_path(dir, &format!("bowshock-bundle-{ts}"));
+    let path = crate::diagnostics::unique_path(dir, &format!("bowshock-bundle-{ts}"), "zip");
     fs::write(&path, &bytes).map_err(|e| format!("could not write {}: {e}", path.display()))?;
     Ok(path)
-}
-
-fn unique_zip_path(dir: &Path, stem: &str) -> PathBuf {
-    let first = dir.join(format!("{stem}.zip"));
-    if !first.exists() {
-        return first;
-    }
-    for i in 1u32..1000 {
-        let candidate = dir.join(format!("{stem}-{i}.zip"));
-        if !candidate.exists() {
-            return candidate;
-        }
-    }
-    first
 }
 
 /// Deflate ZIP of `entries`, best compression (the report upload is size-capped).

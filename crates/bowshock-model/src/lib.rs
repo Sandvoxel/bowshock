@@ -18,6 +18,7 @@ mod format;
 mod geometry;
 mod handles;
 mod internal;
+pub mod interp;
 mod mass;
 mod material;
 mod meta;

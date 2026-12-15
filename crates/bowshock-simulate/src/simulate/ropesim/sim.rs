@@ -3,10 +3,11 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use bowshock_sim::rng::Rng;
 use bowshock_sim::FlightResult;
 use glam::{DQuat, DVec3};
 
-use super::air::{splitmix, Track};
+use super::air::Track;
 use super::constraints::{collide, end_pos, lift_to_floor, project_edge, project_pin, project_rigid, weighted_mean};
 use super::forces::{body_air, canopy_moments};
 use super::mesh::canopy_mesh;
@@ -54,7 +55,7 @@ impl RigSim {
         let seed = result.summary.apogee.to_bits() ^ result.trajectory.samples.len() as u64;
         sim.tracks = srcs
             .enumerate()
-            .map(|(i, src)| Track::new(rig::trajectory(result, src), rig::landed_at(result, src), splitmix(seed.wrapping_add(i as u64))))
+            .map(|(i, src)| Track::new(rig::trajectory(result, src), rig::landed_at(result, src), Rng::new(seed.wrapping_add(i as u64)).next_u64()))
             .collect();
         sim.steps = rig::timeline(rig, result).steps;
         sim.topologies = sim.steps.iter().map(|step| topology::build(rig, step, &sim.meshes)).collect();

@@ -1,7 +1,7 @@
 //! The lower centre: the selected part's candidates or manufacture controls, and the explicit product action bar.
 
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_input, Space};
-use iced::{mouse, Background, Element, Fill, Length, Theme, Widget};
+use iced::{mouse, Element, Fill, Length, Theme, Widget};
 
 use bowshock_app_core::Ctx;
 use bowshock_model::{Joint, Pieces};
@@ -11,7 +11,7 @@ use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::empty::empty;
-use bowshock_ui::widgets::field::{checkbox, rule};
+use bowshock_ui::widgets::field::{checkbox, row_edge, rule};
 use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
 use bowshock_ui::widgets::target;
@@ -167,11 +167,7 @@ fn component_row<'a>(name: String, r: &TreeRow) -> Element<'a, Message> {
         container(text("\u{203a}").size(TEXT_BODY).style(theme::faint)).width(LINK_W).center_x(LINK_W).boxed(),
     ];
     let content = container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3]).width(Fill).height(COMPONENT_H).center_y(COMPONENT_H);
-    let button = button(content).padding(0).width(Fill).on_press(Message::Select(Some(part))).style(|theme: &Theme, status| {
-        let t = theme::tokens(theme);
-        let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        button::Style { background: hot.then_some(Background::Color(t.bg_400)), text_color: t.ink, ..button::Style::default() }
-    });
+    let button = button(content).padding(0).width(Fill).on_press(Message::Select(Some(part))).style(theme::row(false, false));
     mouse_area(button).on_enter(Message::HoverPart(Some(part))).on_exit(Message::HoverPart(None)).interaction(mouse::Interaction::Pointer).boxed()
 }
 
@@ -495,20 +491,10 @@ fn cand_row<'a>(r: &CandRow, columns: &[Column], picked: bool, chosen: bool) -> 
     cells.push(link);
     let content =
         container(row(cells).spacing(SPACE_2).align_y(iced::Center)).padding([0.0, SPACE_3 - EDGE_W]).width(Fill).height(CANDIDATE_H).center_y(CANDIDATE_H);
-    let edge = container(Space::new()).width(EDGE_W).height(CANDIDATE_H).style(move |theme: &Theme| container::Style {
-        background: picked.then(|| Background::Color(theme::tokens(theme).accent)),
-        ..container::Style::default()
-    });
+    let edge = row_edge(picked, EDGE_W, CANDIDATE_H);
     let id = r.id.clone();
-    let line = container(row![edge, content]).width(Fill).style(move |theme: &Theme| container::Style {
-        background: picked.then(|| Background::Color(theme::tokens(theme).bg_300)),
-        ..container::Style::default()
-    });
-    let hover = button(line).padding(0).width(Fill).on_press(Message::Pick(id.clone())).style(move |theme: &Theme, status| {
-        let t = theme::tokens(theme);
-        let hot = matches!(status, button::Status::Hovered | button::Status::Pressed) && !picked;
-        button::Style { background: hot.then_some(Background::Color(t.bg_400)), text_color: t.ink, ..button::Style::default() }
-    });
+    let line = container(row![edge, content]).width(Fill).style(theme::row_ground(picked));
+    let hover = button(line).padding(0).width(Fill).on_press(Message::Pick(id.clone())).style(theme::row_picked(picked, false));
     let row = mouse_area(hover).on_enter(Message::Hover(Some(id))).on_exit(Message::Hover(None)).interaction(mouse::Interaction::Pointer).boxed();
     use bowshock_ui::widgets::target;
     target::mark(row, target::id(target::PRODUCT, &r.title))

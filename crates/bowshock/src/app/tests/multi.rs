@@ -1,23 +1,9 @@
 //! The multi-selection against a real app: plain selection, shift-click toggles and undo keeping the selection valid.
 
-use crate::app::{App, Message, Selection};
-use bowshock_build::build::BuildCtx;
-use bowshock_build::drag;
+use super::app;
+use crate::app::{Message, Selection};
 use bowshock_build::viewport::pick::Pick;
 use bowshock_build::viewport::Message as Vp;
-use bowshock_model::{NoseShape, PartId, PartKind};
-
-/// An app holding a nose, a tube and a transition (fore to aft).
-fn app() -> (App, Vec<PartId>) {
-    let mut app = App::new();
-    let ctx = &mut BuildCtx::new(&mut app.ctx, &mut app.drag);
-    drag::place(ctx, 0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.2, diameter: 0.1, tip_radius: 0.0 });
-    drag::place(ctx, 1, PartKind::BodyTube { length: 0.5, diameter: 0.1 });
-    drag::place(ctx, 2, PartKind::Transition { length: 0.1, fore_diameter: 0.1, aft_diameter: 0.06 });
-    app.after_update();
-    let ids = (0..3).map(|i| app.ctx.doc.rocket().parts()[i].id).collect();
-    (app, ids)
-}
 
 #[test]
 fn a_plain_selection_drops_the_extras() {

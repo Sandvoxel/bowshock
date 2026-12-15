@@ -35,6 +35,7 @@ use bowshock_app_core::{Action, Ctx};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui::{label, len, len_unit, radial_size_label, size_label};
+use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::icons::{rail_button, RailIcon};
 use bowshock_ui::widgets::target;
 use bowshock_ui::widgets::tip::{self, Tip};
@@ -660,7 +661,6 @@ impl State {
         }
         let list = scrollable(column(list).width(Fill)).height(Fill).direction(theme::thin_scrollbar()).style(theme::scroll);
 
-        let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline);
         let mut body = column![header, rule(), controls, rule(), list].width(Fill).height(Fill);
         // Something picked up off the rocket in hand: its shelf head says `Drop to save`, and a strip at the foot says `Drop to delete`.
         let picked = ctx.drag.in_hand() && Self::picked(ctx);

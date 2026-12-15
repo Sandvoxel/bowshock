@@ -2,11 +2,13 @@
 //! the cutaway stepper, split by hairline rules.
 
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke};
-use iced::widget::{button, column, container, pick_list, row, text, Space};
+use iced::widget::{button, container, pick_list, row, text};
 use iced::{alignment, mouse, Background, Border, Element, Length, Point, Rectangle, Renderer, Theme, Widget};
 
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_3};
+use bowshock_ui::widgets::field::vrule;
+use bowshock_ui::widgets::segmented::{cell, framed};
 use bowshock_ui::widgets::tip;
 
 /// Label size of a cell (the same as every SegmentedControl).
@@ -109,12 +111,12 @@ pub fn icon<'a, M: 'a>(glyph: Glyph, active: bool) -> Element<'a, M> {
 
 /// The strip's frame: `bg-100` inside one 1 px `line-200` frame.
 pub fn frame<'a, M: 'a>(cells: Vec<Element<'a, M>>) -> Element<'a, M> {
-    container(row(cells).align_y(alignment::Vertical::Center)).padding(1).style(|theme: &Theme| theme::segmented_frame(theme)).boxed()
+    framed(row(cells).align_y(alignment::Vertical::Center), Length::Shrink)
 }
 
 /// A hairline rule between two groups of cells.
 pub fn rule<'a, M: 'a>() -> Element<'a, M> {
-    container(Space::new()).width(1).height(CONTROL_H - 2.0).style(theme::hairline).boxed()
+    vrule(CONTROL_H - 2.0)
 }
 
 /// The cells of one group of mutually exclusive options (each with an optional icon), split by hairlines, the active one with
@@ -128,7 +130,7 @@ where
     let mut cells: Vec<Element<'a, M>> = Vec::with_capacity(options.len() * 2);
     for (i, &(value, glyph, name)) in options.iter().enumerate() {
         if i > 0 {
-            cells.push(container(Space::new()).width(1).height(inner_h).style(theme::hairline).boxed());
+            cells.push(vrule(inner_h));
         }
         let active = value == selected;
         let label = text(name).size(TEXT).font(SANS_MEDIUM);
@@ -136,19 +138,7 @@ where
             Some(glyph) => row![icon(glyph, active), label].spacing(SPACE_1 + 2.0).align_y(alignment::Vertical::Center).boxed(),
             None => label.boxed(),
         };
-        cells.push(
-            column![
-                button(content)
-                    .width(Length::Shrink)
-                    .height(inner_h - 2.0)
-                    .padding([0.0, SPACE_3 - 2.0])
-                    .style(theme::segment(active))
-                    .on_press(on_select(value)),
-                container(Space::new()).width(Length::Fill).height(2).style(theme::underline(active)),
-            ]
-            .width(Length::Shrink)
-            .boxed(),
-        );
+        cells.push(cell(content, active, Length::Shrink, inner_h, SPACE_3 - 2.0, on_select(value)));
     }
     cells
 }

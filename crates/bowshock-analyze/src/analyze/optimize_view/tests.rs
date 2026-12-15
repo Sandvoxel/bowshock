@@ -1,10 +1,8 @@
 use super::*;
 use bowshock_app_core::document::Document;
-use bowshock_model::{NoseShape, PartKind, Rocket};
+use bowshock_model::{NoseShape, PartKind};
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
-
-const EXAMPLE: &[u8] = include_bytes!("../../../../bowshock/assets/examples/hpr_l1_cert.bowshock");
 
 fn eval(index: usize, stage: Stage, apogee: f64, mass: f64, feasible: bool) -> Evaluation {
     let metrics = Metrics {
@@ -131,7 +129,7 @@ fn target_apogee_frontier_is_built_on_the_deviation() {
 
 #[test]
 fn nose_shape_only_apply_updates_nose_cone_in_one_undo_step() {
-    let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let mut rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let (nose_id, _) = picks::nose_cone_of(&rocket).expect("example has a nose cone");
     // Start with a conical nose so a lower-drag shape clearly wins on apogee.
     optimize::apply_nose_shape(&mut rocket, nose_id, NoseShape::Conical).unwrap();

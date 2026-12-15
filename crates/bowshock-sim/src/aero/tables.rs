@@ -1,5 +1,6 @@
 use super::nose::{nose_cd, Profile};
 use crate::vehicle::NoseShape;
+use bowshock_model::interp::lerp_table;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock, PoisonError};
 // Tabulated data: zero-lift nose pressure drag of fineness-3 noses, NASA TR R-100 (Stoney 1961), Fig. 12.
@@ -114,18 +115,7 @@ impl Table {
     }
 
     pub(super) fn at(&self, x: f64) -> f64 {
-        let p = &self.0;
-        if x <= p[0].0 {
-            return p[0].1;
-        }
-        let last = p[p.len() - 1];
-        if x >= last.0 {
-            return last.1;
-        }
-        let i = p.partition_point(|q| q.0 <= x);
-        let (x0, y0) = p[i - 1];
-        let (x1, y1) = p[i];
-        y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+        lerp_table(&self.0, x)
     }
 }
 

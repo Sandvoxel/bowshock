@@ -14,6 +14,7 @@ use super::part::Params;
 use super::Message;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, TEXT_LABEL};
+use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
@@ -216,11 +217,6 @@ fn today() -> String {
     chrono::Utc::now().format("%Y-%m-%d").to_string()
 }
 
-/// A one-line muted note.
-fn muted<'a>(words: impl Into<String>) -> Element<'a, Message> {
-    text(words.into()).size(TEXT_LABEL).style(theme::muted).boxed()
-}
-
 /// The name of part `id`.
 pub(super) fn name(rocket: &Rocket, id: PartId) -> String {
     rocket.part_label(id).unwrap_or_else(|| "?".to_string())
@@ -253,7 +249,7 @@ fn field<'a>(
 
 /// The volume in the units of the system: cubic inches when it shows lengths in inches or feet, else litres.
 fn volume_text(volume: f64, system: UnitSystem) -> String {
-    if matches!(Quantity::Length.unit_for(system).symbol, "in" | "ft") {
+    if units::is_imperial(system) {
         format!("{:.0} in³", volume / (0.0254_f64).powi(3))
     } else {
         format!("{:.1} L", volume * 1000.0)
@@ -278,7 +274,7 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
     rows.push(labeled("Role", choose(roles, &setup.role, move |r| edit(ChargeEdit::Role(r)))));
 
     let Some(e) = rocket.charge(id) else {
-        rows.push(muted("No compartment: put it in a body tube beside a joint."));
+        rows.push(ui::muted("No compartment: put it in a body tube beside a joint.", TEXT_LABEL));
         return rows;
     };
 
@@ -307,7 +303,7 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
         .flatten();
     let rules = primary.and_then(|c| rocket.charge_setup(c)).unwrap_or(setup);
     match primary {
-        Some(c) => rows.push(muted(format!("Pins and sizing follow {}", name(rocket, c)))),
+        Some(c) => rows.push(ui::muted(format!("Pins and sizing follow {}", name(rocket, c)), TEXT_LABEL)),
         None => rows.extend(pin_rows(p, id, setup)),
     }
 
@@ -351,7 +347,7 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
 
     rows.extend(vent_inline(p, e.compartment.part, e.joint.between.1, e.fit, e.leak_area));
     rows.extend(flight_rows(p, &e));
-    rows.push(muted(rules.packing.note()));
+    rows.push(ui::muted(rules.packing.note(), TEXT_LABEL));
     rows
 }
 
@@ -434,15 +430,18 @@ fn flight_rows<'a>(p: &Params<'a>, e: &bowshock_model::Ejection) -> Vec<Element<
         }
         let (severity, label, note) = pins_needed(e, &check, system);
         rows.push(labeled("Pins needed", Element::from(chip(severity, label))));
-        rows.push(muted(note));
+        rows.push(ui::muted(note, TEXT_LABEL));
         if !check.breaks_recommended {
             rows.push(text_row("Charge", format!("breaks only {} pins: {} needed for those", e.max_pins(), grams(check.mass_to_break, system))));
         }
         if report.altitude > HIGH_ALTITUDE {
-            rows.push(muted(format!(
-                "Fires at {}: Fetter (2025) measured less pressure from black powder at altitude; add some charge and ground test.",
-                units::with_unit_scaled(report.altitude, Quantity::Altitude, system, 0)
-            )));
+            rows.push(ui::muted(
+                format!(
+                    "Fires at {}: Fetter (2025) measured less pressure from black powder at altitude; add some charge and ground test.",
+                    units::with_unit_scaled(report.altitude, Quantity::Altitude, system, 0)
+                ),
+                TEXT_LABEL,
+            ));
         }
     }
     rows

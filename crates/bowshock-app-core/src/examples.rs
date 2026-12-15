@@ -51,6 +51,11 @@ pub fn get(id: &str) -> Option<&'static Example> {
     ALL.iter().find(|e| e.id == id)
 }
 
+/// The example `id` as a rocket; panics on an unknown id or a file that does not load (the examples are tested to).
+pub fn load(id: &str) -> bowshock_model::Rocket {
+    bowshock_model::Rocket::from_bytes(get(id).expect("a known example").bytes).expect("the example loads")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

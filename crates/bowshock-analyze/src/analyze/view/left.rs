@@ -3,7 +3,6 @@
 use iced::widget::{button, column, container, popover, row, scrollable, text, tooltip, Space};
 use iced::{Element, Fill, Theme, Widget};
 
-use super::muted;
 use crate::analyze::import::Source;
 use crate::analyze::{MachEdit, MachField, Message, State};
 use bowshock_app_core::aero::{Analysis, FinishChoice, Method};
@@ -11,10 +10,11 @@ use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
+use bowshock_ui::ui::muted;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button as push, Weight};
-use bowshock_ui::widgets::field::{self, rule};
-use bowshock_ui::widgets::segmented::{segmented_dense_tips, Dense};
+use bowshock_ui::widgets::field::{self, input_field, rule, vrule};
+use bowshock_ui::widgets::segmented::{self, segmented_dense_tips, Dense};
 use bowshock_ui::widgets::unit_input::unit_input;
 
 /// Width of the label column of the Conditions rows (wider than the inspector's: "Angle of attack" must fit).
@@ -95,22 +95,7 @@ fn analyses(state: &State) -> Element<'_, Message> {
             let hint = if a == Analysis::Aerodynamics { "Mach / α" } else { a.hint() };
             let content = row![text(a.name()).size(TEXT_BODY), Space::new().width(Fill), text(hint).font(MONO).size(TEXT_LABEL).style(theme::faint)]
                 .align_y(iced::Center);
-            let entry = button(content).width(Fill).height(ROW_H).padding([0.0, SPACE_3]).on_press(Message::Select(a)).style(move |theme: &Theme, status| {
-                let t = theme::tokens(theme);
-                let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
-                button::Style {
-                    background: if active {
-                        Some(t.bg_300.into())
-                    } else if hot {
-                        Some(t.bg_400.into())
-                    } else {
-                        None
-                    },
-                    text_color: t.ink,
-                    border: iced::Border::default(),
-                    ..button::Style::default()
-                }
-            });
+            let entry = button(content).width(Fill).height(ROW_H).padding([0.0, SPACE_3]).on_press(Message::Select(a)).style(theme::row_picked(active, false));
             let edge = container(Space::new()).width(2).height(ROW_H).style(theme::underline(active));
             column![row![edge, entry], rule()].boxed()
         })
@@ -148,20 +133,15 @@ fn method(state: &State) -> Element<'_, Message> {
     let mut cells: Vec<Element<'_, Message>> = Vec::new();
     for (i, m) in METHODS.iter().copied().enumerate() {
         if i > 0 {
-            cells.push(container(Space::new()).width(1).height(CONTROL_H - 2.0).style(theme::hairline).boxed());
+            cells.push(vrule(CONTROL_H - 2.0));
         }
         let active = m == state.method;
         // Every option an equal share of the strip.
-        let b = button(text(m.name()).size(TEXT_BODY).width(Fill).align_x(iced::Center))
-            .width(Fill)
-            .height(CONTROL_H - 4.0)
-            .padding([0.0, SPACE_3])
-            .style(move |theme: &Theme, status| theme::segment(active)(theme, status))
-            .on_press(Message::Method(m));
-        let cell = column![b, container(Space::new()).width(Fill).height(2).style(theme::underline(active))].width(Fill);
+        let label = text(m.name()).size(TEXT_BODY).width(Fill).align_x(iced::Center).boxed();
+        let cell = segmented::cell(label, active, Fill, CONTROL_H - 2.0, SPACE_3, Message::Method(m));
         cells.push(tooltip(cell, bubble(m.tip())).position(tooltip::Position::Bottom).gap(SPACE_1).boxed());
     }
-    let strip = container(row(cells).width(Fill)).width(Fill).padding(1).style(|theme: &Theme| theme::segmented_frame(theme));
+    let strip = segmented::framed(row(cells).width(Fill), Fill);
 
     let buttons: Vec<_> = crate::analyze::supports_comparison(state.analysis).then(|| compare_menu(state, &METHODS)).into_iter().collect();
     let actions = row(buttons).spacing(SPACE_2).align_y(iced::Center).wrap().vertical_spacing(SPACE_1);
@@ -226,14 +206,11 @@ fn mach_input<'a>(state: &'a State, field: MachField) -> Element<'a, Message> {
         MachField::High => "mach-high",
         MachField::Fixed => "mach-fixed",
     };
-    iced::widget::text_input("", &state.mach_text[field as usize])
+    input_field("", &state.mach_text[field as usize])
         .id(iced::widget::Id::new(id))
         .on_input(move |s| Message::MachText(field, s))
         .on_submit(Message::MachCommit)
         .font(MONO)
-        .size(TEXT_BODY)
-        .padding([4.0, SPACE_2])
-        .style(theme::input)
         .width(Fill)
         .boxed()
 }

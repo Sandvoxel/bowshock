@@ -5,12 +5,10 @@ use bowshock_model::Rocket;
 use bowshock_parts::require::{needs, NeedKind};
 use bowshock_parts::Choice;
 
-const EXAMPLE: &[u8] = include_bytes!("../../../../bowshock/assets/examples/hpr_l1_cert.bowshock");
-
 /// A context with the example rocket (physics synced) and a screen with the built-in catalog loaded.
 fn example() -> (Ctx, State) {
     let mut ctx = Ctx::new();
-    ctx.doc.replace(Rocket::from_bytes(EXAMPLE).expect("example loads"), None);
+    ctx.doc.replace(bowshock_app_core::examples::load("hpr_l1_cert"), None);
     ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
     let mut state = State::new();
     let boot = Boot { active: Active::bundled(), inventory: Ok(Inventory::default()), settings: Ok(Settings::default()) };

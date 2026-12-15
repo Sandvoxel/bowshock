@@ -4,7 +4,7 @@ use bowshock_app_core::document::Document;
 use bowshock_model::Rocket;
 
 fn single_config_rocket() -> Rocket {
-    let mut rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let mut rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let active = rocket.active_config_id();
     let extras: Vec<_> = rocket.configurations().iter().map(|c| c.id).filter(|&id| id != active).collect();
     for id in extras {

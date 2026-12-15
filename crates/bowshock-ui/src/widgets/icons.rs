@@ -52,11 +52,7 @@ impl RailIcon {
     }
 }
 
-/// The bare 24 px icon, tinted `ink` when `lit` and `ink-faint` otherwise.
-pub fn rail_icon<'a>(icon: RailIcon, lit: bool) -> Svg<'a, Theme> {
-    svg(icon, lit, 24.0)
-}
-
+/// The bare icon, `size` px, tinted `ink` when `lit` and `ink-faint` otherwise.
 fn svg<'a>(icon: RailIcon, lit: bool, size: f32) -> Svg<'a, Theme> {
     iced::widget::svg(svg::Handle::from_memory(icon.bytes())).width(size).height(size).style(move |theme: &Theme, status| {
         let t = tokens(theme);
@@ -68,7 +64,7 @@ fn svg<'a>(icon: RailIcon, lit: bool, size: f32) -> Svg<'a, Theme> {
 /// A rail button: `RAIL_W` square, the active one with a 2 px `accent` bar on its left edge, a tooltip with the category name.
 /// `on_press` is published on click.
 pub fn rail_button<'a, M: Clone + 'a>(icon: RailIcon, active: bool, on_press: M) -> Element<'a, M> {
-    let face = button(container(rail_icon(icon, active)).center(Fill)).width(Fill).height(RAIL_W).padding(0).style(theme::rail(active)).on_press(on_press);
+    let face = button(container(svg(icon, active, 24.0)).center(Fill)).width(Fill).height(RAIL_W).padding(0).style(theme::rail(active)).on_press(on_press);
     let bar = container(Space::new()).width(2).height(RAIL_W).style(theme::underline(active));
     let tip = container(iced::widget::text(icon.name()).size(crate::tokens::TEXT_BODY)).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t));
     let rail = row![bar, face];

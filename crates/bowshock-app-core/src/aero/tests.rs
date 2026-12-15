@@ -4,10 +4,8 @@ use super::*;
 use bowshock_sim::Atmosphere;
 use bowshock_ui::units::UnitSystem;
 
-const EXAMPLE: &[u8] = include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock");
-
 fn example_jobs() -> Vec<ConfigJob> {
-    let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let rocket = crate::examples::load("hpr_l1_cert");
     jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap().0
 }
 
@@ -17,7 +15,7 @@ fn run(analysis: Analysis, method: Method, conditions: Conditions) -> Output {
 
 #[test]
 fn flutter_covers_each_fin_copy_with_its_overrides() {
-    let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let mut rocket = crate::examples::load("hpr_l1_cert");
     let motors = MotorDb::bundled();
     let n = |r: &Rocket| jobs(r, &motors, Phase::Full).unwrap().0[0].clone();
     let before = n(&rocket);
@@ -40,7 +38,7 @@ fn mach_sweep_matches_the_balance_and_has_a_transonic_drag_rise() {
     assert!(points.len() >= 120, "dense enough for smooth curves: {}", points.len());
     assert!((points[0].mach - 0.1).abs() < 1e-12 && (points.last().unwrap().mach - 3.0).abs() < 1e-9);
     // The margin at Mach 0.3 equals the status strip's (same CP, same CG).
-    let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let rocket = crate::examples::load("hpr_l1_cert");
     let balance = from_model::balance(&rocket, &MotorDb::bundled(), Phase::Full, BALANCE_MACH, 0.0, true).unwrap();
     let at = mach_at(points, BALANCE_MACH).unwrap();
     assert!((at.margin_cal - balance.margin_cal).abs() < 0.05, "{} vs {}", at.margin_cal, balance.margin_cal);
@@ -132,7 +130,7 @@ fn monte_carlo_of_a_two_stage_rocket_scatters_the_booster() {
 
 #[test]
 fn every_configuration_is_a_run_and_the_table_matches() {
-    let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let mut rocket = crate::examples::load("hpr_l1_cert");
     let before = rocket.configurations().len();
     let copy = rocket.duplicate_configuration(rocket.active_config_id()).unwrap();
     assert!(rocket.configuration(copy).is_some());
@@ -159,7 +157,7 @@ fn every_configuration_is_a_run_and_the_table_matches() {
 
 #[test]
 fn a_configuration_whose_motor_is_unknown_is_skipped_with_a_note() {
-    let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let mut rocket = crate::examples::load("hpr_l1_cert");
     let copy = rocket.duplicate_configuration(rocket.active_config_id()).unwrap();
     let slots: Vec<_> = rocket.configuration(copy).unwrap().motors.clone();
     for slot in slots {
@@ -176,7 +174,7 @@ fn a_configuration_whose_motor_is_unknown_is_skipped_with_a_note() {
 
 #[test]
 fn jobs_are_named_like_the_status_strip() {
-    let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let rocket = crate::examples::load("hpr_l1_cert");
     let (jobs, _) = jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap();
     for job in &jobs {
         assert_eq!(Some(&job.name), rocket.configuration_name(job.id).as_ref());
@@ -185,7 +183,7 @@ fn jobs_are_named_like_the_status_strip() {
 
 #[test]
 fn otherwise_identical_configurations_get_distinct_analysis_labels() {
-    let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let mut rocket = crate::examples::load("hpr_l1_cert");
     let original = rocket.active_config_id();
     let copy = rocket.duplicate_configuration(original).unwrap();
     assert!(rocket.rename_configuration(original, "Same motor"));
@@ -292,7 +290,7 @@ fn a_site_on_a_standard_altitude_adds_no_curve_and_a_motorless_rocket_has_no_pow
 
 #[test]
 fn flight_jobs_carry_each_flights_own_wind_and_weather() {
-    let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+    let mut rocket = crate::examples::load("hpr_l1_cert");
     let mut calm = bowshock_model::FlightDef::nominal(1);
     calm.name = "Calm".into();
     calm.conditions.wind_speed = 0.0;

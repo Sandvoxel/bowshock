@@ -1,6 +1,6 @@
 //! NSGA-II (Deb et al.) for two minimised objectives with constraint-domination.
 
-use super::rng::Rng;
+use bowshock_sim::rng::Rng;
 
 const CROSSOVER_PROB: f64 = 0.9;
 const ETA_CROSSOVER: f64 = 15.0;
@@ -126,15 +126,15 @@ impl Nsga {
             let a = self.tournament();
             let b = self.tournament();
             let (mut c1, mut c2) = (self.pop[a].x.clone(), self.pop[b].x.clone());
-            if self.rng.next_f64() < CROSSOVER_PROB {
+            if self.rng.uniform() < CROSSOVER_PROB {
                 for i in 0..self.n {
-                    if self.rng.next_f64() < 0.5 {
+                    if self.rng.uniform() < 0.5 {
                         let (p1, p2) = (c1[i], c2[i]);
                         if (p1 - p2).abs() > 1e-14 {
                             let (lo, hi) = if p1 < p2 { (p1, p2) } else { (p2, p1) };
                             let (q1, q2) = (self.sbx_spread(1.0 + 2.0 * lo / (hi - lo)), self.sbx_spread(1.0 + 2.0 * (1.0 - hi) / (hi - lo)));
                             let (a, b) = (0.5 * ((lo + hi) - q1 * (hi - lo)), 0.5 * ((lo + hi) + q2 * (hi - lo)));
-                            if self.rng.next_f64() < 0.5 {
+                            if self.rng.uniform() < 0.5 {
                                 (c1[i], c2[i]) = (a, b);
                             } else {
                                 (c1[i], c2[i]) = (b, a);
@@ -145,7 +145,7 @@ impl Nsga {
             }
             for child in [&mut c1, &mut c2] {
                 for v in child.iter_mut() {
-                    if self.rng.next_f64() < 1.0 / self.n as f64 {
+                    if self.rng.uniform() < 1.0 / self.n as f64 {
                         *v = self.mutate(*v);
                     }
                     *v = v.clamp(0.0, 1.0);
@@ -166,7 +166,7 @@ impl Nsga {
     /// Spread factor of Deb's bounded SBX for a parent at distance ratio `beta` from its bound.
     fn sbx_spread(&mut self, beta: f64) -> f64 {
         let alpha = 2.0 - beta.powf(-(ETA_CROSSOVER + 1.0));
-        let u = self.rng.next_f64();
+        let u = self.rng.uniform();
         let power = 1.0 / (ETA_CROSSOVER + 1.0);
         if u <= 1.0 / alpha {
             (u * alpha).powf(power)
@@ -176,7 +176,7 @@ impl Nsga {
     }
 
     fn mutate(&mut self, x: f64) -> f64 {
-        let r = self.rng.next_f64();
+        let r = self.rng.uniform();
         let power = 1.0 / (ETA_MUTATION + 1.0);
         let delta = if r < 0.5 {
             let v = 2.0 * r + (1.0 - 2.0 * r) * (1.0 - x).powf(ETA_MUTATION + 1.0);
@@ -190,8 +190,8 @@ impl Nsga {
 
     fn tournament(&mut self) -> usize {
         let len = self.pop.len();
-        let a = (self.rng.next_f64() * len as f64) as usize % len;
-        let b = (self.rng.next_f64() * len as f64) as usize % len;
+        let a = (self.rng.uniform() * len as f64) as usize % len;
+        let b = (self.rng.uniform() * len as f64) as usize % len;
         if (self.rank[b], -self.crowd[b]) < (self.rank[a], -self.crowd[a]) {
             b
         } else {
@@ -282,7 +282,7 @@ mod tests {
         let mut ga = Nsga::new(6, 40, seed);
         let mut rng = Rng::new(5);
         let score = |x: Vec<f64>| Individual { f: zdt1(&x), x, violation: 0.0 };
-        ga.set_population((0..40).map(|_| score((0..6).map(|_| rng.next_f64()).collect())).collect());
+        ga.set_population((0..40).map(|_| score((0..6).map(|_| rng.uniform()).collect())).collect());
         for _ in 0..60 {
             let kids = ga.offspring();
             assert!(kids.len() == 40 && kids.iter().flatten().all(|v| (0.0..=1.0).contains(v)));

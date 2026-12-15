@@ -15,7 +15,7 @@ use bowshock_app_core::health::{best_delay, delay_tip};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
-use bowshock_ui::units::Quantity;
+use bowshock_ui::units::{secs, Quantity};
 use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::chip::chip;
 use bowshock_ui::widgets::disclosure::disclosure;
@@ -193,15 +193,6 @@ fn motor_rows<'a>(p: &Params<'a>, slot: &MotorSlot) -> Vec<Element<'a, Message>>
         rows.extend(separation::timing_rows(f, config, stage, EventKind::Ignition, &lower, true));
     }
     rows
-}
-
-/// A time as the drilling rows show it: whole seconds when it is whole (`4 s`), else one decimal.
-fn secs(v: f64) -> String {
-    if (v - v.round()).abs() < 0.05 {
-        format!("{:.0} s", v.round())
-    } else {
-        format!("{v:.1} s")
-    }
 }
 
 /// The rows of an adjustable-delay motor (see [`drill`]): `Shipped delay`, a `Drill off` stepper over the tool's stops and

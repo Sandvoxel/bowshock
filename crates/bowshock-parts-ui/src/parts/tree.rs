@@ -15,7 +15,7 @@ use bowshock_parts::require::Group;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, PART_ROW_H, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
-use bowshock_ui::widgets::field::rule;
+use bowshock_ui::widgets::field::{row_edge, rule};
 
 use super::derive::{BayRow, Derived, Tone, TreeRow};
 use super::profile::Dot;
@@ -225,11 +225,7 @@ fn bay_row<'a>(bay: &BayRow, open: bool, selected: bool, linked: bool) -> Elemen
         .width(Fill)
         .height(Fill)
         .padding(iced::Padding { top: 0.0, right: SPACE_3 - EDGE_W, bottom: 0.0, left: 0.0 })
-        .style(move |theme: &Theme, status| {
-            let t = theme::tokens(theme);
-            let hot = (matches!(status, button::Status::Hovered | button::Status::Pressed) || linked) && !selected;
-            button::Style { background: hot.then_some(Background::Color(t.bg_400)), text_color: t.ink, ..button::Style::default() }
-        })
+        .style(theme::row_picked(selected, linked))
         .on_press(Message::Select(Some(id)));
     let chevron = button(container(text(if open { "\u{25be}" } else { "\u{25b8}" }).size(TEXT_LABEL)).center(Fill))
         .width(CHEVRON_W)
@@ -237,13 +233,8 @@ fn bay_row<'a>(bay: &BayRow, open: bool, selected: bool, linked: bool) -> Elemen
         .padding(0)
         .style(|theme: &Theme, status| theme::ghost(theme, status))
         .on_press(Message::ToggleBay(id));
-    let edge = container(Space::new()).width(EDGE_W).height(Fill).style(move |theme: &Theme| container::Style {
-        background: selected.then(|| Background::Color(theme::tokens(theme).accent)),
-        ..container::Style::default()
-    });
-    let line = container(row![edge, chevron, main].align_y(iced::Center)).width(Fill).height(Length::Fixed(PART_ROW_H)).style(move |theme: &Theme| {
-        container::Style { background: selected.then(|| Background::Color(theme::tokens(theme).bg_300)), ..container::Style::default() }
-    });
+    let edge = row_edge(selected, EDGE_W, Fill);
+    let line = container(row![edge, chevron, main].align_y(iced::Center)).width(Fill).height(Length::Fixed(PART_ROW_H)).style(theme::row_ground(selected));
     let line = line.id(row_id(id));
     mouse_area(line).on_enter(Message::HoverPart(Some(id))).on_exit(Message::HoverPart(None)).boxed()
 }
@@ -282,20 +273,10 @@ fn need_row<'a>(r: &TreeRow, selected: bool, linked: bool, in_bay: Option<&BayRo
         .width(Fill)
         .height(Fill)
         .padding([0.0, SPACE_3 - EDGE_W])
-        .style(move |theme: &Theme, status| {
-            let t = theme::tokens(theme);
-            let hot = (matches!(status, button::Status::Hovered | button::Status::Pressed) || linked) && !selected;
-            button::Style { background: hot.then_some(Background::Color(t.bg_400)), text_color: t.ink, ..button::Style::default() }
-        })
+        .style(theme::row_picked(selected, linked))
         .on_press(Message::Select(Some(part)));
-    let edge = container(Space::new()).width(EDGE_W).height(Fill).style(move |theme: &Theme| container::Style {
-        background: selected.then(|| Background::Color(theme::tokens(theme).accent)),
-        ..container::Style::default()
-    });
-    let line = container(row![edge, main].align_y(iced::Center)).width(Fill).height(Length::Fixed(PART_ROW_H)).style(move |theme: &Theme| container::Style {
-        background: selected.then(|| Background::Color(theme::tokens(theme).bg_300)),
-        ..container::Style::default()
-    });
+    let edge = row_edge(selected, EDGE_W, Fill);
+    let line = container(row![edge, main].align_y(iced::Center)).width(Fill).height(Length::Fixed(PART_ROW_H)).style(theme::row_ground(selected));
     let line = line.id(row_id(part));
     mouse_area(line).on_enter(Message::HoverPart(Some(part))).on_exit(Message::HoverPart(None)).boxed()
 }

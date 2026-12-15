@@ -2,7 +2,7 @@
 //! Prandtl-Meyer expansion along the surface; shock curvature and vorticity ignored).
 
 use crate::taylor_maccoll::{solve_cone, ConeSolution};
-use crate::GAMMA;
+use crate::{bisect, GAMMA};
 
 /// Prandtl-Meyer function `nu(M)` \[rad\].
 pub fn prandtl_meyer(m: f64) -> f64 {
@@ -14,16 +14,7 @@ pub fn prandtl_meyer(m: f64) -> f64 {
 
 /// Inverse of [`prandtl_meyer`] by bisection.
 pub fn mach_from_pm(nu: f64) -> f64 {
-    let (mut lo, mut hi) = (1.0f64, 200.0f64);
-    for _ in 0..200 {
-        let mid = 0.5 * (lo + hi);
-        if prandtl_meyer(mid) < nu {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    0.5 * (lo + hi)
+    bisect(1.0, 200.0, 200, |mid| prandtl_meyer(mid) < nu)
 }
 
 /// `p/p_inf` -> `Cp` at free-stream Mach `m`.

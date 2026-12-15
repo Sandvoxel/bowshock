@@ -62,7 +62,7 @@ fn issues_are_the_warnings_that_are_not_ok_readings() {
 #[test]
 fn an_unstable_margin_is_an_issue() {
     let mut physics = Physics::new();
-    let mut rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+    let mut rocket = crate::examples::load("hpr_l1_cert");
     physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
     let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
     rocket.remove_radial(fins);
@@ -71,14 +71,10 @@ fn an_unstable_margin_is_an_issue() {
     assert!(after.iter().any(|m| m.starts_with("Unstable")), "{after:?}");
 }
 
-fn example() -> Rocket {
-    Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap()
-}
-
 /// The example with its motor's delay set to 14 s, far from the flight's burnout-to-apogee time (the shipped example fires at 8 s).
 /// The example with its charge fired far too late and its fins in 3.18 mm birch plywood, which flutters on the H128W: two issues.
 fn late_example() -> Rocket {
-    let mut r = example();
+    let mut r = crate::examples::load("hpr_l1_cert");
     let (id, mount) = (r.active_config_id(), r.motor_mounts()[0].id);
     r.set_motor_delay(id, mount, 14.0).unwrap();
     let fins = r.radials().iter().find(|p| p.kind.is_fin()).unwrap().id;
@@ -116,7 +112,7 @@ fn a_disabled_check_is_not_an_issue() {
     physics.sync(&rocket, 1, units, false);
     assert_eq!(physics.issues().count(), before);
     // A health-list check goes the same way.
-    let mut bare = example();
+    let mut bare = crate::examples::load("hpr_l1_cert");
     let fins = bare.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
     bare.remove_radial(fins);
     physics.sync(&bare, 2, units, false);
@@ -292,7 +288,7 @@ fn adopting_carried_motors_adds_keeps_or_renames() {
     };
     let mut own = eng("ZZ99", "180");
     own.id = "eng:own".into();
-    let mut rocket = example();
+    let mut rocket = crate::examples::load("hpr_l1_cert");
     let copy = |m: &Motor| bowshock_model::Carried { motors: vec![from_model::motor_copy(m)], products: Vec::new() };
 
     // Missing: added, no notice.

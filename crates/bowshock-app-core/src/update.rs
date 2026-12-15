@@ -139,12 +139,7 @@ fn latest_inner(api: &str) -> Result<Option<Release>, String> {
 }
 
 fn http_agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(timeout))
-        .user_agent(concat!("Bowshock/", env!("CARGO_PKG_VERSION"), " (update check)"))
-        .build()
-        .into()
+    bowshock_motors::thrustcurve::http_agent(timeout, None, "update check")
 }
 
 fn configured_pubkey() -> Option<&'static str> {

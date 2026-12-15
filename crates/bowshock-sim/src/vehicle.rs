@@ -1,6 +1,7 @@
 //! Vehicle description consumed by the aerodynamics and flight code: lengths in metres, stations measured from the nose tip increasing aft.
 
 use bowshock_gasdynamics::blunt_nose::{self, BluntNose};
+use bowshock_model::interp::lerp_table;
 
 /// Nose cone profile family.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -338,13 +339,7 @@ impl ThrustCurve {
         if p.len() < 2 || t < p[0].0 || t > p[p.len() - 1].0 {
             return 0.0;
         }
-        let i = p.partition_point(|q| q.0 <= t).clamp(1, p.len() - 1);
-        let (t0, f0) = p[i - 1];
-        let (t1, f1) = p[i];
-        if t1 <= t0 {
-            return f1;
-        }
-        f0 + (f1 - f0) * (t - t0) / (t1 - t0)
+        lerp_table(p, t)
     }
 
     /// Burn time (s): last point of the table.
@@ -359,18 +354,7 @@ impl ThrustCurve {
 
     /// Impulse delivered up to `t` seconds after ignition (N s).
     pub fn impulse_until(&self, t: f64) -> f64 {
-        let mut sum = 0.0;
-        for w in self.points.windows(2) {
-            let (t0, f0) = w[0];
-            let (t1, f1) = w[1];
-            if t <= t0 {
-                break;
-            }
-            let te = t.min(t1);
-            let fe = if t1 > t0 { f0 + (f1 - f0) * (te - t0) / (t1 - t0) } else { f1 };
-            sum += 0.5 * (f0 + fe) * (te - t0);
-        }
-        sum
+        bowshock_motors::impulse_to(&self.points, self.points.first().copied().unwrap_or_default(), t)
     }
 
     /// Motor mass `t` seconds after ignition (kg): propellant burns in proportion to impulse delivered.

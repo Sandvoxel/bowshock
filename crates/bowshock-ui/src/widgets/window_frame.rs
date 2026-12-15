@@ -1,12 +1,13 @@
 //! What an app-drawn title bar needs from the window: a region that moves it and a frame that resizes it. The OS draws neither once
 //! its decorations are off, so both are asked of it by message (iced's `window::drag` and `window::drag_resize`).
 
-use iced::advanced::layout::{self, Layout};
+use super::forward::forward;
+use iced::advanced::layout::Layout;
 use iced::advanced::mouse::{click, Click};
-use iced::advanced::widget::{tree, Operation, Tree};
-use iced::advanced::{overlay, renderer, Shell, Widget};
+use iced::advanced::widget::{tree, Tree};
+use iced::advanced::{Shell, Widget};
 use iced::window::Direction;
-use iced::{mouse, Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector, Widget as _};
+use iced::{mouse, Element, Event, Point, Rectangle, Renderer, Theme, Widget as _};
 
 /// How far the pointer travels from a press before it is a drag, px: a press that stays put can still be half of a double click.
 const DRAG_SLOP: f32 = 3.0;
@@ -59,29 +60,13 @@ struct DragState {
 impl<M> iced::advanced::widget::Meta for DragArea<'_, M> {}
 
 impl<M: Clone> Widget<M, Theme, Renderer> for DragArea<'_, M> {
+    forward!(diff, size, layout, operate, draw, mouse_interaction, overlay);
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<DragState>()
     }
 
     fn state(&self) -> tree::State {
         tree::State::new(DragState::default())
-    }
-
-    fn diff(&mut self, tree: &mut Tree) {
-        tree.diff_children(std::slice::from_mut(&mut self.content));
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.content.size()
-    }
-
-    fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
-        self.content.layout(&mut tree.children[0], renderer, limits);
-        tree.size = tree.children[0].size;
-    }
-
-    fn operate(&mut self, tree: &mut Tree, layout: Layout, viewport: &Rectangle, renderer: &Renderer, op: &mut dyn Operation) {
-        self.content.operate(&mut tree.children[0], layout, viewport, renderer, op);
     }
 
     fn update(
@@ -134,26 +119,6 @@ impl<M: Clone> Widget<M, Theme, Renderer> for DragArea<'_, M> {
             }
             _ => {}
         }
-    }
-
-    fn draw(&self, tree: &Tree, renderer: &mut Renderer, theme: &Theme, style: &renderer::Style, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle) {
-        self.content.draw(&tree.children[0], renderer, theme, style, layout, cursor, viewport);
-    }
-
-    fn mouse_interaction(&self, tree: &Tree, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle, renderer: &Renderer) -> mouse::Interaction {
-        self.content.mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut Tree,
-        layout: Layout,
-        renderer: &Renderer,
-        viewport: &Rectangle,
-        translation: Vector,
-        window: Size,
-    ) -> Vec<overlay::Element<'b, M, Theme, Renderer>> {
-        self.content.overlay(&mut tree.children[0], layout, renderer, viewport, translation, window)
     }
 }
 
@@ -214,23 +179,7 @@ pub fn edge(bounds: Rectangle, p: Point) -> Option<Direction> {
 impl<M> iced::advanced::widget::Meta for ResizeEdges<'_, M> {}
 
 impl<M> Widget<M, Theme, Renderer> for ResizeEdges<'_, M> {
-    fn diff(&mut self, tree: &mut Tree) {
-        tree.diff_children(std::slice::from_mut(&mut self.content));
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.content.size()
-    }
-
-    fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
-        self.content.layout(&mut tree.children[0], renderer, limits);
-        tree.size = tree.children[0].size;
-    }
-
-    fn operate(&mut self, tree: &mut Tree, layout: Layout, viewport: &Rectangle, renderer: &Renderer, op: &mut dyn Operation) {
-        self.content.operate(&mut tree.children[0], layout, viewport, renderer, op);
-    }
-
+    forward!(diff, size, layout, operate, draw, overlay);
     fn update(
         &mut self,
         tree: &mut Tree,
@@ -252,10 +201,6 @@ impl<M> Widget<M, Theme, Renderer> for ResizeEdges<'_, M> {
         self.content.update(&mut tree.children[0], event, layout, cursor, renderer, shell, viewport);
     }
 
-    fn draw(&self, tree: &Tree, renderer: &mut Renderer, theme: &Theme, style: &renderer::Style, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle) {
-        self.content.draw(&tree.children[0], renderer, theme, style, layout, cursor, viewport);
-    }
-
     fn mouse_interaction(&self, tree: &Tree, layout: Layout, cursor: mouse::Cursor, viewport: &Rectangle, renderer: &Renderer) -> mouse::Interaction {
         let direction = if self.enabled { cursor.position().and_then(|p| edge(layout.bounds(), p)) } else { None };
         match direction {
@@ -265,18 +210,6 @@ impl<M> Widget<M, Theme, Renderer> for ResizeEdges<'_, M> {
             Some(Direction::NorthEast | Direction::SouthWest) => mouse::Interaction::ResizingDiagonallyUp,
             None => self.content.mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer),
         }
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut Tree,
-        layout: Layout,
-        renderer: &Renderer,
-        viewport: &Rectangle,
-        translation: Vector,
-        window: Size,
-    ) -> Vec<overlay::Element<'b, M, Theme, Renderer>> {
-        self.content.overlay(&mut tree.children[0], layout, renderer, viewport, translation, window)
     }
 }
 
@@ -290,6 +223,7 @@ impl<'a, M: 'a> From<ResizeEdges<'a, M>> for Element<'a, M> {
 mod tests {
     use super::*;
     use iced::widget::{button, Space};
+    use iced::{Length, Size};
 
     const BOUNDS: Rectangle = Rectangle { x: 10.0, y: 20.0, width: 200.0, height: 100.0 };
 

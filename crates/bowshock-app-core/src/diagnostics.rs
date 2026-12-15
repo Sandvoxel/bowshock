@@ -447,7 +447,7 @@ fn parse_crash_key(file_name: &str) -> Option<(u64, u32)> {
     }
 }
 
-fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+pub(crate) fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let first = dir.join(format!("{stem}.{ext}"));
     if !first.exists() {
         return first;

@@ -2,7 +2,7 @@
 //! totals and the export and Mark ordered buttons.
 
 use iced::widget::{button, column, container, mouse_area, popover, row, scrollable, text, Space};
-use iced::{font, mouse, Background, Element, Fill, Theme, Widget};
+use iced::{font, mouse, Element, Fill, Theme, Widget};
 
 use bowshock_model::PartId;
 use bowshock_parts::plan::{OrderLine, LOCAL_VENDOR, MADE_VENDOR};
@@ -61,11 +61,7 @@ fn line<'a>(d: &Derived, l: &OrderLine, title: String, price: String, hover: Opt
     ]
     .align_y(iced::Center);
     let body = container(column![top, bottom].spacing(1)).padding([0.0, SPACE_3]).height(LINE_H).center_y(LINE_H).width(Fill);
-    let tile = button(body).padding(0).width(Fill).on_press_maybe(first.map(|p| Message::Select(Some(p)))).style(move |theme: &Theme, status| {
-        let t = theme::tokens(theme);
-        let hot = matches!(status, button::Status::Hovered | button::Status::Pressed) || linked;
-        button::Style { background: hot.then_some(Background::Color(t.bg_400)), text_color: t.ink, ..button::Style::default() }
-    });
+    let tile = button(body).padding(0).width(Fill).on_press_maybe(first.map(|p| Message::Select(Some(p)))).style(theme::row(false, linked));
     mouse_area(tile).on_enter(Message::HoverPart(first)).on_exit(Message::HoverPart(None)).interaction(mouse::Interaction::Pointer).boxed()
 }
 

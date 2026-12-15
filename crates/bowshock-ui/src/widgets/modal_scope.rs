@@ -1,9 +1,10 @@
 //! Keeps background widgets mounted without giving them input or focus traversal.
 
-use iced::advanced::layout::{self, Layout};
+use super::forward::forward;
+use iced::advanced::layout::Layout;
 use iced::advanced::widget::{Operation, Tree};
 use iced::advanced::{overlay, renderer, Shell, Widget};
-use iced::{mouse, Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, Widget as _};
+use iced::{mouse, Element, Event, Rectangle, Renderer, Size, Theme, Vector, Widget as _};
 
 /// Disables input and focus traversal without rebuilding the background widgets.
 pub fn background<'a, M: 'a>(content: Element<'a, M>, blocked: bool) -> Element<'a, M> {
@@ -18,19 +19,7 @@ struct Scope<'a, M> {
 impl<M> iced::advanced::widget::Meta for Scope<'_, M> {}
 
 impl<M> Widget<M, Theme, Renderer> for Scope<'_, M> {
-    fn diff(&mut self, tree: &mut Tree) {
-        tree.diff_children(std::slice::from_mut(&mut self.content));
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.content.size()
-    }
-
-    fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &layout::Limits) {
-        self.content.layout(&mut tree.children[0], renderer, limits);
-        tree.size = tree.children[0].size;
-    }
-
+    forward!(diff, size, layout);
     fn operate(&mut self, tree: &mut Tree, layout: Layout, viewport: &Rectangle, renderer: &Renderer, op: &mut dyn Operation) {
         if !self.blocked {
             self.content.operate(&mut tree.children[0], layout, viewport, renderer, op);

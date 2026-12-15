@@ -11,7 +11,7 @@ use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::widgets::accordion;
-use bowshock_ui::widgets::chip::chip;
+use bowshock_ui::widgets::chip::{self, chip};
 use bowshock_ui::widgets::field::{self, rule};
 use bowshock_ui::widgets::plot::SeriesColor;
 
@@ -65,11 +65,7 @@ pub(super) fn right<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> 
 }
 
 fn swatch<'a>(color: SeriesColor) -> Element<'a, Message> {
-    container(Space::new())
-        .width(10)
-        .height(10)
-        .style(move |theme: &Theme| container::Style { background: Some(color.resolve(theme::tokens(theme)).into()), ..container::Style::default() })
-        .boxed()
+    chip::swatch(10.0, move |t| color.resolve(t))
 }
 
 /// A tooltip in the kit's style: a raised surface, 1 px border, 11 px text wrapped at about 320 px.

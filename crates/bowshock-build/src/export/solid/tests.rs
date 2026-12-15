@@ -1,14 +1,10 @@
 use super::body::{body_shapes, Shape};
 use super::*;
 
-fn example() -> Rocket {
-    Rocket::from_bytes(include_bytes!("../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
-}
-
 /// The example's nose cone with a shoulder `len` long, `dia` across (mm) and `wall` thick, and its id.
 fn nose_with_shoulder(len: f64, dia: f64, wall: f64) -> (Rocket, PartId) {
     use bowshock_model::Dim;
-    let mut r = example();
+    let mut r = bowshock_app_core::examples::load("hpr_l1_cert");
     let id = r.parts()[0].id;
     assert!(r.set_dim(id, Dim::ShoulderLength, len / 1000.0).is_some());
     assert!(r.set_dim(id, Dim::ShoulderDiameter, dia / 1000.0).is_some());

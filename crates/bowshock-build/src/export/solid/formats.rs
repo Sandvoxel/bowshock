@@ -9,24 +9,26 @@ use super::*;
 
 /// A binary STL of `meshes` (one shell each), millimetres.
 pub fn stl(meshes: &[&Mesh], name: &str) -> Vec<u8> {
-    let count: usize = meshes.iter().map(|m| m.triangles.len()).sum();
+    let count = meshes.iter().map(|m| m.triangles.len()).sum();
+    stl_bytes(name, count, meshes.iter().flat_map(|m| m.triangles.iter().map(|t| t.map(|i| m.vertices[i as usize]))))
+}
+
+/// A binary STL of `count` triangles (the iterator must yield exactly that many), millimetres.
+pub fn stl_bytes(name: &str, count: usize, tris: impl Iterator<Item = [[f64; 3]; 3]>) -> Vec<u8> {
     let mut header = format!("Bowshock {name} (mm)").into_bytes();
     header.truncate(80);
     header.resize(80, b' ');
     let mut out = Vec::with_capacity(84 + 50 * count);
     out.extend_from_slice(&header);
     out.extend_from_slice(&(count as u32).to_le_bytes());
-    for m in meshes {
-        for t in &m.triangles {
-            let v = t.map(|i| m.vertices[i as usize]);
-            let c = cross3(sub(v[1], v[0]), sub(v[2], v[0]));
-            let l = dot3(c, c).sqrt();
-            let n = if l > 0.0 { [c[0] / l, c[1] / l, c[2] / l] } else { [0.0, 0.0, 1.0] };
-            for x in n.iter().chain(v.iter().flatten()) {
-                out.extend_from_slice(&(*x as f32).to_le_bytes());
-            }
-            out.extend_from_slice(&0u16.to_le_bytes());
+    for v in tris {
+        let c = cross3(sub(v[1], v[0]), sub(v[2], v[0]));
+        let l = dot3(c, c).sqrt();
+        let n = if l > 0.0 { [c[0] / l, c[1] / l, c[2] / l] } else { [0.0, 0.0, 1.0] };
+        for x in n.iter().chain(v.iter().flatten()) {
+            out.extend_from_slice(&(*x as f32).to_le_bytes());
         }
+        out.extend_from_slice(&0u16.to_le_bytes());
     }
     out
 }

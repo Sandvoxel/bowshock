@@ -15,6 +15,7 @@ use bowshock_ui::tokens::{text as type_scale, SPACE_1, SPACE_2, SPACE_3, STATUSB
 use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::field::vrule;
 use bowshock_ui::widgets::glyph::{self, Mark, Tone};
 use bowshock_ui::widgets::issue_chip::count_label;
 use bowshock_ui::widgets::segmented::segmented;
@@ -217,7 +218,7 @@ fn config_cell<'a>(name: String, open: bool) -> Element<'a, Message> {
     } else {
         button(body).padding(0).height(Fill).style(theme::ghost).on_press(press).boxed()
     };
-    row![cell, container(Space::new()).width(1).height(Fill).style(theme::hairline)].height(Fill).boxed()
+    row![cell, vrule(Fill)].height(Fill).boxed()
 }
 
 /// Longest notice shown before it is cut with an ellipsis (characters).

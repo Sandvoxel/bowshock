@@ -14,6 +14,7 @@ use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_2, SPACE_3, TEXT_BODY};
 use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::spinner::spinner;
 
 /// Column widths, px, each holding its longest value in metric or imperial units (`M 1500 lbf·s`, `1863 lbf`, `52.3 ft/s`).
@@ -84,7 +85,6 @@ fn tinted<'a>(label: String, pick: Option<fn(&Tokens) -> iced::Color>) -> Elemen
 pub(super) fn view<'a>(p: &'a Picker, ctx: &'a Ctx) -> Element<'a, Message> {
     responsive(move |size| {
         let cols = Cols::for_width(size.width);
-        let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline);
         let list = scrollable(list(p, ctx, cols))
             .id(TABLE_ID)
             .on_scroll(|s| Message::Scrolled(s.viewport.absolute_offset().y, s.viewport.bounds.height))
@@ -260,8 +260,7 @@ fn framed<'a>(
     let body = container(row![edge, container(content).padding([0.0, SPACE_3 - 2.0]).center_y(Fill).width(Fill)]).width(Fill).height(ROW_H - 1.0).style(
         move |t: &Theme| container::Style { background: picked.then_some(Background::Color(theme::tokens(t).accent_soft)), ..container::Style::default() },
     );
-    let rule = container(Space::new()).width(Fill).height(1).style(theme::hairline);
-    let mut area = mouse_area(column![body, rule]);
+    let mut area = mouse_area(column![body, rule()]);
     if let Some(message) = on_press {
         area = area.on_press(message).interaction(iced::mouse::Interaction::Pointer);
     }

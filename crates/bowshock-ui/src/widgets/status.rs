@@ -1,6 +1,7 @@
 //! StatusStrip (design/components/StatusStrip): the always-on vehicle summary in ruled cells of a mono key and value, with CG
 //! and CP glyphs, the compact gauge and the configuration menu cell.
 
+use super::field::vrule;
 use iced::widget::{button, container, row, text, Space};
 use iced::{Element, Fill, Widget};
 
@@ -61,7 +62,7 @@ pub fn cell<'a, M: Clone + 'a>(content: Element<'a, M>, on_press: Option<M>) -> 
         Some(message) => button(body).padding(0).height(Fill).style(theme::ghost).on_press(message).boxed(),
         None => body.boxed(),
     };
-    row![cell, container(Space::new()).width(1).height(Fill).style(theme::hairline)].height(Fill).boxed()
+    row![cell, vrule(Fill)].height(Fill).boxed()
 }
 
 /// A plain `KEY value` readout (`MASS 1.284 kg`, `LEN 1142.0 mm`).

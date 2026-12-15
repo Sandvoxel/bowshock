@@ -14,7 +14,7 @@ use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui::label;
 use bowshock_ui::widgets::field::{checkbox, select};
-use bowshock_ui::widgets::segmented::{segmented_dense, Dense};
+use bowshock_ui::widgets::segmented::{self, segmented_dense, Dense};
 
 /// An entry of the maker menu: a maker, or every maker.
 #[derive(Debug, Clone, PartialEq)]
@@ -49,7 +49,7 @@ fn classes<'a>(p: &Picker) -> Element<'a, Message> {
             .on_press(Message::Class(c))
             .boxed()
     });
-    container(row(cells).spacing(1)).padding(1).style(theme::segmented_frame).boxed()
+    segmented::framed(row(cells).spacing(1), Length::Shrink)
 }
 
 /// The range the class strip has selected, as its label says it: `G`, `G–I`, or nothing.

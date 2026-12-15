@@ -2,15 +2,11 @@
 
 use std::f64::consts::PI;
 
+use bowshock_gasdynamics::bisect;
+use bowshock_gasdynamics::shock_expansion::prandtl_meyer;
+
 use super::carry_over::cone_cna;
 use super::cone::{cone_cp, cone_flow, max_cone_angle, ConeCurve, GAMMA, GM1, G_RATIO};
-
-/// Prandtl-Meyer angle (rad).
-pub(super) fn prandtl_meyer(m: f64) -> f64 {
-    let k = ((GAMMA + 1.0) / GM1).sqrt();
-    let b = (m * m - 1.0).max(0.0).sqrt();
-    k * (b / k).atan() - b.atan()
-}
 
 /// Mach number of Prandtl-Meyer angle `nu`, Newton from the Mach number `from` at or below it; `None` beyond the vacuum limit.
 pub(super) fn mach_from_prandtl_meyer(nu: f64, from: f64) -> Option<f64> {
@@ -89,16 +85,7 @@ impl Shape {
         if self.at(1e-9).2 <= t {
             return 0.0;
         }
-        let (mut lo, mut hi) = (1e-9, 1.0);
-        for _ in 0..50 {
-            let mid = 0.5 * (lo + hi);
-            if self.at(mid).2 > t {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        0.5 * (lo + hi)
+        bisect(1e-9, 1.0, 50, |mid| self.at(mid).2 > t)
     }
 }
 

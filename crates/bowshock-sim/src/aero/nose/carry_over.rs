@@ -1,7 +1,8 @@
 //! Lift carried over from the nose onto the cylinder behind it (NACA Rep. 1328, Appendix C).
 
 use super::cone::{cone_flow, yawing_cone_cna, GAMMA};
-use super::shock_expansion::{distribution, mach_from_prandtl_meyer, omega, prandtl_meyer, total_over_static, Profile, MIN_FAN_MACH};
+use super::shock_expansion::{distribution, mach_from_prandtl_meyer, omega, total_over_static, Profile, MIN_FAN_MACH};
+use bowshock_gasdynamics::shock_expansion::prandtl_meyer;
 
 /// Free-stream Mach numbers of the carry-over table.
 pub(super) const CARRY_MACH: &[f64] = &[1.05, 1.1, 1.2, 1.3, 1.4, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 8.0, 10.0];

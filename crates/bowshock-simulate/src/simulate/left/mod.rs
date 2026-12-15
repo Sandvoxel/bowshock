@@ -14,7 +14,7 @@ use bowshock_ui::ui;
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::chip::Severity;
-use bowshock_ui::widgets::field::rule;
+use bowshock_ui::widgets::field::{row_edge, rule};
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::plot::SeriesColor;
 use bowshock_ui::widgets::tip;
@@ -195,14 +195,8 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
         })
         .on_press(Message::Click(flight.id));
 
-    let edge = container(Space::new()).width(EDGE_W).height(Fill).style(move |theme: &Theme| container::Style {
-        background: selected.then(|| Background::Color(theme::tokens(theme).accent)),
-        ..container::Style::default()
-    });
-    let row = container(row![edge, tick, main].align_y(iced::Center)).width(Fill).height(Length::Fixed(ROW_H)).style(move |theme: &Theme| container::Style {
-        background: selected.then(|| Background::Color(theme::tokens(theme).bg_300)),
-        ..container::Style::default()
-    });
+    let edge = row_edge(selected, EDGE_W, Fill);
+    let row = container(row![edge, tick, main].align_y(iced::Center)).width(Fill).height(Length::Fixed(ROW_H)).style(theme::row_ground(selected));
     let row = mouse_area(row).on_right_press(Message::FlightMenu(Some(flight.id)));
     if state.flight_menu != Some(flight.id) {
         return row.boxed();

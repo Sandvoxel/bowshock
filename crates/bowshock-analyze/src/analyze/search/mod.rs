@@ -3,4 +3,3 @@
 
 pub(crate) mod cmaes;
 pub(crate) mod nsga;
-pub(crate) mod rng;

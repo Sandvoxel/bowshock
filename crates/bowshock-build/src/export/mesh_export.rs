@@ -6,6 +6,8 @@ use std::fmt::Write;
 
 use bowshock_model::Rocket;
 
+use super::solid::{cross3, dot3, sub, unit};
+
 use bowshock_app_core::render::mesh::{Marks, Mesh};
 use bowshock_app_core::render::solids::{GpuVertex, LAYER_INTERNAL, LAYER_RADIAL, LAYER_SHELL, LAYER_SKIN};
 
@@ -25,27 +27,6 @@ struct Tri {
 
 /// The names of the system slots, as the OBJ groups them.
 const SYSTEMS: [&str; 5] = ["structure", "aero", "propulsion", "recovery", "avionics"];
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn unit(a: [f64; 3]) -> [f64; 3] {
-    let l = dot(a, a).sqrt();
-    if l > 0.0 {
-        [a[0] / l, a[1] / l, a[2] / l]
-    } else {
-        [0.0, 0.0, 1.0]
-    }
-}
 
 /// The model's triangles in the export frame, outward wound, degenerate ones dropped.
 fn triangles(rocket: &Rocket, internals: bool) -> Vec<Tri> {
@@ -71,12 +52,12 @@ fn triangles(rocket: &Rocket, internals: bool) -> Vec<Tri> {
             if t.p.iter().flatten().chain(t.n.iter().flatten()).any(|v| !v.is_finite()) {
                 continue;
             }
-            let face = cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
-            if dot(face, face).sqrt() / 2.0 < MIN_AREA {
+            let face = cross3(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
+            if dot3(face, face).sqrt() / 2.0 < MIN_AREA {
                 continue;
             }
             let mean = [t.n[0][0] + t.n[1][0] + t.n[2][0], t.n[0][1] + t.n[1][1] + t.n[2][1], t.n[0][2] + t.n[1][2] + t.n[2][2]];
-            if dot(face, mean) < 0.0 {
+            if dot3(face, mean) < 0.0 {
                 t.p.swap(1, 2);
                 t.n.swap(1, 2);
             }
@@ -135,33 +116,13 @@ pub fn obj(rocket: &Rocket, internals: bool) -> String {
 /// Binary STL of the rocket, in millimetres. `internals` adds the internal parts.
 pub fn stl(rocket: &Rocket, internals: bool) -> Vec<u8> {
     let name = if rocket.name.trim().is_empty() { "rocket" } else { rocket.name.trim() };
-    stl_of(&triangles(rocket, internals), name)
-}
-
-fn stl_of(tris: &[Tri], name: &str) -> Vec<u8> {
-    let mut header = format!("Bowshock {name} (mm)").into_bytes();
-    header.truncate(80);
-    header.resize(80, b' ');
-    let mut out = Vec::with_capacity(84 + 50 * tris.len());
-    out.extend_from_slice(&header);
-    out.extend_from_slice(&(tris.len() as u32).to_le_bytes());
-    for t in tris {
-        let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
-        for v in n.iter().chain(t.p.iter().flatten()) {
-            out.extend_from_slice(&(*v as f32).to_le_bytes());
-        }
-        out.extend_from_slice(&0u16.to_le_bytes());
-    }
-    out
+    let tris = triangles(rocket, internals);
+    super::solid::stl_bytes(name, tris.len(), tris.iter().map(|t| t.p))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn example() -> Rocket {
-        Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
-    }
 
     fn max_z(obj: &str) -> f64 {
         obj.lines().filter_map(|l| l.strip_prefix("v ")).map(|l| l.split(' ').nth(2).unwrap().parse::<f64>().unwrap()).fold(f64::MIN, f64::max)
@@ -169,7 +130,7 @@ mod tests {
 
     #[test]
     fn obj_of_the_example_is_a_millimetre_model_with_the_nose_up() {
-        let rocket = example();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let text = obj(&rocket, false);
         let vertices = text.lines().filter(|l| l.starts_with("v ")).count();
         assert!(vertices > 1000, "{vertices} vertices");
@@ -189,14 +150,14 @@ mod tests {
 
     #[test]
     fn internals_add_triangles() {
-        let rocket = example();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let (without, with) = (triangles(&rocket, false).len(), triangles(&rocket, true).len());
         assert!(with > without, "{with} vs {without}");
     }
 
     #[test]
     fn stl_length_is_header_count_and_fifty_bytes_a_triangle() {
-        let rocket = example();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let bytes = stl(&rocket, false);
         let count = u32::from_le_bytes(bytes[80..84].try_into().unwrap()) as usize;
         assert!(count > 1000);
@@ -207,10 +168,10 @@ mod tests {
 
     #[test]
     fn triangles_are_wound_outward() {
-        for t in triangles(&example(), true) {
-            let face = cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
+        for t in triangles(&bowshock_app_core::examples::load("hpr_l1_cert"), true) {
+            let face = cross3(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
             let mean = [t.n[0][0] + t.n[1][0] + t.n[2][0], t.n[0][1] + t.n[1][1] + t.n[2][1], t.n[0][2] + t.n[1][2] + t.n[2][2]];
-            assert!(dot(face, mean) >= 0.0);
+            assert!(dot3(face, mean) >= 0.0);
         }
     }
 }

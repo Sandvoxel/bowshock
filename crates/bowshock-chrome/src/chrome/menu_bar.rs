@@ -9,6 +9,7 @@ use bowshock_app_core::menu::{MenuGroup, PrefsSection, TopMenu};
 use bowshock_app_core::{Ctx, Mode, Request, Selection};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_3, TEXT_BODY, TOPBAR_H};
+use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::glyph::{icon, Mark, Tone};
 
 /// Width of the logo container at the left of the bar (the mark, `BOWSHOCK` and the pre-alpha chip).
@@ -132,7 +133,7 @@ pub fn submenu_rows(ctx: &Ctx, group: MenuGroup) -> Vec<Row> {
             .paths()
             .iter()
             .map(|p| {
-                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string());
+                let name = bowshock_app_core::files_name::file_name(p);
                 let dir = p.parent().and_then(|d| d.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 Row::Item(Box::new(Item {
                     label: name,
@@ -200,11 +201,8 @@ fn help_rows() -> Vec<Row> {
 
 /// The three labels as they sit in the top bar: `open` is the menu whose panel is showing. A click opens that menu, or closes it
 /// when it is the open one.
-pub fn labels<'a>(open: Option<TopMenu>) -> Element<'a, Message> {
-    label_row(open, false)
-}
-
-fn label_row<'a>(open: Option<TopMenu>, hover_switches: bool) -> Element<'a, Message> {
+/// With `hover_switches`, hovering another label moves the open menu to it.
+pub fn labels<'a>(open: Option<TopMenu>, hover_switches: bool) -> Element<'a, Message> {
     let mut cells = row![].spacing(0);
     for menu in TopMenu::ALL {
         let is_open = open == Some(menu);
@@ -269,11 +267,8 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
             let scrim = bowshock_ui::widgets::modal::scrim(Message::Request(Request::Menu(None)));
             let x = menu_x(menu, logo_w);
             let placed = container(panel).width(Fill).height(Fill).padding(Padding { top: TOPBAR_H, left: x, ..Padding::ZERO });
-            let bar = container(label_row(Some(menu), true))
-                .width(Fill)
-                .height(TOPBAR_H)
-                .padding(Padding { left: labels_x(logo_w), ..Padding::ZERO })
-                .align_y(Center);
+            let bar =
+                container(labels(Some(menu), true)).width(Fill).height(TOPBAR_H).padding(Padding { left: labels_x(logo_w), ..Padding::ZERO }).align_y(Center);
             let mut layers: Vec<Element<'a, Message>> = vec![scrim, placed.boxed()];
             if let Some((g, sub_rows)) = &flyout {
                 let mut scol = column![];
@@ -294,7 +289,7 @@ pub fn overlay<'a>(ctx: &'a Ctx) -> Option<Element<'a, Message>> {
 
 fn row_view<'a>(row_: Row, gutter: bool, active: bool) -> Element<'a, Message> {
     match row_ {
-        Row::Separator => container(container(Space::new()).width(Fill).height(1).style(theme::hairline)).width(Fill).padding([4.0, 6.0]).boxed(),
+        Row::Separator => container(rule()).width(Fill).padding([4.0, 6.0]).boxed(),
         Row::Item(it) => {
             let enabled = it.message.is_some();
             let mark: Element<'a, Message> = if it.checked { icon(Mark::Check, Tone::Accent, 13.0) } else { Space::new().boxed() };

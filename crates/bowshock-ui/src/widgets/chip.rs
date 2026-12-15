@@ -21,6 +21,15 @@ pub enum Severity {
     Info,
 }
 
+/// A `size` px square filled with a token colour.
+pub fn swatch<'a, M: 'a>(size: f32, pick: impl Fn(&crate::tokens::Tokens) -> iced::Color + 'a) -> Element<'a, M> {
+    container(iced::widget::Space::new())
+        .width(size)
+        .height(size)
+        .style(move |theme: &iced::Theme| container::Style { background: Some(pick(theme::tokens(theme)).into()), ..container::Style::default() })
+        .boxed()
+}
+
 /// Height of a chip.
 pub const CHIP_H: f32 = 22.0;
 

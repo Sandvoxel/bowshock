@@ -3,6 +3,7 @@ use std::f64::consts::PI;
 use super::carry_over::*;
 use super::cone::*;
 use super::shock_expansion::*;
+use bowshock_gasdynamics::shock_expansion::prandtl_meyer;
 use bowshock_gasdynamics::taylor_maccoll::solve_cone;
 
 const DEG: f64 = PI / 180.0;

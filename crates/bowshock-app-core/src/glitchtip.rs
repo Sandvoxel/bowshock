@@ -355,12 +355,7 @@ pub fn send(dsn: &Dsn, sub: &Submission) -> Result<String, String> {
 fn send_inner(dsn: &Dsn, sub: &Submission) -> Result<String, String> {
     let event_id = generate_event_id();
     let envelope = build_envelope(dsn, sub, &event_id);
-    let config = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(SEND_TIMEOUT))
-        .user_agent(concat!("Bowshock/", env!("CARGO_PKG_VERSION")))
-        .build();
-    let agent: ureq::Agent = config.into();
+    let agent = bowshock_motors::thrustcurve::http_agent(SEND_TIMEOUT, None, "");
     let response = agent
         .post(&dsn.envelope_url())
         .header("Content-Type", "application/x-sentry-envelope")

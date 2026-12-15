@@ -8,7 +8,7 @@ mod material;
 use std::rc::Rc;
 
 use bowshock_model::{Dim, InternalKind, MassRole, Part, PartId, PartKind, PartRef, PodBody, RadialKind, RadialPart, Rocket};
-use iced::widget::{button as plain_button, text, text_input};
+use iced::widget::{button as plain_button, text};
 use iced::{Element, Fill, Widget};
 
 use super::edit::Field;
@@ -19,12 +19,12 @@ use super::{Message, State};
 use bowshock_app_core::health::Flight;
 use bowshock_model::Anchor;
 use bowshock_ui::theme::{self, MONO};
-use bowshock_ui::tokens::{SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::tokens::{SPACE_2, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::accordion::Section;
 use bowshock_ui::widgets::chip::{chip, Severity};
-use bowshock_ui::widgets::field::labeled;
+use bowshock_ui::widgets::field::{input_field, labeled};
 use bowshock_ui::widgets::glyph::Tone;
 
 use self::geometry::geometry;
@@ -417,13 +417,7 @@ pub fn first_field(rocket: &Rocket, id: u64) -> Option<Field> {
 
 /// The note field of the Notes section.
 fn notes<'a>(p: &Params<'a>) -> Element<'a, Message> {
-    text_input("Notes about this part", p.rocket.note(p.id))
-        .on_input(Message::Note)
-        .size(TEXT_BODY)
-        .font(MONO)
-        .padding([4.0, SPACE_2])
-        .style(theme::input)
-        .boxed()
+    input_field("Notes about this part", p.rocket.note(p.id)).on_input(Message::Note).font(MONO).boxed()
 }
 
 /// The material row labels, exposed for the header's sub-type select of a mass component.

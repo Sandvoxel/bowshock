@@ -4,6 +4,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
+use bowshock_model::interp::{hermite, pchip_slopes, PchipEnds};
+
 /// A fin planform of the pair of exposed panels joined at the roots, root chord `cr` along the stream at `y = 0`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Planform {
@@ -385,24 +387,7 @@ struct Curve {
 
 impl Curve {
     fn new(ys: Vec<f64>) -> Self {
-        let xs = &NODE_MACH;
-        let n = xs.len();
-        let secant = |i: usize| (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
-        let slope = |i: usize| {
-            if i == 0 || i == n - 1 {
-                let j = i.min(n - 2);
-                return secant(j);
-            }
-            let (a, b) = (secant(i - 1), secant(i));
-            if a * b <= 0.0 {
-                0.0
-            } else {
-                let (ha, hb) = (xs[i] - xs[i - 1], xs[i + 1] - xs[i]);
-                let (w1, w2) = (2.0 * hb + ha, hb + 2.0 * ha);
-                (w1 + w2) / (w1 / a + w2 / b)
-            }
-        };
-        let slopes = (0..n).map(slope).collect();
+        let slopes = pchip_slopes(&NODE_MACH, &ys, PchipEnds::Secant);
         Self { ys, slopes }
     }
 
@@ -416,8 +401,8 @@ impl Curve {
         let (y0, y1, d0, d1) = (self.ys[k - 1], self.ys[k], self.slopes[k - 1], self.slopes[k]);
         let hh = x1 - x0;
         let t = (m - x0) / hh;
-        let (t2, t3) = (t * t, t * t * t);
-        let v = (2.0 * t3 - 3.0 * t2 + 1.0) * y0 + (t3 - 2.0 * t2 + t) * hh * d0 + (-2.0 * t3 + 3.0 * t2) * y1 + (t3 - t2) * hh * d1;
+        let t2 = t * t;
+        let v = hermite(y0, y1, d0, d1, hh, t);
         let dv = ((6.0 * t2 - 6.0 * t) * y0 + (3.0 * t2 - 4.0 * t + 1.0) * hh * d0 + (-6.0 * t2 + 6.0 * t) * y1 + (3.0 * t2 - 2.0 * t) * hh * d1) / hh;
         (v, dv)
     }

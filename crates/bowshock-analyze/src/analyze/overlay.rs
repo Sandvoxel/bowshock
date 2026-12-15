@@ -1,6 +1,7 @@
 //! The comparison drawn over the analysis: a second set of curves from the other built-in method or an imported file, in SI,
 //! with the arithmetic the plots and the "values at cursor" share.
 
+use bowshock_model::interp::lerp_table;
 use bowshock_model::ConfigId;
 
 use super::readout::active_run;
@@ -80,10 +81,7 @@ impl Overlay {
         if x < first.0 || x > last.0 {
             return None;
         }
-        let i = pts.partition_point(|p| p.0 <= x);
-        let Some(q) = pts.get(i) else { return Some(last.1) };
-        let p = pts[i - 1];
-        Some(if q.0 == p.0 { q.1 } else { p.1 + (q.1 - p.1) * (x - p.0) / (q.0 - p.0) })
+        Some(lerp_table(&pts, x))
     }
 
     /// The overlay of another computed result (the other method): the active configuration's run.

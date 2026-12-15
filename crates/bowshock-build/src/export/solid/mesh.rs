@@ -9,16 +9,26 @@ pub struct Mesh {
     pub triangles: Vec<[u32; 3]>,
 }
 
-pub(super) fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
-pub(super) fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+pub fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
-pub(super) fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+pub fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// `a` scaled to length 1 (`+z` when it has none).
+pub fn unit(a: [f64; 3]) -> [f64; 3] {
+    let l = dot3(a, a).sqrt();
+    if l > 0.0 {
+        [a[0] / l, a[1] / l, a[2] / l]
+    } else {
+        [0.0, 0.0, 1.0]
+    }
 }
 
 impl Mesh {

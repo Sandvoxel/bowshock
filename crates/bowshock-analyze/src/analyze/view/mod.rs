@@ -1,7 +1,7 @@
 //! Drawing of the Analyze screen: the left panel, the centre (plots, landing map, table) and the right panel (values at the cursor).
 //! The numbers are the right panel's (the plots carry none), exports and comparisons are one menu each, and what a screen has to say is said once.
 
-use iced::widget::{column, container, responsive, row, text, Space};
+use iced::widget::{column, container, responsive, row, Space};
 use iced::{Element, Fill, Widget};
 
 use super::{Message, Pane, State};
@@ -57,8 +57,4 @@ pub fn screen<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     .width(Fill)
     .height(Fill)
     .boxed()
-}
-
-fn muted<'a>(s: impl text::IntoFragment<'a>, size: f32) -> Element<'a, Message> {
-    text(s).size(size).style(theme::muted).boxed()
 }

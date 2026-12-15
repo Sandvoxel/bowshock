@@ -1,7 +1,7 @@
 //! CMA-ES (Hansen, "The CMA Evolution Strategy: A Tutorial"): rank-mu and rank-one covariance
 //! updates with cumulative step-size adaptation, on the unit box via coordinate mirroring.
 
-use super::rng::Rng;
+use bowshock_sim::rng::Rng;
 
 /// Cyclic Jacobi eigen-decomposition of a symmetric matrix: eigenvalues and eigenvectors as columns of `v`.
 fn jacobi(a: &[Vec<f64>]) -> (Vec<f64>, Vec<Vec<f64>>) {
@@ -137,7 +137,7 @@ impl Cmaes {
         self.steps.clear();
         self.points.clear();
         for _ in 0..self.lambda {
-            let scaled: Vec<f64> = (0..self.n).map(|i| self.d[i] * self.rng.normal()).collect();
+            let scaled: Vec<f64> = (0..self.n).map(|i| self.d[i] * self.rng.normal_single()).collect();
             let y: Vec<f64> = (0..self.n).map(|r| (0..self.n).map(|c| self.b[r][c] * scaled[c]).sum()).collect();
             self.points.push((0..self.n).map(|i| mirror(self.mean[i] + self.sigma * y[i])).collect());
             self.steps.push(y);

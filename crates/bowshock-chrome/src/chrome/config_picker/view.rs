@@ -1,7 +1,7 @@
 //! The motor chooser's modal: a dimmed backdrop and a card (about 80 % of the window, at least 900 × 600 px) with header,
 //! the three regions and the footer.
 
-use iced::widget::{column, container, mouse_area, responsive, row, stack, text, text_input, Space};
+use iced::widget::{column, container, mouse_area, responsive, row, stack, text, Space};
 use iced::{Background, Center, Color, Element, Fill, Widget};
 
 use super::{detail, filters, table, Message, Picker};
@@ -13,6 +13,7 @@ use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 use bowshock_ui::widgets::button::{button as action, icon_button, Weight};
+use bowshock_ui::widgets::field::{input_field, rule, vrule};
 use bowshock_ui::widgets::glyph::Mark;
 use bowshock_ui::widgets::segmented::{segmented_dense_tips, Dense};
 
@@ -56,8 +57,7 @@ impl Picker {
 
     /// The card's content: header, regions, footer.
     fn card<'a>(&'a self, ctx: &'a Ctx, detail_w: f32) -> Element<'a, Message> {
-        let rule = || container(Space::new()).width(Fill).height(1).style(theme::hairline);
-        let wall = || container(Space::new()).width(1).height(Fill).style(theme::hairline);
+        let wall = || vrule(Fill);
         let regions = row![
             container(filters::view(self)).width(FILTERS_W).padding(SPACE_3).height(Fill),
             wall(),
@@ -160,7 +160,7 @@ impl Picker {
             .wrapping(text::Wrapping::None)
             .ellipsis(text::Ellipsis::End);
         let placeholder = if self.editing.is_some() { "Named after its motors" } else { "Name (optional)" };
-        let name = text_input(placeholder, &self.name).on_input(Message::Name).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input).width(200);
+        let name = input_field(placeholder, &self.name).on_input(Message::Name).width(200);
         let blocked = self.blocked(ctx);
         let cancel: Element<'a, Message> = action("Cancel", Weight::Secondary).on_press(Message::Cancel).into();
         let mut buttons = row![name, cancel].spacing(SPACE_2).align_y(Center);

@@ -18,6 +18,7 @@ use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{BIN_W, RAIL_W, SPACE_1, SPACE_2, SPACE_3, STATUSBAR_H, TEXT_BODY, TOPBAR_H};
 use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
+use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::glyph::{self, Mark, Tone};
 use bowshock_ui::widgets::tip::Tip;
 pub use menu_bar::overlay as menu_overlay;
@@ -351,7 +352,7 @@ impl State {
                 Tip::text("Keep at least one configuration").over(action("Delete", theme::faint).boxed(), iced::widget::tooltip::Position::Right)
             };
             rows = rows.push(row![item, edit, delete].boxed());
-            rows = rows.push(container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed());
+            rows = rows.push(rule());
         }
 
         // One command row: the label, a check mark at the end when `checked` is `Some(true)`, the shortcut in a tooltip.
@@ -360,7 +361,7 @@ impl State {
             let line = row![text(label).size(MENU_SIZE), Space::new().width(Fill), mark].align_y(Center);
             let item = button(line).width(Fill).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(false, accent)).on_press(message);
             let item = Tip::text(tip).over(item.boxed(), iced::widget::tooltip::Position::Right);
-            column![item, container(Space::new()).width(Fill).height(1).style(theme::hairline)].boxed()
+            column![item, rule()].boxed()
         };
         let renaming: Element<'a, Message> = match &self.rename {
             Some(name) => container(
@@ -404,7 +405,7 @@ fn run_menu<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
     let item = |label: &'static str, message: Message| -> Element<'a, Message> {
         let line = row![text(label).size(MENU_SIZE)].align_y(Center);
         let item = button(line).width(Fill).height(ROW_H).padding([0.0, MENU_PAD]).style(menu_item(false, false)).on_press(message);
-        column![item, container(Space::new()).width(Fill).height(1).style(theme::hairline)].boxed()
+        column![item, rule()].boxed()
     };
     let (selected, configurations) = run_menu_choices(ctx);
     let mut menu = column![];

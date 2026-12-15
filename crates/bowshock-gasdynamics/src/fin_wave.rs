@@ -3,7 +3,7 @@
 
 use crate::shock_expansion::prandtl_meyer;
 use crate::taylor_maccoll::oblique_deflection;
-use crate::GAMMA;
+use crate::{bisect, GAMMA};
 
 /// `beta^2 = M^2 - 1` is floored at 0.3225 (its value at Mach 1.15) so the `1 / beta` of the linear theory stays finite towards Mach 1.
 const BETA_SQUARED_FLOOR: f64 = 0.3225;
@@ -32,16 +32,7 @@ pub fn wedge_compression_cp(mach: f64, theta: f64) -> f64 {
     let beta_max = s2.clamp(0.0, 1.0).sqrt().asin();
     let theta_max = oblique_deflection(mach, beta_max);
     if theta <= theta_max {
-        let (mut lo, mut hi) = ((1.0 / mach).asin(), beta_max);
-        for _ in 0..40 {
-            let mid = 0.5 * (lo + hi);
-            if oblique_deflection(mach, mid) < theta {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        cp_of(0.5 * (lo + hi))
+        cp_of(bisect((1.0 / mach).asin(), beta_max, 40, |mid| oblique_deflection(mach, mid) < theta))
     } else {
         let cp_attached = cp_of(beta_max);
         let cp_stagnation = 2.0 * (pitot_ratio(mach) - 1.0) / (g * m2);
@@ -63,16 +54,7 @@ pub fn wedge_expansion_cp(mach: f64, theta: f64) -> f64 {
         0.0
     } else {
         // Mach number with Prandtl-Meyer angle `nu`, by bisection (the function is monotone; 1000 is far beyond any pressure that matters)
-        let (mut lo, mut hi) = (mach, 1000.0f64);
-        for _ in 0..60 {
-            let mid = 0.5 * (lo + hi);
-            if prandtl_meyer(mid) < nu {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        let m_after = 0.5 * (lo + hi);
+        let m_after = bisect(mach, 1000.0, 60, |mid| prandtl_meyer(mid) < nu);
         ((1.0 + 0.5 * (g - 1.0) * m2) / (1.0 + 0.5 * (g - 1.0) * m_after * m_after)).powf(g / (g - 1.0))
     };
     2.0 * (ratio - 1.0) / (g * m2)

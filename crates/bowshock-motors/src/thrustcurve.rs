@@ -449,7 +449,7 @@ pub fn parse_manufacturers(json: &str) -> Result<Vec<(String, String)>, TcError>
 }
 
 #[cfg(feature = "thrustcurve")]
-pub use client::{download, search, Client, DOWNLOAD_BATCH};
+pub use client::{download, http_agent, search, Client, APP_NOTE, DOWNLOAD_BATCH};
 
 #[cfg(feature = "thrustcurve")]
 mod client {
@@ -482,6 +482,15 @@ mod client {
         }
     }
 
+    /// A blocking HTTP agent for every Bowshock fetch: `timeout` overall, `connect` for connecting if given, status codes left to the caller.
+    pub fn http_agent(timeout: Duration, connect: Option<Duration>, note: &str) -> ureq::Agent {
+        let ua = if note.is_empty() { format!("Bowshock/{}", env!("CARGO_PKG_VERSION")) } else { format!("Bowshock/{} ({note})", env!("CARGO_PKG_VERSION")) };
+        ureq::Agent::config_builder().http_status_as_error(false).timeout_connect(connect).timeout_global(Some(timeout)).user_agent(ua).build().into()
+    }
+
+    /// The identifying note in the user agent of the catalogue fetches.
+    pub const APP_NOTE: &str = "rocket design app; https://github.com/Sandvoxel/bowshock";
+
     impl Client {
         /// A client of [`API_BASE`] that identifies itself as Bowshock.
         pub fn new() -> Client {
@@ -490,13 +499,8 @@ mod client {
 
         /// A client whose requests give up after `timeout` (connecting gives up after at most 5 s).
         pub fn with_timeout(timeout: Duration) -> Client {
-            let config = ureq::Agent::config_builder()
-                .http_status_as_error(false)
-                .timeout_connect(Some(timeout.min(Duration::from_secs(5))))
-                .timeout_global(Some(timeout))
-                .user_agent(concat!("Bowshock/", env!("CARGO_PKG_VERSION"), " (rocket design app; https://github.com/Sandvoxel/bowshock)"))
-                .build();
-            Client { agent: config.into(), base: API_BASE.into(), manufacturers: Default::default() }
+            let agent = http_agent(timeout, Some(timeout.min(Duration::from_secs(5))), APP_NOTE);
+            Client { agent, base: API_BASE.into(), manufacturers: Default::default() }
         }
 
         /// The same client talking to another API root (a mirror, or an unreachable address to try the offline path).

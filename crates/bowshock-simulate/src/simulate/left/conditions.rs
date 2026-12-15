@@ -1,7 +1,7 @@
 //! The CONDITIONS section: the launch fields of the selected flights, one or several at once.
 
 use bowshock_sim::Turbulence;
-use iced::widget::{column, container, mouse_area, row, text, text_input, Space};
+use iced::widget::{column, container, mouse_area, row, text, Space};
 use iced::{Element, Fill, Widget};
 
 use crate::simulate::flight::Shared;
@@ -13,7 +13,7 @@ use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_ui::widgets::disclosure::disclosure;
-use bowshock_ui::widgets::field::{labeled, select};
+use bowshock_ui::widgets::field::{input_field, labeled, select};
 use bowshock_ui::widgets::segmented::segmented_fill;
 use bowshock_ui::widgets::tip;
 use bowshock_ui::widgets::unit_input::unit_input;
@@ -253,12 +253,9 @@ fn start_rows<'a>(shared: &Shared, spec: &Spec, system: &'a UnitSystem) -> Vec<E
 /// The latitude (`lon` false) or longitude field, in degrees: blank is no location (a flat Earth); Enter applies what is typed.
 fn coord_field<'a>(state: &'a State, lon: bool, shared: &Shared) -> Element<'a, Message> {
     let placeholder = if shared.location.is_none() { "—" } else { "Optional" };
-    let input = text_input(placeholder, &state.coord_text[usize::from(lon)])
+    let input = input_field(placeholder, &state.coord_text[usize::from(lon)])
         .on_input(move |t| Message::CoordInput(lon, t))
         .on_submit(Message::CoordCommit)
-        .size(TEXT_BODY)
-        .padding([4.0, SPACE_2])
-        .style(theme::input)
         .width(Fill);
     labeled(if lon { "Longitude °" } else { "Latitude °" }, input.boxed())
 }

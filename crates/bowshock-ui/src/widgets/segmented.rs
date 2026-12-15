@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use iced::widget::{button, column, container, row, text, tooltip, Space};
 use iced::{Element, Fill, Length, Theme, Widget};
 
+use super::field::vrule;
 use crate::theme::{self, MONO, SANS_MEDIUM};
 use crate::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
 
@@ -73,6 +74,23 @@ where
     strip(options.into_iter().map(|(value, label, tip)| (value, Cow::Owned(label), tip.map(Cow::Owned))).collect(), selected, on_select, Layout::Natural, dense)
 }
 
+/// One cell of a strip: `content` on a [`theme::segment`] button `inner_h` tall (the strip's height less its frame) with the 2 px
+/// accent underline below it. A column `width` of `Shrink` hugs the content, any other fills it.
+pub fn cell<'a, M: Clone + 'a>(content: Element<'a, M>, active: bool, width: Length, inner_h: f32, pad: f32, press: M) -> Element<'a, M> {
+    let button_width = if width == Length::Shrink { Length::Shrink } else { Fill };
+    column![
+        button(content).width(button_width).height(inner_h - 2.0).padding([0.0, pad]).style(theme::segment(active)).on_press(press),
+        container(Space::new()).width(Fill).height(2).style(theme::underline(active)),
+    ]
+    .width(width)
+    .boxed()
+}
+
+/// The strip's frame round `cells`: `bg-100` inside one 1 px `line-200` frame, `width` wide.
+pub fn framed<'a, M: 'a>(cells: iced::widget::Row<Element<'a, M>>, width: impl Into<Length>) -> Element<'a, M> {
+    container(cells).width(width).padding(1).style(theme::segmented_frame).boxed()
+}
+
 /// Borrowed labels without tooltips, as [`strip`] takes them.
 fn plain<'a, T: Copy>(options: &[(T, &'a str)]) -> Vec<(T, Cow<'a, str>, Option<Cow<'a, str>>)> {
     options.iter().map(|&(value, label)| (value, Cow::Borrowed(label), None)).collect()
@@ -108,7 +126,7 @@ where
     let mut cells: Vec<Element<'a, M>> = Vec::with_capacity(options.len() * 2 + 1);
     for (i, (value, name, tip)) in options.into_iter().enumerate() {
         if i > 0 {
-            cells.push(container(Space::new()).width(1).height(inner_h).style(theme::hairline).boxed());
+            cells.push(vrule(inner_h));
         }
         let active = value == selected;
         let numeric = is_numeric(&name);
@@ -119,17 +137,7 @@ where
         }
         // A button puts its content at the top-left of its box, so the label is centred in the box here, not left to the button.
         let label = if equal { container(label).center(Fill).boxed() } else { container(label).center_y(Fill).boxed() };
-        let cell: Element<'a, M> = column![
-            button(label)
-                .width(if equal { Fill } else { Length::Shrink })
-                .height(inner_h - 2.0)
-                .padding([0.0, dense.pad])
-                .style(theme::segment(active))
-                .on_press(on_select(value)),
-            container(Space::new()).width(Fill).height(2).style(theme::underline(active)),
-        ]
-        .width(width)
-        .boxed();
+        let cell = cell(label, active, width, inner_h, dense.pad, on_select(value));
         cells.push(match tip {
             // The bubble as a button's tooltip draws it (see `widgets::button`).
             Some(tip) => {
@@ -142,5 +150,5 @@ where
     if layout == Layout::Stretch {
         cells.push(Space::new().width(Fill).height(inner_h).boxed());
     }
-    container(row(cells)).width(width).padding(1).style(|theme: &Theme| theme::segmented_frame(theme)).boxed()
+    framed(row(cells), width)
 }

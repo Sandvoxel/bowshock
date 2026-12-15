@@ -4,13 +4,9 @@ use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::Phase;
 use bowshock_ui::units::UnitSystem;
 
-fn example() -> Rocket {
-    Rocket::from_bytes(include_bytes!("../../../../../bowshock/assets/examples/hpr_l1_cert.bowshock")).expect("the example loads")
-}
-
 #[test]
 fn the_joint_the_chute_opens_says_when_and_by_what() {
-    let scene = build(&example(), false, Phase::Full);
+    let scene = build(&bowshock_app_core::examples::load("hpr_l1_cert"), false, Phase::Full);
     assert_eq!(scene.joints.len(), 1);
     let joint = &scene.joints[0];
     assert!((joint.station - 0.2286).abs() < 1e-9 && joint.tethered);
@@ -27,7 +23,7 @@ fn build(rocket: &Rocket, compare: bool, phase: Phase) -> Scene {
 
 #[test]
 fn every_part_gets_a_bar_in_its_system_lane() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let scene = build(&rocket, false, Phase::Full);
     let parts = rocket.parts().len() + rocket.radials().len() + rocket.internals().len();
     assert!(scene.bars.iter().filter(|b| matches!(b.key, BarKey::Part(_))).count() == parts);
@@ -44,7 +40,7 @@ fn every_part_gets_a_bar_in_its_system_lane() {
 
 #[test]
 fn a_detached_group_lists_the_letters_of_its_remaining_copies() {
-    let mut rocket = example();
+    let mut rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).map(|r| r.id).unwrap();
     assert_eq!(remaining_copies(rocket.radial(fins).unwrap()), "");
     rocket.detach_radial(fins, 1).unwrap();
@@ -55,7 +51,7 @@ fn a_detached_group_lists_the_letters_of_its_remaining_copies() {
 
 #[test]
 fn the_motor_sits_under_its_mount_in_a_second_sub_row() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let scene = build(&rocket, false, Phase::Full);
     let motor = scene.bars.iter().find(|b| matches!(b.key, BarKey::Motor { .. })).expect("the example has a motor");
     let mount = scene.part_bar(motor.part()).unwrap();
@@ -99,7 +95,7 @@ fn two_discs_at_one_station_are_flagged() {
 
 #[test]
 fn overlapping_regular_bars_open_sub_rows_and_touching_ones_do_not() {
-    let rocket = example();
+    let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let scene = build(&rocket, false, Phase::Full);
     // Within one lane and sub-row, regular bars never overlap.
     for a in scene.bars.iter().filter(|b| !b.thin) {
@@ -111,7 +107,7 @@ fn overlapping_regular_bars_open_sub_rows_and_touching_ones_do_not() {
 
 #[test]
 fn comparing_adds_the_other_configurations_motors_as_dashed_bars() {
-    let mut rocket = example();
+    let mut rocket = bowshock_app_core::examples::load("hpr_l1_cert");
     let first = rocket.active_config_id();
     let second = rocket.duplicate_configuration(first).unwrap();
     let mount = rocket.motor_mounts()[0].id;

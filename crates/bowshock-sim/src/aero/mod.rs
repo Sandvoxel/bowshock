@@ -19,6 +19,8 @@ mod wing_theory;
 
 use crate::tube_fins::TubeFinCalc;
 use crate::vehicle::{FinCrossSection, Labels};
+use bowshock_gasdynamics::bisect;
+use bowshock_model::interp::lerp_table;
 pub use jet::Exhaust;
 use tables::Table;
 pub use uncertainty::{AeroDraw, AeroUncertainty};
@@ -297,44 +299,20 @@ impl CarryOver {
 /// Fig. 3, +-0.02): 0 to Mach 0.4, 0.055 at 0.6, 0.145 at 0.7, 0.25 at 0.8, 0.335 at 1.0, 0.19 at 1.2; the saturation value for three calibers or more.
 fn afterbody_increment(mach: f64) -> f64 {
     const NODES: [(f64, f64); 6] = [(0.4, 0.0), (0.6, 0.055), (0.7, 0.145), (0.8, 0.25), (1.0, 0.335), (1.2, 0.19)];
-    if mach <= NODES[0].0 {
-        return 0.0;
-    }
-    let i = NODES.partition_point(|n| n.0 <= mach);
-    if i >= NODES.len() {
-        return NODES[NODES.len() - 1].1;
-    }
-    let (p, q) = (NODES[i - 1], NODES[i]);
-    p.1 + (q.1 - p.1) * (mach - p.0) / (q.0 - p.0)
+    lerp_table(&NODES, mach)
 }
 
 /// Fraction of [`afterbody_increment`] carried by an afterbody of length `la` calibers (AP09 Fig. 3, `M = 1.0` curve normalised by its plateau).
 pub(super) fn afterbody_length_factor(la: f64) -> f64 {
     const NODES: [(f64, f64); 7] = [(0.0, 0.0), (0.5, 0.42), (1.0, 0.67), (1.5, 0.82), (2.0, 0.91), (3.0, 0.985), (4.0, 1.0)];
-    if la <= 0.0 {
-        return 0.0;
-    }
-    let i = NODES.partition_point(|n| n.0 <= la);
-    if i >= NODES.len() {
-        return 1.0;
-    }
-    let (p, q) = (NODES[i - 1], NODES[i]);
-    p.1 + (q.1 - p.1) * (la - p.0) / (q.0 - p.0)
+    lerp_table(&NODES, la)
 }
 
 /// Centre of pressure `(X_cp)_a / l_a` behind the nose shoulder of the subsonic/transonic afterbody lift (AP09 Fig. 4, digitised from p. 9).
 pub(super) fn afterbody_cp_fraction(la: f64) -> f64 {
     const NODES: [(f64, f64); 10] =
         [(0.0, 0.500), (0.5, 0.415), (1.0, 0.348), (1.5, 0.315), (2.0, 0.293), (2.5, 0.276), (3.0, 0.264), (3.5, 0.255), (4.0, 0.249), (4.5, 0.245)];
-    if la <= 0.0 {
-        return 0.5;
-    }
-    let i = NODES.partition_point(|n| n.0 <= la);
-    if i >= NODES.len() {
-        return 0.245;
-    }
-    let (p, q) = (NODES[i - 1], NODES[i]);
-    p.1 + (q.1 - p.1) * (la - p.0) / (q.0 - p.0)
+    lerp_table(&NODES, la)
 }
 
 /// `(sub_scale, sub_rate)` of [`CarryOver`] for a contiguous cylindrical afterbody of `la` calibers behind the nose shoulder.
@@ -343,17 +321,7 @@ pub(super) fn afterbody_subsonic_shape(la: f64) -> (f64, f64) {
         return (0.0, 0.0);
     }
     let target = afterbody_cp_fraction(la).clamp(0.05, 0.499_999);
-    let (mut lo, mut hi) = (1e-6f64, 20.0f64);
-    for _ in 0..40 {
-        let mid = 0.5 * (lo + hi);
-        let c = 1.0 / mid - 1.0 / (mid.exp() - 1.0);
-        if c > target {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
-    }
-    let u = 0.5 * (lo + hi);
+    let u = bisect(1e-6, 20.0, 40, |mid| 1.0 / mid - 1.0 / (mid.exp() - 1.0) > target);
     (afterbody_length_factor(la) / (1.0 - (-u).exp()), u / la)
 }
 

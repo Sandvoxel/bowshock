@@ -477,11 +477,9 @@ mod tests {
     use std::sync::atomic::AtomicBool;
     use std::sync::{Arc, Mutex};
 
-    const EXAMPLE: &[u8] = include_bytes!("../../../../bowshock/assets/examples/hpr_l1_cert.bowshock");
-
     #[test]
     fn common_sizes_snaps_diameters_and_fin_thicknesses_within_range() {
-        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let tube = rocket.parts().iter().find(|p| matches!(p.kind, PartKind::BodyTube { .. })).unwrap().id;
         let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
 
@@ -531,7 +529,7 @@ mod tests {
 
     #[test]
     fn continuous_fallback_when_no_stock_sizes_in_range_or_ineligible_dim() {
-        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let tube = rocket.parts().iter().find(|p| matches!(p.kind, PartKind::BodyTube { .. })).unwrap().id;
         let fins = rocket.radials().iter().find(|r| r.kind.is_fin()).unwrap().id;
         let nose = rocket.parts()[0].id;
@@ -552,7 +550,7 @@ mod tests {
         use crate::analyze::optimize_view::{End, Msg, State};
         use bowshock_app_core::{document::Document, worker, Ctx};
 
-        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let before = rocket.clone();
         let mount = bowshock_app_core::flight::first_mount_of(&rocket).unwrap();
         let config = rocket.active_config_id();
@@ -611,7 +609,7 @@ mod tests {
         use crate::analyze::optimize_view::{Msg, State};
         use bowshock_app_core::{document::Document, worker, Ctx};
 
-        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let rocket = bowshock_app_core::examples::load("hpr_l1_cert");
         let before = rocket.clone();
         let mount = bowshock_app_core::flight::first_mount_of(&rocket).unwrap();
         let db = MotorDb::bundled();

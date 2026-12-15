@@ -52,6 +52,18 @@ pub fn save_file<M: Send + 'static>(
     )
 }
 
+/// Pick a save path like [`save_file`], then write `bytes` there: `None` when cancelled, `Some(Err)` when the write failed.
+pub fn save_bytes<M: Send + 'static>(
+    override_path: Option<PathBuf>,
+    title: &'static str,
+    default_name: String,
+    filter: Filter,
+    bytes: impl AsRef<[u8]> + Send + 'static,
+    map: impl FnOnce(Option<Result<PathBuf, String>>) -> M + Send + 'static,
+) -> Task<M> {
+    save_file(override_path, title, default_name, filter, move |path| map(path.map(|p| std::fs::write(&p, bytes).map(|()| p).map_err(|e| e.to_string()))))
+}
+
 /// Pick a file and read its bytes: `None` when cancelled, `Err` when unreadable.
 pub fn pick_bytes<M: Send + 'static>(title: &'static str, filter: Filter, map: impl FnOnce(Option<Result<Vec<u8>, String>>) -> M + Send + 'static) -> Task<M> {
     Task::perform(

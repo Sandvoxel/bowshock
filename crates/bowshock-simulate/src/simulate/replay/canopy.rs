@@ -1,6 +1,7 @@
 //! A canopy on the overlay: a parachute's dome and shroud lines, a streamer, or the fabric lying collapsed on the ground.
 
 use bowshock_ui::tokens::Tokens;
+use bowshock_ui::ui::hull;
 use glam::DVec3;
 use iced::widget::canvas::{Frame, Path, Stroke};
 use iced::{Color, Point, Rectangle, Size};
@@ -136,27 +137,4 @@ fn draw_fabric(f: &mut Frame, pen: &Pen, c: &CanopyPose, colour: Color, t: &Toke
     }
     let lines = Stroke::default().with_color(Color { a: 0.6 * opacity, ..colour }).with_width(0.75);
     f.stroke(&Path::line(pen.at(skirt.to_array()), pen.at(c.confluence)), lines);
-}
-
-/// The convex hull of `points`, anticlockwise on screen (Andrew's monotone chain); non-finite points are dropped.
-pub(super) fn hull(mut points: Vec<Point>) -> Vec<Point> {
-    points.retain(|p| p.x.is_finite() && p.y.is_finite());
-    points.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
-    points.dedup();
-    if points.len() < 3 {
-        return points;
-    }
-    let cross = |o: Point, a: Point, b: Point| (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-    let mut out: Vec<Point> = Vec::with_capacity(points.len() * 2);
-    for pass in [&points[..], &points.iter().rev().copied().collect::<Vec<_>>()[..]] {
-        let floor = out.len();
-        for p in pass {
-            while out.len() >= floor + 2 && cross(out[out.len() - 2], out[out.len() - 1], *p) <= 0.0 {
-                out.pop();
-            }
-            out.push(*p);
-        }
-        out.pop();
-    }
-    out
 }

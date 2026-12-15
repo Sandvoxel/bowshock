@@ -1,7 +1,7 @@
 //! The comparison panel: one table of the ticked flights against the reference.
 
 use iced::widget::{column, container, row, text, Space};
-use iced::{Element, Fill, Theme, Widget};
+use iced::{Element, Fill, Widget};
 
 use crate::simulate::flight::{Flight, Run};
 use crate::simulate::{Message, ResultStatus, State};
@@ -10,7 +10,7 @@ use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity};
-use bowshock_ui::widgets::chip::Severity;
+use bowshock_ui::widgets::chip::{swatch, Severity};
 use bowshock_ui::widgets::field::rule;
 use bowshock_ui::widgets::plot::SeriesColor;
 use bowshock_ui::widgets::tip;
@@ -117,7 +117,7 @@ fn flight_name<'a>(flight: &'a Flight, is_ref: bool) -> Element<'a, Message> {
         .width(Fill)
         .wrapping(text::Wrapping::None)
         .ellipsis(text::Ellipsis::End);
-    let mut parts = vec![swatch(flight), label.boxed()];
+    let mut parts = vec![flight_swatch(flight), label.boxed()];
     if is_ref {
         parts.push(badge(Severity::Info, "Reference"));
     }
@@ -128,14 +128,7 @@ fn flight_name<'a>(flight: &'a Flight, is_ref: bool) -> Element<'a, Message> {
 }
 
 /// The flight's colour square.
-fn swatch<'a>(flight: &Flight) -> Element<'a, Message> {
+fn flight_swatch<'a>(flight: &Flight) -> Element<'a, Message> {
     let slot = flight.slot.unwrap_or(1);
-    container(Space::new())
-        .width(8)
-        .height(8)
-        .style(move |theme: &Theme| container::Style {
-            background: Some(SeriesColor::Series(slot).resolve(theme::tokens(theme)).into()),
-            ..container::Style::default()
-        })
-        .boxed()
+    swatch(8.0, move |t| SeriesColor::Series(slot).resolve(t))
 }

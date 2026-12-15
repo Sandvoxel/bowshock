@@ -21,9 +21,10 @@ mod words;
 
 use super::flat;
 use super::profile::{Dot, Level, Marks, PartInfo};
+use bowshock_ui::units::len;
 use detail::detail;
 pub use words::mass_delta;
-use words::{chosen_id, cut_words, delta_title, dim_of, kind_line, len, material_name, money, requirement, signed_len, signed_mass, system_of};
+use words::{chosen_id, cut_words, delta_title, dim_of, kind_line, material_name, money, requirement, signed_len, signed_mass, system_of};
 
 /// How many candidates are shown at most.
 pub const MAX_ROWS: usize = 150;

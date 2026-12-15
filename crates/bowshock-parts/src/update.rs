@@ -53,13 +53,7 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_connect(Some(timeout.min(Duration::from_secs(5))))
-        .timeout_global(Some(timeout))
-        .user_agent(concat!("Bowshock/", env!("CARGO_PKG_VERSION"), " (rocket design app; https://github.com/Sandvoxel/bowshock)"))
-        .build()
-        .into()
+    bowshock_motors::thrustcurve::http_agent(timeout, Some(timeout.min(Duration::from_secs(5))), bowshock_motors::thrustcurve::APP_NOTE)
 }
 
 fn get(base: &str, name: &str, timeout: Duration) -> Result<Vec<u8>, UpdateError> {

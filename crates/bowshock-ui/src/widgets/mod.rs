@@ -8,6 +8,7 @@ pub mod dashed;
 pub mod disclosure;
 pub mod empty;
 pub mod field;
+mod forward;
 pub mod gauge;
 pub mod glyph;
 pub mod ground_track;

@@ -1,7 +1,7 @@
 //! The Parked strip under the lanes: one ghost bar per parked section, pressed to carry it back to the rocket (see
 //! [`Rocket::parked`](bowshock_model::Rocket::parked)).
 
-use iced::widget::{column, container, mouse_area, text, Space};
+use iced::widget::{column, container, mouse_area, text};
 use iced::{mouse, Element, Fill, Widget};
 
 use super::Message;
@@ -9,6 +9,7 @@ use crate::build::BuildRef;
 use bowshock_app_core::Selection;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_LABEL};
+use bowshock_ui::widgets::field::rule;
 
 /// Bars shown before the strip says how many more there are.
 const SHOWN: usize = 4;
@@ -22,10 +23,7 @@ pub fn strip<'a>(ctx: BuildRef<'a>) -> Option<Element<'a, Message>> {
     if parked.is_empty() {
         return None;
     }
-    let mut cells: Vec<Element<'a, Message>> = vec![
-        container(Space::new()).width(Fill).height(1).style(theme::hairline).boxed(),
-        text("PARKED").font(MONO).size(TEXT_LABEL).style(theme::faint).boxed(),
-    ];
+    let mut cells: Vec<Element<'a, Message>> = vec![rule(), text("PARKED").font(MONO).size(TEXT_LABEL).style(theme::faint).boxed()];
     for p in parked.iter().take(SHOWN) {
         let selected = ctx.selection == Selection::Parked(p.id);
         let bar = container(text(p.name().to_string()).size(TEXT_LABEL).wrapping(text::Wrapping::None).style(if selected { theme::ink } else { theme::muted }))

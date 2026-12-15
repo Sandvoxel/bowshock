@@ -127,7 +127,7 @@ fn read(path: &Path) -> Result<Vec<AssemblyDef>, String> {
 
 /// Reads `path` and opens the window on what it holds; a file with no assemblies, or none that can be read, is said in the status strip.
 pub(super) fn open(ctx: &mut Ctx, path: &Path) {
-    let file = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let file = bowshock_app_core::files_name::file_name(path);
     match read(path) {
         Ok(defs) if defs.is_empty() => ctx.notify(format!("{file} holds no assemblies")),
         Ok(defs) => {

@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn the_band_of_the_example_flight_brackets_the_flight() {
-        let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let rocket = crate::examples::load("hpr_l1_cert");
         let motors = bowshock_motors::MotorDb::bundled();
         let (input, _) = crate::flight::prepare_rocket(rocket, &motors, &crate::flight::Spec::default()).unwrap();
         let nominal = bowshock_sim::simulate(&input).summary;
@@ -201,7 +201,7 @@ mod tests {
     /// `(1 + 1.645 s)^-1/2` to `(1 - 1.645 s)^-1/2` of nominal (-13 % to +22 % at 0.2); the example flight's interval has that width.
     #[test]
     fn the_descent_band_of_the_example_flight_follows_the_canopy_spread() {
-        let rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let rocket = crate::examples::load("hpr_l1_cert");
         let motors = bowshock_motors::MotorDb::bundled();
         let (input, _) = crate::flight::prepare_rocket(rocket, &motors, &crate::flight::Spec::default()).unwrap();
         let nominal = bowshock_sim::simulate(&input).summary;

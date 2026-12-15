@@ -13,7 +13,7 @@ use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui::label;
-use bowshock_ui::units::Quantity;
+use bowshock_ui::units::{secs, Quantity};
 use bowshock_ui::widgets::button::{button as action, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::plot::PlotView;
@@ -26,15 +26,6 @@ const LABEL_W: f32 = 96.0;
 const COMPARE_LABEL_W: f32 = 112.0;
 /// Height of the thrust curve, px.
 const CURVE_H: f32 = 156.0;
-
-/// A time as the delay rows show it: whole seconds when it is whole (`4 s`), else one decimal.
-fn secs(v: f64) -> String {
-    if (v - v.round()).abs() < 0.05 {
-        format!("{:.0} s", v.round())
-    } else {
-        format!("{v:.1} s")
-    }
-}
 
 /// A line of the pane: a muted label and its value.
 fn kv<'a>(name: &'static str, value: Element<'a, Message>) -> Element<'a, Message> {

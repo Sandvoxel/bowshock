@@ -12,12 +12,8 @@ impl State {
         let (Some(out), Some(table)) = (self.output(), self.table.as_ref()) else { return Task::none() };
         let csv = table.csv();
         let name = format!("{}-{}.csv", ctx.doc.title(), out.analysis.name().to_lowercase().replace(' ', "-"));
-        bowshock_app_core::dialogs::save_file(ctx.env.export_file.clone(), "Export analysis", name, ("CSV", &["csv"]), move |path| {
-            let res = match path {
-                Some(p) => std::fs::write(&p, &csv).map(|()| Some(p)).map_err(|e| e.to_string()),
-                None => Ok(None),
-            };
-            Action::Own(Message::Exported(res))
+        bowshock_app_core::dialogs::save_bytes(ctx.env.export_file.clone(), "Export analysis", name, ("CSV", &["csv"]), csv, |res| {
+            Action::Own(Message::Exported(res.transpose()))
         })
     }
 }

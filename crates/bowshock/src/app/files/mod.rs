@@ -488,16 +488,14 @@ pub(super) fn export_ork(ctx: &Ctx) -> Task<Message> {
     }
     let export = bowshock_app_core::ork_export::export(rocket, ctx.physics.motors());
     let name = format!("{}.ork", ctx.doc.title());
-    dialogs::save_file(ctx.env.export_file.clone(), "Export OpenRocket design", name, ("OpenRocket design", &["ork"]), move |path| {
-        Message::ExportedOrk(match path {
-            Some(p) => std::fs::write(&p, &export.bytes)
-                .map(|()| {
-                    log::info!("exported OpenRocket design {} ({} bytes, {} warning(s))", p.display(), export.bytes.len(), export.warnings.len());
-                    Some((p, export.warnings))
-                })
-                .map_err(|e| e.to_string()),
-            None => Ok(None),
-        })
+    let (size, warnings) = (export.bytes.len(), export.warnings);
+    dialogs::save_bytes(ctx.env.export_file.clone(), "Export OpenRocket design", name, ("OpenRocket design", &["ork"]), export.bytes, move |res| {
+        Message::ExportedOrk(res.transpose().map(|p| {
+            p.map(|p| {
+                log::info!("exported OpenRocket design {} ({size} bytes, {} warning(s))", p.display(), warnings.len());
+                (p, warnings)
+            })
+        }))
     })
 }
 
@@ -513,27 +511,20 @@ pub(super) fn export_cdx1(ctx: &Ctx) -> Task<Message> {
         Err(e) => return Task::done(Message::ExportedCdx1(Some(Err(e)))),
     };
     let name = format!("{}.CDX1", ctx.doc.title());
-    dialogs::save_file(ctx.env.export_file.clone(), "Export RASAero II file", name, ("RASAero II", &["CDX1", "cdx1"]), move |path| {
-        Message::ExportedCdx1(path.map(|p| {
-            std::fs::write(&p, &export.xml)
-                .map(|()| {
-                    log::info!(
-                        target: "bowshock::files",
-                        "exported RASAero II file {} ({} bytes, {} warning(s))",
-                        p.display(),
-                        export.xml.len(),
-                        export.warnings.len()
-                    );
-                    (p, export.warnings)
-                })
-                .map_err(|e| e.to_string())
+    let (size, warnings) = (export.xml.len(), export.warnings);
+    dialogs::save_bytes(ctx.env.export_file.clone(), "Export RASAero II file", name, ("RASAero II", &["CDX1", "cdx1"]), export.xml, move |res| {
+        Message::ExportedCdx1(res.map(|r| {
+            r.map(|p| {
+                log::info!(target: "bowshock::files", "exported RASAero II file {} ({size} bytes, {} warning(s))", p.display(), warnings.len());
+                (p, warnings)
+            })
         }))
     })
 }
 
 /// The status line after a `.CDX1` export: the file's name, how many things RASAero II could not hold and the first of them.
 pub(super) fn cdx1_notice(path: &Path, warnings: &[String]) -> String {
-    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let name = bowshock_app_core::files_name::file_name(path);
     match warnings.first() {
         None => format!("Wrote {name}"),
         Some(first) => format!("Wrote {name}; {} not carried over (listed in its Comments): {first}", warnings.len()),

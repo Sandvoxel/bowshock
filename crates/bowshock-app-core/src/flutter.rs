@@ -155,13 +155,11 @@ mod tests {
     use bowshock_motors::MotorDb;
     use bowshock_sim::from_model::Phase;
 
-    const EXAMPLE: &[u8] = include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock");
-
     #[test]
     fn a_fin_group_with_its_own_shear_modulus_and_tip_to_tip_changes_only_its_stock() {
         use bowshock_model::{TipToTipCloth, TipToTipWeave};
         let motors = MotorDb::bundled();
-        let mut rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let mut rocket = crate::examples::load("hpr_l1_cert");
         let input = |r: &Rocket| from_model::sim_input(r, &motors, Phase::Full, bowshock_sim::Launch::default()).unwrap();
         let base = stocks(&rocket, &input(&rocket).vehicle)[0].clone();
         assert!(!base.overridden && base.g_source.contains(rocket.radials().iter().find(|r| r.kind.is_fin()).unwrap().material.material().name));
@@ -215,7 +213,7 @@ mod tests {
     #[test]
     fn a_one_point_trace_reads_its_point() {
         let motors = MotorDb::bundled();
-        let rocket = Rocket::from_bytes(EXAMPLE).unwrap();
+        let rocket = crate::examples::load("hpr_l1_cert");
         let input = from_model::sim_input(&rocket, &motors, Phase::Full, bowshock_sim::Launch::default()).unwrap();
         let stocks = stocks(&rocket, &input.vehicle);
         let fins: Vec<FlutterFin> = stocks.iter().map(|s| s.fin).collect();

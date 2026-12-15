@@ -36,9 +36,9 @@ const VIEW_MARGIN: f64 = 0.15;
 /// Texels along a side of each 3D ground level.
 const LEVEL_TEXELS: u32 = 1024;
 /// Half the side (m) of the finest 3D ground level: about 2 m texels, USGS's finest.
-const LEVEL0_HALF: f64 = 1024.0;
+pub(super) const LEVEL0_HALF: f64 = 1024.0;
 /// How many times wider each 3D ground level is than the one inside it.
-const LEVEL_RATIO: f64 = 4.0;
+pub(super) const LEVEL_RATIO: f64 = 4.0;
 /// How many 3D ground levels there are at least, and at most (more cover a flight that lands farther out).
 const LEVELS: (usize, usize) = (4, 6);
 /// A landing at most this share of the outer level's half side from the pad is inside it, clear of its fading edge.
@@ -231,14 +231,7 @@ pub(super) enum Got {
 }
 
 /// The HTTP client every fetch shares (one connection pool), identifying the app.
-static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
-    ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(20)))
-        .user_agent(concat!("Bowshock/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into()
-});
+static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| bowshock_motors::thrustcurve::http_agent(Duration::from_secs(20), None, ""));
 
 /// The cache file of tile `key` of `source` under `cache` (`none` is the extension of the mark left where there is no tile).
 fn cache_file(cache: &Path, source: Source, key: TileKey, extension: &str) -> PathBuf {
@@ -466,8 +459,8 @@ impl Atlas {
     }
 }
 
-/// Half the side (m) of 3D ground level `k`.
-fn level_half(k: usize) -> f64 {
+/// Half the side (m) of 3D ground level `k` (the terrain squares nest the same way).
+pub(super) fn level_half(k: usize) -> f64 {
     LEVEL0_HALF * LEVEL_RATIO.powi(k as i32)
 }
 

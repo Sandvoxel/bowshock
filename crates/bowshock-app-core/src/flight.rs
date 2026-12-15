@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn carried_for_save_copies_db_motors_and_keeps_carried_ones() {
-        let mut rocket = Rocket::from_bytes(include_bytes!("../../bowshock/assets/examples/hpr_l1_cert.bowshock")).unwrap();
+        let mut rocket = crate::examples::load("hpr_l1_cert");
         let db = bowshock_motors::MotorDb::bundled();
         let carried = carried_for_save(&rocket, &db);
         assert!(!carried.motors.is_empty());
