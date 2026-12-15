@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"fn":["gamma_field"],"struct":["Transition"]};

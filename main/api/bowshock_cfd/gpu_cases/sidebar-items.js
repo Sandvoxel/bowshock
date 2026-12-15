@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"mod":["cone","ogive","run","wedge"]};

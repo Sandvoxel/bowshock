@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"fn":["fold"],"struct":["AxisGhost","AxisMap","AxisMapRun","AxisSource"],"type":["Mat2"]};

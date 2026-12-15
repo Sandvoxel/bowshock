@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"fn":["characteristic_ghost","normal_mach","pressure_outflow_ghost","regime"]};

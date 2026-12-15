@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"constant":["STEP_HEIGHT_MAX"],"enum":["AftSpec","FinProfile","NoseShape","SharpShape"],"struct":["BodySpec","FinSpec","MotorSpec","NoseSpec"]};

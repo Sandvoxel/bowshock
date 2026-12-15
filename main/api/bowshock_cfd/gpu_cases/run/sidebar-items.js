@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"fn":["cpu_loop","field_diff","gpu_loop"],"struct":["FieldDiff","Monitor","Run"]};

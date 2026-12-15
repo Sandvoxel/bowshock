@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"enum":["StopReason","Wake"],"fn":["gpu_name"],"mod":["analysis","atmosphere","cases","error","field","gpu_cases","progress","solver","spec","uncertainty"]};
