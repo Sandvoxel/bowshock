@@ -4,11 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Reference solutions for bowshock validation: Taylor-Maccoll cones, shock-expansion theory, axisymmetric potential flow"
+description = "Gas-dynamics solutions and validation references for bowshock: blunt noses, fin wave drag, Taylor-Maccoll cones, shock-expansion theory"
 readme = "README.md"
-keywords = ["cfd", "rocket", "aerodynamics", "drag", "gpu"]
+keywords = ["rocket", "aerodynamics", "drag", "supersonic"]
 categories = ["science", "simulation"]
-documentation = "https://sandvoxel.github.io/bowshock/main/api/bowshock_gasdynamics/"
 
 [lints]
 workspace = true

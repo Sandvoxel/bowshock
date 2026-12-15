@@ -24,7 +24,6 @@ The Analyze screen studies the rocket without flying it. Choose an analysis on t
 | --- | --- |
 | **Extended** | Bowshock's full model: body lift, induced drag, and the supersonic methods described in [Accuracy](accuracy.md) |
 | **Barrowman** | the classic Barrowman method only, at zero angle of attack, for comparison |
-| **CFD table** | a table solved by the experimental CFD solver ([CFD](cfd.md)) |
 
 The conditions set the Mach range, the angle of attack, the altitude, whether the CG is taken at lift-off or burnout, and a surface **finish** that overrides every part's own (from polished to unfinished).
 

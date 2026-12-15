@@ -1,14 +1,10 @@
 //! Preferences: one modal window with a list of sections at the left and the section at the right. Every control applies at
-//! once and is kept in the user's settings; Compute and Experimental exist only in a `cfd` build (see `ARCHITECTURE.md`).
+//! once and is kept in the user's settings.
 
 pub mod about;
 mod appearance;
 mod checks;
-#[cfg(feature = "cfd")]
-pub mod compute;
 pub mod editor;
-#[cfg(feature = "cfd")]
-mod experimental;
 mod nav;
 mod registry;
 pub mod storage;
@@ -20,8 +16,6 @@ use iced::{Background, Element, Fill, Length, Task, Theme, Widget};
 
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::menu::PrefsSection;
-#[cfg(feature = "cfd")]
-use bowshock_app_core::settings::LocalSolver;
 use bowshock_app_core::{self as app, Action, Ctx, Request};
 use bowshock_ui::theme::{self, SANS_MEDIUM};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, SPACE_3, TEXT_BODY};
@@ -30,8 +24,6 @@ use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::button::{button as push, Weight};
 use bowshock_ui::widgets::empty::empty;
 use bowshock_ui::widgets::modal::modal;
-#[cfg(feature = "cfd")]
-use bowshock_ui::widgets::segmented::segmented;
 
 /// Width of the window's card.
 const CARD_W: f32 = 780.0;
@@ -46,11 +38,7 @@ fn blurb(section: PrefsSection) -> &'static str {
         PrefsSection::Editor => "How you work in the Build screen.",
         PrefsSection::Units => "The units every length, mass, pressure and speed is shown in.",
         PrefsSection::Checks => "Which warnings the app raises, and the thresholds they judge by.",
-        #[cfg(feature = "cfd")]
-        PrefsSection::Compute => "Where the CFD solve runs.",
         PrefsSection::Storage => "Where Bowshock keeps its files, and the caches you can clear.",
-        #[cfg(feature = "cfd")]
-        PrefsSection::Experimental => "Features that are not finished. They can change or go away.",
         PrefsSection::About => "The version, updates, and where to report a problem.",
     }
 }
@@ -100,15 +88,6 @@ pub enum Message {
     CheckResetAll,
     /// Checks: close Preferences and show the rocket's stability limits.
     StabilityLimits,
-    /// Compute: the device local solves use.
-    #[cfg(feature = "cfd")]
-    Solver(LocalSolver),
-    /// A message of the Compute page's control.
-    #[cfg(feature = "cfd")]
-    Compute(compute::ComputeMessage),
-    /// Experimental: CFD on (`true`) or off.
-    #[cfg(feature = "cfd")]
-    Cfd(bool),
     /// A message of the Storage page.
     Storage(storage::Message),
     /// About: look for a newer release now (also sent once at start-up, see the app's boot).
@@ -132,8 +111,6 @@ pub struct State {
     section: PrefsSection,
     /// What the search box holds; a non-empty query replaces the page with the matching settings.
     query: String,
-    #[cfg(feature = "cfd")]
-    compute: compute::ComputeState,
     storage: storage::State,
 }
 
@@ -215,8 +192,6 @@ impl State {
 
     /// Handles a message.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
-        #[cfg(feature = "cfd")]
-        self.compute.sync(ctx);
         match message {
             Message::Show => {
                 self.open = true;
@@ -271,21 +246,6 @@ impl State {
                 ctx.selection = app::Selection::None;
                 return Task::done(Action::Request(Request::Mode(app::Mode::Build)));
             }
-            #[cfg(feature = "cfd")]
-            Message::Solver(solver) => {
-                ctx.local_solver = solver;
-                ctx.save_settings();
-            }
-            #[cfg(feature = "cfd")]
-            Message::Compute(m) => return self.compute.update(m, ctx).map(|m| Action::Own(Message::Compute(m))),
-            #[cfg(feature = "cfd")]
-            Message::Cfd(on) => {
-                ctx.set_experimental_cfd(on);
-                // Compute leaves the list with CFD: a page that is gone is not left open.
-                if !on && self.section == PrefsSection::Compute {
-                    self.section = PrefsSection::Experimental;
-                }
-            }
             Message::Storage(m) => {
                 let refocus = matches!(m, storage::Message::Cancel) && self.searching();
                 let task = self.storage.update(m, ctx);
@@ -329,9 +289,9 @@ impl State {
         if !self.open {
             return None;
         }
-        let hits = if self.searching() { registry::find(&self.query, ctx) } else { Vec::new() };
+        let hits = if self.searching() { registry::find(&self.query) } else { Vec::new() };
         let sections: Vec<PrefsSection> = hits.iter().map(|e| e.section).collect();
-        let list = nav::list(self.section, ctx, &self.query, &sections);
+        let list = nav::list(self.section, &self.query, &sections);
         let (title, blurb, page) = if self.searching() {
             let title = "Search";
             let blurb = match hits.len() {
@@ -408,25 +368,10 @@ impl State {
             Body::PerQuantity => units::per_quantity(ctx),
             Body::Check(id) => checks::card_of(ctx, id),
             Body::Storage => self.storage.view(),
-            #[cfg(feature = "cfd")]
-            Body::Compute => self.compute_page(ctx),
-            #[cfg(feature = "cfd")]
-            Body::Cfd => experimental::cfd(ctx),
             Body::Updates => about::updates(ctx),
             Body::Report => about::report(),
             Body::Credits => about::credits(),
         }
-    }
-
-    #[cfg(feature = "cfd")]
-    fn compute_page<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
-        let device = segmented(&[(LocalSolver::Auto, "Auto"), (LocalSolver::Cpu, "CPU only")], ctx.local_solver, Message::Solver);
-        let local = card(vec![setting(
-            "Local solver",
-            Some("Auto uses the GPU when there is one and falls back to the CPU. CPU only is slower, but never touches the GPU."),
-            device,
-        )]);
-        column![Element::map(compute::view(&self.compute, ctx), Message::Compute), group("ON THIS COMPUTER", local, None)].spacing(SPACE_3 + 4.0).boxed()
     }
 }
 

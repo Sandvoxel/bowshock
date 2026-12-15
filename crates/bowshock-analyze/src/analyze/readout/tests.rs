@@ -19,10 +19,6 @@ fn out(analysis: Analysis) -> (Output, ConfigId) {
             conditions: Conditions { runs: 10, ..Conditions::default() },
             jobs,
             bands: rocket.stability_bands(),
-            #[cfg(feature = "cfd")]
-            cfd: None,
-            #[cfg(feature = "cfd")]
-            drag_tables: Vec::new(),
         }),
         rocket.active_config_id(),
     )

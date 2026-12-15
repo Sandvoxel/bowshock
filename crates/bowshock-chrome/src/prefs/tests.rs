@@ -6,20 +6,7 @@ use bowshock_app_core::checks::Id;
 #[test]
 fn the_list_has_the_sections_in_order() {
     let labels: Vec<_> = PrefsSection::ALL.iter().map(|s| s.label()).collect();
-    #[cfg(feature = "cfd")]
-    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Compute", "Storage", "Experimental", "About"]);
-    #[cfg(not(feature = "cfd"))]
-    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Storage", "About"], "no Compute and no Experimental without the cfd feature");
-}
-
-#[cfg(feature = "cfd")]
-#[test]
-fn compute_is_listed_only_while_cfd_is_on() {
-    let mut ctx = Ctx::new();
-    let names = |ctx: &Ctx| PrefsSection::listed(ctx).iter().map(|s| s.label()).collect::<Vec<_>>();
-    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Checks", "Compute", "Storage", "Experimental", "About"], "the tests start with CFD on");
-    ctx.experimental_cfd = false;
-    assert_eq!(names(&ctx), ["Appearance", "Editor", "Units", "Checks", "Storage", "Experimental", "About"]);
+    assert_eq!(labels, ["Appearance", "Editor", "Units", "Checks", "Storage", "About"]);
 }
 
 #[test]
@@ -83,8 +70,8 @@ fn every_page_draws() {
     }
 }
 
-fn found(state: &State, ctx: &Ctx) -> Vec<(PrefsSection, &'static str)> {
-    registry::find(&state.query, ctx).iter().map(|e| (e.section, e.label)).collect()
+fn found(state: &State) -> Vec<(PrefsSection, &'static str)> {
+    registry::find(&state.query).iter().map(|e| (e.section, e.label)).collect()
 }
 
 #[test]
@@ -95,7 +82,7 @@ fn a_query_finds_a_setting_on_another_page_and_draws_it_in_place() {
     assert_eq!(state.section(), PrefsSection::Appearance);
     state.update(Message::Search("flutter".into()), &mut ctx);
     assert!(state.searching());
-    assert_eq!(found(&state, &ctx), [(PrefsSection::Checks, "Fin flutter")]);
+    assert_eq!(found(&state), [(PrefsSection::Checks, "Fin flutter")]);
     assert!(state.view(&ctx).is_some());
     assert_eq!(state.section(), PrefsSection::Appearance, "searching does not change the page");
     // The result is the page's own control: its message is the page's message.
@@ -108,12 +95,12 @@ fn keywords_find_settings_too() {
     let mut ctx = Ctx::new();
     let mut state = State::new();
     state.update(Message::Search("dark".into()), &mut ctx);
-    assert_eq!(found(&state, &ctx), [(PrefsSection::Appearance, "Theme")], "dark is a keyword of the theme");
+    assert_eq!(found(&state), [(PrefsSection::Appearance, "Theme")], "dark is a keyword of the theme");
     state.update(Message::Search("warning".into()), &mut ctx);
-    let hits = found(&state, &ctx);
+    let hits = found(&state);
     assert!(hits.len() > 10 && hits.iter().all(|(s, _)| *s == PrefsSection::Checks), "warning finds the checks");
     state.update(Message::Search("UNITS inch".into()), &mut ctx);
-    assert!(found(&state, &ctx).iter().all(|(s, _)| *s == PrefsSection::Units) && !found(&state, &ctx).is_empty(), "every word must match, case aside");
+    assert!(found(&state).iter().all(|(s, _)| *s == PrefsSection::Units) && !found(&state).is_empty(), "every word must match, case aside");
 }
 
 #[test]
@@ -139,7 +126,7 @@ fn a_query_with_no_match_says_so() {
     let mut state = State::new();
     state.update(Message::Show, &mut ctx);
     state.update(Message::Search("zzzzqx".into()), &mut ctx);
-    assert!(found(&state, &ctx).is_empty());
+    assert!(found(&state).is_empty());
     assert!(state.view(&ctx).is_some(), "the empty block draws");
 }
 
@@ -149,7 +136,7 @@ fn every_entry_draws_in_the_results() {
     let mut state = State::new();
     for entry in registry::all() {
         state.query = entry.label.to_string();
-        assert!(registry::find(&state.query, &ctx).iter().any(|e| e.label == entry.label), "{}", entry.label);
+        assert!(registry::find(&state.query).iter().any(|e| e.label == entry.label), "{}", entry.label);
         assert!(state.view_for_test(&ctx));
     }
 }

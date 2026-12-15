@@ -49,7 +49,6 @@ const AREAS: &[(&str, &str)] = &[
     ("flight", "Flight simulation"),
     ("motors", "Motors"),
     ("files", "Files and import/export"),
-    ("cfd", "CFD"),
     ("installers", "Installers"),
 ];
 

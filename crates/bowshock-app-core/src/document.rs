@@ -431,15 +431,6 @@ impl Document {
         Some(step.label)
     }
 
-    #[cfg(feature = "cfd")]
-    /// Stores a solved CFD table with the document (`bowshock_model::CfdTable`). Not an edit (no undo step or revision bump) but marks the file unsaved.
-    /// Returns whether the table was accepted.
-    pub fn store_cfd_table(&mut self, table: bowshock_model::CfdTable) -> bool {
-        let stored = self.rocket.store_cfd_table(table);
-        self.dirty |= stored;
-        stored
-    }
-
     /// Replaces the whole document (New, Open, the example): clears history, the dirty flag and what is known of the file.
     pub fn replace(&mut self, rocket: Rocket, path: Option<PathBuf>) {
         self.rocket = rocket;
@@ -515,9 +506,8 @@ fn most_recent(mut steps: Vec<HistoryStep>) -> Vec<HistoryStep> {
 }
 
 /// What belongs to the file and its caches rather than to the design survives a swap of snapshots (undo, redo, a cancelled drag):
-/// the CFD tables solved since, and the id and creation stamp a save gave the document after the snapshot was taken.
+/// the id and creation stamp a save gave the document after the snapshot was taken.
 fn carry_over(to: &mut Rocket, from: &Rocket) {
-    to.carry_cfd_from(from);
     to.info.id.clone_from(&from.info.id);
     to.info.created.clone_from(&from.info.created);
     to.info.created_with.clone_from(&from.info.created_with);

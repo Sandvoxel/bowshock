@@ -40,10 +40,6 @@ fn complete(state: &mut State, ctx: &mut Ctx, key: Key, comparison: bool) -> Arc
         conditions: key.conditions,
         jobs,
         bands: ctx.doc.rocket().stability_bands(),
-        #[cfg(feature = "cfd")]
-        cfd: None,
-        #[cfg(feature = "cfd")]
-        drag_tables: Vec::new(),
     }));
     press(state, ctx, if comparison { Message::CompareDone(key, Some(out.clone())) } else { Message::Done(key, Some(out.clone())) });
     out

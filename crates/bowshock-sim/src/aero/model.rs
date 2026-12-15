@@ -7,8 +7,6 @@ use super::{
     axial_force_increment, fin_fin_factor, lug_drag, Aero, CarryOver, Comp, ComponentAero, DragBreakdown, Exhaust, FinCalc, NormalForce, Pressure, ProtCalc,
     RollAero, Stability, LUG_ROUGHNESS,
 };
-use crate::atmosphere::Atmosphere;
-use crate::drag_table::{DragTable, DragTablePoint, PowerRatio};
 use crate::tube_fins::TubeFinCalc;
 use crate::vehicle::{BodyKind, Protuberance, Vehicle};
 use std::f64::consts::PI;
@@ -245,7 +243,6 @@ impl Aero {
             prots,
             rough_limits,
             labels: v.labels.clone(),
-            table: None,
             factors: super::calibration::default_factors(),
         }
     }
@@ -420,7 +417,7 @@ impl Aero {
     pub fn components(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, alpha: f64) -> Vec<ComponentAero> {
         let mut parts: Vec<(Comp, DragBreakdown)> = Vec::with_capacity(self.bodies.len() + self.fins.len() + self.tube_fins.len() + self.prots.len());
         let mut ca0 = 0.0;
-        self.each_drag(mach, re_per_m, exhaust, true, |c, d| {
+        self.each_drag(mach, re_per_m, exhaust, |c, d| {
             ca0 += d.total;
             parts.push((c, d));
         });
@@ -503,10 +500,7 @@ impl Aero {
     /// Zero-angle-of-attack drag at `mach` with `re_per_m = v/nu` (Reynolds number per metre).
     /// With an `exhaust` (the motors burning) the terminal base carries the power-on base drag: see [`Aero::power_on_base`].
     pub fn drag(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>) -> DragBreakdown {
-        match &self.table {
-            None => self.buildup(mach, re_per_m, exhaust, true),
-            Some(table) => self.tabulated(table, mach, re_per_m, exhaust),
-        }
+        self.buildup(mach, re_per_m, exhaust)
     }
 
     /// The skin friction coefficient of component `k` of `rough_limits`: the flat-plate `cf` at its Reynolds number `re`, floored by the roughness-limited value on its
@@ -530,7 +524,7 @@ impl Aero {
         Exhaust { thrust: pressure * self.motor_exit_area * super::jet::GAMMA_JET * super::jet::EXIT_MACH * super::jet::EXIT_MACH, pressure }
     }
 
-    /// Whether any component carries a drag override (which only the build-up applies, not a CFD table).
+    /// Whether any component carries a drag override.
     pub fn has_cd_override(&self) -> bool {
         self.labels.any_cd_override()
     }
@@ -540,53 +534,6 @@ impl Aero {
     pub fn without_jet(mut self) -> Aero {
         self.motor_exit_area = 0.0;
         self
-    }
-
-    /// This model flying on `table`: its parts at the table's Reynolds number, corrected by the build-up for the actual Reynolds number and motor exhaust.
-    /// The table is the whole vehicle's drag, so component drag overrides no longer apply.
-    pub fn with_table(mut self, table: DragTable) -> Aero {
-        self.table = Some(Arc::new(table));
-        self.labels = self.labels.without_cd_overrides();
-        self
-    }
-
-    /// Drag from the CFD table (see [`Aero::with_table`]); with the motor on and a jet-solved table each part is scaled by the jet's effect at this Mach ([`DragTable::power_ratio`]).
-    /// Without a table the build-up takes the exit area out of the base drag.
-    fn tabulated(&self, table: &DragTable, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>) -> DragBreakdown {
-        let m = mach.max(0.0);
-        let air = Atmosphere::standard().at_msl(table.altitude);
-        let re_tab = |m: f64| m * air.speed_of_sound * air.density / air.viscosity;
-        let jet = if exhaust.is_some() { table.power_ratio(m) } else { None };
-        let now = self.buildup(m, re_per_m, exhaust.filter(|_| jet.is_none()), false);
-        let tab = self.buildup(m, re_tab(m), None, false);
-        let t = table.inside(m).unwrap_or_else(|| {
-            let (first, last) = (&table.points[0], &table.points[table.points.len() - 1]);
-            let end = if m > last.mach { last } else { first };
-            let at_end = self.buildup(end.mach, re_tab(end.mach), None, false);
-            let scale = |end: f64, here: f64, there: f64| {
-                let r = here / there;
-                if there.abs() < 1e-12 || !r.is_finite() {
-                    end
-                } else {
-                    end * r
-                }
-            };
-            DragTablePoint {
-                mach: m,
-                friction: scale(end.friction, tab.friction, at_end.friction),
-                pressure: scale(end.pressure, tab.pressure, at_end.pressure),
-                base: scale(end.base, tab.base, at_end.base),
-                fins: scale(end.fins, tab.fins, at_end.fins),
-                other: scale(end.other, tab.protuberances, at_end.protuberances),
-            }
-        });
-        let jet = jet.unwrap_or(PowerRatio { mach: m, friction: 1.0, pressure: 1.0, base: 1.0 });
-        let friction = (t.friction * jet.friction + now.friction - tab.friction).max(0.0);
-        let pressure = (t.pressure * jet.pressure + now.pressure - tab.pressure).max(0.0);
-        let fins = (t.fins + now.fins - tab.fins).max(0.0);
-        let protuberances = (t.other + now.protuberances - tab.protuberances).max(0.0);
-        let base = if tab.base < 1e-12 { t.base * jet.base } else { t.base * jet.base * now.base / tab.base }.max(0.0);
-        DragBreakdown { friction, pressure, base, fins, protuberances, total: friction + pressure + base + fins + protuberances }
     }
 
     /// Base drag (coefficient on `A_ref`) of the terminal base while the exhaust `e` runs, given the power-off value `off` of the whole base of area `base_area`.
@@ -608,11 +555,10 @@ impl Aero {
         off + strength * (on - off)
     }
 
-    /// The Barrowman build-up: the sum of [`Aero::each_drag`] over the components; `calibrated` applies the calibration factors (a CFD table
-    /// takes the physics terms, which it corrects for the Reynolds number and the jet).
-    fn buildup(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, calibrated: bool) -> DragBreakdown {
+    /// The Barrowman build-up: the sum of [`Aero::each_drag`] over the components, with the calibration factors applied.
+    fn buildup(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>) -> DragBreakdown {
         let mut sum = DragBreakdown::default();
-        self.each_drag(mach, re_per_m, exhaust, calibrated, |_, d| {
+        self.each_drag(mach, re_per_m, exhaust, |_, d| {
             sum.friction += d.friction;
             sum.pressure += d.pressure;
             sum.base += d.base;
@@ -623,14 +569,14 @@ impl Aero {
     }
 
     /// Calls `f(component, drag)` for every component in [`Aero::flat_index`] order with its zero-alpha build-up drag; a drag override replaces it, all in the component's own category.
-    fn each_drag(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, calibrated: bool, mut f: impl FnMut(Comp, DragBreakdown)) {
+    fn each_drag(&self, mach: f64, re_per_m: f64, exhaust: Option<Exhaust>, mut f: impl FnMut(Comp, DragBreakdown)) {
         let m = mach.max(0.0);
         let ar = self.a_ref;
         let re_per_m = re_per_m.max(0.0);
         let re_len = (re_per_m * self.length).max(1.0);
         let stag = stagnation_cd(m);
         let base = fleeman_base_cd(m);
-        let factors = self.factors.as_deref().filter(|_| calibrated).map(|f| f.drag(m));
+        let factors = self.factors.as_deref().map(|f| f.drag(m));
         let mut emit = |c: Comp, d: DragBreakdown| {
             let d = match self.cd_override(c) {
                 None => match factors {

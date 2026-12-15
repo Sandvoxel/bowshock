@@ -1,5 +1,5 @@
 //! The Optimize analysis: the state of a search (variables, goal, constraints, the run in progress) and the three columns that show it.
-//! It owns its worker like the CFD solve views and bypasses [`bowshock_app_core::aero::compute`]; [`super::optimize`] is the engine.
+//! It owns its worker and bypasses [`bowshock_app_core::aero::compute`]; [`super::optimize`] is the engine.
 
 use std::sync::Arc;
 use std::time::Instant;

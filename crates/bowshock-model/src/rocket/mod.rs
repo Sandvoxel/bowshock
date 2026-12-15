@@ -142,9 +142,6 @@ pub struct Rocket {
     /// The Simulate plots' saved, named layouts. Not written while there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) plot_views: Vec<crate::flights::PlotView>,
-    /// Solved CFD drag tables of the Analyze screen (a cache: not part of the rocket's equality, see [`crate::cfd`]).
-    #[serde(default, skip_serializing_if = "crate::cfd::CfdStore::is_empty")]
-    pub(crate) cfd: crate::cfd::CfdStore,
     /// The separation joints the user chose: the first airframe part of the lower stage, keyed by the fore-most motor mount of
     /// the stage above (see [`Rocket::stages`]). Entries that no longer fit are ignored. Not written while empty.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -207,7 +204,6 @@ impl Default for Rocket {
             bands: crate::bands::StabilityBands::default(),
             plots: crate::flights::PlotLayout::default(),
             plot_views: Vec::new(),
-            cfd: crate::cfd::CfdStore::default(),
             separation_joints: BTreeMap::new(),
             copies: BTreeMap::new(),
             recovery: crate::recovery::RecoveryChoices::default(),

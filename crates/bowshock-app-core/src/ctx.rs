@@ -89,15 +89,6 @@ pub struct Ctx {
     pub physics: Physics,
     /// The display unit system (top bar).
     pub units: UnitSystem,
-    /// Where the CFD solves run (Analyze, CFD table); kept in the user's settings.
-    pub compute: crate::settings::Compute,
-    /// What the last successful connection test of each machine found (`NVIDIA GeForce RTX 3090 on omarchy`), by `Machine::key`.
-    #[cfg(feature = "cfd")]
-    pub compute_devices: std::collections::BTreeMap<String, String>,
-    /// The device the solves on this computer use (Preferences > Compute); kept in the user's settings.
-    pub local_solver: crate::settings::LocalSolver,
-    /// Preferences > Experimental > CFD (a build with the `cfd` feature only); see [`Ctx::cfd_enabled`]. Kept in the user's settings.
-    pub experimental_cfd: bool,
     /// Preferences > Appearance > Satellite imagery: the Simulate map and 3D replay show the site's satellite imagery. Kept in the
     /// user's settings.
     pub satellite_imagery: bool,
@@ -228,11 +219,6 @@ impl Ctx {
             in_hand: false,
             physics: Physics::from_env(&env),
             units: UnitSystem::default(),
-            compute: crate::settings::Compute::default(),
-            #[cfg(feature = "cfd")]
-            compute_devices: std::collections::BTreeMap::new(),
-            local_solver: crate::settings::LocalSolver::default(),
-            experimental_cfd: env.experimental_cfd,
             satellite_imagery: true,
             terrain: true,
             check_updates: true,

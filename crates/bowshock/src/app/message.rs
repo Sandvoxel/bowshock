@@ -175,10 +175,6 @@ impl Message {
     pub(super) fn background(&self) -> bool {
         use analyze::Message as Analyze;
         use simulate::Message as Simulate;
-        #[cfg(feature = "cfd")]
-        if matches!(self, Message::Analyze(Analyze::Cfd(..) | Analyze::ExportedOpenRocket(..))) {
-            return true;
-        }
         #[cfg(feature = "parts")]
         if matches!(
             self,

@@ -14,25 +14,14 @@ impl State {
     /// Called by the app after every message while Analyze is showing: starts a computation when what is wanted changed and
     /// brings the plots and table up to date. The returned task carries the result back as [`Message::Done`].
     pub fn refresh(&mut self, ctx: &Ctx) -> Task<Action<Message>> {
-        #[cfg(feature = "cfd")]
-        if !ctx.cfd_enabled() {
-            self.drop_cfd();
-        }
         if self.analysis == Analysis::Optimize {
             // The optimiser owns its state and worker: nothing to compute for the plots.
             self.optimize.sync(ctx);
             return Task::none();
         }
         let phase = ctx.physics.phase();
-        #[cfg(feature = "cfd")]
-        let (mut task, cfd) = (self.refresh_cfd(ctx, phase), self.cfd_inputs(ctx, phase));
-        #[cfg(not(feature = "cfd"))]
         let mut task = Task::none();
-        #[cfg(feature = "cfd")]
-        let method = if self.method == Method::CfdTable && cfd.none { self.base_method } else { self.method };
-        #[cfg(not(feature = "cfd"))]
-        let method = self.method;
-        let method = if self.analysis == Analysis::Altitude { Method::Extended } else { method };
+        let method = if self.analysis == Analysis::Altitude { Method::Extended } else { self.method };
         let rocket = ctx.doc.rocket();
         let active = if self.analysis == Analysis::Dispersion {
             ctx.selected_flight.or_else(|| rocket.flights().first().map(|f| f.id)).unwrap_or(0)
@@ -51,10 +40,6 @@ impl State {
             conditions: self.conditions(ctx),
             flights,
             serial: self.serial,
-            #[cfg(feature = "cfd")]
-            cfd: if method == Method::CfdTable { cfd.stamp() } else { None },
-            #[cfg(feature = "cfd")]
-            stage_tables: if method == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
         };
         if self.wanted.as_ref().is_some_and(|previous| previous.document != key.document) {
             self.done = None;
@@ -74,20 +59,7 @@ impl State {
             }
         }
         let compare_key = match self.compare {
-            Some(Comparison::Method(m)) if m != key.method && supports_comparison(key.analysis) => {
-                #[cfg(feature = "cfd")]
-                let ready = m != Method::CfdTable || !cfd.none;
-                #[cfg(not(feature = "cfd"))]
-                let ready = true;
-                ready.then(|| Key {
-                    method: m,
-                    #[cfg(feature = "cfd")]
-                    cfd: if m == Method::CfdTable { cfd.stamp() } else { None },
-                    #[cfg(feature = "cfd")]
-                    stage_tables: if m == Method::CfdTable { cfd.stage_stamp.clone() } else { Vec::new() },
-                    ..key.clone()
-                })
-            }
+            Some(Comparison::Method(m)) if m != key.method && supports_comparison(key.analysis) => Some(Key { method: m, ..key.clone() }),
             _ => None,
         };
         if self.wanted_cmp != compare_key {
@@ -100,17 +72,12 @@ impl State {
                     aero::jobs(ctx.doc.rocket(), ctx.physics.motors(), ckey.phase)
                 };
                 if let Ok((jobs, _)) = built {
-                    let m = ckey.method;
                     let request = aero::Request {
                         analysis: ckey.analysis,
-                        method: m,
+                        method: ckey.method,
                         conditions: ckey.conditions,
                         jobs,
                         bands: ctx.doc.rocket().stability_bands(),
-                        #[cfg(feature = "cfd")]
-                        cfd: if m == Method::CfdTable { cfd.table.clone() } else { None },
-                        #[cfg(feature = "cfd")]
-                        drag_tables: if m == Method::CfdTable && ckey.analysis == Analysis::Dispersion { cfd.stage_tables.clone() } else { Vec::new() },
                     };
                     task = Task::batch([task, spawn(request, ckey.clone(), true)]);
                 }
@@ -133,10 +100,6 @@ impl State {
                         conditions: key.conditions,
                         jobs,
                         bands: ctx.doc.rocket().stability_bands(),
-                        #[cfg(feature = "cfd")]
-                        cfd: if key.method == Method::CfdTable { cfd.table } else { None },
-                        #[cfg(feature = "cfd")]
-                        drag_tables: if key.method == Method::CfdTable && key.analysis == Analysis::Dispersion { cfd.stage_tables.clone() } else { Vec::new() },
                     };
                     task = Task::batch([task, spawn(request, key, false)]);
                 }
@@ -150,8 +113,6 @@ impl State {
                 }
             }
         }
-        #[cfg(feature = "cfd")]
-        self.sync_flow();
         self.sync_view(ctx);
         task
     }

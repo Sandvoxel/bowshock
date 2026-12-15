@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::drag_table::DragTable;
 use crate::terrain::Terrain;
 use crate::vehicle::Vehicle;
 
@@ -375,8 +374,6 @@ pub struct SimInput {
     pub max_time: f64,
     /// Equations of motion; default [`FlightModel::RigidBody`].
     pub model: FlightModel,
-    /// CFD drag tables, index `k` for the stack with the lowest `k` stages dropped; missing or `None` flies the build-up.
-    pub drag_tables: Vec<Option<DragTable>>,
     /// How the airframe comes apart under recovery; `None` keeps the rocket one body (see [`Descent`]).
     pub descent: Option<Descent>,
     /// The ground round the pad: everything that comes down lands where it meets it. `None` is flat ground at the pad's level.
@@ -390,18 +387,7 @@ pub struct SimInput {
 impl SimInput {
     /// Input with default step (1 ms), `max_time` (600 s), the rigid-body model and flat ground.
     pub fn new(vehicle: Vehicle, launch: Launch, recovery: Vec<RecoveryDevice>) -> Self {
-        Self {
-            vehicle,
-            launch,
-            recovery,
-            dt: 0.001,
-            max_time: 600.0,
-            model: FlightModel::default(),
-            drag_tables: Vec::new(),
-            descent: None,
-            terrain: None,
-            jet_base_drag: true,
-        }
+        Self { vehicle, launch, recovery, dt: 0.001, max_time: 600.0, model: FlightModel::default(), descent: None, terrain: None, jet_base_drag: true }
     }
 
     /// The ground's height (m) above the pad at `east`, `north` metres from it: 0 on flat ground.

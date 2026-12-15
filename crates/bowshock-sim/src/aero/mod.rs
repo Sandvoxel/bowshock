@@ -17,11 +17,9 @@ mod tests;
 mod uncertainty;
 mod wing_theory;
 
-use crate::drag_table::DragTable;
 use crate::tube_fins::TubeFinCalc;
 use crate::vehicle::{FinCrossSection, Labels};
 pub use jet::Exhaust;
-use std::sync::Arc;
 use tables::Table;
 pub use uncertainty::{AeroDraw, AeroUncertainty};
 use wing_theory::LazyWing;
@@ -465,8 +463,6 @@ pub struct Aero {
     rough_limits: Vec<f64>,
     /// Names, source parts and drag overrides of the components (see [`Labels`]).
     labels: Labels,
-    /// CFD drag table flown instead of the build-up, which then supplies the corrections.
-    table: Option<Arc<DragTable>>,
     /// The calibration factors applied to the build-up terms ([`calibration`]); `None` is the physics-only model.
     factors: calibration::Applied,
 }

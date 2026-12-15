@@ -10,7 +10,7 @@ description = "Barrowman rocket aerodynamics, rigid-body flight simulation, swee
 [dependencies]
 bowshock-model = { path = "../bowshock-model" }
 bowshock-motors = { path = "../bowshock-motors" }
-# The Ackeret fin wave drag shared with the CFD fin drag, and the published Basic Finner data of the ANF gate example.
+# The Ackeret fin wave drag, and the published Basic Finner data of the ANF gate example.
 bowshock-gasdynamics.workspace = true
 # The calibration of the aerodynamics (`data/aero-calibration.json`) is embedded and parsed at first use.
 serde = { version = "1", features = ["derive"] }

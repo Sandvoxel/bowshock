@@ -34,18 +34,9 @@ fn s(v: f64, decimals: usize) -> String {
 }
 
 impl Output {
-    /// Whether the margin, CP and `CNα` come from the 3D Euler solve (the labels then say `· CFD (3D)`).
-    #[cfg(feature = "cfd")]
-    pub fn lift_3d(&self) -> bool {
-        self.cfd.as_ref().is_some_and(|c| c.lift.is_some())
-    }
-
     /// The finished request's sample count and sweep conditions for `run`.
     pub fn points_text(&self, run: &Run) -> String {
         let n = match &run.data {
-            #[cfg(feature = "cfd")]
-            Data::Mach(p) => self.cfd.as_ref().map_or(p.len(), |c| c.nodes),
-            #[cfg(not(feature = "cfd"))]
             Data::Mach(p) => p.len(),
             Data::Altitude(c) => c.first().map_or(0, |c| c.points.len()),
             Data::Alpha(p) => p.len(),

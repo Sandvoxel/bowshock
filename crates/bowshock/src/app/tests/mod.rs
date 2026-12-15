@@ -1,6 +1,4 @@
 mod analyze_optimize_view;
-#[cfg(feature = "cfd")]
-mod analyze_solve_demo;
 mod assemblies;
 mod assembly_library;
 mod bug_report;
@@ -16,7 +14,6 @@ mod build_inspector_symmetry;
 mod build_inspector_tests;
 mod build_lanes;
 mod carry;
-mod cfd_flag;
 mod check_overrides;
 mod chrome_config_picker;
 mod chrome_tests;
@@ -28,16 +25,10 @@ mod parking;
 mod placing;
 mod placing_bays;
 mod pods;
-#[cfg(feature = "cfd")]
-mod prefs_compute;
 mod prefs_tests;
 mod preview;
 mod recovery;
 mod simulate_cant;
-#[cfg(feature = "cfd")]
-mod simulate_drag_source;
-#[cfg(feature = "cfd")]
-mod simulate_flight;
 mod simulate_flights;
 mod simulate_panels;
 mod simulate_plot_views;

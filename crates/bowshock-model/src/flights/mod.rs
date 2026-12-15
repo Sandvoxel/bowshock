@@ -31,16 +31,6 @@ pub enum FlightMotor {
     Motor(MotorRef),
 }
 
-/// Which drag the flight flies on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DragSource {
-    /// The build-up (Barrowman) drag.
-    #[default]
-    Extended,
-    /// The stored CFD drag table where one fits the rocket, the build-up elsewhere.
-    CfdTable,
-}
-
 /// One stored flight.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FlightDef {
@@ -56,15 +46,12 @@ pub struct FlightDef {
     /// Launch site and weather.
     #[serde(default)]
     pub conditions: Conditions,
-    /// Where its drag comes from; files without the field fly [`DragSource::Extended`].
-    #[serde(default)]
-    pub drag: DragSource,
 }
 
 impl FlightDef {
     /// The default flight, named `Nominal`, on the active configuration with [`Conditions::default`].
     pub fn nominal(id: FlightId) -> FlightDef {
-        FlightDef { id, name: "Nominal".to_string(), motor: FlightMotor::Active, delay: None, conditions: Conditions::default(), drag: DragSource::Extended }
+        FlightDef { id, name: "Nominal".to_string(), motor: FlightMotor::Active, delay: None, conditions: Conditions::default() }
     }
 }
 

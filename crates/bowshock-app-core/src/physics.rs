@@ -1,5 +1,5 @@
 //! The live numbers the status strip, config menu and motor picker show, from `bowshock-sim` and the motor database.
-//! [`Physics::sync`] recomputes when the revision, phase or units change; views read the cache (static balance at Mach 0.3, zero angle).
+//! [`Physics::sync`] recomputes when the revision or phase changes; views read the cache (static balance at Mach 0.3, zero angle).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -193,16 +193,6 @@ pub struct Physics {
     logged_warns: HashSet<String>,
     logged_errs: HashSet<String>,
     logged_health_issues: HashSet<String>,
-    #[cfg(feature = "cfd")]
-    /// Whether the flight flies the solved jet's effect on the base where the CFD table has it (opt-in, DESIGN3D item 58: [`crate::cfd_plan::power_on_requested`] at start-up);
-    /// off, it keeps the build-up's exit-area correction of the motor-on base.
-    pub solved_jet: bool,
-    /// The CFD plan of the stack from each stage (index `k` is model stage `k + 1`).
-    #[cfg(feature = "cfd")]
-    cfd_plans: Vec<Result<crate::cfd_plan::Plan, String>>,
-    /// The units `cfd_plans` was made in.
-    #[cfg(feature = "cfd")]
-    cfd_units: Option<bowshock_ui::units::UnitSystem>,
     liftoff: Result<Balance, BridgeError>,
     burnout: Result<Balance, BridgeError>,
     warnings: Vec<Warning>,
@@ -256,12 +246,6 @@ impl Physics {
             logged_warns: HashSet::new(),
             logged_errs: HashSet::new(),
             logged_health_issues: HashSet::new(),
-            #[cfg(feature = "cfd")]
-            solved_jet: crate::cfd_plan::power_on_requested(),
-            #[cfg(feature = "cfd")]
-            cfd_plans: Vec::new(),
-            #[cfg(feature = "cfd")]
-            cfd_units: None,
             liftoff: Err(BridgeError::EmptyRocket),
             burnout: Err(BridgeError::EmptyRocket),
             warnings: Vec::new(),
@@ -396,13 +380,13 @@ impl Physics {
         self.phase = phase;
     }
 
-    /// Recomputes if `revision`, the phase or the units changed; returns whether it did. With `live` the flight (and its issues) is not reflown;
-    /// the first sync after the release flies it.
-    pub fn sync(&mut self, rocket: &Rocket, revision: u64, units: bowshock_ui::units::UnitSystem, live: bool) -> bool {
+    /// Recomputes if `revision` or the phase changed; returns whether it did. With `live` the flight (and its issues) is not reflown;
+    /// the first sync after the release flies it. `_units` is unused.
+    pub fn sync(&mut self, rocket: &Rocket, revision: u64, _units: bowshock_ui::units::UnitSystem, live: bool) -> bool {
         let geom_same = self.computed_for == Some((revision, self.phase));
         let fly = !live && self.flight_for != Some(revision);
         let log_balance = !live && self.logged_for != self.computed_for;
-        if geom_same && !fly && !log_balance && !self.checks_changed && self.cfd_units_unchanged(units) {
+        if geom_same && !fly && !log_balance && !self.checks_changed {
             return false;
         }
         if !geom_same {
@@ -428,49 +412,6 @@ impl Physics {
             self.checks_changed = false;
             self.log_health(revision, &checks);
         }
-        #[cfg(feature = "cfd")]
-        {
-            self.cfd_plans = (1..=self.stages.len().max(1))
-                .map(|stage| {
-                    let phase = if stage <= 1 { Phase::Full } else { Phase::UpperFrom(stage) };
-                    from_model::vehicle(rocket, &self.motors, phase).map_err(|e| e.to_string()).and_then(|v| crate::cfd_plan::plan(rocket, &v, units))
-                })
-                .collect();
-            self.cfd_units = Some(units);
-        }
-        true
-    }
-
-    #[cfg(feature = "cfd")]
-    /// The CFD plan of the stack from model stage `stage` (1 is the whole rocket), cached per revision and units.
-    pub fn cfd_plan(&self, stage: usize) -> Option<&Result<crate::cfd_plan::Plan, String>> {
-        self.cfd_plans.get(stage.checked_sub(1)?)
-    }
-
-    #[cfg(feature = "cfd")]
-    /// The stored CFD drag table the stack from `stage` flies on, or why it flies on the build-up instead.
-    pub fn drag_table(&self, rocket: &Rocket, stage: usize) -> Result<bowshock_sim::DragTable, String> {
-        let Some(table) = rocket.cfd_table(stage as u32) else {
-            return Err("No CFD table for this rocket yet: solve one in Analyze > CFD table. Flying on Extended.".to_string());
-        };
-        match self.cfd_plan(stage) {
-            Some(Ok(plan)) if plan.geometry == table.geometry => {
-                // the solved jet's effect on the base is opt-in (DESIGN3D item 58): by default the flight keeps the build-up's exit-area correction
-                let jet = self.solved_jet.then(|| plan.jet()).flatten();
-                Ok(bowshock_sim::DragTable::from_cfd(table, jet.as_ref()))
-            }
-            Some(Ok(_)) | None => Err("CFD table is stale (the rocket changed): flying on Extended.".to_string()),
-            Some(Err(why)) => Err(format!("CFD cannot model this rocket ({why}): flying on Extended.")),
-        }
-    }
-
-    #[cfg(feature = "cfd")]
-    fn cfd_units_unchanged(&self, units: bowshock_ui::units::UnitSystem) -> bool {
-        self.cfd_units == Some(units)
-    }
-
-    #[cfg(not(feature = "cfd"))]
-    fn cfd_units_unchanged(&self, _units: bowshock_ui::units::UnitSystem) -> bool {
         true
     }
 

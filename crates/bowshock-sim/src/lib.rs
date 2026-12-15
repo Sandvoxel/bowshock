@@ -7,7 +7,6 @@ pub mod atmosphere;
 mod attitude;
 pub mod barrowman;
 pub mod bay_pressure;
-pub mod drag_table;
 pub mod flight;
 pub mod flutter;
 pub mod from_model;
@@ -26,7 +25,6 @@ pub use analysis::{
     MonteCarloStats, WindProfileGp, CANOPY_CDA_SIGMA, DELIVERED_IMPULSE_BIAS, WIND_CORRELATION_LENGTH,
 };
 pub use atmosphere::{AirState, Atmosphere};
-pub use drag_table::{DragTable, DragTablePoint, PowerRatio};
 pub use flight::{
     airframe_tumble_cda, normal_gravity, parse_sounding_table, simulate, simulate_summary, surface_layer_speed, Branch, BranchKind, BranchSummary, Deploy,
     Descent, DescentJoint, DescentSection, Event, EventKind, FlightModel, FlightResult, Launch, RecoveryDevice, Sample, SimInput, Summary, SurfaceLayer,

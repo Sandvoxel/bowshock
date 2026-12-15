@@ -62,7 +62,6 @@ pub fn state_json(ctx: &Ctx, app_context: Option<&AppContext>) -> String {
             "dark": ctx.dark,
             "satellite_imagery": ctx.satellite_imagery,
             "terrain": ctx.terrain,
-            "experimental_cfd": ctx.experimental_cfd,
             "click_to_place": ctx.click_to_place,
             "check_updates": ctx.check_updates,
         },

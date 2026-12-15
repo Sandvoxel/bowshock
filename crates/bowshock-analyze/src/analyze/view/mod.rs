@@ -13,8 +13,6 @@ use bowshock_ui::widgets::button::{button, Weight};
 use bowshock_ui::widgets::plot;
 
 mod centre;
-#[cfg(feature = "cfd")]
-mod cfd;
 mod left;
 mod right;
 

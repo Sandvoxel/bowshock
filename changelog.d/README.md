@@ -22,7 +22,7 @@ A fragment starts with TOML front matter between `+++` lines; the entry follows.
 
 Categories, in the order they appear: `major`, `added`, `changes`, `accuracy` (the aerodynamic or flight model: anything that moves a prediction), `bug-fixes`, `performance`, `packaging`, `documentation`, `internal`.
 
-Areas: `general`, `build`, `simulate`, `analyze`, `aero`, `flight`, `motors`, `files`, `cfd`, `installers`.
+Areas: `general`, `build`, `simulate`, `analyze`, `aero`, `flight`, `motors`, `files`, `installers`.
 
 ### A normal change
 

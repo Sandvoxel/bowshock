@@ -1,5 +1,5 @@
 //! Copies of what a document uses from outside the model (motor curves, catalogue products), so it opens identically without the motor database or catalogue.
-//! Not design: [`Carried`]'s equality is always true (like [`crate::CfdStore`]'s) and saving one is not an undoable edit.
+//! Not design: [`Carried`]'s equality is always true and saving one is not an undoable edit.
 
 use serde::{Deserialize, Serialize};
 

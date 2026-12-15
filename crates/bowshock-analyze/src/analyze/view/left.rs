@@ -42,8 +42,8 @@ impl std::fmt::Display for FinishItem {
     }
 }
 
-#[cfg(feature = "cfd")]
-const NO_CFD_TABLE: &str = "Solve the CFD table first: choose CFD table";
+/// The methods the analyses with a choice offer.
+const METHODS: [Method; 2] = [Method::Barrowman, Method::Extended];
 
 /// Whether there is nothing to analyse (the rocket cannot be built): the screen says so once and shows nothing else of the analysis.
 fn nothing(state: &State) -> bool {
@@ -66,25 +66,10 @@ pub(super) fn left<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     } else if !nothing(state) {
         // With nothing to analyse the analyses are all the panel has: no method, no conditions, no views.
         if state.output().is_some() {
-            body.push(
-                container(view_switch(
-                    state,
-                    #[cfg(feature = "cfd")]
-                    ctx,
-                ))
-                .padding([SPACE_2, SPACE_3])
-                .boxed(),
-            );
+            body.push(container(view_switch(state)).padding([SPACE_2, SPACE_3]).boxed());
         }
-        if crate::analyze::has_method(state.analysis, ctx.cfd_enabled()) {
-            body.extend([
-                head("METHOD", true),
-                padded(method(
-                    state,
-                    #[cfg(feature = "cfd")]
-                    ctx,
-                )),
-            ]);
+        if crate::analyze::supports_comparison(state.analysis) {
+            body.extend([head("METHOD", true), padded(method(state))]);
         }
         // Fin flutter has no conditions: the screen has nothing to ask for.
         if state.analysis != Analysis::Flutter {
@@ -138,35 +123,18 @@ fn analyses(state: &State) -> Element<'_, Message> {
 enum Shown {
     Plots,
     Table,
-    #[cfg(feature = "cfd")]
-    Flow,
 }
 
-/// The view switch under the analyses: Plots, Table and, with CFD on, the Flow field of a solved table.
-fn view_switch<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &Ctx) -> Element<'a, Message> {
+/// The view switch under the analyses: Plots and Table.
+fn view_switch(state: &State) -> Element<'_, Message> {
     let shown = if state.show_table { Shown::Table } else { Shown::Plots };
-    #[cfg(feature = "cfd")]
-    let shown = if state.flow.open { Shown::Flow } else { shown };
     let options = vec![(Shown::Plots, "Plots".to_string(), None), (Shown::Table, "Table".to_string(), None)];
-    #[cfg(feature = "cfd")]
-    let (options, blocked) = {
-        let flow = super::cfd::flow_reason(state);
-        let mut options = options;
-        if ctx.cfd_enabled() {
-            options.push((Shown::Flow, "Flow field".to_string(), flow.map(str::to_string)));
-        }
-        (options, flow.is_some())
-    };
     segmented_dense_tips(
         options,
         shown,
         move |s| match s {
             Shown::Plots => Message::Table(false),
             Shown::Table => Message::Table(true),
-            #[cfg(feature = "cfd")]
-            Shown::Flow if blocked => Message::Ignore,
-            #[cfg(feature = "cfd")]
-            Shown::Flow => Message::Flow(crate::analyze::flow_view::Msg::Open(true)),
         },
         Dense { height: CONTROL_H, pad: SPACE_3 - 2.0, size: 12.0 },
     )
@@ -176,35 +144,14 @@ pub(super) fn bubble<'a>(tip: &'a str) -> Element<'a, Message> {
     container(text(tip).size(TEXT_BODY)).width(260).padding([SPACE_1, SPACE_2]).style(|t: &Theme| theme::tooltip(t)).boxed()
 }
 
-/// The methods the analysis offers (the Monte Carlo flies on Extended, or on the CFD table).
-fn methods_for(analysis: Analysis, cfd: bool) -> Vec<Method> {
-    let mut methods = vec![Method::Barrowman, Method::Extended];
-    if analysis == Analysis::Dispersion {
-        methods = vec![Method::Extended];
-    }
-    #[cfg(feature = "cfd")]
-    if cfd {
-        methods.push(Method::CfdTable);
-    }
-    #[cfg(not(feature = "cfd"))]
-    let _ = cfd;
-    methods
-}
-
-fn method<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &'a Ctx) -> Element<'a, Message> {
+fn method(state: &State) -> Element<'_, Message> {
     let mut cells: Vec<Element<'_, Message>> = Vec::new();
-    #[cfg(feature = "cfd")]
-    let methods = methods_for(state.analysis, ctx.cfd_enabled());
-    #[cfg(not(feature = "cfd"))]
-    let methods = methods_for(state.analysis, false);
-    // Barrowman is not a choice of the Monte Carlo: Extended is what it flies on without a table.
-    let current = if state.analysis == Analysis::Dispersion && state.method == Method::Barrowman { Method::Extended } else { state.method };
-    for (i, m) in methods.iter().copied().enumerate() {
+    for (i, m) in METHODS.iter().copied().enumerate() {
         if i > 0 {
             cells.push(container(Space::new()).width(1).height(CONTROL_H - 2.0).style(theme::hairline).boxed());
         }
-        let active = m == current;
-        // Every option an equal share of the strip, whichever are offered (CFD table only with CFD on).
+        let active = m == state.method;
+        // Every option an equal share of the strip.
         let b = button(text(m.name()).size(TEXT_BODY).width(Fill).align_x(iced::Center))
             .width(Fill)
             .height(CONTROL_H - 4.0)
@@ -216,27 +163,9 @@ fn method<'a>(state: &'a State, #[cfg(feature = "cfd")] ctx: &'a Ctx) -> Element
     }
     let strip = container(row(cells).width(Fill)).width(Fill).padding(1).style(|theme: &Theme| theme::segmented_frame(theme));
 
-    let compare = crate::analyze::supports_comparison(state.analysis).then(|| compare_menu(state, &methods));
-    #[cfg(feature = "cfd")]
-    let (lines, buttons, tail) = {
-        let (lines, mut buttons, tail) = super::cfd::method_extras(state, ctx);
-        buttons.extend(compare);
-        (lines, buttons, tail)
-    };
-    #[cfg(not(feature = "cfd"))]
-    let buttons: Vec<_> = compare.into_iter().collect();
+    let buttons: Vec<_> = crate::analyze::supports_comparison(state.analysis).then(|| compare_menu(state, &METHODS)).into_iter().collect();
     let actions = row(buttons).spacing(SPACE_2).align_y(iced::Center).wrap().vertical_spacing(SPACE_1);
-    let mut col = column![strip].spacing(SPACE_2);
-    #[cfg(feature = "cfd")]
-    if !lines.is_empty() {
-        col = col.push(column(lines).spacing(SPACE_1).boxed());
-    }
-    col = col.push(actions.boxed());
-    #[cfg(feature = "cfd")]
-    for element in tail {
-        col = col.push(element);
-    }
-    col.boxed()
+    column![strip, actions].spacing(SPACE_2).boxed()
 }
 
 /// A text button that opens a menu: its caption and a caret.
@@ -269,17 +198,11 @@ fn compare_menu<'a>(state: &'a State, methods: &[Method]) -> Element<'a, Message
     let caption = state.compare.as_ref().map_or_else(|| "Compare".to_string(), |c| format!("Compare · {}", c.label()));
     let mut items: Vec<Element<'a, Message>> = Vec::new();
     for m in methods.iter().copied().filter(|m| *m != state.method) {
-        #[cfg(feature = "cfd")]
-        let reason = (m == Method::CfdTable && !state.cfd_ready()).then_some(NO_CFD_TABLE);
-        #[cfg(not(feature = "cfd"))]
-        let reason = None;
         let label = match m {
             Method::Barrowman => "With Barrowman",
             Method::Extended => "With Extended",
-            #[cfg(feature = "cfd")]
-            Method::CfdTable => "With the CFD table",
         };
-        items.push(menu_item(label, Message::CompareWith(m), reason));
+        items.push(menu_item(label, Message::CompareWith(m), None));
     }
     items.push(rule());
     items.push(menu_item("OpenRocket results CSV…", Message::ImportCompare(Source::OpenRocket), None));
@@ -381,19 +304,13 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
             let alpha = unit_input("Angle of attack", c.alpha, Quantity::Angle, units).label_width(LABEL_W).on_commit(Message::Alpha).on_scrub(Message::Alpha);
             rows.push(match state.method {
                 Method::Barrowman => alpha.hint("Barrowman ignores the angle (α = 0)").into(),
-                #[cfg(feature = "cfd")]
-                Method::CfdTable => alpha.hint(bowshock_app_core::cfd_wording::alpha_hint(state.cfd.angles)).into(),
                 Method::Extended => alpha.into(),
             });
             rows.push(input("Altitude", c.altitude, Quantity::Altitude, Message::Altitude));
-            #[cfg(feature = "cfd")]
-            rows.extend(super::cfd::angles_row(state));
             rows.push(burnout);
             rows.extend(finish);
         }
         Analysis::Stability => {
-            #[cfg(feature = "cfd")]
-            rows.extend(super::cfd::angles_row(state));
             rows.push(input("Largest angle", c.alpha_max, Quantity::Angle, Message::AlphaMax));
             rows.push(burnout);
             rows.extend(finish);
@@ -411,17 +328,4 @@ fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
         Analysis::Flutter | Analysis::Optimize => {}
     }
     column(rows).spacing(SPACE_2).boxed()
-}
-
-#[cfg(test)]
-mod method_tests {
-    use super::*;
-
-    #[test]
-    fn the_curves_offer_barrowman_and_extended() {
-        for a in [Analysis::Aerodynamics, Analysis::Stability, Analysis::Drag] {
-            assert_eq!(&methods_for(a, false)[..], &[Method::Barrowman, Method::Extended]);
-        }
-        assert_eq!(methods_for(Analysis::Dispersion, false), vec![Method::Extended], "the Monte Carlo flies on Extended");
-    }
 }

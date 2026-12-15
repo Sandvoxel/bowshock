@@ -1,5 +1,5 @@
 //! The Analyze screen's physics: the analyses, their inputs, and the pure function that runs one off the UI thread (SI throughout).
-//! Methods: Barrowman (1967, comparison only, zero angle), Extended (the full build-up at the set angle) and, with `cfd`, a solved CFD table.
+//! Methods: Barrowman (1967, comparison only, zero angle) and Extended (the full build-up at the set angle).
 
 mod compute;
 mod sweep;
@@ -11,18 +11,12 @@ pub use compute::compute;
 pub use sweep::{alpha_at, mach_at};
 pub use table::{altitude_label, Table};
 
-#[cfg(feature = "cfd")]
-use std::sync::Arc;
 use std::time::Duration;
 
 use crate::flutter::{FinStock, FlutterAnalysis};
-#[cfg(feature = "cfd")]
-use bowshock_model::{CfdGrid, CfdTable};
 use bowshock_model::{ConfigId, Finish, FlightDef, Rocket, StabilityBands};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Phase};
-#[cfg(feature = "cfd")]
-use bowshock_sim::DragTable;
 use bowshock_sim::{AlphaPoint, Dispersion, Launch, MachPoint, MonteCarloStats, SimInput, Vehicle};
 
 /// The Mach number of the static balance the status strip shows.
@@ -87,9 +81,6 @@ pub enum Method {
     Barrowman,
     /// Bowshock's full build-up at the set angle.
     Extended,
-    /// A solved CFD table (drag from `bowshock-cfd`, with its 3D angles when it has them; Extended gives the rest).
-    #[cfg(feature = "cfd")]
-    CfdTable,
 }
 
 impl Method {
@@ -98,8 +89,6 @@ impl Method {
         match self {
             Method::Extended => "Extended",
             Method::Barrowman => "Barrowman",
-            #[cfg(feature = "cfd")]
-            Method::CfdTable => "CFD table",
         }
     }
 
@@ -110,8 +99,6 @@ impl Method {
                 "Bowshock's full build-up at the set angle of attack: published component methods checked against wind-tunnel and flight data (docs/validation.md)"
             }
             Method::Barrowman => "Barrowman (1967) as published, for comparison: his normal force and CP, Niskanen's Barrowman-lineage drag; the angle is ignored",
-            #[cfg(feature = "cfd")]
-            Method::CfdTable => crate::cfd_wording::method_tip(),
         }
     }
 }
@@ -185,9 +172,6 @@ pub struct Conditions {
 
 impl Default for Conditions {
     fn default() -> Self {
-        #[cfg(feature = "cfd")]
-        let mach = restricted_range().unwrap_or((0.1, 3.0));
-        #[cfg(not(feature = "cfd"))]
         let mach = (0.1, 3.0);
         Conditions {
             mach,
@@ -377,12 +361,6 @@ pub struct Request {
     pub jobs: Vec<ConfigJob>,
     /// The document's stability thresholds, for the margin plots' lines and the severities.
     pub bands: StabilityBands,
-    /// The solved CFD table the [`Method::CfdTable`] drag comes from. Without one that method is computed as Extended.
-    #[cfg(feature = "cfd")]
-    pub cfd: Option<Arc<CfdTable>>,
-    /// The per-stage drag tables the Dispersion flights use under [`Method::CfdTable`] (empty: Extended drag).
-    #[cfg(feature = "cfd")]
-    pub drag_tables: Vec<Option<DragTable>>,
 }
 
 /// A Monte Carlo of one configuration.
@@ -543,57 +521,4 @@ pub struct Output {
     pub elapsed: Duration,
     /// The stability thresholds the request carried.
     pub bands: StabilityBands,
-    /// The CFD table the drag comes from, when the method is [`Method::CfdTable`].
-    #[cfg(feature = "cfd")]
-    pub cfd: Option<CfdInfo>,
-}
-
-/// What the screen says about the 3D stability solve an output was made with.
-#[cfg(feature = "cfd")]
-#[derive(Debug, Clone, PartialEq)]
-pub struct LiftInfo {
-    /// Solved (Mach, angle) points.
-    pub points: usize,
-    /// `GPU (Luma)` or `CPU`.
-    pub backend: String,
-    /// When the solve finished (seconds since the Unix epoch).
-    pub solved_at: u64,
-    /// Whether it is the 3D engine's, so that the centre-of-pressure and margin bands apply (`CfdLiftTable::bands`).
-    pub bands: bool,
-}
-
-/// Where a CFD table came from and what it left out: the provenance line's content.
-#[cfg(feature = "cfd")]
-#[derive(Debug, Clone, PartialEq)]
-pub struct CfdInfo {
-    /// Solved Mach numbers inside the plotted range.
-    pub nodes: usize,
-    /// `GPU (Luma)` or `CPU`.
-    pub backend: String,
-    /// Why the GPU was not used, when it was not.
-    pub fallback: Option<String>,
-    /// When the solve finished (seconds since the Unix epoch).
-    pub solved_at: u64,
-    /// How long it took (s).
-    pub solve_seconds: f64,
-    /// The grid it was solved on.
-    pub grid: CfdGrid,
-    /// Whether the drag is the 3D engine's, so that the drag band applies (`CfdTable::bands`).
-    pub bands: bool,
-    /// Whether the body has a boattail (`CfdTable::boattail`): the subsonic drag band is wider for it and says so.
-    pub boattail: bool,
-    /// The 3D stability solve the margin, CP and `CNα` come from, when the table has a usable one.
-    pub lift: Option<LiftInfo>,
-    /// The table's first Mach node when the plotted range starts below it (drag there is scaled by Extended's trend).
-    pub scaled_below: Option<f64>,
-    /// What was not solved as the document has it, and what the plots do not cover.
-    pub notes: Vec<String>,
-}
-
-#[cfg(feature = "cfd")]
-/// `BOWSHOCK_CFD_RESTRICT=1.0,1.7` (diagnostic): the Mach range a new analysis starts with, and the 3D angles start off. Unset or malformed: `None`.
-pub fn restricted_range() -> Option<(f64, f64)> {
-    let v = std::env::var("BOWSHOCK_CFD_RESTRICT").ok()?;
-    let (a, b) = v.split_once(',')?;
-    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
 }

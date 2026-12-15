@@ -105,24 +105,6 @@ pub fn build(
     for panel in &mut group.panels {
         panel.tag = Tag::Off;
     }
-    // The CFD table is zero-lift drag only: the drag panels are the solver's, and every other panel is the Extended method's,
-    // except the margin, CP and normal-force panels when a fresh 3D stability solve feeds them. Each panel says which.
-    #[cfg(feature = "cfd")]
-    if out.cfd.is_some() {
-        for panel in &mut group.panels {
-            if panel.title.starts_with("Drag") || panel.title.starts_with("Share of drag") {
-                panel.unit = format!("{} · CFD", panel.unit);
-                continue;
-            }
-            let from_3d = out.lift_3d()
-                && matches!(panel.title.as_str(), "Static margin" | "CP and CG" | "Normal-force slope CNα" | "Normal force CN" | "Pitching moment Cm");
-            let source = if from_3d { bowshock_app_core::cfd_wording::PANEL_FROM_3D } else { bowshock_app_core::cfd_wording::PANEL_FROM_EXTENDED };
-            if panel.value_unit.is_none() && !panel.unit.is_empty() && !panel.unit.contains(' ') {
-                panel.value_unit = Some(panel.unit.clone());
-            }
-            panel.unit = if panel.unit.is_empty() { source.to_string() } else { format!("{} · {source}", panel.unit) };
-        }
-    }
     // Mach beyond what the nominal flight reaches is shaded (the worst case there is out of the envelope); the shading is named once,
     // above the plots, because a label on it meets the curves.
     let mut beyond = None;
@@ -131,13 +113,6 @@ pub fn build(
         if flown.is_finite() && flown < out.conditions.mach.1 {
             group.beyond = Some((flown, String::new()));
             beyond = Some(format!("beyond the flight · M {flown:.2}"));
-        }
-        // Below the CFD table's first node the drag is scaled from Extended: shaded too.
-        #[cfg(feature = "cfd")]
-        if let Some(lo) = out.cfd.as_ref().and_then(|c| c.scaled_below) {
-            if group.x_range.is_some_and(|(a, _)| a < lo) {
-                group.before = Some((lo, format!("scaled from Extended · M < {lo:.2}")));
-            }
         }
     }
     Built { group, ground, scale, legend, beyond, help: help(out, flutter_min) }
@@ -222,22 +197,6 @@ fn help(out: &Output, flutter_min: Option<f64>) -> Vec<String> {
     }
 }
 
-/// `label`, marked as from the 3D solve when the output's stability is.
-#[cfg(feature = "cfd")]
-fn label3d(out: &Output, label: &str) -> String {
-    if out.lift_3d() {
-        format!("{label}{}", bowshock_app_core::cfd_wording::LIFT_LABEL)
-    } else {
-        label.to_string()
-    }
-}
-
-/// `label`: without the CFD table method no stability is from a 3D solve.
-#[cfg(not(feature = "cfd"))]
-fn label3d(_out: &Output, label: &str) -> String {
-    label.to_string()
-}
-
 fn mach_runs(out: &Output) -> Vec<(usize, &Run, &[MachPoint])> {
     out.runs.iter().enumerate().filter_map(|(i, r)| if let Data::Mach(p) = &r.data { Some((i, r, p.as_slice())) } else { None }).collect()
 }
@@ -312,7 +271,7 @@ fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary: Con
     let to = |m: f64| m / len.to_si;
 
     let margin: Vec<Series> = if single {
-        runs.iter().map(|(_, _, p)| Series::new(label3d(out, "Margin"), curve(p, |p| p.margin_cal))).collect()
+        runs.iter().map(|(_, _, p)| Series::new("Margin", curve(p, |p| p.margin_cal))).collect()
     } else {
         runs.iter().map(|(i, r, p)| Series::new(r.name.clone(), curve(p, |p| p.margin_cal)).color(config_color(*i))).collect()
     };
@@ -324,7 +283,7 @@ fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary: Con
         let mut cpcg = Panel::new("CP and CG", format!("{} from tip", len.symbol)).value_unit(len.symbol);
         let burnout = out.conditions.burnout;
         if let Some((_, first, p)) = runs.last() {
-            cpcg.series.push(Series::new(label3d(out, "CP"), curve(p, |p| to(p.cp))).color(SeriesColor::Cp));
+            cpcg.series.push(Series::new("CP", curve(p, |p| to(p.cp))).color(SeriesColor::Cp));
             if single {
                 // The CG the margin uses (the Conditions' "CG for margin").
                 let cg = to(first.cg(burnout));
@@ -342,24 +301,10 @@ fn aero(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary: Con
     let mut cna = Panel::new("Normal-force slope CNα", "/rad").value_unit("/rad");
     let mut cmq = Panel::new("Pitch damping Cmq", "/rad").value_unit("/rad").hline(HLine::dashed(0.0, "0", SeriesColor::Muted));
     for (i, run, points) in &runs {
-        let cna_line = Series::new(if single { label3d(out, "CNα") } else { run.name.clone() }, curve(points, |p| p.cn_alpha));
+        let cna_line = Series::new(if single { "CNα".to_string() } else { run.name.clone() }, curve(points, |p| p.cn_alpha));
         let cmq_line = Series::new(if single { "Cmq".to_string() } else { run.name.clone() }, curve(points, |p| p.cmq));
         cna = cna.with(if single { cna_line } else { cna_line.color(config_color(*i)) });
         cmq = cmq.with(if single { cmq_line } else { cmq_line.color(config_color(*i)) });
-    }
-    #[cfg(feature = "cfd")]
-    if out.cfd.as_ref().and_then(|c| c.lift.as_ref()).is_some_and(|l| l.bands) {
-        if let Some((_, _, points)) = runs.last() {
-            let bound = |hi: bool| {
-                curve(points, |p| {
-                    let b = bowshock_cfd::uncertainty::cn_alpha_band(p.mach);
-                    p.cn_alpha * if hi { 1.0 + b.high } else { 1.0 - b.low }
-                })
-            };
-            cna = cna
-                .with(Series::new("CNα low", bound(false)).color(SeriesColor::Muted).style(LineStyle::Dashed))
-                .with(Series::new("CNα high", bound(true)).color(SeriesColor::Muted).style(LineStyle::Dashed));
-        }
     }
     group = group.panel(cna).panel(cmq);
     group.x_range = Some(out.conditions.mach);
@@ -442,7 +387,7 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary
     let mut cm = Panel::new("Pitching moment Cm", "").hline(HLine::dashed(0.0, "0", SeriesColor::Muted));
     let mut cpcg = Panel::new("CP and CG", format!("{} from tip", len.symbol)).value_unit(len.symbol);
     if let Some((_, _, points)) = alpha_runs.last() {
-        cpcg = cpcg.with(Series::new(label3d(out, "CP"), points.iter().map(|p| deg(p, to(p.cp))).collect()).color(SeriesColor::Cp));
+        cpcg = cpcg.with(Series::new("CP", points.iter().map(|p| deg(p, to(p.cp))).collect()).color(SeriesColor::Cp));
     }
     let short = short_names(&out.runs.iter().map(|r| r.name.as_str()).collect::<Vec<_>>());
     for (i, run, points) in &alpha_runs {
@@ -452,7 +397,7 @@ fn stability(out: &Output, units: UnitSystem, overlay: Option<&Overlay>, primary
         let cn_pts: Vec<_> = points.iter().map(|p| deg(p, p.cn)).collect();
         let cm_pts: Vec<_> = points.iter().map(|p| deg(p, -p.cn * p.margin_cal)).collect();
         if single {
-            margin.push(Series::new(label3d(out, "Margin"), m));
+            margin.push(Series::new("Margin", m));
             cn = cn.with(Series::new("CN", cn_pts));
             cm = cm.with(Series::new("Cm", cm_pts));
         } else {

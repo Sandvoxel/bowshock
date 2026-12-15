@@ -3,24 +3,12 @@
 /// One plain sentence for a row label: what the quantity is and what moves it, shown as the row's tooltip (the drag sources'
 /// sentences live here and nowhere else). `None` for labels that need no explanation (names of configurations, units).
 pub(super) fn help(label: &str) -> Option<&'static str> {
-    #[cfg(feature = "cfd")]
-    let label = label.strip_suffix(bowshock_app_core::cfd_wording::LIFT_LABEL).unwrap_or(label);
     Some(match label {
         "Skin friction" => "Air rubbing along every outer surface. Grows with wetted area and a rougher finish.",
         "Pressure" => "Drag from the nose and transitions pushing air aside; rises sharply near Mach 1 as shocks form. Includes lugs and rail buttons.",
         "Base" => "Low-pressure wake behind the blunt aft end. Smaller while the motor burns (the exhaust fills the wake).",
         "Fins" => "The fins' own skin friction plus leading- and trailing-edge pressure drag.",
         "Other" => "Launch lugs and rail buttons sticking out into the airflow.",
-        #[cfg(feature = "cfd")]
-        "Cd band" => "Where the true drag coefficient is expected, from the measured errors of the CFD solve against free flight and tunnel data (a smooth fully turbulent model reads high, the transonic fin drag rise reads low, a boattail or a friction-dominated body reads high subsonically; plus the stop rule, the grid and the wall temperature). It does not include lugs and rail buttons that are not meshed: one lug raised the apogee drag of a model-scale rocket by 16 % when it was measured.",
-        #[cfg(feature = "cfd")]
-        "Not meshed" => "Launch lugs and rail buttons are not meshed by the CFD solve; the table adds the build-up method's drag for them. One lug changed the apogee of a model-scale rocket by +16 % when it was measured, so a rocket with large buttons is outside the Cd band.",
-        #[cfg(feature = "cfd")]
-        "Margin lower bound" => "The static margin if the centre of pressure is as far forward as the CFD comparison with free flight and tunnels allows (0.3 caliber). The solve puts the subsonic centre of pressure aft and the normal-force slope up to 21 % high, so it can overstate stability: judge the rocket by this number.",
-        #[cfg(feature = "cfd")]
-        "CNα band" => "Where the true normal-force slope is expected: the grid (5 %) and the measured bias of the solve, which reads high subsonically (11-21 %) and by -1 to +13 % supersonically.",
-        #[cfg(feature = "cfd")]
-        "Boattail" => "A boattail makes the base-wake solve over-predict the pressure drag at subsonic Mach numbers (by up to 0.01-0.02 of the reference area at Mach 0.6, more toward 0.9): the drag may read high, and the band's lower side is wider.",
         "Total Cd" => "Total drag coefficient: drag force divided by dynamic pressure and reference area. Lower is better.",
         "Static margin" => {
             "Distance from the centre of gravity back to the centre of pressure, in body diameters (calibers). Above about 1 the rocket flies straight."

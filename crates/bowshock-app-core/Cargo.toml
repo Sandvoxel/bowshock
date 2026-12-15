@@ -15,8 +15,6 @@ bowshock-model = { path = "../bowshock-model" }
 bowshock-sim = { path = "../bowshock-sim" }
 # The motor picker searches and downloads from ThrustCurve.org.
 bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
-# The CFD solver behind the Analyze screen's `CFD table` method. `cfd` only.
-bowshock-cfd = { workspace = true, features = ["serde", "remote"], optional = true }
 glam = { version = "0.33", features = ["bytemuck"] }
 bytemuck = { version = "1", features = ["derive"] }
 rfd = "0.18"
@@ -48,7 +46,6 @@ iced_test = { git = "https://github.com/iced-rs/iced.git", rev = "b2fbd3cb628960
 
 [features]
 default = []
-cfd = ["dep:bowshock-cfd", "bowshock-cfd/gpu"]
 # `Mode::Parts`. Off by default; the app turns it on.
 parts = []
 # The constructors and accessors the app's own tests use (`Ctx::new`, `Ctx::select_parts`, ...); the app enables it for its tests only.

@@ -7,7 +7,6 @@ mod bay;
 mod bulkhead;
 mod carried;
 pub mod cdx1;
-mod cfd;
 mod check_override;
 mod cluster;
 mod config;
@@ -50,7 +49,6 @@ pub use bulkhead::{
     hardware_wire, Bulkhead, Cup, CupShape, Disc, Face, Hardware, Hole, Housing, Piece, PieceKind, Step, Stepped, DEFAULT_CUP_DEPTH, DEFAULT_THICKNESS,
 };
 pub use carried::{Carried, MotorCopy, ProductCopy};
-pub use cfd::{CfdGrid, CfdJet, CfdLiftPoint, CfdLiftTable, CfdPoint, CfdPowerOn, CfdPowerPoint, CfdQuality, CfdRestart, CfdStore, CfdTable};
 pub use check_override::CheckOverride;
 pub use cluster::{ClusterLayout, MotorCluster, MAX_CLUSTER};
 pub use config::{
@@ -64,8 +62,8 @@ pub use ejection::{
 pub use expr::{dim_kind, EvalError, Expr, ExprError, FieldRef, Formula, FormulaError, FormulaStatus, Kind, Op, Value};
 pub use fin_tab::{TabIssue, TabTarget};
 pub use flights::{
-    example_flights, sanitized_levels, AirStart, Conditions, DragSource, FlightDef, FlightId, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX,
-    Provenance, SiteCopy, SiteOrigin, SourceKind, Turbulence, ValueSource, WindLevel, MAX_PANEL_SOURCES, MAX_PLOT_PANELS,
+    example_flights, sanitized_levels, AirStart, Conditions, FlightDef, FlightId, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX, Provenance,
+    SiteCopy, SiteOrigin, SourceKind, Turbulence, ValueSource, WindLevel, MAX_PANEL_SOURCES, MAX_PLOT_PANELS,
 };
 pub use format::{peek, read_container, write_container, Container, FormatError, FormatVersion, Opened, Peek, FORMAT, FORMAT_BASE, MAGIC};
 pub use geometry::{

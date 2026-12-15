@@ -85,11 +85,6 @@ fn flat_terrain_flies_the_flight_of_flat_ground_and_the_pieces_and_runs_land_on_
     }
 }
 
-/// A burning motor's exhaust at sea level, for the drag-table tests of the power-on base drag.
-pub(super) fn burn() -> Option<bowshock_sim::Exhaust> {
-    Some(bowshock_sim::Exhaust { thrust: 500.0, pressure: 101_325.0 })
-}
-
 /// A study with the model-form draw alone: constant 2 m/s wind with no spread, so the only thing that varies is the aerodynamics.
 fn aero_only(inp: &SimInput, runs: usize, aero_model_form: f64, cd_scale: f64) -> MonteCarlo {
     let sigma = Dispersion { aero_model_form, cd_scale, ..Dispersion::default() };

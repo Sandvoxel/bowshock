@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn failures_are_told_from_confirmations() {
-        for failure in ["Cannot fly: the rocket has no parts", "Could not save x: disk full", "Export failed: no space", "CFD solve stopped: x"] {
+        for failure in ["Cannot fly: the rocket has no parts", "Could not save x: disk full", "Export failed: no space", "Flight stopped: x"] {
             assert!(is_failure(failure), "{failure}");
         }
         for fine in ["Saved hpr.bowshock", "Undid add body tube", "Wrote /tmp/x.csv"] {

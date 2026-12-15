@@ -147,7 +147,6 @@ impl Rocket {
         self.prune_configs();
         self.repair_flights();
         self.repair_plots();
-        self.repair_cfd();
         self.repair_formulas();
         self.repair_assemblies();
         Ok(())

@@ -152,7 +152,6 @@ impl App {
             env::Welcome::Never => false,
         };
         app.welcome = prefs::welcome::State::new(welcome);
-        app.ctx.experimental_cfd |= app.ctx.env.experimental_cfd;
         if let Some(dir) = app.ctx.env.history_dir.clone() {
             bowshock_app_core::history::prune(&dir, bowshock_app_core::history::KEEP);
         }
@@ -245,18 +244,6 @@ impl App {
     #[cfg(test)]
     pub fn bug_report(&self) -> &bug_report::BugReportModal {
         &self.bug_report
-    }
-
-    /// The Analyze screen's state (tests).
-    #[cfg(all(test, feature = "cfd"))]
-    pub fn analyze(&self) -> &analyze::State {
-        &self.analyze
-    }
-
-    /// The Analyze screen's state, mutably (tests).
-    #[cfg(all(test, feature = "cfd"))]
-    pub fn analyze_mut(&mut self) -> &mut analyze::State {
-        &mut self.analyze
     }
 
     /// Station Lanes' state (tests).

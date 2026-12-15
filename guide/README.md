@@ -3,25 +3,9 @@
 The user guide of bowshock, an [mdBook](https://rust-lang.github.io/mdBook/) (pinned to
 0.5.4 in `.github/workflows/guide.yml`). Published at <https://sandvoxel.github.io/bowshock/>, one
 directory per version: `/main/` is the tip of `main`, `/vX.Y.Z/` is the guide as of each release.
-The API reference (rustdoc) is published with each version, under `api/` of its directory
-(`/main/api/bowshock_cfd/index.html`).
 
 `main` holds only the Markdown source (`guide/src/`), the theme (`guide/theme/`) and the workflow;
 the built site lives on the `gh-pages` branch.
-
-## Writing
-
-Every Rust code block in `guide/src/*.md` is compiled by `cargo test --doc -p bowshock-cfd`:
-`crates/bowshock-cfd/src/lib.rs` has a `#[cfg(doctest)]` module that includes each chapter. **A new chapter
-needs a line there** (and an entry in `guide/src/SUMMARY.md`). Hide setup with `# ` lines as in
-rustdoc; use `text` for blocks that are not Rust. A block that calls `Analysis::run` is
-`rust,no_run` (it solves the flow, minutes on the CPU); blocks about specs, atmosphere and
-validation errors run on CI. Import from the crate root only (`use bowshock_cfd::{..}`), never from
-`bowshock_cfd::engine`.
-
-```sh
-cargo test --release -p bowshock-cfd --doc     # compile (and run) the guide's examples
-```
 
 ## Preview
 
@@ -32,16 +16,15 @@ mdbook build guide                   # writes guide/book/
 ```
 
 The version switcher in the menu bar only appears on the published site (it reads
-`/bowshock/versions.json`). The relative link to the API reference (`api/bowshock_cfd/index.html`)
-only resolves on the published site, where the workflow copies `cargo doc` output next to the guide.
+`/bowshock/versions.json`).
 
 ## How versions are published
 
-`.github/workflows/guide.yml` builds the guide and the API reference and commits them to `gh-pages`:
+`.github/workflows/guide.yml` builds the guide and commits it to `gh-pages`:
 
 | Trigger | Result |
 | --- | --- |
-| push to `main` touching `guide/**`, `crates/bowshock-cfd/src/**` or the workflow | publishes `/main/` |
+| push to `main` touching `guide/**` or the workflow | publishes `/main/` |
 | a GitHub release is published | builds the release tag, publishes `/<tag>/` (for example `/v0.1.0/`) |
 | manual run (Actions -> Guide -> Run workflow) with inputs `ref` and `version` | builds `ref`, publishes it as `version` |
 

@@ -11,24 +11,14 @@ use iced::{keyboard, Element, Task};
 
 use bowshock_app_core::aero::{self, Analysis, Conditions, FinishChoice, Method};
 use bowshock_app_core::{Action, Ctx, Mode, Request};
-#[cfg(feature = "cfd")]
-use bowshock_model::CfdGrid;
 use bowshock_model::{ConfigId, Finish, FlightDef, FlightId};
 use bowshock_ui::units::UnitSystem;
 use bowshock_ui::widgets::accordion::{self, Accordion};
 use bowshock_ui::widgets::info::{self, Infos};
 use bowshock_ui::widgets::plot::{PlotMessage, PlotState};
 
-#[cfg(feature = "cfd")]
-pub mod cfd;
-#[cfg(feature = "cfd")]
-mod cfd_state;
 mod export;
-#[cfg(feature = "cfd")]
-pub mod flow_view;
 pub mod import;
-#[cfg(feature = "cfd")]
-mod openrocket;
 pub mod optimize;
 pub mod optimize_view;
 pub mod overlay;
@@ -36,20 +26,9 @@ mod plots;
 pub mod readout;
 mod refresh;
 pub(crate) mod search;
-#[cfg(feature = "cfd")]
-pub mod solve;
-#[cfg(feature = "cfd")]
-pub mod solve_demo;
-#[cfg(feature = "cfd")]
-pub mod solve_view;
 #[cfg(test)]
 mod tests;
 mod view;
-
-#[cfg(feature = "cfd")]
-use cfd_state::uses_cfd;
-#[cfg(feature = "cfd")]
-pub(crate) use cfd_state::{Cfd, Stopped};
 
 /// Which of the Mach fields a text edit belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,15 +48,6 @@ pub enum Message {
     Select(Analysis),
     /// Pick the method.
     Method(Method),
-    /// Re-solve the CFD table.
-    #[cfg(feature = "cfd")]
-    Resolve,
-    /// Re-solve the table on the medium grid.
-    #[cfg(feature = "cfd")]
-    Refine,
-    /// Re-solve on the draft grid (the 3D solver's quick option).
-    #[cfg(feature = "cfd")]
-    Quick,
     /// A Mach field was typed in.
     MachText(MachField, String),
     /// Apply the visible Mach fields (also submitted by Enter).
@@ -120,12 +90,6 @@ pub enum Message {
     Table(bool),
     /// Export the numbers as CSV (opens the save dialog).
     ExportCsv,
-    /// Export the CFD table as OpenRocket lookup tables (opens the save dialog).
-    #[cfg(feature = "cfd")]
-    ExportOpenRocket,
-    /// The OpenRocket files were written (or not).
-    #[cfg(feature = "cfd")]
-    ExportedOpenRocket(Result<Option<Vec<PathBuf>>, String>),
     /// The save dialog answered: the written path, `None` if cancelled, or the error.
     Exported(Result<Option<PathBuf>, String>),
     /// The worker finished the computation for this request.
@@ -142,31 +106,10 @@ pub enum Message {
     ClearCompare,
     /// The worker finished the comparison method's computation for this request.
     CompareDone(Key, Option<Arc<aero::Output>>),
-    /// A message from the running CFD solve (with the solve's serial: a cancelled solve's last words are ignored).
-    #[cfg(feature = "cfd")]
-    Cfd(u64, cfd::Event),
-    /// Cancel the running CFD solve.
-    #[cfg(feature = "cfd")]
-    CfdCancel,
-    /// Keep the points a cancelled solve had solved as the table.
-    #[cfg(feature = "cfd")]
-    CfdKeep,
-    /// Drop the points a cancelled solve had solved.
-    #[cfg(feature = "cfd")]
-    CfdDiscard,
-    /// Include the 3D angles in the solve, or leave them out (a quick table of the drag alone).
-    #[cfg(feature = "cfd")]
-    Angles(bool),
-    /// Open Preferences at Compute (where the solves run).
-    #[cfg(feature = "cfd")]
-    OpenPrefs,
     /// A message of the Optimize screen.
     Optimize(optimize_view::Msg),
     /// A message from the running optimisation (with the run's serial: a cancelled run's last words are ignored).
     OptEvent(u64, optimize::Event),
-    /// A message of the flow viewer (the Flow field view of a table, the picture of a solve).
-    #[cfg(feature = "cfd")]
-    Flow(flow_view::Msg),
 }
 
 /// The inputs of an analysis request.
@@ -182,12 +125,6 @@ pub struct Key {
     conditions: Conditions,
     flights: Vec<FlightDef>,
     serial: u64,
-    /// The CFD table the drag comes from (its key and when it was solved), for the CFD table method.
-    #[cfg(feature = "cfd")]
-    cfd: Option<(u64, u64, Option<u64>)>,
-    /// The key and solve time of each stage's table Dispersion flies on, for the CFD table method.
-    #[cfg(feature = "cfd")]
-    stage_tables: Vec<(u64, u64)>,
 }
 
 struct Completed {
@@ -267,17 +204,8 @@ pub struct State {
     compare_rev: u64,
     /// The comparison's curves for the result on screen.
     pub(crate) overlay: Option<overlay::Overlay>,
-    /// The method the CFD table falls back to while it has no table to draw: the last one chosen before it.
-    #[cfg(feature = "cfd")]
-    pub(crate) base_method: Method,
-    /// The CFD table method's state.
-    #[cfg(feature = "cfd")]
-    pub cfd: Cfd,
     /// The optimiser's setup and run.
     pub(crate) optimize: optimize_view::State,
-    /// The flow viewer: what its picture is coloured by, the camera, the Mach number of the Flow field view. Session-only.
-    #[cfg(feature = "cfd")]
-    pub flow: flow_view::State,
 }
 
 impl Default for State {
@@ -292,7 +220,7 @@ impl State {
         State::from_env(&bowshock_app_core::env::Env::for_tests())
     }
 
-    /// [`State::new`] with the start-up comparison file and scripted CFD demos from `env`.
+    /// [`State::new`] with the start-up comparison file from `env`.
     pub fn from_env(env: &bowshock_app_core::env::Env) -> Self {
         let cond = Conditions::default();
         State {
@@ -329,13 +257,7 @@ impl State {
             wanted_cmp: None,
             compare_rev: 0,
             overlay: None,
-            #[cfg(feature = "cfd")]
-            base_method: Method::Extended,
-            #[cfg(feature = "cfd")]
-            cfd: Cfd::new(&env.cfd_demo),
             optimize: optimize_view::State::new(),
-            #[cfg(feature = "cfd")]
-            flow: flow_view::State::new(),
         }
     }
 
@@ -408,11 +330,6 @@ impl State {
 
     /// Handles one of the screen's messages.
     pub fn update(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
-        // With CFD off (no `cfd` feature, or Preferences > Experimental > CFD unchecked) nothing that starts or shows a solve is heard.
-        #[cfg(feature = "cfd")]
-        if !ctx.cfd_enabled() && cfd_state::is_cfd_message(&message) {
-            return Task::none();
-        }
         match message {
             Message::Select(a) => {
                 if self.analysis != a {
@@ -424,10 +341,6 @@ impl State {
                     self.show_table = false;
                 }
                 self.compare_open = false;
-                #[cfg(feature = "cfd")]
-                {
-                    self.flow.open = false;
-                }
                 self.plot.set_hover(None);
             }
             Message::Method(m) => {
@@ -435,21 +348,11 @@ impl State {
                     log::info!(target: "bowshock::analyze", "analysis={} method={}", self.analysis.name(), m.name());
                 }
                 self.method = m;
-                #[cfg(feature = "cfd")]
-                if m != Method::CfdTable {
-                    self.base_method = m;
-                }
                 if self.compare == Some(Comparison::Method(m)) {
                     self.compare = Some(Comparison::Method(other_method(m)));
                     self.compare_rev += 1;
                 }
             }
-            #[cfg(feature = "cfd")]
-            Message::Resolve => self.request_solve(CfdGrid::Coarse),
-            #[cfg(feature = "cfd")]
-            Message::Refine => self.request_solve(CfdGrid::Medium),
-            #[cfg(feature = "cfd")]
-            Message::Quick => self.request_solve(CfdGrid::Draft),
             Message::MachText(field, text) => self.mach_text[field as usize] = text,
             Message::MachCommit => self.commit_mach(),
             Message::Alpha(a) => self.cond.alpha = a.clamp(-30f64.to_radians(), 30f64.to_radians()),
@@ -484,32 +387,9 @@ impl State {
             }
             Message::GoToBuild => return Task::done(Action::Request(Request::Mode(Mode::Build))),
             Message::Ignore => {}
-            // The view switch: Plots (false) and Table (true) both leave the Flow field view.
-            Message::Table(on) => {
-                self.show_table = on;
-                #[cfg(feature = "cfd")]
-                {
-                    self.flow.open = false;
-                }
-            }
-            #[cfg(feature = "cfd")]
-            Message::Flow(m) => {
-                if matches!(m, flow_view::Msg::Open(true)) {
-                    self.show_table = false;
-                }
-                self.flow.update(m);
-            }
+            // The view switch: Plots (false) and Table (true).
+            Message::Table(on) => self.show_table = on,
             Message::ExportCsv => return self.export(ctx),
-            #[cfg(feature = "cfd")]
-            Message::ExportOpenRocket => {
-                return self.export_openrocket(ctx);
-            }
-            #[cfg(feature = "cfd")]
-            Message::ExportedOpenRocket(result) => match result {
-                Ok(Some(paths)) => ctx.notify(format!("Wrote {}", paths.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(" and "))),
-                Ok(None) => {}
-                Err(e) => ctx.file_error = Some(format!("Export failed: {e}")),
-            },
             Message::Exported(result) => match result {
                 Ok(Some(path)) => ctx.notify(format!("Wrote {}", path.display())),
                 Ok(None) => {}
@@ -580,18 +460,6 @@ impl State {
                     self.compare_rev += 1;
                 }
             }
-            #[cfg(feature = "cfd")]
-            Message::Cfd(serial, event) => self.cfd_event(serial, event, ctx),
-            #[cfg(feature = "cfd")]
-            Message::CfdCancel => self.cancel_solve(ctx),
-            #[cfg(feature = "cfd")]
-            Message::CfdKeep => self.keep_stopped(ctx),
-            #[cfg(feature = "cfd")]
-            Message::CfdDiscard => self.cfd.stopped = None,
-            #[cfg(feature = "cfd")]
-            Message::Angles(on) => self.set_angles(on),
-            #[cfg(feature = "cfd")]
-            Message::OpenPrefs => return Task::done(Action::Request(Request::PrefsOpen(bowshock_app_core::menu::PrefsSection::Compute))),
             Message::Optimize(m) => return self.optimize.update(m, ctx),
             Message::OptEvent(serial, event) => self.optimize.event(serial, event, ctx),
         }
@@ -702,7 +570,7 @@ impl Comparison {
     }
 }
 
-/// The other built-in method a comparison starts with: Extended for Barrowman and the CFD table, Barrowman for Extended.
+/// The other built-in method a comparison starts with: Extended for Barrowman, Barrowman for Extended.
 pub fn other_method(m: Method) -> Method {
     if m == Method::Extended {
         Method::Barrowman
@@ -713,11 +581,6 @@ pub fn other_method(m: Method) -> Method {
 
 fn supports_comparison(analysis: Analysis) -> bool {
     matches!(analysis, Analysis::Aerodynamics | Analysis::Drag | Analysis::Stability)
-}
-
-/// The Monte Carlo offers Extended and the CFD table; the Altitude analysis is always Extended.
-fn has_method(analysis: Analysis, cfd: bool) -> bool {
-    supports_comparison(analysis) || (analysis == Analysis::Dispersion && cfd)
 }
 
 /// The name the right panel's accordion remembers its open section under, one per analysis.

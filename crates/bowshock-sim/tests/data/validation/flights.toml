@@ -22,5 +22,5 @@ training = ["byrum", "cancer-descending", "dont-debate-this", "ion-drive", "rabi
   "qu8k"]
 # The sealed flights of the second batch (EPFL Wildhorn and the six HMC E190 flights, one airframe) were sealed and flown once by `scorecard --sealed` at 53c9fa6 (sealed-log.json; the
 # evaluation is at the end of docs/aero-changelog.md). The sealed set is spent: with the owner's approval they are training from here on, i.e. the model may be developed against them.
-# No flight is sealed at present. The CFD flight harness (bowshock-analyze, `fixtures()`) reads this list too and never flies a sealed id.
+# No flight is sealed at present.
 sealed = []

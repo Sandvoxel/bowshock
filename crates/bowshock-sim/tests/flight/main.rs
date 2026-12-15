@@ -4,7 +4,6 @@ use bowshock_sim::*;
 
 mod basics;
 mod branches;
-mod drag_table;
 mod ground;
 mod sampling;
 mod staging;

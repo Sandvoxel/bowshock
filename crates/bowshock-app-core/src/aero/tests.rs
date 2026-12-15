@@ -1,11 +1,7 @@
-#[cfg(feature = "cfd")]
-use super::compute::cfd_info;
 use super::compute::flutter;
 use super::sweep::mach_grid;
 use super::*;
 use bowshock_sim::Atmosphere;
-#[cfg(feature = "cfd")]
-use bowshock_sim::DragTable;
 use bowshock_ui::units::UnitSystem;
 
 const EXAMPLE: &[u8] = include_bytes!("../../../bowshock/assets/examples/hpr_l1_cert.bowshock");
@@ -16,17 +12,7 @@ fn example_jobs() -> Vec<ConfigJob> {
 }
 
 fn run(analysis: Analysis, method: Method, conditions: Conditions) -> Output {
-    compute(&Request {
-        analysis,
-        method,
-        conditions,
-        jobs: example_jobs(),
-        bands: Default::default(),
-        #[cfg(feature = "cfd")]
-        cfd: None,
-        #[cfg(feature = "cfd")]
-        drag_tables: Vec::new(),
-    })
+    compute(&Request { analysis, method, conditions, jobs: example_jobs(), bands: Default::default() })
 }
 
 #[test]
@@ -44,48 +30,6 @@ fn flutter_covers_each_fin_copy_with_its_overrides() {
     assert_eq!(after.stocks.len(), after.vehicle.fin_sets.len());
     let worst = |j: &ConfigJob| flutter(j).unwrap().min_margin();
     assert!(worst(&after) < worst(&before), "{} vs {}", worst(&after), worst(&before));
-}
-
-#[cfg(feature = "cfd")]
-#[test]
-fn the_cfd_info_says_when_the_range_starts_below_the_first_node() {
-    use bowshock_model::{CfdPoint, CfdQuality};
-    let point = |mach: f64| CfdPoint {
-        mach,
-        cd: 0.5,
-        friction: 0.1,
-        pressure: 0.1,
-        base: 0.1,
-        fins: 0.1,
-        other: 0.1,
-        interference: 0.0,
-        quality: CfdQuality::Converged,
-        restart: None,
-    };
-    let table = CfdTable {
-        key: 1,
-        geometry: 1,
-        stage: 1,
-        solved_at: 0,
-        solve_seconds: 1.0,
-        bands: false,
-        backend: "CPU".into(),
-        fallback: None,
-        altitude: 0.0,
-        notes: Vec::new(),
-        points: vec![point(0.3), point(1.0), point(2.0)],
-        grid: CfdGrid::Coarse,
-        lift: None,
-        boattail: false,
-        power_on: None,
-    };
-    let info = |mach: (f64, f64)| cfd_info(&table, Analysis::Drag, &Conditions { mach, ..Conditions::default() });
-    let low = info((0.1, 2.0));
-    assert_eq!(low.scaled_below, Some(0.3));
-    assert!(low.notes.iter().any(|n| n.starts_with("Below Mach 0.30")) && !low.notes.iter().any(|n| n.contains("plots stop")));
-    assert_eq!(info((0.3, 2.0)).scaled_below, None);
-    let both = info((0.1, 3.0));
-    assert_eq!(both.notes.len(), 2);
 }
 
 #[test]
@@ -176,17 +120,7 @@ fn monte_carlo_of_a_two_stage_rocket_scatters_the_booster() {
     let rocket = Rocket::from_bytes(include_bytes!("../../../bowshock/assets/examples/two_stage.bowshock")).unwrap();
     let jobs = jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap().0;
     let conditions = Conditions { runs: 12, ..Conditions::default() };
-    let out = compute(&Request {
-        analysis: Analysis::Dispersion,
-        method: Method::Extended,
-        conditions,
-        jobs,
-        bands: Default::default(),
-        #[cfg(feature = "cfd")]
-        cfd: None,
-        #[cfg(feature = "cfd")]
-        drag_tables: Vec::new(),
-    });
+    let out = compute(&Request { analysis: Analysis::Dispersion, method: Method::Extended, conditions, jobs, bands: Default::default() });
     let Data::Dispersion(Some(d)) = &out.runs[0].data else { panic!("the two-stage example flies") };
     let booster = d.bodies.iter().find(|b| b.name == "Booster").unwrap_or_else(|| panic!("{:?}", d.bodies.iter().map(|b| &b.name).collect::<Vec<_>>()));
     assert_eq!(booster.landings.len(), 12);
@@ -194,61 +128,6 @@ fn monte_carlo_of_a_two_stage_rocket_scatters_the_booster() {
     let s = booster.spread;
     assert!([s.mean[0], s.mean[1], s.std[0], s.std[1], s.ellipse_major, s.ellipse_minor, s.cep50].iter().all(|v| v.is_finite()), "{s:?}");
     assert!(s.ellipse_major >= s.ellipse_minor && s.cep50 > 0.0, "{s:?}");
-}
-
-#[cfg(feature = "cfd")]
-#[test]
-fn dispersion_uses_cfd_drag_table() {
-    use bowshock_model::{CfdGrid, CfdPoint, CfdQuality};
-    let point = |mach| CfdPoint {
-        mach,
-        cd: 1.8,
-        friction: 0.4,
-        pressure: 0.8,
-        base: 0.4,
-        fins: 0.2,
-        other: 0.0,
-        interference: 0.0,
-        quality: CfdQuality::Converged,
-        restart: None,
-    };
-    let cfd_table = CfdTable {
-        key: 1,
-        geometry: 1,
-        stage: 1,
-        solved_at: 0,
-        solve_seconds: 0.0,
-        bands: false,
-        backend: "CPU".to_string(),
-        fallback: None,
-        altitude: 0.0,
-        notes: Vec::new(),
-        points: [0.1, 0.5, 1.0, 2.0, 3.0].into_iter().map(point).collect(),
-        grid: CfdGrid::Coarse,
-        lift: None,
-        boattail: false,
-        power_on: None,
-    };
-    let drag_table = DragTable::from_cfd(&cfd_table, None);
-    let conditions = Conditions { runs: 16, ..Conditions::default() };
-    let request = |method, cfd: Option<Arc<CfdTable>>, drag_tables| Request {
-        analysis: Analysis::Dispersion,
-        method,
-        conditions,
-        jobs: example_jobs(),
-        bands: Default::default(),
-        cfd,
-        drag_tables,
-    };
-    let scatter_of = |out: Output| match out.runs[0].data.clone() {
-        Data::Dispersion(Some(d)) => d,
-        _ => panic!("the example flies"),
-    };
-    let ext = scatter_of(compute(&request(Method::Extended, None, Vec::new())));
-    let cfd = scatter_of(compute(&request(Method::CfdTable, Some(Arc::new(cfd_table)), vec![Some(drag_table)])));
-    let apogee = |s: &Scatter| s.nominal.iter().map(|p| p.3).fold(0.0, f64::max);
-    assert!(apogee(&cfd) < apogee(&ext), "{} vs {}", apogee(&cfd), apogee(&ext));
-    assert!(cfd.stats.apogee_mean < ext.stats.apogee_mean, "{} vs {}", cfd.stats.apogee_mean, ext.stats.apogee_mean);
 }
 
 #[test]
@@ -259,17 +138,8 @@ fn every_configuration_is_a_run_and_the_table_matches() {
     assert!(rocket.configuration(copy).is_some());
     let (jobs, left) = jobs(&rocket, &MotorDb::bundled(), Phase::Full).unwrap();
     assert_eq!((jobs.len(), left), (before + 1, Left::default()));
-    let out = compute(&Request {
-        analysis: Analysis::Aerodynamics,
-        method: Method::Extended,
-        conditions: Conditions::default(),
-        jobs,
-        bands: Default::default(),
-        #[cfg(feature = "cfd")]
-        cfd: None,
-        #[cfg(feature = "cfd")]
-        drag_tables: Vec::new(),
-    });
+    let out =
+        compute(&Request { analysis: Analysis::Aerodynamics, method: Method::Extended, conditions: Conditions::default(), jobs, bands: Default::default() });
     let table = out.table(UnitSystem::MM_G_S, None);
     assert_eq!(table.rows.len(), out.runs.len() * mach_grid((0.1, 3.0)).len());
     assert!(table.rows.iter().all(|r| r.len() == table.headers.len()));
@@ -413,10 +283,6 @@ fn a_site_on_a_standard_altitude_adds_no_curve_and_a_motorless_rocket_has_no_pow
         conditions: Conditions { mach: (0.3, 0.6), ..Conditions::default() },
         jobs: vec![job],
         bands: Default::default(),
-        #[cfg(feature = "cfd")]
-        cfd: None,
-        #[cfg(feature = "cfd")]
-        drag_tables: Vec::new(),
     });
     assert!(curves(&out).iter().all(|c| c.cd_power_on.is_none()));
     let table = out.table(UnitSystem::M_KG_S, None);
@@ -456,10 +322,6 @@ fn flight_jobs_carry_each_flights_own_wind_and_weather() {
         conditions: Conditions { runs: 10, ..Conditions::default() },
         jobs: fjobs,
         bands: Default::default(),
-        #[cfg(feature = "cfd")]
-        cfd: None,
-        #[cfg(feature = "cfd")]
-        drag_tables: Vec::new(),
     });
     let Data::Dispersion(Some(calm_d)) = &out.runs[0].data else { panic!("calm flies") };
     let Data::Dispersion(Some(windy_d)) = &out.runs[1].data else { panic!("windy flies") };

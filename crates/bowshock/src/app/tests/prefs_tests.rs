@@ -5,12 +5,9 @@ use iced::keyboard;
 use super::*;
 use crate::app::env;
 use crate::app::menu::PrefsSection;
-#[cfg(feature = "cfd")]
-use crate::app::settings::LocalSolver;
 use crate::app::settings::Settings;
 use bowshock_app_core::checks::Id;
 use bowshock_chrome::prefs::Message as Prefs;
-#[cfg(feature = "cfd")]
 use bowshock_ui::units::Family;
 
 fn scratch(name: &str) -> PathBuf {
@@ -27,21 +24,6 @@ fn open_app(name: &str) -> (App, PathBuf) {
 
 fn key(app: &mut App, key: keyboard::Key, modifiers: keyboard::Modifiers) {
     let _ = app.update(Message::Key(KeyPress { key, modifiers, captured: false }));
-}
-
-#[cfg(feature = "cfd")]
-#[test]
-fn the_cfd_switch_is_kept_and_turning_it_off_leaves_the_compute_page() {
-    let (mut app, file) = open_app("experimental");
-    let _ = app.update(Message::Prefs(Prefs::Open(PrefsSection::Compute)));
-    let _ = app.update(Message::Prefs(Prefs::Cfd(false)));
-    assert!(!app.ctx().cfd_enabled());
-    assert!(!Settings::load(Some(&file)).experimental_cfd);
-    assert!(app.prefs().section() == PrefsSection::Experimental, "the Compute page went with CFD");
-    let _ = app.update(Message::Prefs(Prefs::Cfd(true)));
-    assert!(app.ctx().cfd_enabled());
-    assert!(Settings::load(Some(&file)).experimental_cfd);
-    let _ = std::fs::remove_file(&file);
 }
 
 #[test]
@@ -119,18 +101,15 @@ fn the_theme_is_kept() {
     let _ = std::fs::remove_file(&file);
 }
 
-#[cfg(feature = "cfd")]
 #[test]
-fn the_unit_set_and_the_solver_are_kept() {
+fn the_unit_set_is_kept() {
     let (mut app, file) = open_app("units");
     let mix = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg");
     let _ = app.update(Message::Prefs(Prefs::Show));
     let _ = app.update(Message::Prefs(Prefs::Units(mix)));
-    let _ = app.update(Message::Prefs(Prefs::Solver(LocalSolver::Cpu)));
     assert_eq!(app.ctx().units, mix);
     let saved = Settings::load(Some(&file));
     assert_eq!(saved.units, mix);
-    assert_eq!(saved.local_solver, LocalSolver::Cpu);
     assert!(saved.dark, "what was not touched is kept as it was");
     let _ = std::fs::remove_file(&file);
 }
@@ -195,7 +174,6 @@ fn escape_dismisses_storage_confirmation_then_search_then_preferences() {
     std::fs::write(&cache, b"intact").unwrap();
     let mut app = App::new();
     app.ctx_mut().env.motors_dir = Some(cache_dir.clone());
-    app.ctx_mut().experimental_cfd = false;
     let _ = app.update(Message::Prefs(Prefs::Show));
     let size = iced::Size::new(1120.0, 640.0);
     let search_id = || iced::widget::Id::new("prefs-search");

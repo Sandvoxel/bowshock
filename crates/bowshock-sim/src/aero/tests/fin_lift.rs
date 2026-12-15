@@ -265,7 +265,7 @@ fn supersonic_margin_shrinks_but_stays_positive() {
 fn exact_plate_cn(mach: f64, alpha: f64) -> f64 {
     use bowshock_gasdynamics::shock_expansion::{cp_from_ratio, mach_from_pm, prandtl_meyer};
     use bowshock_gasdynamics::taylor_maccoll::{oblique_deflection, oblique_post_shock};
-    const GAMMA: f64 = 1.4; // the gas constant of bowshock_cfd::solver::gas, which the reference solvers use
+    const GAMMA: f64 = 1.4; // the ratio of specific heats of air
                             // Weak-branch wave angle: first bracket of the deflection curve that crosses `alpha`, then bisection.
     let mu = (1.0 / mach).asin();
     let n = 20_000;

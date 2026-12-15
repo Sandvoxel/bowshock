@@ -73,7 +73,6 @@ Bug reports and pull requests are welcome.
 | [`bowshock-sim`](crates/bowshock-sim) | aerodynamics, flight simulation, dispersion, fin flutter |
 | [`bowshock-motors`](crates/bowshock-motors) | motor files and the ThrustCurve.org catalogue and client |
 | `bowshock-app-core`, `bowshock-build`, `bowshock-simulate`, `bowshock-analyze`, `bowshock-chrome`, `bowshock-ui` | the app's screens and shared state |
-| [`bowshock-cfd`](crates/bowshock-cfd) | the experimental CFD stack: solver, rocket drag layer, validation cases, remote worker ([developer guide](guide/src/library/index.md)) |
 
 ## Licence
 

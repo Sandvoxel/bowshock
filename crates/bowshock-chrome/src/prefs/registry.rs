@@ -3,7 +3,6 @@
 
 use super::PrefsSection;
 use bowshock_app_core::checks::{Group, Id};
-use bowshock_app_core::Ctx;
 
 /// What draws an entry (see `State::draw`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,11 +15,7 @@ pub(super) enum Body {
     PerQuantity,
     /// One row of the Checks page.
     Check(Id),
-    #[cfg(feature = "cfd")]
-    Compute,
     Storage,
-    #[cfg(feature = "cfd")]
-    Cfd,
     /// About: the version and the check for a newer release.
     Updates,
     /// About: reporting a bug.
@@ -61,17 +56,10 @@ const FIXED: &[Entry] = &[
         &["length", "mass", "velocity", "speed", "pressure", "force", "inches", "kilograms", "mm", "g", "ft"],
         Body::PerQuantity,
     ),
-    entry(
-        PrefsSection::Storage,
-        "Files and caches",
-        &["storage", "cache", "motors", "folder", "clear", "gpu", "disk", "settings", "delete", "space"],
-        Body::Storage,
-    ),
+    entry(PrefsSection::Storage, "Files and caches", &["storage", "cache", "motors", "folder", "clear", "disk", "settings", "delete", "space"], Body::Storage),
     entry(PrefsSection::About, "Version and updates", &["version", "update", "updates", "release", "new", "download", "about"], Body::Updates),
     entry(PrefsSection::About, "Report a bug", &["bug", "issue", "problem", "crash", "report", "feedback", "github"], Body::Report),
     entry(PrefsSection::About, "Credits and licence", &["thrustcurve", "motor", "data", "licence", "license", "credits", "open source"], Body::Credits),
-    #[cfg(feature = "cfd")]
-    entry(PrefsSection::Compute, "Where solves run", &["compute", "gpu", "cpu", "solver", "machine", "remote", "share", "cfd", "device"], Body::Compute),
 ];
 
 /// Words that find a check, by the group of its page.
@@ -93,10 +81,6 @@ pub(super) fn all() -> Vec<Entry> {
         if section == PrefsSection::Checks {
             out.extend(Id::ALL.into_iter().map(|id| entry(PrefsSection::Checks, id.label(), check_keywords(id), Body::Check(id))));
         }
-        #[cfg(feature = "cfd")]
-        if section == PrefsSection::Experimental {
-            out.push(entry(PrefsSection::Experimental, "CFD", &["experimental", "solver", "feature", "flow", "table"], Body::Cfd));
-        }
     }
     out
 }
@@ -113,9 +97,9 @@ impl Entry {
     }
 }
 
-/// The entries that match `query` and are listed in this session, in page order.
-pub(super) fn find(query: &str, ctx: &Ctx) -> Vec<Entry> {
-    all().into_iter().filter(|e| e.section.shown(ctx) && e.matches(query)).collect()
+/// The entries that match `query`, in page order.
+pub(super) fn find(query: &str) -> Vec<Entry> {
+    all().into_iter().filter(|e| e.matches(query)).collect()
 }
 
 pub(super) fn matches_storage(query: &str) -> bool {

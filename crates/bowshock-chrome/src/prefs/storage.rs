@@ -1,7 +1,6 @@
 //! Preferences > Storage: where Bowshock keeps things on this computer, how much room each takes, `Open folder` for each and
 //! `Clear` (confirmed) for the caches. Sizes are measured on a worker thread.
 
-use std::ffi::OsString;
 use std::fs::{DirEntry, Metadata};
 use std::path::{Path, PathBuf};
 
@@ -21,29 +20,25 @@ pub enum Kind {
     Settings,
     /// The motors downloaded from ThrustCurve.org (the user motors directory, `<id>.motor` files).
     Motors,
-    /// Luma's GPU kernel cache: compiled programs per graphics card and driver.
-    Gpu,
     /// The satellite imagery tiles downloaded for the Simulate map and 3D replay.
     Imagery,
 }
 
 impl Kind {
-    const ALL: [Kind; 4] = [Kind::Settings, Kind::Motors, Kind::Imagery, Kind::Gpu];
+    const ALL: [Kind; 3] = [Kind::Settings, Kind::Motors, Kind::Imagery];
 
     fn title(self) -> &'static str {
         match self {
             Kind::Settings => "Settings",
             Kind::Motors => "Downloaded motors",
-            Kind::Gpu => "GPU kernel cache",
             Kind::Imagery => "Satellite imagery and terrain",
         }
     }
 
     fn note(self) -> &'static str {
         match self {
-            Kind::Settings => "These preferences: the unit set, theme and where solves run.",
+            Kind::Settings => "These preferences: the unit set, theme and checks.",
             Kind::Motors => "Motors fetched from ThrustCurve.org and kept for offline use. A rocket that uses one needs it fetched again after clearing.",
-            Kind::Gpu => "Compiled GPU programs for your graphics card. They are rebuilt on the next solve, which then starts a few seconds slower.",
             Kind::Imagery => "Map tiles and elevation of the launch sites you simulated, kept for offline use. They are downloaded again when next needed.",
         }
     }
@@ -102,11 +97,7 @@ impl State {
     /// Reads where everything is from `ctx` and starts measuring each place.
     pub fn refresh(&mut self, ctx: &Ctx) -> Task<Action<PrefsMessage>> {
         self.confirm = None;
-        self.entries = Kind::ALL
-            .iter()
-            .filter(|k| **k != Kind::Gpu || ctx.cfd_enabled())
-            .map(|&kind| Entry { kind, path: path_of(kind, ctx), size: Size::Measuring })
-            .collect();
+        self.entries = Kind::ALL.iter().map(|&kind| Entry { kind, path: path_of(kind, ctx), size: Size::Measuring }).collect();
         Task::batch(self.entries.iter().map(|e| measure(e.kind, e.path.clone())))
     }
 
@@ -226,7 +217,6 @@ fn path_of(kind: Kind, ctx: &Ctx) -> Option<PathBuf> {
     match kind {
         Kind::Settings => ctx.settings_file.clone(),
         Kind::Motors => ctx.env.motors_dir.clone(),
-        Kind::Gpu => luma_cache_dir(),
         Kind::Imagery => ctx.env.imagery_cache.clone(),
     }
 }
@@ -236,31 +226,6 @@ fn folder_of(entry: &Entry) -> Option<PathBuf> {
     let path = entry.path.as_deref()?;
     let folder = if entry.kind == Kind::Settings { path.parent()? } else { path };
     folder.is_dir().then(|| folder.to_path_buf())
-}
-
-/// Luma's cache directory, resolved as Luma does (`LUMA_CACHE_DIR`, `$XDG_CACHE_HOME/luma`, `%LOCALAPPDATA%\luma`, `~/.cache/luma`);
-/// `None` when `LUMA_CACHE=off` or no home is known.
-pub fn luma_cache_dir() -> Option<PathBuf> {
-    resolve_luma(|name| std::env::var_os(name))
-}
-
-fn resolve_luma(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    if var("LUMA_CACHE").is_some_and(|v| ["0", "off", "false"].contains(&v.to_string_lossy().to_ascii_lowercase().as_str())) {
-        return None;
-    }
-    let set = |name: &str| var(name).filter(|v| !v.is_empty());
-    if let Some(dir) = set("LUMA_CACHE_DIR") {
-        return Some(PathBuf::from(dir));
-    }
-    if let Some(base) = set("XDG_CACHE_HOME").map(PathBuf::from).filter(|b| b.is_absolute()) {
-        return Some(base.join("luma"));
-    }
-    if cfg!(windows) {
-        if let Some(base) = set("LOCALAPPDATA") {
-            return Some(PathBuf::from(base).join("luma"));
-        }
-    }
-    set("HOME").or_else(|| set("USERPROFILE")).map(|home| PathBuf::from(home).join(".cache").join("luma"))
 }
 
 /// Bytes under `path` (a file or a directory tree); `None` when there is nothing there.
@@ -290,8 +255,8 @@ fn entry_size(kind: Kind, path: &Path) -> Option<u64> {
     Some(std::fs::read_dir(path).ok()?.flatten().filter_map(|entry| cached_motor(&entry)).map(|meta| meta.len()).sum())
 }
 
-/// Removes what a cache holds: the `.motor` files of the motors directory (and nothing else in it), or everything inside the GPU
-/// cache directory. The directory itself stays.
+/// Removes what a cache holds: the `.motor` files of the motors directory (and nothing else in it), or everything inside the
+/// imagery cache directory. The directory itself stays.
 fn clear(kind: Kind, dir: &Path) -> Result<(), String> {
     let only_motors = kind == Kind::Motors;
     let entries = match std::fs::read_dir(dir) {
@@ -356,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn clearing_motors_keeps_other_files_and_clearing_the_gpu_cache_empties_it() {
+    fn clearing_motors_keeps_other_files_and_clearing_imagery_empties_it() {
         let dir = scratch("clear");
         std::fs::write(dir.join("1.motor"), b"x").unwrap();
         std::fs::write(dir.join("2.MOTOR"), b"xyz").unwrap();
@@ -369,21 +334,11 @@ mod tests {
         assert_eq!(entry_size(Kind::Motors, &dir), Some(0));
         assert_eq!(std::fs::read(dir.join("mine.eng")).unwrap(), b"imported motor");
         assert_eq!(std::fs::read(other.join("design.txt")).unwrap(), b"my design");
-        clear(Kind::Gpu, &dir).unwrap();
+        clear(Kind::Imagery, &dir).unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         assert!(dir.is_dir(), "the directory stays");
-        assert!(clear(Kind::Gpu, &dir.join("missing")).is_ok(), "nothing to clear is fine");
+        assert!(clear(Kind::Imagery, &dir.join("missing")).is_ok(), "nothing to clear is fine");
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_gpu_cache_directory_follows_lumas_rules() {
-        let env = |pairs: &'static [(&'static str, &'static str)]| move |name: &str| pairs.iter().find(|(k, _)| *k == name).map(|(_, v)| OsString::from(*v));
-        assert_eq!(resolve_luma(env(&[("LUMA_CACHE_DIR", "/x/y"), ("HOME", "/h")])), Some(PathBuf::from("/x/y")));
-        assert_eq!(resolve_luma(env(&[("XDG_CACHE_HOME", "/c"), ("HOME", "/h")])), Some(PathBuf::from("/c/luma")));
-        assert_eq!(resolve_luma(env(&[("HOME", "/h")])), Some(PathBuf::from("/h/.cache/luma")));
-        assert_eq!(resolve_luma(env(&[("HOME", "/h"), ("LUMA_CACHE", "off")])), None);
-        assert_eq!(resolve_luma(env(&[])), None);
     }
 
     #[test]
@@ -391,8 +346,7 @@ mod tests {
         let mut ctx = Ctx::new();
         let mut state = State::default();
         let _ = state.refresh(&ctx);
-        // The GPU kernel cache is listed only while CFD is on; the imagery cache always.
-        assert_eq!(state.entries.len(), if ctx.cfd_enabled() { 4 } else { 3 });
+        assert_eq!(state.entries.len(), 3);
         assert_eq!(state.confirm, None);
         let _ = state.update(Message::Ask(Kind::Settings), &mut ctx);
         assert_eq!(state.confirm, None, "settings cannot be cleared");

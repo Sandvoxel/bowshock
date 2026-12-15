@@ -8,7 +8,6 @@ concurrency:
 
 # The jobs are the release checks (lint, tests, feature builds, UI smoke drives), split so they run in parallel.
 # Left out on purpose, with the reason:
-#   - CFD (`bowshock-cfd` and the app's `cfd` feature): not in 0.1; it is neither built nor tested here.
 #   - drive scripts other than the four below (several of the others need a GPU or a network).
 #   - `BOWSHOCK_RASP_ENG` (a local-only RASP motor file) is not set, so the validation fixtures that need it skip themselves;
 #     the scorecard regression and the validation fixtures that ship in the repository run as part of `cargo test -p bowshock-sim`.
@@ -30,7 +29,7 @@ jobs:
           key: lint
       - run: cargo fmt --all --check
       - run: cargo xtask changelog check
-      - run: cargo clippy --workspace --exclude bowshock-cfd --all-targets -- -D warnings
+      - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy -p bowshock --all-targets -- -D warnings
 
   # The feature builds: parts and the parts server.
@@ -61,7 +60,7 @@ jobs:
         with:
           key: test
       - run: cargo test -p bowshock-model -p bowshock-motors -p bowshock-gasdynamics -p bowshock-sim -p bowshock-ui -p bowshock-app-core -p bowshock-chrome -p bowshock-simulate -p bowshock-analyze -p bowshock-build -p bowshock -p bowshock-parts -p bowshock-parts-ui
-      - run: cargo test --doc --workspace --exclude bowshock-cfd
+      - run: cargo test --doc --workspace
 
 
   test-parts:
@@ -104,7 +103,7 @@ jobs:
         run: |
           mkdir -p target/drive-smoke/preferences-motors
           printf fixture > target/drive-smoke/preferences-motors/cache.motor
-          BOWSHOCK_MOTORS_DIR=target/drive-smoke/preferences-motors LUMA_CACHE=off cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/preferences-compact.drive target/drive-smoke/preferences
+          BOWSHOCK_MOTORS_DIR=target/drive-smoke/preferences-motors cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/preferences-compact.drive target/drive-smoke/preferences
       - run: cargo run -q -p bowshock --features parts -- drive --example crates/bowshock/scripts/parts.drive target/drive-smoke/parts
         env:
           BOWSHOCK_PARTS_CATALOG: crates/bowshock-parts/tests/fixtures/mini_catalog.bin

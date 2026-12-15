@@ -251,7 +251,7 @@ fn calibration_factors_scale_their_own_terms_only() {
     assert!((d1.base - 0.8 * d0.base).abs() < 1e-12 * d0.base);
     assert!((d1.fins - 1.3 * d0.fins).abs() < 1e-12 * d0.fins);
     assert_eq!((d1.pressure, d1.protuberances), (d0.pressure, d0.protuberances));
-    // the components still add up to the total, and a CFD-free model is the build-up
+    // the components still add up to the total
     let sum: f64 = cal.components(mach, re, None, 0.0).iter().map(|c| c.drag.total).sum();
     assert!((sum - d1.total).abs() <= 1e-12 * d1.total);
     // lift: the body slope, the fin slope and the two centres of pressure move by what the factors say
@@ -285,6 +285,6 @@ fn physics_only_stays_available_and_a_factor_fades_out_above_its_bands() {
     assert!((a.total - b.total).abs() < 1e-12 * b.total);
     // zero factors are no factors
     assert!(Aero::new(&v).with_factors(calibration::Factors::zero()).factors().is_none());
-    // a CFD table is not calibrated: the factors only touch the build-up
+    // the factors only touch the build-up
     assert_eq!(Aero::new(&v).calibrated().factors().is_some(), !calibration::Calibration::shipped().factors_in_use().is_zero());
 }

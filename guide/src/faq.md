@@ -36,6 +36,3 @@ Bowshock looks up missing motors on ThrustCurve.org when a rocket opens. Offline
 
 In `~/.config/bowshock/`. **Preferences > Storage** opens each folder. See [Files](files.md#where-bowshock-keeps-things).
 
-## The CFD controls are missing
-
-CFD is experimental and not in the installers. See [CFD](cfd.md).

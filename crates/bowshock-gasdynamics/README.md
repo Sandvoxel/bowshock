@@ -1,13 +1,13 @@
 # bowshock-gasdynamics
 
-Independent reference solutions and wind-tunnel data that the [bowshock](https://github.com/Sandvoxel/bowshock) solver is
-validated against:
+Gas-dynamics solutions [Bowshock](https://github.com/Sandvoxel/bowshock)'s aerodynamics uses, and the reference solutions and
+wind-tunnel data it is validated against:
 
+- `blunt_nose`, `blunt_trailing_edge`, `fin_wave`: nose bluntness, blunt trailing edges and fin wave drag, used by the model;
 - `taylor_maccoll`: supersonic cone flow (Taylor-Maccoll equation);
 - `shock_expansion`: tangent-cone and shock-expansion theory for ogives;
-- `potential`: axisymmetric potential flow (subsonic surface pressure);
-- `base_drag`: the empirical free-flight base-drag correlation (Niskanen 2009 thesis, eq. 3.94);
-- `arcas`: geometry and axial-force data of the half-scale Arcas sounding rocket (NASA TN D-4013 / D-4014);
+- `arcas`, `arcas_stab`: geometry, axial-force and stability data of the half-scale Arcas sounding rocket (NASA TN D-4013 / D-4014);
+- `anf`: the ANF validation data;
 - `tp2005`: base pressure with cold air jets (NASA TP-2005).
 
 Each module documents its sources, figure readings and uncertainties.

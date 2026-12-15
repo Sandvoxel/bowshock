@@ -1,4 +1,4 @@
-//! Runs one analysis request: the sweeps, the Monte Carlo and the CFD-table provenance.
+//! Runs one analysis request: the sweeps and the Monte Carlo.
 
 use std::sync::Arc;
 
@@ -7,13 +7,7 @@ use super::{
     dispersion, AltitudeCurve, Analysis, BodyScatter, Conditions, ConfigJob, Data, FinishChoice, Method, Output, Request, Run, Scatter, Spread, ALTITUDES,
     SITE_ALTITUDE_TOLERANCE, SITE_TEMPERATURE_TOLERANCE,
 };
-#[cfg(feature = "cfd")]
-use super::{CfdInfo, LiftInfo};
 use crate::flutter::FlutterAnalysis;
-#[cfg(feature = "cfd")]
-use bowshock_model::CfdTable;
-#[cfg(feature = "cfd")]
-use bowshock_sim::DragTable;
 use bowshock_sim::{mach_point, monte_carlo, simulate, vs_alpha, Aero, AlphaPoint, Atmosphere, FlightResult, MachPoint, SimInput, Vehicle};
 
 fn apply_finish(vehicle: &mut Vehicle, finish: FinishChoice) {
@@ -118,14 +112,9 @@ pub(super) fn flutter(job: &ConfigJob) -> Option<FlutterAnalysis> {
     FlutterAnalysis::of_flight(job.stocks.clone(), &input.launch, &flight)
 }
 
-fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, #[cfg(feature = "cfd")] drag_tables: &[Option<DragTable>]) -> Option<Scatter> {
+fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions) -> Option<Scatter> {
     let input = job.input.as_ref()?;
-    #[cfg_attr(not(feature = "cfd"), allow(unused_mut))]
-    let mut input = SimInput { vehicle: vehicle.clone(), ..input.clone() };
-    #[cfg(feature = "cfd")]
-    if !drag_tables.is_empty() {
-        input.drag_tables = drag_tables.to_vec();
-    }
+    let input = SimInput { vehicle: vehicle.clone(), ..input.clone() };
     let nominal = flown(&input);
     let mc = monte_carlo(&input, cond.runs.max(2), &dispersion());
     let track =
@@ -160,9 +149,6 @@ fn scatter(job: &ConfigJob, vehicle: &Vehicle, cond: &Conditions, #[cfg(feature 
 pub fn compute(request: &Request) -> Output {
     let started = std::time::Instant::now();
     let cond = request.conditions;
-    // The CFD table method needs a table; without one the request is the Extended method (the caller says which it wanted).
-    #[cfg(feature = "cfd")]
-    let table = request.cfd.as_deref().filter(|_| request.method == Method::CfdTable);
     let runs = request
         .jobs
         .iter()
@@ -174,7 +160,7 @@ pub fn compute(request: &Request) -> Output {
                     let alpha = if request.method == Method::Barrowman { 0.0 } else { cond.alpha };
                     let cg = job.cg(cond.burnout);
                     let barrowman = request.method == Method::Barrowman;
-                    // One model for the whole grid (and for the angle-0 sweep the CFD table's drag is corrected with).
+                    // One model for the whole grid.
                     let aero = (!barrowman).then(|| Aero::new(&vehicle));
                     let sweep = |alpha: f64| -> Vec<MachPoint> {
                         let machs = mach_grid(cond.mach);
@@ -187,49 +173,12 @@ pub fn compute(request: &Request) -> Output {
                             Some(aero) => machs.iter().map(|&m| mach_point(aero, cg, m, alpha, &Atmosphere::standard(), cond.altitude)).collect(),
                         }
                     };
-                    #[cfg(feature = "cfd")]
-                    let points = match table {
-                        // Stability from the build-up method (or the 3D solve), drag from the table plus the build-up's change with the angle.
-                        Some(t) => {
-                            let zero = (alpha != 0.0).then(|| sweep(0.0));
-                            let points = crate::cfd_interp::mach_points(t, sweep(alpha), zero.as_deref());
-                            match t.lift.as_ref().filter(|l| crate::cfd_interp::lift_usable(l)) {
-                                Some(l) => {
-                                    crate::cfd_interp::lift_mach_points(l, points, cg, vehicle.reference_diameter, &extended_at_2(&vehicle, cg, cond.altitude))
-                                }
-                                None => points,
-                            }
-                        }
-                        None => sweep(alpha),
-                    };
-                    #[cfg(not(feature = "cfd"))]
-                    let points = sweep(alpha);
-                    Data::Mach(points)
+                    Data::Mach(sweep(alpha))
                 }
                 Analysis::Altitude => Data::Altitude(altitude_curves(job, &vehicle, &cond)),
                 Analysis::Stability => {
                     let cg = job.cg(cond.burnout);
                     let points = vs_alpha(&vehicle, cg, cond.mach_fixed, (0.0, cond.alpha_max), ALPHA_POINTS);
-                    #[cfg(feature = "cfd")]
-                    let points = match table {
-                        Some(t) => {
-                            let points = crate::cfd_interp::alpha_points(t, cond.mach_fixed, points);
-                            match t.lift.as_ref().filter(|l| crate::cfd_interp::lift_usable(l)) {
-                                Some(l) => crate::cfd_interp::lift_alpha_points(
-                                    l,
-                                    cond.mach_fixed,
-                                    points,
-                                    cg,
-                                    vehicle.reference_diameter,
-                                    &extended_at_2(&vehicle, cg, 0.0),
-                                ),
-                                None => points,
-                            }
-                        }
-                        None if request.method == Method::Barrowman => barrowman_alpha(points, &vehicle, cg, cond.mach_fixed),
-                        None => points,
-                    };
-                    #[cfg(not(feature = "cfd"))]
                     let points = match request.method {
                         Method::Barrowman => barrowman_alpha(points, &vehicle, cg, cond.mach_fixed),
                         _ => points,
@@ -237,17 +186,7 @@ pub fn compute(request: &Request) -> Output {
                     Data::Alpha(points)
                 }
                 Analysis::Flutter => Data::Flutter(flutter(job)),
-                Analysis::Dispersion => {
-                    #[cfg(feature = "cfd")]
-                    let tables: &[Option<DragTable>] = if request.method == Method::CfdTable { &request.drag_tables } else { &[] };
-                    Data::Dispersion(scatter(
-                        job,
-                        &vehicle,
-                        &cond,
-                        #[cfg(feature = "cfd")]
-                        tables,
-                    ))
-                }
+                Analysis::Dispersion => Data::Dispersion(scatter(job, &vehicle, &cond)),
                 // The optimiser has its own worker and never asks for a computation.
                 Analysis::Optimize => Data::Mach(Vec::new()),
             };
@@ -259,72 +198,5 @@ pub fn compute(request: &Request) -> Output {
             run
         })
         .collect();
-    Output {
-        analysis: request.analysis,
-        method: request.method,
-        conditions: cond,
-        runs,
-        elapsed: started.elapsed(),
-        bands: request.bands,
-        #[cfg(feature = "cfd")]
-        cfd: table.map(|t| cfd_info(t, request.analysis, &cond)),
-    }
-}
-
-#[cfg(feature = "cfd")]
-/// Extended's `CNα` and CP at 2° at any Mach number: what the 3D solve is scaled by below its first node. Built on first use.
-fn extended_at_2<'a>(vehicle: &'a Vehicle, cg: f64, altitude: f64) -> impl Fn(f64) -> Option<crate::cfd_interp::ExtStab> + 'a {
-    let aero = std::cell::OnceCell::new();
-    move |m| {
-        let aero = aero.get_or_init(|| Aero::new(vehicle));
-        let p = mach_point(aero, cg, m, crate::cfd_plan::LIFT_ALPHAS[0].to_radians(), &Atmosphere::standard(), altitude);
-        Some(crate::cfd_interp::ExtStab { cn_alpha: p.cn_alpha, cp: p.cp })
-    }
-}
-
-/// What the screen says about the table an output was made with.
-#[cfg(feature = "cfd")]
-pub(super) fn cfd_info(table: &CfdTable, analysis: Analysis, cond: &Conditions) -> CfdInfo {
-    let (first, last) = (table.points[0].mach, table.points[table.points.len() - 1].mach);
-    let mut notes = table.notes.clone();
-    let mut scaled_below = None;
-    let nodes = match analysis {
-        Analysis::Stability => {
-            if cond.mach_fixed < first - 1e-9 || cond.mach_fixed > last + 1e-9 {
-                notes.push(format!("Mach {:.2} is outside the solved range ({first:.2} to {last:.2}); the drag is held at the nearest end.", cond.mach_fixed));
-            }
-            table.points.len()
-        }
-        Analysis::Dispersion => table.points.len(),
-        _ => {
-            let (lo, hi) = (cond.mach.0.min(cond.mach.1), cond.mach.0.max(cond.mach.1));
-            let high = hi > last + 1e-9;
-            if lo < first - 1e-9 {
-                scaled_below = Some(first);
-                notes.push(format!("Below Mach {first:.2} the drag is the table's first point scaled by Extended's Mach trend (shaded)."));
-            }
-            if high {
-                notes.push(format!("The table covers up to Mach {last:.2}; the plots stop there."));
-            }
-            table.points.iter().filter(|p| p.mach >= lo - 1e-9 && p.mach <= hi + 1e-9).count()
-        }
-    };
-    CfdInfo {
-        nodes,
-        backend: table.backend.clone(),
-        fallback: table.fallback.clone(),
-        solved_at: table.solved_at,
-        solve_seconds: table.solve_seconds,
-        grid: table.grid,
-        bands: table.bands,
-        boattail: table.boattail,
-        lift: table.lift.as_ref().filter(|l| crate::cfd_interp::lift_usable(l)).map(|l| LiftInfo {
-            points: l.points.len(),
-            backend: l.backend.clone(),
-            solved_at: l.solved_at,
-            bands: l.bands,
-        }),
-        scaled_below,
-        notes,
-    }
+    Output { analysis: request.analysis, method: request.method, conditions: cond, runs, elapsed: started.elapsed(), bands: request.bands }
 }

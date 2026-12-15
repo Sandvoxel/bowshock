@@ -34,17 +34,7 @@ fn plots_of(rocket: &Rocket, analysis: Analysis, overlay: Option<&Overlay>) -> B
 fn plots_in(rocket: &Rocket, analysis: Analysis, overlay: Option<&Overlay>, cpcg: bool, hidden: &HashSet<ConfigId>) -> Built {
     let (jobs, _) = jobs(rocket, &MotorDb::bundled(), Phase::Full).unwrap();
     let bands = rocket.stability_bands();
-    let out = compute(&Request {
-        analysis,
-        method: Method::Extended,
-        conditions: Conditions { runs: 8, ..Conditions::default() },
-        jobs,
-        bands,
-        #[cfg(feature = "cfd")]
-        cfd: None,
-        #[cfg(feature = "cfd")]
-        drag_tables: Vec::new(),
-    });
+    let out = compute(&Request { analysis, method: Method::Extended, conditions: Conditions { runs: 8, ..Conditions::default() }, jobs, bands });
     build(&out, UnitSystem::MM_G_S, overlay, rocket.active_config_id(), cpcg, Some(1.25), hidden)
 }
 

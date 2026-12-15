@@ -9,8 +9,7 @@ mod tests;
 
 use iced::wgpu;
 
-/// The composite pass's shader: a fullscreen triangle that blends an offscreen colour texture onto the target. The CFD flow view
-/// composites its own offscreen pass with it too.
+/// The composite pass's shader: a fullscreen triangle that blends an offscreen colour texture onto the target.
 pub const BLIT_WGSL: &str = include_str!("../blit.wgsl");
 
 const SAMPLES: u32 = 4;

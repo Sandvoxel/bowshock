@@ -68,14 +68,6 @@ pub(super) fn centre<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message>
         let block = empty(message).action("Go to Build", Message::GoToBuild);
         return if why == NO_PARTS { block.into() } else { block.tone(Tone::Err).into() };
     }
-    #[cfg(feature = "cfd")]
-    if let Some(solving) = crate::analyze::solve_view::centre(state, ctx) {
-        return solving;
-    }
-    #[cfg(feature = "cfd")]
-    if let Some(flow) = crate::analyze::flow_view::centre(state, ctx) {
-        return flow;
-    }
     let (Some(out), Some(built)) = (state.output(), state.built.as_ref()) else {
         return centred("Solving…");
     };

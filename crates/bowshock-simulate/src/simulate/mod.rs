@@ -332,19 +332,10 @@ impl State {
         ctx.doc.revision().saturating_sub(self.own_edits)
     }
 
-    /// What a result of a flight with `spec` is compared with: the [`State::revision`], the keys of the CFD tables it flies on and
-    /// the terrain it would fly over now, so a new solve or the arrival of its terrain makes it stale.
+    /// What a result of a flight with `spec` is compared with: the [`State::revision`] and the terrain it would fly over now, so
+    /// the arrival of its terrain makes it stale.
     pub fn stamp(&self, ctx: &Ctx, spec: &Spec) -> u64 {
         let mut stamp = self.revision(ctx);
-        #[cfg(feature = "cfd")]
-        if spec.drag == bowshock_model::DragSource::CfdTable && ctx.cfd_enabled() {
-            let rocket = ctx.doc.rocket();
-            let keys = (1..=rocket.stages().len().max(1)).fold(0xcbf2_9ce4_8422_2325u64, |h, stage| {
-                let key = rocket.cfd_table(stage as u32).map_or(0, |t| t.key);
-                (h ^ key).wrapping_mul(0x0000_0100_0000_01b3)
-            });
-            stamp = stamp.wrapping_add(keys | 1);
-        }
         if let (Some(terrain), _) = self.terrain_for(ctx, spec) {
             stamp = stamp.wrapping_add(terrain.id().wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
         }

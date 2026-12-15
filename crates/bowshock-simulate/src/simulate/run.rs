@@ -41,17 +41,16 @@ impl State {
         let (mut input, delay) = match bowshock_app_core::flight::prepare(ctx, &spec) {
             Ok(prepared) => prepared,
             Err(message) => {
-                log::warn!(target: "bowshock::sim", "flight={:?} motor={:?} drag={:?} prepare_err={message:?}", flight.name, spec.motor, spec.drag);
+                log::warn!(target: "bowshock::sim", "flight={:?} motor={:?} prepare_err={message:?}", flight.name, spec.motor);
                 flight.error = Some(message);
                 return Task::none();
             }
         };
         log::info!(
             target: "bowshock::sim",
-            "launch flight={:?} motor={:?} drag={:?} wind={:.1}m/s@{:.0}deg tilt={:.1}deg rail={:.2}m site={:?} alt={:.0}m temp={:.0}K",
+            "launch flight={:?} motor={:?} wind={:.1}m/s@{:.0}deg tilt={:.1}deg rail={:.2}m site={:?} alt={:.0}m temp={:.0}K",
             flight.name,
             spec.motor,
-            spec.drag,
             spec.wind_speed,
             spec.wind_from.to_degrees(),
             spec.launch_angle.to_degrees(),

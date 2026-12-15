@@ -18,9 +18,6 @@ pub enum Edit {
     WindFrom(f64),
     /// Gust intensity.
     Turbulence(Turbulence),
-    /// Where the drag comes from.
-    #[cfg(feature = "cfd")]
-    Drag(bowshock_model::DragSource),
     /// Site altitude (m).
     SiteAltitude(f64),
     /// Ground temperature (K).
@@ -53,8 +50,6 @@ impl Edit {
             Edit::Wind(_) => "wind",
             Edit::WindFrom(_) => "wind from",
             Edit::Turbulence(_) => "turbulence",
-            #[cfg(feature = "cfd")]
-            Edit::Drag(_) => "drag source",
             Edit::SiteAltitude(_) => "site altitude",
             Edit::Temperature(_) => "temperature",
             Edit::FieldRadius(_) => "field radius",
@@ -100,8 +95,6 @@ impl State {
                 Edit::Wind(v) => spec.wind_speed = v.max(0.0),
                 Edit::WindFrom(v) => spec.wind_from = v.rem_euclid(std::f64::consts::TAU),
                 Edit::Turbulence(t) => spec.turbulence = *t,
-                #[cfg(feature = "cfd")]
-                Edit::Drag(d) => spec.drag = *d,
                 Edit::SiteAltitude(v) => spec.site_altitude = v.clamp(-400.0, 6000.0),
                 Edit::Temperature(v) => spec.temperature = v.clamp(220.0, 330.0),
                 Edit::FieldRadius(v) => spec.field_radius = v.max(1.0),

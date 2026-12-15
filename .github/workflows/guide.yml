@@ -1,6 +1,5 @@
-# Builds the user guide (guide/, an mdBook) and the API reference (rustdoc of the `bowshock-cfd` crate, under `api/`) and
-# publishes them to the `gh-pages` branch, one directory per version: /main/ for the tip of `main`, /vX.Y.Z/ for every
-# release. GitHub Pages serves that branch at https://sandvoxel.github.io/bowshock/.
+# Builds the user guide (guide/, an mdBook) and publishes it to the `gh-pages` branch, one directory per version: /main/ for
+# the tip of `main`, /vX.Y.Z/ for every release. GitHub Pages serves that branch at https://sandvoxel.github.io/bowshock/.
 #
 # - push to main:      build and publish to /main/
 # - release published: build the release tag and publish to /<tag>/
@@ -16,7 +15,6 @@ on:
     branches: [main]
     paths:
       - "guide/**"
-      - "crates/bowshock-cfd/src/**"
       - ".github/workflows/guide.yml"
   release:
     types: [published]
@@ -86,14 +84,6 @@ jobs:
           test -f guide/book.toml || { echo "::error::this ref has no guide/"; exit 1; }
           # The 404 page and the search index need the version's own URL.
           MDBOOK_OUTPUT__HTML__SITE_URL="/bowshock/${VERSION}/" mdbook build guide -d "$RUNNER_TEMP/site"
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Build the API reference
-        run: |
-          cargo doc --no-deps -p bowshock-cfd -p bowshock-gasdynamics --features bowshock-cfd/serde,bowshock-cfd/gpu && mkdir -p "$RUNNER_TEMP/site/api" && cp -r target/doc/. "$RUNNER_TEMP/site/api/"
 
       - name: Check out gh-pages (an orphan branch on the first run)
         run: |

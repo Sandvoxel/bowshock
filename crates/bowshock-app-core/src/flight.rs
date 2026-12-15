@@ -2,12 +2,9 @@
 //! ([`prepare`], [`prepare_rocket`]). Shared by Simulate, Analyze's optimiser, the configuration picker and the print report.
 
 use bowshock_model::{
-    AirStart, Carried, Conditions, ConfigId, DragSource, FlightDef, FlightMotor, Location, MotorCopy, MotorMount, MotorRef, Provenance, Rocket, SiteCopy,
-    WindLevel,
+    AirStart, Carried, Conditions, ConfigId, FlightDef, FlightMotor, Location, MotorCopy, MotorMount, MotorRef, Provenance, Rocket, SiteCopy, WindLevel,
 };
 use bowshock_sim::from_model::{self, Phase};
-#[cfg(feature = "cfd")]
-use bowshock_sim::DragTable;
 use bowshock_sim::{Launch, SimInput, Turbulence, WindPoint};
 
 use crate::ctx::Ctx;
@@ -90,8 +87,6 @@ pub struct Spec {
     pub temperature: f64,
     /// The distance from the pad the rocket has to land within (m).
     pub field_radius: f64,
-    /// Where the drag comes from.
-    pub drag: DragSource,
     /// The wind above the ground (see [`Conditions::wind_levels`]).
     pub wind_levels: Vec<WindLevel>,
     /// The launch site's latitude and longitude.
@@ -138,7 +133,6 @@ impl Spec {
             site_altitude: c.site_altitude,
             temperature: c.temperature,
             field_radius: c.field_radius,
-            drag: def.drag,
             wind_levels: c.wind_levels.clone(),
             location: c.location,
             site: c.site.clone(),
@@ -169,7 +163,6 @@ impl Spec {
                 air_start: self.air_start,
                 provenance: self.provenance.0.clone(),
             },
-            drag: self.drag,
         }
     }
 }
@@ -233,17 +226,7 @@ pub fn first_mount_of(rocket: &Rocket) -> Option<MotorMount> {
 /// Builds the simulation input for `spec` from the document and returns it with the ejection delay it flies. The document is
 /// cloned, never touched: the flight's motor and delay are swapped into the clone.
 pub fn prepare(ctx: &Ctx, spec: &Spec) -> Result<(SimInput, f64), String> {
-    let rocket = ctx.doc.rocket().clone();
-    let (input, delay) = prepare_rocket(rocket.clone(), ctx.physics.motors(), spec)?;
-    #[cfg(feature = "cfd")]
-    let input = {
-        let mut input = input;
-        if spec.drag == DragSource::CfdTable && ctx.cfd_enabled() {
-            input.drag_tables = (0..input.vehicle.stages.len()).map(|k| drag_table(&rocket, ctx, k + 1).ok()).collect();
-        }
-        input
-    };
-    Ok((input, delay))
+    prepare_rocket(ctx.doc.rocket().clone(), ctx.physics.motors(), spec)
 }
 
 /// What `rocket` carries in its file (see [`Rocket::carried`]) as it should be saved now: the copy of every motor it names (from
@@ -264,7 +247,7 @@ pub fn carried_for_save(rocket: &Rocket, db: &bowshock_motors::MotorDb) -> Carri
     Carried { motors, products }
 }
 
-/// The simulation input of `spec` flown by `rocket` with `motors` (no CFD tables: those live with the session), and the ejection
+/// The simulation input of `spec` flown by `rocket` with `motors`, and the ejection
 /// delay it flies. What [`prepare`] builds on and what a worker thread without a [`Ctx`] calls.
 pub fn prepare_rocket(rocket: Rocket, motors: &bowshock_motors::MotorDb, spec: &Spec) -> Result<(SimInput, f64), String> {
     prepare_rocket_for(rocket, motors, spec, Phase::Full)
@@ -294,47 +277,6 @@ pub(crate) fn prepare_rocket_for(mut rocket: Rocket, motors: &bowshock_motors::M
         return Err("Cannot fly: no motor in the configuration".to_string());
     }
     Ok((input, delay))
-}
-
-#[cfg(feature = "cfd")]
-/// The CFD drag table stage `stage` (1 is the whole rocket) flies on: the stored one when its geometry is the rocket's now.
-/// `Err` says why it flies on the build-up instead; the flight corrects for the Reynolds number.
-pub fn drag_table(rocket: &Rocket, ctx: &Ctx, stage: usize) -> Result<DragTable, String> {
-    ctx.physics.drag_table(rocket, stage)
-}
-
-#[cfg(feature = "cfd")]
-/// What to tell about `spec`'s drag source: why a stack of the rocket flies on the build-up although the CFD table was asked for,
-/// or, when it does fly on the table, that the parts' drag overrides do not apply to it.
-pub fn drag_note(ctx: &Ctx, spec: &Spec) -> Option<String> {
-    if spec.drag != DragSource::CfdTable || !ctx.cfd_enabled() {
-        return None;
-    }
-    let rocket = ctx.doc.rocket();
-    let stages = 1..=rocket.stages().len().max(1);
-    let fallback = stages.clone().find_map(|stage| drag_table(rocket, ctx, stage).err());
-    // with the solved jet asked for (opt-in, DESIGN3D item 58), a stack whose table has no power-on part for the motor it flies (the table was solved before the motor changed, or
-    // without the part) takes the exit area out of the base drag
-    let no_jet = || {
-        ctx.physics.solved_jet
-            && stages.clone().any(|stage| {
-                drag_table(rocket, ctx, stage).is_ok_and(|t| t.power_on.is_empty())
-                    && ctx.physics.cfd_plan(stage).is_some_and(|p| p.as_ref().is_ok_and(|p| p.motor.is_some()))
-            })
-    };
-    fallback
-        .or_else(|| has_cd_override(rocket).then(|| "Cd overrides apply to Extended drag only.".to_string()))
-        .or_else(|| no_jet().then(|| "The CFD table has no solved jet for this motor: while it burns the motor's exit area is taken out of the base drag. Re-solve in Analyze > CFD table.".to_string()))
-}
-
-#[cfg(feature = "cfd")]
-/// Whether any part of `rocket` (a pod's included) has a drag override.
-fn has_cd_override(rocket: &Rocket) -> bool {
-    let radial = |r: &bowshock_model::RadialPart| {
-        r.cd_override.is_some()
-            || r.kind.pod_body().is_some_and(|b| b.parts().iter().any(|p| p.cd_override.is_some()) || b.radials().iter().any(|p| p.cd_override.is_some()))
-    };
-    rocket.parts().iter().any(|p| p.cd_override.is_some()) || rocket.radials().iter().any(radial)
 }
 
 #[cfg(test)]

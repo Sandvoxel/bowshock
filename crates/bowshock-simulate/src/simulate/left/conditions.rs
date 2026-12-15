@@ -6,12 +6,8 @@ use iced::{Element, Fill, Widget};
 
 use crate::simulate::flight::Shared;
 use crate::simulate::{provenance, Edit, Message, State};
-#[cfg(feature = "cfd")]
-use bowshock_app_core::flight;
 use bowshock_app_core::flight::{MotorChoice, Spec};
 use bowshock_app_core::Ctx;
-#[cfg(feature = "cfd")]
-use bowshock_model::DragSource;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{self, Quantity, UnitSystem};
@@ -87,18 +83,6 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
 
     fields.push(heading("ROCKET"));
     fields.push(configuration(ctx, &flights, spec));
-    // The CFD drag source is on offer only while CFD is on (otherwise every flight flies Extended).
-    #[cfg(feature = "cfd")]
-    if ctx.cfd_enabled() {
-        fields.push(labeled(
-            "Drag",
-            segmented_fill(&[(DragSource::Extended, "Extended"), (DragSource::CfdTable, "CFD table")], spec.drag, |d| Message::Edit(Edit::Drag(d))),
-        ));
-    }
-    #[cfg(feature = "cfd")]
-    if let Some(note) = flight::drag_note(ctx, spec) {
-        fields.push(text(note).size(TEXT_LABEL).boxed());
-    }
 
     // Site, weather and rail fold away; closed, each says what it holds in one line.
     let group = |label: &'static str, key: &'static str, hint: String, rows: Vec<Element<'a, Message>>| -> Element<'a, Message> {

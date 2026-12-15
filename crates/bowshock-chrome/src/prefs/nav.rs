@@ -7,7 +7,6 @@ use iced::widget::{button, canvas, column, container, row, scrollable, stack, te
 use iced::{Background, Center, Element, Fill, Point, Radians, Size, Theme, Widget};
 
 use super::{Message, PrefsSection};
-use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_1, SPACE_2, TEXT_BODY};
 
@@ -20,11 +19,11 @@ const GLYPH: f32 = 16.0;
 
 /// The list: the sections, then the version pinned to the bottom. While `query` is not empty no page is current, and pages
 /// not in `hits` are dimmed.
-pub(super) fn list<'a>(current: PrefsSection, ctx: &Ctx, query: &'a str, hits: &[PrefsSection]) -> Element<'a, Message> {
+pub(super) fn list<'a>(current: PrefsSection, query: &'a str, hits: &[PrefsSection]) -> Element<'a, Message> {
     let searching = !query.trim().is_empty();
     let search = text_input("Search settings", query).id(SEARCH_ID).on_input(Message::Search).size(TEXT_BODY).padding([4.0, SPACE_2]).style(theme::input);
     let mut items = column![].spacing(SPACE_1).width(Fill);
-    for section in PrefsSection::listed(ctx) {
+    for section in PrefsSection::ALL {
         items = items.push(item(section, !searching && section == current, searching && !hits.contains(&section)));
     }
     let version = container(text(concat!("Bowshock ", env!("CARGO_PKG_VERSION"))).font(MONO).size(11).style(theme::faint)).padding([0.0, SPACE_2]);
@@ -123,26 +122,6 @@ impl canvas::Program<Message> for Glyph {
                 frame.stroke(&canvas::Path::rectangle(p(2.0, 2.0), Size::new(12.0, 12.0)), stroke);
                 line(&mut frame, p(5.0, 8.5), p(7.2, 10.8));
                 line(&mut frame, p(7.2, 10.8), p(11.0, 5.5));
-            }
-            #[cfg(feature = "cfd")]
-            PrefsSection::Experimental => {
-                // A flask: a neck, then a body widening to the base.
-                line(&mut frame, p(6.0, 2.0), p(6.0, 6.0));
-                line(&mut frame, p(10.0, 2.0), p(10.0, 6.0));
-                line(&mut frame, p(5.0, 2.0), p(11.0, 2.0));
-                line(&mut frame, p(6.0, 6.0), p(2.5, 13.0));
-                line(&mut frame, p(10.0, 6.0), p(13.5, 13.0));
-                line(&mut frame, p(2.5, 13.0), p(13.5, 13.0));
-            }
-            #[cfg(feature = "cfd")]
-            PrefsSection::Compute => {
-                frame.stroke(&canvas::Path::rectangle(p(4.0, 4.0), Size::new(8.0, 8.0)), stroke);
-                for v in [6.0, 10.0] {
-                    line(&mut frame, p(v, 2.0), p(v, 4.0));
-                    line(&mut frame, p(v, 12.0), p(v, 14.0));
-                    line(&mut frame, p(2.0, v), p(4.0, v));
-                    line(&mut frame, p(12.0, v), p(14.0, v));
-                }
             }
             PrefsSection::Storage => {
                 frame.stroke(&canvas::Path::rounded_rectangle(p(1.0, 3.5), Size::new(14.0, 9.0), 1.5.into()), stroke);

@@ -1,8 +1,8 @@
 use super::conditions::{MAX_LAUNCH_ANGLE, MAX_WIND_LEVELS};
 use super::plots::MAX_PLOT_VIEWS;
 use super::{
-    example_flights, sanitized_levels, AirStart, Conditions, DragSource, FlightDef, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX, Provenance,
-    SiteCopy, SiteOrigin, SourceKind, Turbulence, ValueSource, WindLevel, MAX_PLOT_PANELS,
+    example_flights, sanitized_levels, AirStart, Conditions, FlightDef, FlightMotor, Location, PlotLayout, PlotPanel, PlotView, PlotX, Provenance, SiteCopy,
+    SiteOrigin, SourceKind, Turbulence, ValueSource, WindLevel, MAX_PLOT_PANELS,
 };
 use crate::config::MotorRef;
 use crate::rocket::Rocket;
@@ -34,7 +34,6 @@ fn windy() -> FlightDef {
         motor: FlightMotor::Motor(MotorRef::new("I284W", "AeroTech")),
         delay: Some(6.0),
         conditions: Conditions { wind_speed: 7.0, turbulence: Turbulence::High, ..Conditions::default() },
-        drag: DragSource::CfdTable,
     }
 }
 
@@ -114,11 +113,11 @@ fn a_document_without_flights_loads_with_nominal() {
 }
 
 #[test]
-fn a_flight_without_a_drag_source_flies_extended() {
-    let def: FlightDef = serde_json::from_str(r#"{"id":1,"name":"Old","motor":"Active"}"#).unwrap();
-    assert_eq!(def.drag, DragSource::Extended);
+fn a_flight_of_an_older_file_with_a_drag_source_still_loads() {
+    let def: FlightDef = serde_json::from_str(r#"{"id":1,"name":"Old","motor":"Active","drag":"CfdTable"}"#).unwrap();
+    assert_eq!(def, FlightDef { name: "Old".to_string(), ..FlightDef::nominal(1) });
     let back: FlightDef = serde_json::from_str(&serde_json::to_string(&windy()).unwrap()).unwrap();
-    assert_eq!(back.drag, DragSource::CfdTable);
+    assert_eq!(back, windy());
 }
 
 #[test]
@@ -130,7 +129,6 @@ fn loading_repairs_a_bad_flight_list() {
         motor: FlightMotor::Config(4242),
         delay: Some(f64::NAN),
         conditions: Conditions { wind_speed: -3.0, launch_angle: 9.0, temperature: 5.0, wind_from: -std::f64::consts::FRAC_PI_2, ..Conditions::default() },
-        drag: DragSource::Extended,
     };
     r.set_flights(vec![FlightDef::nominal(1), bad]);
     let fixed = r.flights();

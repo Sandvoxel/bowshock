@@ -34,8 +34,6 @@ fn hovering_the_parts_bin_keeps_the_menu_open() {
 fn worker_news_keeps_the_menus_open() {
     let (mut app, _) = app();
     let _ = app.update(Message::Menu(Some(crate::app::menu::TopMenu::File)));
-    #[cfg(feature = "cfd")]
-    let _ = app.update(Message::Analyze(bowshock_analyze::analyze::Message::Cfd(0, bowshock_analyze::analyze::cfd::Event::Machines(Vec::new()))));
     let _ = app.update(Message::MotorsFetched(0, Vec::new()));
     assert!(app.ctx.menu.is_some(), "a solver's report must not dismiss the menu");
     let _ = app.update(Message::Menu(None));

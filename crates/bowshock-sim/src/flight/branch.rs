@@ -85,7 +85,6 @@ pub(super) fn fly(parent: &SimInput, launch: &Launch, tw: Tweaks, h: &Handoff, f
         dt: parent.dt,
         max_time: parent.max_time,
         model: parent.model,
-        drag_tables: Vec::new(),
         descent: parent.descent.as_ref().and_then(|d| stage_descent(d, k, &devices)),
         terrain: parent.terrain.clone(),
         jet_base_drag: parent.jet_base_drag,
