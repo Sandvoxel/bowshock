@@ -485,7 +485,7 @@ fn a_surface_assembly_opens_with_a_locked_stand_in_host_and_an_invalid_edit_is_r
     let _ = app.update(Message::Lanes(lanes::Message::ResizeTo { id: host, end: lanes::End::Aft, station: 1.0 }));
     let _ = app.update(Message::Delete);
     let _ = app.update(Message::OpenPartMenu(host));
-    assert!(app.ctx.part_menu.is_none());
+    assert!(app.part_menu.is_none());
     assert_eq!(app.ctx.doc.rocket(), &before);
 
     // Opening the fins' own edits is fine: lengthen the fins' root chord is a document edit; Save writes version 2.
@@ -537,7 +537,7 @@ fn editing_a_rocket_assembly_the_library_lacks_adds_it_first_and_asks_before_rep
     // The document has unsaved work: Edit asks first (in the windowed app a second window opens and this one is left alone).
     rocket_menu(&mut app, &id, MenuAction::Edit);
     assert_eq!(assembly_files(&dir).len(), 1, "it was added to the library first");
-    assert!(app.ctx.unsaved.is_some() && app.ctx.assembly_doc.is_none());
+    assert!(app.unsaved.is_some() && app.ctx.assembly_doc.is_none());
     let _ = app.update(Message::UnsavedDiscard);
     assert_eq!(app.ctx.assembly_doc.as_ref().map(|d| d.identity.clone()), Some(id));
     let _ = std::fs::remove_dir_all(&dir);
@@ -561,13 +561,13 @@ fn import_lists_the_assemblies_of_a_file_and_adds_the_ticked_ones_to_the_rocket_
     let mut app = App::with_library(dir.clone());
 
     let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    let rows = app.ctx.import.as_ref().expect("the window is open").rows.clone();
+    let rows = app.import.as_ref().expect("the window is open").rows.clone();
     assert_eq!(rows.iter().map(|r| r.def.identity.clone()).collect::<Vec<_>>(), [first.clone(), second.clone()]);
     assert!(rows.iter().all(|r| r.checked), "new ones are ticked to begin with");
     // Untick the second; Add to this rocket adds the first only, as one undo step.
     let _ = app.update(Message::Import(import::Message::Toggle(1, false)));
     let _ = app.update(Message::Import(import::Message::AddToRocket));
-    assert!(app.ctx.import.is_none());
+    assert!(app.import.is_none());
     assert_eq!(app.ctx.doc.rocket().assemblies().iter().map(|d| d.identity.clone()).collect::<Vec<_>>(), std::slice::from_ref(&first));
     assert_eq!(app.ctx.doc.undo_label(), Some("Import assemblies"));
     assert_eq!(notice(&app), "Added 1 to this rocket");
@@ -583,10 +583,10 @@ fn import_lists_the_assemblies_of_a_file_and_adds_the_ticked_ones_to_the_rocket_
 
     // Neither library copy needs replacing, but both are new to the rocket. Refusing both stays local to the dialog.
     let _ = app.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    assert!(app.ctx.import.as_ref().unwrap().rows.iter().all(|r| r.checked));
+    assert!(app.import.as_ref().unwrap().rows.iter().all(|r| r.checked));
     let prior_notice = notice(&app);
     click_import(&mut app, "Add to my library");
-    let feedback = app.ctx.import.as_ref().unwrap().feedback.as_ref().unwrap();
+    let feedback = app.import.as_ref().unwrap().feedback.as_ref().unwrap();
     assert_eq!(feedback.refusals.len(), 2);
     assert_eq!(notice(&app), prior_notice);
     let mut ui = import_ui(&app);
@@ -597,13 +597,13 @@ fn import_lists_the_assemblies_of_a_file_and_adds_the_ticked_ones_to_the_rocket_
     }
     drop(ui);
     let _ = app.update(Message::Cancel);
-    assert!(app.ctx.import.is_none(), "Esc closes the window");
+    assert!(app.import.is_none(), "Esc closes the window");
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&source);
 }
 
 fn import_ui(app: &App) -> iced_test::Simulator<'_, Message> {
-    iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(560.0, 420.0), import::view(&app.ctx).unwrap())
+    iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(560.0, 420.0), import::view(&app.ctx, &app.import).unwrap())
 }
 
 fn click_import(app: &mut App, label: &str) {
@@ -652,7 +652,7 @@ fn a_partial_library_import_reports_the_failure_and_retries_only_the_remaining_r
     let dir = scratch("import_partial_lib");
     let mut app = App::with_library(dir.clone());
     let _ = app.update(Message::Import(import::Message::Picked(Some(file))));
-    let dialog = app.ctx.import.as_ref().unwrap();
+    let dialog = app.import.as_ref().unwrap();
     let first_path = dir.join(library::file_name(&dialog.rows[0].def));
     let blocked = dir.join(library::file_name(&dialog.rows[1].def));
     std::fs::create_dir(&blocked).unwrap();
@@ -661,7 +661,7 @@ fn a_partial_library_import_reports_the_failure_and_retries_only_the_remaining_r
     assert!(app.ctx.library.def(&first).is_some());
     assert!(app.ctx.library.def(&second).is_none());
     assert!(notice(&app).is_empty());
-    let dialog = app.ctx.import.as_ref().unwrap();
+    let dialog = app.import.as_ref().unwrap();
     assert!(!dialog.rows[0].checked && dialog.rows[1].checked);
     let feedback = dialog.feedback.as_ref().unwrap();
     assert!(feedback.refusals[0].contains(&blocked.display().to_string()));
@@ -676,7 +676,7 @@ fn a_partial_library_import_reports_the_failure_and_retries_only_the_remaining_r
     std::fs::remove_file(&first_path).unwrap();
     std::fs::remove_dir(&blocked).unwrap();
     click_import(&mut app, "Add to my library");
-    assert!(app.ctx.import.is_none());
+    assert!(app.import.is_none());
     assert!(app.ctx.library.def(&second).is_some());
     assert!(!first_path.exists(), "the completed row was not written again");
     assert_eq!(notice(&app), "Added 1 to your library");
@@ -701,11 +701,11 @@ fn import_refuses_an_older_version_over_a_newer_one_and_updates_an_older_copy() 
     let mut ui = import_ui(&app);
     assert!(ui.find("Library: Newer version here").unwrap().visible_bounds().is_some());
     drop(ui);
-    assert!(app.ctx.import.as_ref().unwrap().rows[0].checked, "the older source is still eligible for the rocket");
+    assert!(app.import.as_ref().unwrap().rows[0].checked, "the older source is still eligible for the rocket");
     let _ = app.update(Message::Import(import::Message::AddToLibrary));
     assert_eq!(app.ctx.library.def(&first).unwrap().name, "Booster", "refused: the newer copy stays");
     assert_eq!(app.ctx.library.def(&first).unwrap().version, 2);
-    let feedback = app.ctx.import.as_ref().expect("a refusal keeps the dialog open").feedback.as_ref().unwrap();
+    let feedback = app.import.as_ref().expect("a refusal keeps the dialog open").feedback.as_ref().unwrap();
     assert_eq!(feedback.refusals, ["Assembly 1: a newer version is already in your library.", "Assembly 2: this version is already in your library."]);
     // The rocket has none: adding is fine whatever the library holds (the library's newer copy then shows as an update).
     let _ = app.update(Message::Import(import::Message::Close));
@@ -739,7 +739,7 @@ fn import_reads_a_single_assembly_file_and_says_so_when_a_file_has_none() {
     let mut other = App::new();
     let file = dir.join(library::file_name(app.ctx.library.def(&id).unwrap()));
     let _ = other.update(Message::Import(import::Message::Picked(Some(file.clone()))));
-    assert_eq!(other.ctx.import.as_ref().map(|d| d.rows.len()), Some(1));
+    assert_eq!(other.import.as_ref().map(|d| d.rows.len()), Some(1));
     let mut ui = import_ui(&other);
     assert!(ui.find("There is no library folder on this computer.").unwrap().visible_bounds().is_some());
     ui.click("Add to my library").expect("the unavailable destination is visible");
@@ -761,7 +761,7 @@ fn import_reads_a_single_assembly_file_and_says_so_when_a_file_has_none() {
     let empty = dir.join("empty.bowshock");
     std::fs::write(&empty, Rocket::default().to_bytes()).unwrap();
     let _ = other.update(Message::Import(import::Message::Picked(Some(empty))));
-    assert!(other.ctx.import.is_none());
+    assert!(other.import.is_none());
     assert_eq!(notice(&other), "empty.bowshock holds no assemblies");
     let _ = other.update(Message::Import(import::Message::Picked(Some(dir.join("missing.bowshock")))));
     assert!(notice(&other).starts_with("Could not read"), "{}", notice(&other));
@@ -778,9 +778,9 @@ fn the_import_window_takes_over_the_keyboard_and_file_menu_asks_the_picker() {
     let before = rocket(&app);
     let _ = app.update(Message::New);
     assert_eq!(app.ctx.doc.rocket(), &before);
-    assert!(app.ctx.import.is_some());
+    assert!(app.import.is_some());
     let _ = app.update(Message::Cancel);
-    assert!(app.ctx.import.is_none());
+    assert!(app.import.is_none());
     let _ = std::fs::remove_dir_all(&source);
 }
 

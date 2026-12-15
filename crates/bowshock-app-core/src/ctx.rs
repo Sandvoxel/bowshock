@@ -7,7 +7,6 @@ use bowshock_model::{ParkedId, PartId};
 use iced::Point;
 
 use crate::document::{AssemblyDoc, Document};
-use crate::overlay::{ImportDialog, PartMenuOpen, ScaleDialog};
 use crate::physics::Physics;
 use crate::recent::Recent;
 use crate::recovery::Recovery;
@@ -138,10 +137,6 @@ pub struct Ctx {
     pub load_ticket: u64,
     /// A document was just opened or imported: the next update looks for the motors it is missing.
     pub fetch_wanted: bool,
-    /// A file command that would discard unsaved changes, waiting on the "Save changes?" modal (which is open while this is set).
-    pub unsaved: Option<Pending>,
-    /// The same command while the Save As dialog the modal's Save opened is up; cancelling the dialog abandons it.
-    pub saving_for: Option<Pending>,
     /// Which copy of the selected symmetry group is the clicked one, and a pending rejoin (see [`symmetry`]).
     pub symmetry: symmetry::SymmetryUi,
     /// Pick mode and the formula UI's transient state (see [`refs`]).
@@ -155,10 +150,6 @@ pub struct Ctx {
     pub(super) live: live::Live,
     /// The balance of the part being carried as it would land (see [`live::Preview`]).
     pub preview: live::Preview,
-    /// The part context menu (right-click on a part), if open (see `part_menu`).
-    pub part_menu: Option<PartMenuOpen>,
-    /// The Scale overlay, if open (see `scale`).
-    pub scale: Option<ScaleDialog>,
     /// The flight selected on the Simulate screen (the Optimize analysis starts from it).
     pub selected_flight: Option<bowshock_model::FlightId>,
     /// The last run's worker ownership and toast report (see [`crate::run_report`]).
@@ -184,8 +175,6 @@ pub struct Ctx {
     pub library: library::Library,
     /// The user's own launch sites (see [`user_sites`]).
     pub user_sites: user_sites::UserSites,
-    /// The File > Import assemblies… window, while it is open (see `import`).
-    pub import: Option<ImportDialog>,
     /// The document is an assembly opened for editing (see [`AssemblyDoc`]).
     pub assembly_doc: Option<AssemblyDoc>,
     /// The crash-recovery file of the open document and the local undo history of saved ones (see [`crate::recovery`]).
@@ -242,16 +231,12 @@ impl Ctx {
             reloaded: false,
             load_ticket: 0,
             fetch_wanted: false,
-            unsaved: None,
-            saving_for: None,
             symmetry: symmetry::SymmetryUi::default(),
             refs: refs::Ui::default(),
             flash: None,
             multi: selection_set::MultiSet::default(),
             live: live::Live::default(),
             preview: live::Preview::default(),
-            part_menu: None,
-            scale: None,
             selected_flight: None,
             run: None,
             click_to_place: false,
@@ -264,7 +249,6 @@ impl Ctx {
             shelf_bounds: std::cell::Cell::new(None),
             library,
             user_sites,
-            import: None,
             assembly_doc: None,
             recovery,
             peek: None,
@@ -340,8 +324,6 @@ impl Ctx {
         self.import_notes.clear();
         self.file_error = None;
         self.symmetry = symmetry::SymmetryUi::default();
-        self.part_menu = None;
-        self.scale = None;
         self.refs = refs::Ui::default();
         self.camera_fit = true;
         self.reloaded = true;

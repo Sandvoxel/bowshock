@@ -64,7 +64,7 @@ fn the_example_loads_and_a_clean_document_is_replaced_without_asking() {
     assert!(!app.ctx.doc.rocket().parts().is_empty() && !app.ctx.doc.is_dirty());
     assert!(app.ctx.physics.balance().is_some());
     let _ = app.update(Message::New);
-    assert!(app.ctx.unsaved.is_none(), "no modal when nothing is unsaved");
+    assert!(app.unsaved.is_none(), "no modal when nothing is unsaved");
     assert!(app.ctx.doc.rocket().parts().is_empty());
 }
 
@@ -93,11 +93,11 @@ fn f2_renames_the_selected_part_and_otherwise_the_configuration() {
 #[test]
 fn new_with_unsaved_edits_opens_the_modal_and_blocks_other_commands() {
     let mut app = dirty_app();
-    assert_eq!(app.ctx.unsaved, Some(Pending::New));
+    assert_eq!(app.unsaved, Some(Pending::New));
     assert!(!app.ctx.doc.rocket().parts().is_empty(), "nothing is replaced yet");
     let _ = app.update(Message::Delete);
     let _ = app.update(Message::Example);
-    assert_eq!(app.ctx.unsaved, Some(Pending::New), "other commands are swallowed while it is open");
+    assert_eq!(app.unsaved, Some(Pending::New), "other commands are swallowed while it is open");
     assert!(app.ctx.doc.is_dirty());
 }
 
@@ -105,13 +105,13 @@ fn new_with_unsaved_edits_opens_the_modal_and_blocks_other_commands() {
 fn dont_save_proceeds_and_cancel_keeps_the_document() {
     let mut app = dirty_app();
     let _ = app.update(Message::UnsavedCancel);
-    assert!(app.ctx.unsaved.is_none() && app.ctx.doc.is_dirty() && !app.ctx.doc.rocket().parts().is_empty());
+    assert!(app.unsaved.is_none() && app.ctx.doc.is_dirty() && !app.ctx.doc.rocket().parts().is_empty());
     let _ = app.update(Message::New);
     let _ = app.update(Message::Cancel);
-    assert!(app.ctx.unsaved.is_none() && app.ctx.doc.is_dirty(), "Escape cancels");
+    assert!(app.unsaved.is_none() && app.ctx.doc.is_dirty(), "Escape cancels");
     let _ = app.update(Message::New);
     let _ = app.update(Message::UnsavedDiscard);
-    assert!(app.ctx.unsaved.is_none() && !app.ctx.doc.is_dirty() && app.ctx.doc.rocket().parts().is_empty());
+    assert!(app.unsaved.is_none() && !app.ctx.doc.is_dirty() && app.ctx.doc.rocket().parts().is_empty());
 }
 
 #[test]
@@ -122,13 +122,13 @@ fn save_writes_the_file_then_proceeds() {
     app.ctx.doc.save_as(&path, &bowshock_model::SaveInfo::anonymous()).unwrap();
     app.ctx.doc.edit("Rename", |r| r.name = "changed".to_string());
     let _ = app.update(Message::New);
-    assert!(app.ctx.unsaved.is_some());
+    assert!(app.unsaved.is_some());
     let _ =
         app.update(Message::Key(KeyPress { key: keyboard::Key::Named(keyboard::key::Named::Enter), modifiers: keyboard::Modifiers::empty(), captured: false }));
     let saved = bowshock_model::Rocket::from_bytes(&std::fs::read(&path).unwrap()).unwrap();
     std::fs::remove_file(&path).ok();
     assert_eq!(saved.name, "changed", "Enter saves");
-    assert!(app.ctx.unsaved.is_none() && app.ctx.doc.rocket().parts().is_empty() && !app.ctx.doc.is_dirty());
+    assert!(app.unsaved.is_none() && app.ctx.doc.rocket().parts().is_empty() && !app.ctx.doc.is_dirty());
 }
 
 #[test]
@@ -136,17 +136,17 @@ fn closing_the_window_with_unsaved_edits_asks_first() {
     let mut app = App::new();
     let _ = app.update(Message::Example);
     let _ = app.update(Message::CloseRequested);
-    assert!(app.ctx.unsaved.is_none(), "a clean document closes without asking");
+    assert!(app.unsaved.is_none(), "a clean document closes without asking");
     app.ctx.doc.edit("Rename", |r| r.name = "changed".to_string());
     let _ = app.update(Message::CloseRequested);
-    assert_eq!(app.ctx.unsaved, Some(Pending::Exit));
+    assert_eq!(app.unsaved, Some(Pending::Exit));
     let _ = app.update(Message::UnsavedCancel);
-    assert!(app.ctx.unsaved.is_none() && app.ctx.doc.is_dirty(), "Cancel stays");
+    assert!(app.unsaved.is_none() && app.ctx.doc.is_dirty(), "Cancel stays");
     let _ = app.update(Message::CloseRequested);
     let _ = app.update(Message::UnsavedSave);
-    assert_eq!(app.ctx.saving_for, Some(Pending::Exit), "an untitled document asks where to save, then exits");
+    assert_eq!(app.saving_for, Some(Pending::Exit), "an untitled document asks where to save, then exits");
     let _ = app.update(Message::SavePath(None));
-    assert!(app.ctx.saving_for.is_none() && app.ctx.doc.is_dirty(), "a cancelled Save As keeps the window open");
+    assert!(app.saving_for.is_none() && app.ctx.doc.is_dirty(), "a cancelled Save As keeps the window open");
 }
 
 #[test]
@@ -154,9 +154,9 @@ fn save_as_from_the_modal_proceeds_when_answered_and_aborts_when_cancelled() {
     let path = std::env::temp_dir().join(format!("bowshock-{}-unsaved-as.bowshock", std::process::id()));
     let mut app = dirty_app();
     let _ = app.update(Message::UnsavedSave);
-    assert!(app.ctx.unsaved.is_none() && app.ctx.saving_for == Some(Pending::New), "an untitled document asks where to save");
+    assert!(app.unsaved.is_none() && app.saving_for == Some(Pending::New), "an untitled document asks where to save");
     let _ = app.update(Message::SavePath(None));
-    assert!(app.ctx.saving_for.is_none() && app.ctx.doc.is_dirty() && !app.ctx.doc.rocket().parts().is_empty(), "cancelled: nothing happens");
+    assert!(app.saving_for.is_none() && app.ctx.doc.is_dirty() && !app.ctx.doc.rocket().parts().is_empty(), "cancelled: nothing happens");
     let _ = app.update(Message::New);
     let _ = app.update(Message::UnsavedSave);
     let _ = app.update(Message::SavePath(Some(path.clone())));

@@ -220,18 +220,18 @@ fn the_part_menu_opens_on_a_right_click_renames_and_deletes_in_one_undo_step() {
     let _ = app.update(Message::Viewport(Vp::PartMenu(Pick::Axial(tube))));
     assert_eq!(app.ctx.selection, Selection::Part(tube));
     let _ = app.update(Message::OpenPartMenu(tube));
-    assert_eq!(app.ctx.part_menu, Some(crate::app::overlay::PartMenuOpen { part: tube, at: Point::new(300.0, 200.0) }));
+    assert_eq!(app.part_menu, Some(crate::app::overlay::PartMenuOpen { part: tube, at: Point::new(300.0, 200.0) }));
     // Escape closes it.
     let _ = app.update(Message::Cancel);
-    assert!(app.ctx.part_menu.is_none());
+    assert!(app.part_menu.is_none());
     // The viewport: a right-click on another part moves the selection to it.
     let _ = app.update(Message::Viewport(Vp::PartMenu(Pick::Axial(transition))));
     assert_eq!(app.ctx.selection, Selection::Part(transition));
     let _ = app.update(Message::OpenPartMenu(transition));
-    assert_eq!(app.ctx.part_menu.map(|m| m.part), Some(transition));
+    assert_eq!(app.part_menu.map(|m| m.part), Some(transition));
     // Rename starts the inspector's inline rename (the F2 path): the commit renames the part.
     let _ = app.update(Message::PartMenu(Action::Rename));
-    assert!(app.ctx.part_menu.is_none());
+    assert!(app.part_menu.is_none());
     let _ = app.update(Message::Inspector(inspector::Message::RenameInput("Adapter".to_string())));
     let _ = app.update(Message::Inspector(inspector::Message::RenameCommit));
     assert_eq!(app.ctx.doc.rocket().kind_of(transition).unwrap().name(), "Adapter");
@@ -250,10 +250,10 @@ fn the_scale_overlay_applies_one_undo_step() {
     let before = app.ctx.doc.rocket().clone();
     let length = before.length();
     let _ = app.update(Message::Scale(scale::Message::OpenWhole));
-    assert!(app.ctx.scale.is_some());
+    assert!(app.scale.is_some());
     let _ = app.update(Message::Scale(scale::Message::Factor("2".into())));
     let _ = app.update(Message::Scale(scale::Message::Apply));
-    assert!(app.ctx.scale.is_none());
+    assert!(app.scale.is_none());
     assert!((app.ctx.doc.rocket().length() - 2.0 * length).abs() < 1e-9);
     assert_eq!(app.ctx.doc.undo_label(), Some("Scale ×2.000"));
     let _ = app.update(Message::Undo);
@@ -262,20 +262,20 @@ fn the_scale_overlay_applies_one_undo_step() {
     let _ = app.update(Message::Scale(scale::Message::OpenWhole));
     let _ = app.update(Message::Scale(scale::Message::Factor("500".into())));
     let _ = app.update(Message::Scale(scale::Message::Apply));
-    assert!(app.ctx.scale.is_some());
+    assert!(app.scale.is_some());
     let _ = app.update(Message::Cancel);
-    assert!(app.ctx.scale.is_none());
+    assert!(app.scale.is_none());
     // Enter applies the open overlay; anything unrelated is blocked while it is open.
     let before = app.ctx.doc.rocket().clone();
     let _ = app.update(Message::Scale(scale::Message::OpenWhole));
     let _ = app.update(Message::Scale(scale::Message::Factor("2".into())));
     app.ctx.selection = Selection::Part(tube);
     let _ = app.update(Message::Delete);
-    assert!(app.ctx.scale.is_some());
+    assert!(app.scale.is_some());
     assert_eq!(app.ctx.doc.rocket(), &before, "Delete is blocked while the scale overlay is open");
     let _ =
         app.update(Message::Key(KeyPress { key: keyboard::Key::Named(keyboard::key::Named::Enter), modifiers: keyboard::Modifiers::empty(), captured: false }));
-    assert!(app.ctx.scale.is_none());
+    assert!(app.scale.is_none());
     assert!((app.ctx.doc.rocket().length() - 2.0 * length).abs() < 1e-9);
     let _ = app.update(Message::Undo);
     app.ctx.selection = Selection::Part(tube);
@@ -307,7 +307,7 @@ fn the_scale_target_blocks_stale_submissions_and_uses_the_corrected_ratio() {
         (target, None),
     ] {
         let messages = {
-            let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx).unwrap());
+            let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx, &app.scale).unwrap());
             ui.click(id.clone()).expect("the target fits in the compact dialog");
             ui.operate(&mut iced::advanced::widget::operation::text_input::select_all(id.clone()));
             if input.is_empty() {
@@ -323,7 +323,7 @@ fn the_scale_target_blocks_stale_submissions_and_uses_the_corrected_ratio() {
 
         let Some(error) = error else { break };
         let (messages, captured) = {
-            let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx).unwrap());
+            let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx, &app.scale).unwrap());
             assert!(ui.find(error).unwrap().visible_bounds().is_some(), "the validation reason is inline");
             ui.click("Apply").expect("the disabled action is visible");
             assert!(!ui.drain().any(|m| matches!(m, Message::Scale(scale::Message::Apply))), "click cannot submit invalid input");
@@ -337,13 +337,13 @@ fn the_scale_target_blocks_stale_submissions_and_uses_the_corrected_ratio() {
         for captured in [captured, false] {
             let _ = app.update(Message::Key(KeyPress { key: keyboard::Key::Named(Named::Enter), modifiers: keyboard::Modifiers::empty(), captured }));
         }
-        assert!(app.ctx.scale.is_some(), "Enter leaves invalid input open for correction");
+        assert!(app.scale.is_some(), "Enter leaves invalid input open for correction");
         assert_eq!(app.ctx.doc.rocket(), &before);
         assert_eq!(app.ctx.doc.revision(), revision);
     }
 
     let messages = {
-        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx).unwrap());
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, scale::view(&app.ctx, &app.scale).unwrap());
         ui.click(id).unwrap();
         ui.tap_key(Named::Enter);
         ui.into_messages()
@@ -351,7 +351,7 @@ fn the_scale_target_blocks_stale_submissions_and_uses_the_corrected_ratio() {
     for message in messages {
         let _ = app.update(message);
     }
-    assert!(app.ctx.scale.is_none());
+    assert!(app.scale.is_none());
     let expected = Quantity::Length.unit_for(app.ctx.units).to_si(target.parse().unwrap());
     assert!((app.ctx.doc.rocket().length() - expected).abs() < 1e-12, "the result uses the full target ratio, not its four-decimal preview");
     let _ = app.update(Message::Undo);

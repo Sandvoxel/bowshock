@@ -126,7 +126,7 @@ fn read(path: &Path) -> Result<Vec<AssemblyDef>, String> {
 }
 
 /// Reads `path` and opens the window on what it holds; a file with no assemblies, or none that can be read, is said in the status strip.
-pub(super) fn open(ctx: &mut Ctx, path: &Path) {
+pub(super) fn open(ctx: &mut Ctx, import: &mut Option<ImportDialog>, path: &Path) {
     let file = bowshock_app_core::files_name::file_name(path);
     match read(path) {
         Ok(defs) if defs.is_empty() => ctx.notify(format!("{file} holds no assemblies")),
@@ -141,14 +141,14 @@ pub(super) fn open(ctx: &mut Ctx, path: &Path) {
                     row
                 })
                 .collect();
-            ctx.import = Some(ImportDialog { file, rows, feedback: None });
+            *import = Some(ImportDialog { file, rows, feedback: None });
         }
         Err(e) => ctx.notify(format!("Could not read {}: {e}", path.display())),
     }
 }
 
 /// Handles one of the window's messages.
-pub(super) fn update(ctx: &mut Ctx, message: Message) -> Task<AppMessage> {
+pub(super) fn update(ctx: &mut Ctx, import: &mut Option<ImportDialog>, message: Message) -> Task<AppMessage> {
     match message {
         Message::Pick => match ctx.env.import_file.clone() {
             Some(path) => return Task::done(AppMessage::Import(Message::Picked(Some(path)))),
@@ -158,16 +158,16 @@ pub(super) fn update(ctx: &mut Ctx, message: Message) -> Task<AppMessage> {
                 })
             }
         },
-        Message::Picked(Some(path)) => open(ctx, &path),
+        Message::Picked(Some(path)) => open(ctx, import, &path),
         Message::Picked(None) => {}
         Message::Toggle(n, on) => {
-            if let Some(row) = ctx.import.as_mut().and_then(|d| d.rows.get_mut(n)) {
+            if let Some(row) = import.as_mut().and_then(|d| d.rows.get_mut(n)) {
                 row.checked = on;
             }
         }
-        Message::AddToRocket => add(ctx, Destination::Rocket),
-        Message::AddToLibrary => add(ctx, Destination::Library),
-        Message::Close => ctx.import = None,
+        Message::AddToRocket => add(ctx, import, Destination::Rocket),
+        Message::AddToLibrary => add(ctx, import, Destination::Library),
+        Message::Close => *import = None,
     }
     Task::none()
 }
@@ -216,14 +216,14 @@ impl Outcome {
     }
 }
 
-fn add(ctx: &mut Ctx, to: Destination) {
-    if ctx.import.is_none() || to.unavailable(ctx).is_some() {
+fn add(ctx: &mut Ctx, import: &mut Option<ImportDialog>, to: Destination) {
+    if import.is_none() || to.unavailable(ctx).is_some() {
         return;
     }
     if matches!(to, Destination::Library) {
         ctx.library.refresh();
     }
-    let dialog = ctx.import.as_ref().unwrap();
+    let dialog = import.as_ref().unwrap();
     let mut outcome = Outcome::default();
     let mut work = Vec::new();
     for (n, row) in dialog.rows.iter().enumerate().filter(|(_, r)| r.checked) {
@@ -253,20 +253,20 @@ fn add(ctx: &mut Ctx, to: Destination) {
 
     if !outcome.refusals.is_empty() {
         let summary = outcome.summary(to.name());
-        let dialog = ctx.import.as_mut().unwrap();
+        let dialog = import.as_mut().unwrap();
         for n in outcome.succeeded {
             to.complete(&mut dialog.rows[n]);
         }
         dialog.feedback = Some(ImportFeedback { summary, refusals: outcome.refusals });
     } else if !outcome.succeeded.is_empty() {
-        ctx.import = None;
+        *import = None;
         ctx.notify(outcome.summary(to.name()));
     }
 }
 
 /// The window over a dimmed backdrop, while it is open.
-pub(super) fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
-    let dialog = ctx.import.as_ref()?;
+pub(super) fn view<'a>(ctx: &'a Ctx, import: &'a Option<ImportDialog>) -> Option<Element<'a, AppMessage>> {
+    let dialog = import.as_ref()?;
     let nothing = || AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing);
     let mut body = column![text(format!("In {}", dialog.file)).size(TEXT_BODY).style(theme::muted)].spacing(SPACE_2 + 2.0);
     for to in Destination::ALL {

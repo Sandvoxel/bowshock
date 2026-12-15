@@ -208,9 +208,9 @@ fn a_member_cannot_be_edited_through_the_inspector_the_handles_or_resized_in_the
     let _ = app.update(Message::PartMenu(part_menu::Action::Scale));
     app.ctx.select_one(Some(tube));
     let _ = app.update(Message::Scale(scale::Message::OpenParts));
-    assert!(app.ctx.scale.is_none());
+    assert!(app.scale.is_none());
     let _ = app.update(Message::Scale(scale::Message::OpenWhole));
-    assert!(app.ctx.scale.is_none(), "the whole rocket is not scaled under its instances");
+    assert!(app.scale.is_none(), "the whole rocket is not scaled under its instances");
 }
 
 #[test]

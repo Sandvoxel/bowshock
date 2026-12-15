@@ -69,6 +69,16 @@ pub struct App {
     ground_tests: inspector::ground_tests::State,
     /// The document's revision and dirty flag the crash recovery file was last brought up to date for (see [`App::after_update`]).
     recovery_seen: Option<(u64, bool)>,
+    /// The Scale overlay, if open.
+    scale: Option<overlay::ScaleDialog>,
+    /// The File > Import assemblies… window, while it is open.
+    import: Option<overlay::ImportDialog>,
+    /// The part context menu (right-click on a part), if open.
+    part_menu: Option<overlay::PartMenuOpen>,
+    /// A file command that would discard unsaved changes, waiting on the "Save changes?" modal (open while this is set).
+    unsaved: Option<Pending>,
+    /// The same command while the Save As dialog the modal's Save opened is up; cancelling the dialog abandons it.
+    saving_for: Option<Pending>,
     /// The active Analyze screen tab, for diagnostic context and bug reports.
     active_analysis: bowshock_app_core::aero::Analysis,
     /// Last context string sent to [`diagnostics::set_context`].
@@ -111,6 +121,11 @@ impl App {
             bug_report: bug_report::BugReportModal::new(),
             ground_tests: inspector::ground_tests::State::new(),
             recovery_seen: None,
+            scale: None,
+            import: None,
+            part_menu: None,
+            unsaved: None,
+            saving_for: None,
             active_analysis: bowshock_app_core::aero::Analysis::Aerodynamics,
             diag_context: String::new(),
         }
@@ -332,6 +347,8 @@ impl App {
         ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, live);
         let reloaded = std::mem::take(&mut ctx.reloaded);
         if reloaded {
+            self.part_menu = None;
+            self.scale = None;
             ctx.physics.snap_gauge();
         }
         let seen = (ctx.doc.revision(), ctx.doc.is_dirty());
@@ -448,20 +465,20 @@ impl App {
         layers.extend(self.parts_bin.shelf().menu_layer(BuildRef { core: ctx, drag: &self.drag }).map(|e| e.map(Message::PartsBin).boxed()));
         layers.extend(self.bug_report.banner_view());
         layers.extend(build::inspector::refs_menu::menu_view(ctx).map(|e| e.map(Message::Inspector).boxed()));
-        layers.extend(part_menu::view(ctx));
+        layers.extend(part_menu::view(ctx, self.part_menu));
         let background = bowshock_ui::widgets::modal_scope::background(iced::widget::Stack::with_children(layers).boxed(), active.is_some());
         let foreground = match active {
             None => None,
             Some(Modal::MotorPicker) => self.chrome.overlay(ctx).map(|e| e.map(from_chrome).boxed()),
-            Some(Modal::Import) => import::view(ctx),
-            Some(Modal::Unsaved) => files::unsaved_modal(ctx),
+            Some(Modal::Import) => import::view(ctx, &self.import),
+            Some(Modal::Unsaved) => files::unsaved_modal(ctx, &self.unsaved),
             Some(Modal::Export) => self.export.view().map(|e| e.map(Message::Export).boxed()),
             Some(Modal::Print) => self.print.view().map(|e| e.map(Message::Print).boxed()),
             Some(Modal::Preferences) => self.prefs.view(ctx).map(|e| e.map(Message::Prefs).boxed()),
             Some(Modal::Welcome) => self.welcome.view(ctx).map(|e| e.map(Message::Welcome).boxed()),
             Some(Modal::BugReport) => self.bug_report.view(),
             Some(Modal::GroundTests) => self.ground_tests.view(ctx).map(|e| e.map(Message::GroundTests).boxed()),
-            Some(Modal::Scale) => scale::view(ctx),
+            Some(Modal::Scale) => scale::view(ctx, &self.scale),
             #[cfg(feature = "parts")]
             Some(Modal::Parts) => self.parts.overlay(ctx).map(|e| e.map(Message::Parts).boxed()),
         };

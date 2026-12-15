@@ -5,6 +5,7 @@ use bowshock_model::{InternalKind, PartId, PartRef, Rocket};
 use iced::widget::{button, column, container, mouse_area, row, text, Space};
 use iced::{Element, Fill, Padding, Widget};
 
+use crate::app::overlay::PartMenuOpen;
 use crate::app::{self, Ctx};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{SPACE_2, TEXT_LABEL};
@@ -168,8 +169,8 @@ fn entry(row_: &Row) -> Element<'static, app::Message> {
 }
 
 /// The menu as a window-sized layer (a backdrop that closes it, and the card at the cursor kept inside the window), if open.
-pub fn view(ctx: &Ctx) -> Option<Element<'_, app::Message>> {
-    let open = ctx.part_menu?;
+pub fn view(ctx: &Ctx, open: Option<PartMenuOpen>) -> Option<Element<'_, app::Message>> {
+    let open = open?;
     let rows = rows(ctx.doc.rocket(), open.part, ctx.selected_parts().len());
     if rows.is_empty() {
         return None;
