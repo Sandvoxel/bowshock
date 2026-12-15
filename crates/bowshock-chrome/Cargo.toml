@@ -18,6 +18,7 @@ bowshock-motors = { path = "../bowshock-motors", features = ["thrustcurve"] }
 
 [dev-dependencies]
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
+tempfile.workspace = true
 
 [features]
 default = []

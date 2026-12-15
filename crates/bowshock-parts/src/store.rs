@@ -51,20 +51,15 @@ pub fn write(path: impl AsRef<Path>, catalog: &Catalog) -> Result<(), CatalogErr
     write_atomic(path, &to_bytes(catalog))
 }
 
-/// Writes `bytes` to `path` through a temporary sibling (`<path>.tmp`) and a rename, so a reader never sees half a file.
+/// Writes `bytes` to `path` through a temporary sibling and a rename, so a reader never sees half a file.
 /// Creates the parent directory if needed.
 pub fn write_atomic(path: impl AsRef<Path>, bytes: &[u8]) -> Result<(), CatalogError> {
     let io = |e: std::io::Error| CatalogError::Io(e.to_string());
     let path = path.as_ref();
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(io)?;
-    }
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    {
-        let mut file = std::fs::File::create(&tmp).map_err(io)?;
-        file.write_all(bytes).map_err(io)?;
-        file.sync_all().map_err(io)?;
-    }
-    std::fs::rename(&tmp, path).map_err(io)
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir).map_err(io)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
+    tmp.write_all(bytes).map_err(io)?;
+    tmp.as_file().sync_all().map_err(io)?;
+    tmp.persist(path).map(drop).map_err(|e| io(e.error))
 }

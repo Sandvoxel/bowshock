@@ -19,6 +19,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 [dev-dependencies]
 # The validation scorecard reads its registry (geometry.toml) and the flight fixtures.
 toml = "1"
+chrono.workspace = true
 
 [lints]
 workspace = true

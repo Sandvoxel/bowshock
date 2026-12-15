@@ -3,7 +3,6 @@
 
 pub mod mesh_export;
 pub mod solid;
-pub(crate) mod zip;
 
 use std::path::PathBuf;
 

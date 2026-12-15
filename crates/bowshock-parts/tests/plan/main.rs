@@ -1,7 +1,6 @@
 //! Cut plans, sheet layouts, DXF, inventory, the order and the suggestion.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bowshock_model::{Choice, Method, NoseShape};
 use bowshock_parts::cutting::{self, families, KERF};
@@ -21,10 +20,7 @@ fn catalog() -> Catalog {
 }
 
 fn temp(name: &str) -> PathBuf {
-    static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!("bowshock-parts-plan-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join(name)
+    tempfile::tempdir().unwrap().keep().join(name)
 }
 
 fn row<'c>(catalog: &'c Catalog, vendor: &str, title: &str, variant: Option<&str>) -> &'c CatalogPart {

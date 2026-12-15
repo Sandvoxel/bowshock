@@ -225,9 +225,10 @@ fn the_3mf_and_the_stl_carry_every_shell() {
     let meshes: Vec<&Mesh> = pieces.iter().map(|p| &p.mesh).collect();
     let bytes = stl(&meshes, "Nose");
     assert_eq!(bytes.len(), 84 + 50 * pieces[0].mesh.triangles.len());
-    let files = super::super::zip::read_stored(&threemf(&meshes, "Nose & co")).expect("a valid zip");
-    assert_eq!(files.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"]);
-    let model = String::from_utf8(files[2].1.clone()).expect("XML");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(threemf(&meshes, "Nose & co"))).expect("a valid zip");
+    assert_eq!(zip.file_names().map(|n| n.unwrap().into_owned()).collect::<Vec<_>>(), ["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"]);
+    let mut model = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("3D/3dmodel.model").unwrap(), &mut model).expect("XML");
     assert!(model.contains(r#"unit="millimeter""#) && model.contains("Nose &amp; co"));
     assert_eq!(model.matches("<triangle ").count(), pieces[0].mesh.triangles.len());
     assert_eq!(model.matches("<vertex ").count(), pieces[0].mesh.vertices.len());

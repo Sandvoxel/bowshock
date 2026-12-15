@@ -388,7 +388,7 @@ fn a_pod_set_becomes_a_pod_with_its_parts() {
 
 #[test]
 fn containers_zip_gzip_and_plain_xml_all_import() {
-    use flate2::write::{DeflateEncoder, GzEncoder};
+    use flate2::write::GzEncoder;
     use flate2::Compression;
     use std::io::Write;
 
@@ -398,52 +398,8 @@ fn containers_zip_gzip_and_plain_xml_all_import() {
     assert_eq!(import(&gz.finish().unwrap()).unwrap().rocket, plain.rocket);
 
     for deflate in [true, false] {
-        let payload = if deflate {
-            let mut e = DeflateEncoder::new(Vec::new(), Compression::default());
-            e.write_all(MINI).unwrap();
-            e.finish().unwrap()
-        } else {
-            MINI.to_vec()
-        };
-        let name = b"rocket.ork";
-        let method: u16 = if deflate { 8 } else { 0 };
-        let mut zip = Vec::new();
         // A decoy entry first: the importer must pick rocket.ork.
-        let mut entries: Vec<(&[u8], u16, Vec<u8>, usize)> = vec![(b"decals/readme.txt".as_slice(), 0, b"hi".to_vec(), 2)];
-        entries.push((name.as_slice(), method, payload.clone(), MINI.len()));
-        let mut central = Vec::new();
-        for (n, m, data, size) in &entries {
-            let offset = zip.len() as u32;
-            for (bytes, header) in [(&mut zip, true), (&mut central, false)] {
-                bytes.extend_from_slice(if header { &[0x50, 0x4b, 3, 4] } else { &[0x50, 0x4b, 1, 2] });
-                if !header {
-                    bytes.extend_from_slice(&[20, 0]);
-                }
-                bytes.extend_from_slice(&[20, 0, 0, 0]);
-                bytes.extend_from_slice(&m.to_le_bytes());
-                bytes.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0]); // time, date, crc (unchecked)
-                bytes.extend_from_slice(&(data.len() as u32).to_le_bytes());
-                bytes.extend_from_slice(&(*size as u32).to_le_bytes());
-                bytes.extend_from_slice(&(n.len() as u16).to_le_bytes());
-                bytes.extend_from_slice(&[0, 0]);
-                if !header {
-                    bytes.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]); // comment, disk, attributes
-                    bytes.extend_from_slice(&offset.to_le_bytes());
-                }
-                bytes.extend_from_slice(n);
-                if header {
-                    bytes.extend_from_slice(data);
-                }
-            }
-        }
-        let start = zip.len() as u32;
-        zip.extend_from_slice(&central);
-        zip.extend_from_slice(&[0x50, 0x4b, 5, 6, 0, 0, 0, 0]);
-        zip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-        zip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-        zip.extend_from_slice(&(central.len() as u32).to_le_bytes());
-        zip.extend_from_slice(&start.to_le_bytes());
-        zip.extend_from_slice(&[0, 0]);
+        let zip = make_zip(&[("decals/readme.txt", b"hi"), ("rocket.ork", MINI)], deflate);
         assert_eq!(import(&zip).unwrap().rocket, plain.rocket, "deflate = {deflate}");
     }
 }
@@ -606,42 +562,20 @@ fn a_body_tube_can_be_its_own_motor_mount() {
     assert!(imp.warnings.iter().any(|w| w.contains("body: the body tube is its own motor mount")), "{:?}", imp.warnings);
 }
 
-/// A ZIP of stored (uncompressed) entries, as `containers_zip_gzip_and_plain_xml_all_import` builds one (CRCs are not checked).
-fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut zip = Vec::new();
-    let mut central = Vec::new();
+/// A ZIP of `entries`, deflated or stored.
+fn make_zip(entries: &[(&str, &[u8])], deflate: bool) -> Vec<u8> {
+    use std::io::Write;
+    let method = if deflate { zip::CompressionMethod::Deflated } else { zip::CompressionMethod::Stored };
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, data) in entries {
-        let offset = zip.len() as u32;
-        for (bytes, header) in [(&mut zip, true), (&mut central, false)] {
-            bytes.extend_from_slice(if header { &[0x50, 0x4b, 3, 4] } else { &[0x50, 0x4b, 1, 2] });
-            if !header {
-                bytes.extend_from_slice(&[20, 0]);
-            }
-            bytes.extend_from_slice(&[20, 0, 0, 0, 0, 0]); // version, flags, method 0 (stored)
-            bytes.extend_from_slice(&[0; 8]); // time, date, crc
-            bytes.extend_from_slice(&(data.len() as u32).to_le_bytes());
-            bytes.extend_from_slice(&(data.len() as u32).to_le_bytes());
-            bytes.extend_from_slice(&(name.len() as u16).to_le_bytes());
-            bytes.extend_from_slice(&[0, 0]);
-            if !header {
-                bytes.extend_from_slice(&[0; 10]);
-                bytes.extend_from_slice(&offset.to_le_bytes());
-            }
-            bytes.extend_from_slice(name.as_bytes());
-            if header {
-                bytes.extend_from_slice(data);
-            }
-        }
+        w.start_file(*name, zip::write::SimpleFileOptions::default().compression_method(method)).unwrap();
+        w.write_all(data).unwrap();
     }
-    let start = zip.len() as u32;
-    zip.extend_from_slice(&central);
-    zip.extend_from_slice(&[0x50, 0x4b, 5, 6, 0, 0, 0, 0]);
-    zip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    zip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    zip.extend_from_slice(&(central.len() as u32).to_le_bytes());
-    zip.extend_from_slice(&start.to_le_bytes());
-    zip.extend_from_slice(&[0, 0]);
-    zip
+    w.finish().unwrap().into_inner()
+}
+
+fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    make_zip(entries, false)
 }
 
 /// A one-mount design whose configurations `c1` and `c2` fly `J33N` and `I32N` (both with digest `d1`) and `c3` flies `X1` (`d2`).

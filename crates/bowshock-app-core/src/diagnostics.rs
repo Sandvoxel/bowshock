@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+
 use crate::update::{ISSUES_URL, STAGE, VERSION};
 
 /// Short git commit SHA captured at build time, or `"unknown"`.
@@ -417,11 +419,11 @@ pub fn github_issue_url(title: &str, body: &str) -> String {
     for ch in body.chars() {
         let mut buf = [0u8; 4];
         let s = ch.encode_utf8(&mut buf);
-        let enc_len: usize = s.bytes().map(|b| if is_unreserved(b) { 1 } else { 3 }).sum();
+        let enc_len: usize = utf8_percent_encode(s, UNRESERVED).map(str::len).sum();
         if used + enc_len > body_budget {
             break;
         }
-        push_percent_encoded(&mut out, s);
+        out.extend(utf8_percent_encode(s, UNRESERVED));
         used += enc_len;
     }
     out.push_str(&note_enc);
@@ -430,27 +432,11 @@ pub fn github_issue_url(title: &str, body: &str) -> String {
 
 /// Percent-encodes `text` per RFC 3986 (leaving unreserved characters untouched).
 pub fn percent_encode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    push_percent_encoded(&mut out, text);
-    out
+    utf8_percent_encode(text, UNRESERVED).to_string()
 }
 
-fn is_unreserved(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~')
-}
-
-fn push_percent_encoded(out: &mut String, text: &str) {
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    for b in text.bytes() {
-        if is_unreserved(b) {
-            out.push(b as char);
-        } else {
-            out.push('%');
-            out.push(HEX[(b >> 4) as usize] as char);
-            out.push(HEX[(b & 0x0F) as usize] as char);
-        }
-    }
-}
+/// Everything but RFC 3986's unreserved characters.
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'_').remove(b'.').remove(b'~');
 
 fn parse_crash_key(file_name: &str) -> Option<(u64, u32)> {
     let stem = file_name.strip_prefix("crash-")?.strip_suffix(".log")?;
@@ -484,36 +470,15 @@ fn epoch_millis() -> (u64, u32) {
 }
 
 fn format_utc_ms(secs: u64, millis: u32) -> String {
-    let days = (secs / 86_400) as i64;
-    let tod = secs % 86_400;
-    let h = tod / 3600;
-    let m = (tod % 3600) / 60;
-    let s = tod % 60;
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = (yoe as i64) + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if mo <= 2 { y + 1 } else { y };
-    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}:{s:02}.{millis:03}Z")
+    let time = i64::try_from(secs).ok().and_then(|s| chrono::DateTime::from_timestamp(s, millis.min(999) * 1_000_000)).unwrap_or_default();
+    time.format("%Y-%m-%d %H:%M:%S%.3fZ").to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicU64;
-
-    fn temp_dir(label: &str) -> PathBuf {
-        static SEQ: AtomicU64 = AtomicU64::new(0);
-        let n = SEQ.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("bowshock-diag-{}-{label}-{n}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn temp_dir(_label: &str) -> PathBuf {
+        tempfile::tempdir().unwrap().keep()
     }
 
     #[test]

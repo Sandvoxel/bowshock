@@ -1,13 +1,13 @@
-//! Diagnostic ZIP bundle builder for bug reports (Deflate + CRC32, zero extra dependencies).
+//! Diagnostic ZIP bundle builder for bug reports (Deflate ZIP).
 
 use std::fs;
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use flate2::write::DeflateEncoder;
-use flate2::{Compression, Crc};
 use serde_json::json;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
 
 use crate::ctx::Ctx;
 use crate::diagnostics;
@@ -140,65 +140,15 @@ fn unique_zip_path(dir: &Path, stem: &str) -> PathBuf {
     first
 }
 
-/// Standard Deflate ZIP writer (local headers + central directory + EOCD).
+/// Deflate ZIP of `entries`, best compression (the report upload is size-capped).
 fn write_zip(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
-    let count = u16::try_from(entries.len()).map_err(|_| "too many ZIP entries".to_string())?;
-    let mut out = Vec::new();
-    let mut central = Vec::new();
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated).compression_level(Some(9));
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for &(name, data) in entries {
-        let name_len = u16::try_from(name.len()).map_err(|_| "ZIP entry name too long".to_string())?;
-        let raw_len = u32::try_from(data.len()).map_err(|_| "ZIP entry exceeds 4 GiB".to_string())?;
-        let mut crc = Crc::new();
-        crc.update(data);
-        let mut enc = DeflateEncoder::new(Vec::new(), Compression::best());
-        enc.write_all(data).map_err(|e| e.to_string())?;
-        let packed = enc.finish().map_err(|e| e.to_string())?;
-        let packed_len = u32::try_from(packed.len()).map_err(|_| "compressed ZIP entry exceeds 4 GiB".to_string())?;
-        let offset = u32::try_from(out.len()).map_err(|_| "ZIP archive exceeds 4 GiB".to_string())?;
-
-        // Version 2.0, flags 0 (ASCII names), Deflate (8), DOS time 00:00 1980-01-01.
-        let common = |buf: &mut Vec<u8>| {
-            buf.extend_from_slice(&20u16.to_le_bytes());
-            buf.extend_from_slice(&0u16.to_le_bytes());
-            buf.extend_from_slice(&8u16.to_le_bytes());
-            buf.extend_from_slice(&0u16.to_le_bytes());
-            buf.extend_from_slice(&0x21u16.to_le_bytes());
-            buf.extend_from_slice(&crc.sum().to_le_bytes());
-            buf.extend_from_slice(&packed_len.to_le_bytes());
-            buf.extend_from_slice(&raw_len.to_le_bytes());
-            buf.extend_from_slice(&name_len.to_le_bytes());
-        };
-
-        out.extend_from_slice(&[0x50, 0x4b, 0x03, 0x04]);
-        common(&mut out);
-        out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(name.as_bytes());
-        out.extend_from_slice(&packed);
-
-        central.extend_from_slice(&[0x50, 0x4b, 0x01, 0x02]);
-        central.extend_from_slice(&20u16.to_le_bytes());
-        common(&mut central);
-        central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&0u32.to_le_bytes());
-        central.extend_from_slice(&offset.to_le_bytes());
-        central.extend_from_slice(name.as_bytes());
+        zip.start_file(name, opts).map_err(|e| e.to_string())?;
+        zip.write_all(data).map_err(|e| e.to_string())?;
     }
-
-    let cd_offset = u32::try_from(out.len()).map_err(|_| "ZIP central directory offset exceeds 4 GiB".to_string())?;
-    let cd_size = u32::try_from(central.len()).map_err(|_| "ZIP central directory exceeds 4 GiB".to_string())?;
-    out.extend_from_slice(&central);
-    out.extend_from_slice(&[0x50, 0x4b, 0x05, 0x06]);
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    out.extend_from_slice(&count.to_le_bytes());
-    out.extend_from_slice(&count.to_le_bytes());
-    out.extend_from_slice(&cd_size.to_le_bytes());
-    out.extend_from_slice(&cd_offset.to_le_bytes());
-    out.extend_from_slice(&0u16.to_le_bytes());
-    Ok(out)
+    Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
 }
 
 #[cfg(test)]
@@ -207,61 +157,22 @@ mod tests {
     use std::io::Read;
 
     use bowshock_model::{NoseShape, PartKind, Rocket};
-    use flate2::read::DeflateDecoder;
 
     use super::*;
     use crate::document::Document;
     use crate::history;
 
-    fn read_u16(b: &[u8], o: usize) -> u16 {
-        u16::from_le_bytes([b[o], b[o + 1]])
-    }
-
-    fn read_u32(b: &[u8], o: usize) -> u32 {
-        u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
-    }
-
-    /// Parses and inflates all entries via the EOCD + central directory, verifying CRCs and sizes.
+    /// Inflates all entries, verifying CRCs (the reader checks them) and that each is deflated.
     fn unzip_all(zip: &[u8]) -> BTreeMap<String, Vec<u8>> {
-        assert!(zip.starts_with(&[0x50, 0x4b, 0x03, 0x04]), "missing local header magic");
-        let eocd = zip.len() - 22;
-        assert_eq!(&zip[eocd..eocd + 4], &[0x50, 0x4b, 0x05, 0x06], "missing EOCD magic");
-        let count = read_u16(zip, eocd + 10) as usize;
-        let cd_size = read_u32(zip, eocd + 12) as usize;
-        let cd_off = read_u32(zip, eocd + 16) as usize;
-        assert_eq!(cd_off + cd_size, eocd);
-
+        let mut archive = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
         let mut out = BTreeMap::new();
-        let mut pos = cd_off;
-        for _ in 0..count {
-            assert_eq!(&zip[pos..pos + 4], &[0x50, 0x4b, 0x01, 0x02], "missing central dir magic");
-            let method = read_u16(zip, pos + 10);
-            assert_eq!(method, 8, "expected deflate method");
-            let expected_crc = read_u32(zip, pos + 16);
-            let comp_size = read_u32(zip, pos + 20) as usize;
-            let raw_size = read_u32(zip, pos + 24) as usize;
-            let name_len = read_u16(zip, pos + 28) as usize;
-            let extra_len = read_u16(zip, pos + 30) as usize;
-            let comment_len = read_u16(zip, pos + 32) as usize;
-            let local_off = read_u32(zip, pos + 42) as usize;
-            let name = String::from_utf8(zip[pos + 46..pos + 46 + name_len].to_vec()).unwrap();
-            pos += 46 + name_len + extra_len + comment_len;
-
-            assert_eq!(&zip[local_off..local_off + 4], &[0x50, 0x4b, 0x03, 0x04]);
-            let l_name_len = read_u16(zip, local_off + 26) as usize;
-            let l_extra_len = read_u16(zip, local_off + 28) as usize;
-            let data_start = local_off + 30 + l_name_len + l_extra_len;
-            let packed = &zip[data_start..data_start + comp_size];
-
-            let mut inflated = Vec::new();
-            DeflateDecoder::new(packed).read_to_end(&mut inflated).unwrap();
-            assert_eq!(inflated.len(), raw_size);
-            let mut crc = Crc::new();
-            crc.update(&inflated);
-            assert_eq!(crc.sum(), expected_crc);
-            out.insert(name, inflated);
+        for i in 0..archive.len() {
+            let mut file = archive.by_index(i).unwrap();
+            assert_eq!(file.compression(), CompressionMethod::Deflated);
+            let mut data = Vec::new();
+            file.read_to_end(&mut data).unwrap();
+            out.insert(file.name().unwrap().into_owned(), data);
         }
-        assert_eq!(pos, eocd);
         out
     }
 

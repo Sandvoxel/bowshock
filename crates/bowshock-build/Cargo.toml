@@ -23,6 +23,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 toml = "1"
 
+zip.workspace = true
+
+chrono.workspace = true
+earcutr = "0.5"
 [dev-dependencies]
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
 

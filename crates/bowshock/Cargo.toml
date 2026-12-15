@@ -37,6 +37,8 @@ bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"]
 bowshock-chrome = { path = "../bowshock-chrome", features = ["test-support"] }
 bowshock-simulate = { path = "../bowshock-simulate", features = ["test-support"] }
 bowshock-analyze = { path = "../bowshock-analyze", features = ["test-support"] }
+tempfile.workspace = true
+zip.workspace = true
 bowshock-build = { path = "../bowshock-build", features = ["test-support"] }
 glam = { version = "0.33", features = ["bytemuck"] }
 

@@ -293,11 +293,8 @@ mod tests {
         PartKind::BodyTube { length, diameter: 0.1 }
     }
 
-    fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bowshock-history-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn temp_dir(_name: &str) -> PathBuf {
+        tempfile::tempdir().unwrap().keep()
     }
 
     fn stamp() -> SaveInfo<'static> {

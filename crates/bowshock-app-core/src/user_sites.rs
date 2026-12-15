@@ -270,11 +270,8 @@ mod tests {
         UserSite { name: name.to_string(), latitude: 34.5, longitude: -86.25, altitude: 210.0, organiser: None, waiver_ft: None, note: None }
     }
 
-    fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bowshock-user-sites-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.join("sites.toml")
+    fn temp(_name: &str) -> PathBuf {
+        tempfile::tempdir().unwrap().keep().join("sites.toml")
     }
 
     #[test]

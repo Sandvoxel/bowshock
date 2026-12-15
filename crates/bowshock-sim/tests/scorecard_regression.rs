@@ -350,8 +350,6 @@ mod sealed_split {
         assert_eq!(sealed::gate(&serde_json::json!({ "evaluations": [] }), file, "abc", false), Ok(false));
         assert!(sealed::gate(&log, file, "abc", false).unwrap_err().contains("BOWSHOCK_SEALED_RERUN=1"));
         assert_eq!(sealed::gate(&log, file, "abc", true), Ok(true));
-        assert_eq!(sealed::utc_date(0), "1970-01-01");
-        assert_eq!(sealed::utc_date(1_700_000_000), "2023-11-14");
     }
 
     /// The whole `--sealed` flow on a temporary registry (a copy of a training nose configuration marked sealed, no flights): evaluated once, logged, refused the

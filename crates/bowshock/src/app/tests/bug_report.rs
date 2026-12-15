@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use super::*;
@@ -19,13 +18,8 @@ fn dialog_at_min_size(app: &App) -> iced_test::Simulator<'_, Message> {
     iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.bug_report().view().unwrap())
 }
 
-fn temp_log_dir(label: &str) -> PathBuf {
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let n = SEQ.fetch_add(1, Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("bowshock-bugreport-{}-{label}-{n}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn temp_log_dir(_label: &str) -> PathBuf {
+    tempfile::tempdir().unwrap().keep()
 }
 
 #[test]

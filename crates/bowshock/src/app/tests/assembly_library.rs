@@ -11,11 +11,8 @@ use bowshock_model::{AssemblyDef, AssemblyId, FragmentKind, InstanceId, Rocket};
 use std::path::{Path, PathBuf};
 
 /// A fresh, empty scratch folder under the system temp dir.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bowshock_assembly_library_{}_{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(_name: &str) -> PathBuf {
+    tempfile::tempdir().unwrap().keep()
 }
 
 fn assembly_files(dir: &Path) -> Vec<String> {

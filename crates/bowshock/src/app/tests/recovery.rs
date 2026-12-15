@@ -6,8 +6,7 @@ use crate::app::{env, App};
 /// recovery folder brings the edited rocket back, unsaved, with its undo history, and says so.
 #[test]
 fn unsaved_work_comes_back_at_the_next_start_after_a_crash() {
-    let dir = std::env::temp_dir().join(format!("bowshock-app-recovery-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = tempfile::tempdir().unwrap().keep();
     let env = || env::Env { recovery_dir: Some(dir.clone()), ..env::Env::for_tests() };
     {
         let mut app = App::launch_in(env(), true);

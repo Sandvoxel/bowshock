@@ -1,7 +1,6 @@
 //! Ed25519 key generation and signed `latest.json` update manifest builder for releases.
 
 use std::fs::{self, File};
-use std::io::Read;
 use std::path::Path;
 
 use base64::Engine as _;
@@ -106,21 +105,8 @@ fn write_manifest(version: &str, dist_dir: &Path, key_b64: Option<&str>) -> Resu
 fn sha256_file(path: &Path) -> Result<String, String> {
     let mut file = File::open(path).map_err(|e| format!("could not open {}: {e}", path.display()))?;
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 64 * 1024];
-    loop {
-        let n = file.read(&mut buf).map_err(|e| format!("could not read {}: {e}", path.display()))?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(digest.len() * 2);
-    for b in digest {
-        use std::fmt::Write as _;
-        let _ = write!(&mut hex, "{b:02x}");
-    }
-    Ok(hex)
+    std::io::copy(&mut file, &mut hasher).map_err(|e| format!("could not read {}: {e}", path.display()))?;
+    Ok(format!("{:x}", hasher.finalize()))
 }
 
 #[cfg(test)]

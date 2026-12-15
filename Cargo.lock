@@ -380,6 +380,8 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "png",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]
@@ -405,9 +407,10 @@ dependencies = [
  "bowshock-sim",
  "bowshock-ui",
  "bytemuck",
+ "chrono",
  "ciborium",
+ "earcutr",
  "ed25519-dalek",
- "flate2",
  "glam",
  "iced",
  "iced_test",
@@ -415,14 +418,19 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "percent-encoding",
  "png",
  "rfd",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "tiny-skia",
  "toml",
  "ureq",
+ "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -434,12 +442,15 @@ dependencies = [
  "bowshock-motors",
  "bowshock-sim",
  "bowshock-ui",
+ "chrono",
+ "earcutr",
  "glam",
  "iced",
  "image",
  "serde",
  "serde_json",
  "toml",
+ "zip",
 ]
 
 [[package]]
@@ -452,6 +463,7 @@ dependencies = [
  "bowshock-sim",
  "bowshock-ui",
  "iced",
+ "tempfile",
 ]
 
 [[package]]
@@ -469,6 +481,7 @@ dependencies = [
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]
@@ -476,12 +489,15 @@ name = "bowshock-motors"
 version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "ciborium",
  "flate2",
  "log",
+ "roxmltree 0.21.2",
  "serde",
  "serde_bytes",
  "serde_json",
+ "tempfile",
  "toml",
  "ureq",
 ]
@@ -496,6 +512,7 @@ dependencies = [
  "flate2",
  "serde",
  "serde_json",
+ "tempfile",
  "toml",
  "ureq",
 ]
@@ -513,6 +530,7 @@ dependencies = [
  "glam",
  "iced",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -522,6 +540,7 @@ dependencies = [
  "bowshock-gasdynamics",
  "bowshock-model",
  "bowshock-motors",
+ "chrono",
  "serde",
  "serde_json",
  "toml",
@@ -727,6 +746,15 @@ name = "const-oid"
 version = "0.9.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
+
+[[package]]
+name = "constant_time_eq"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
+dependencies = [
+ "rustversion",
+]
 
 [[package]]
 name = "core-foundation"
@@ -965,6 +993,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
 
 [[package]]
+name = "earcutr"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "afc28d89ac6cb489f679fcf51aaa62b4667bb0fb73a30f1d4d23949069707c07"
+dependencies = [
+ "itertools",
+ "num-traits",
+]
+
+[[package]]
 name = "ed25519"
 version = "2.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -987,6 +1025,12 @@ dependencies = [
  "subtle",
  "zeroize",
 ]
+
+[[package]]
+name = "either"
+version = "1.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "endi"
@@ -1358,8 +1402,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
  "cfg-if",
+ "js-sys",
  "libc",
  "r-efi 6.0.0",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -1764,6 +1810,15 @@ checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.1",
+]
+
+[[package]]
+name = "itertools"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b192c782037fadd9cfa75548310488aabdbf3d2da73885b31bd0abd03351285"
+dependencies = [
+ "either",
 ]
 
 [[package]]
@@ -2174,6 +2229,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
+]
+
+[[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
 ]
 
 [[package]]
@@ -3580,6 +3647,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
+name = "typed-path"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3698,6 +3771,7 @@ version = "1.29.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bed99139f7dac9b5cfe5f17be4d66dc7079a34dee1d74bcc77217119240e267c"
 dependencies = [
+ "getrandom 0.4.3",
  "js-sys",
  "serde_core",
  "wasm-bindgen",
@@ -4501,9 +4575,11 @@ name = "xtask"
 version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "ed25519-dalek",
  "getrandom 0.3.4",
  "image",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
@@ -4617,6 +4693,39 @@ name = "zeroize"
 version = "1.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e13084392c5e4bc371903e2935a5eaeed24905a7511356b883835e18a78f6879"
+dependencies = [
+ "zeroize_derive",
+]
+
+[[package]]
+name = "zeroize_derive"
+version = "1.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "zip"
+version = "9.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
+dependencies = [
+ "constant_time_eq",
+ "crc32fast",
+ "flate2",
+ "getrandom 0.4.3",
+ "indexmap",
+ "libc",
+ "memchr",
+ "nix",
+ "typed-path",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
 
 [[package]]
 name = "zlib-rs"

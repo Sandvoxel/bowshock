@@ -1,5 +1,10 @@
 //! Mesh file formats: binary STL and 3MF.
 
+use std::io::{Cursor, Write as _};
+
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
+
 use super::*;
 
 /// A binary STL of `meshes` (one shell each), millimetres.
@@ -72,5 +77,11 @@ pub fn threemf(meshes: &[&Mesh], name: &str) -> Vec<u8> {
         "<Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/>",
         "</Relationships>"
     );
-    super::super::zip::store(&[("[Content_Types].xml", TYPES.as_bytes()), ("_rels/.rels", RELS.as_bytes()), ("3D/3dmodel.model", model.as_bytes())])
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    // Writing to memory cannot fail.
+    for (name, data) in [("[Content_Types].xml", TYPES.as_bytes()), ("_rels/.rels", RELS.as_bytes()), ("3D/3dmodel.model", model.as_bytes())] {
+        let _ = zip.start_file(name, opts).and_then(|()| zip.write_all(data).map_err(Into::into));
+    }
+    zip.finish().map(Cursor::into_inner).unwrap_or_default()
 }

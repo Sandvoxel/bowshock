@@ -166,11 +166,8 @@ fn locked_checks_stay_among_the_issues() {
 
 const CUSTOM: &str = "; my own motor\nZ99 54 300 0 0.2 0.35 XX\n   0.1 100\n   1.0 80\n   2.0 0\n";
 
-fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bowshock-motors-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn temp_dir(_tag: &str) -> PathBuf {
+    tempfile::tempdir().unwrap().keep()
 }
 
 #[test]

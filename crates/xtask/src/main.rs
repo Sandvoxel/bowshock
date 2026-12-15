@@ -203,18 +203,7 @@ fn render(heading: &str, fragments: &[Fragment]) -> String {
 
 /// Today's date (UTC) as `YYYY-MM-DD`.
 fn today() -> String {
-    let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 86_400).unwrap_or(0) as i64;
-    // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}")
+    chrono::Utc::now().format("%Y-%m-%d").to_string()
 }
 
 /// The version argument of `command` without its `v`: `MAJOR.MINOR.PATCH` with an optional `-pre.release`, so a flag such as `--help`
@@ -222,14 +211,9 @@ fn today() -> String {
 fn version_arg(arg: Option<&String>, command: &str) -> Result<String, String> {
     let usage = || format!("{command} needs a version, such as 0.1.0 or 0.2.0-beta.1");
     let version = arg.ok_or_else(usage)?.trim_start_matches('v');
-    let (core, pre) = version.split_once('-').map_or((version, None), |(c, p)| (c, Some(p)));
-    let numbers: Vec<&str> = core.split('.').collect();
-    let core_ok = numbers.len() == 3 && numbers.iter().all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-    let pre_ok = pre.is_none_or(|p| p.split('.').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric())));
-    if core_ok && pre_ok {
-        Ok(version.to_string())
-    } else {
-        Err(format!("`{version}` is not a version: {}", usage()))
+    match semver::Version::parse(version) {
+        Ok(_) => Ok(version.to_string()),
+        Err(_) => Err(format!("`{version}` is not a version: {}", usage())),
     }
 }
 

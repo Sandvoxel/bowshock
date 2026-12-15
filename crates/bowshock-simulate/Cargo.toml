@@ -27,7 +27,7 @@ toml = "1"
 # The Simulate wind forecast is fetched from Open-Meteo (same major as bowshock-motors' client).
 ureq = "3"
 # Local wall-clock time: the forecast's default launch hour.
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono = { workspace = true }
 
 [dev-dependencies]
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }

@@ -23,6 +23,7 @@ bowshock-parts = { path = "../bowshock-parts", features = ["server"] }
 
 [dev-dependencies]
 serde_json = "1"
+tempfile.workspace = true
 bowshock-app-core = { path = "../bowshock-app-core", features = ["test-support"] }
 
 [features]

@@ -233,7 +233,7 @@ pub fn stream_and_verify<R: Read>(mut reader: R, dest: &Path, expected_sha256: &
             hasher.update(&buf[..n]);
         }
         file.flush().map_err(|e| format!("Could not flush update file: {e}"))?;
-        let actual = hex_lower(&hasher.finalize());
+        let actual = format!("{:x}", hasher.finalize());
         let expected = expected_sha256.trim().to_ascii_lowercase();
         if actual != expected {
             return Err(format!("SHA-256 mismatch: expected {expected}, got {actual}"));
@@ -245,15 +245,6 @@ pub fn stream_and_verify<R: Read>(mut reader: R, dest: &Path, expected_sha256: &
         let _ = fs::remove_file(dest);
     }
     res
-}
-
-fn hex_lower(bytes: &[u8]) -> String {
-    let mut s = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(&mut s, "{b:02x}");
-    }
-    s
 }
 
 /// The release and optional `(latest.json, latest.json.sig)` asset URLs in a `releases/latest` answer.
@@ -287,29 +278,10 @@ pub fn status(outcome: Result<Option<Release>, String>) -> UpdateStatus {
     }
 }
 
-/// Whether `candidate` is later than `current`: `major.minor.patch` as numbers, a release after a pre-release of the same numbers (`0.2.0` after
-/// `0.2.0-beta.1`), pre-releases by text. A version that is not `x.y.z` is never newer.
+/// Whether `candidate` is later than `current` by semantic versioning (a release after its pre-releases). A version that is not `x.y.z` is never newer.
 pub fn newer(current: &str, candidate: &str) -> bool {
-    fn split(v: &str) -> Option<([u64; 3], Option<&str>)> {
-        let v = v.trim().trim_start_matches('v');
-        let (numbers, pre) = match v.split_once('-') {
-            Some((n, p)) => (n, Some(p)),
-            None => (v, None),
-        };
-        let mut parts = numbers.split('.').map(|p| p.parse::<u64>().ok());
-        let triple = [parts.next()??, parts.next()??, parts.next()??];
-        parts.next().is_none().then_some((triple, pre))
-    }
-    let (Some((a, a_pre)), Some((b, b_pre))) = (split(current), split(candidate)) else { return false };
-    match b.cmp(&a) {
-        std::cmp::Ordering::Greater => true,
-        std::cmp::Ordering::Less => false,
-        std::cmp::Ordering::Equal => match (a_pre, b_pre) {
-            (Some(_), None) => true,
-            (Some(x), Some(y)) => y > x,
-            _ => false,
-        },
-    }
+    let parse = |v: &str| semver::Version::parse(v.trim().trim_start_matches('v')).ok();
+    matches!((parse(current), parse(candidate)), (Some(a), Some(b)) if b > a)
 }
 
 #[cfg(test)]
@@ -383,7 +355,7 @@ mod tests {
     #[test]
     fn sha256_stream_verification_accepts_match_and_deletes_on_mismatch() {
         let payload = b"bowshock update payload bytes";
-        let expected = hex_lower(&Sha256::digest(payload));
+        let expected = format!("{:x}", Sha256::digest(payload));
         let dir = std::env::temp_dir().join(format!("bowshock-sha-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
 

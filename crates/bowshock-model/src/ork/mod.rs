@@ -11,7 +11,6 @@ mod import;
 #[cfg(test)]
 mod tests;
 mod xml;
-mod zip;
 
 use std::collections::HashMap;
 use std::fmt;

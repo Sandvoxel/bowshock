@@ -207,7 +207,7 @@ impl Sink {
     }
 
     /// A disc of radius `r_out` from `z0` to `z1` with a round hole of radius `radius` at each of `centres` (`(x, y)` across the axis), their walls
-    /// and both faces. The faces are triangulated across the holes ([`bridged`]); the holes must not overlap.
+    /// and both faces. The faces are triangulated across the holes ([`triangulate`]); the holes must not overlap.
     pub fn perforated(&mut self, r_out: f32, centres: &[(f32, f32)], radius: f32, z0: f32, z1: f32, sides: usize) {
         self.revolve(&[(z0, r_out), (z1, r_out)], sides, None);
         let hole_sides = (sides / 2).max(12);
@@ -222,8 +222,9 @@ impl Sink {
             }
         }
         let holes: Vec<Vec<Vec2>> = centres.iter().map(|&c| ring(radius, hole_sides, c)).collect();
-        let poly = bridged(&ring(r_out, sides, (0.0, 0.0)), &holes);
-        for t in triangulate(&poly) {
+        let outer = ring(r_out, sides, (0.0, 0.0));
+        let poly: Vec<Vec2> = outer.iter().chain(holes.iter().flatten()).copied().collect();
+        for t in triangulate(&outer, &holes) {
             for (z, nz) in [(z0, -1.0), (z1, 1.0)] {
                 let p = t.map(|i| Vec3::new(poly[i].x, poly[i].y, z));
                 self.tri(p, [Vec3::new(0.0, 0.0, nz); 3]);
@@ -311,7 +312,7 @@ impl Sink {
         let point = |&(z, h): &(f32, f32)| tilt_point(u * (base + h - if h <= 0.0 { SINK } else { 0.0 }) + Vec3::Z * (z0 + z), z0, angle, cant);
         let pts: Vec<Vec3> = outline.iter().map(point).collect();
         let flat: Vec<Vec2> = outline.iter().map(|&(z, h)| Vec2::new(z, h)).collect();
-        for tri in triangulate(&flat) {
+        for tri in triangulate(&flat, &[]) {
             let (a, b, cc) = (pts[tri[0]], pts[tri[1]], pts[tri[2]]);
             self.tri([a + half, b + half, cc + half], [t; 3]);
             self.tri([a - half, b - half, cc - half], [-t; 3]);
@@ -411,94 +412,15 @@ impl Sink {
     }
 }
 
-/// One polygon that traces `outer` (counter-clockwise) and each of `holes` (clockwise) joined to it by coincident edges, so [`triangulate`]
-/// fills the shape less the holes. Each hole joins at its rightmost vertex to the nearest vertex it sees; holes lie inside `outer`, apart.
-fn bridged(outer: &[Vec2], holes: &[Vec<Vec2>]) -> Vec<Vec2> {
-    let area = |p: &[Vec2]| (0..p.len()).map(|i| p[i].perp_dot(p[(i + 1) % p.len()])).sum::<f32>();
-    let mut poly: Vec<Vec2> = outer.to_vec();
-    if area(&poly) < 0.0 {
-        poly.reverse();
-    }
-    let mut holes: Vec<Vec<Vec2>> = holes
-        .iter()
-        .filter(|h| h.len() >= 3)
-        .map(|h| {
-            let mut h = h.clone();
-            if area(&h) > 0.0 {
-                h.reverse();
-            }
-            h
-        })
-        .collect();
-    let right = |h: &Vec<Vec2>| h.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
-    holes.sort_by(|a, b| right(b).total_cmp(&right(a)));
-    // Whether segment `a`-`b` properly crosses the closed loop `edges` (a shared end point is not a crossing).
-    let crosses = |a: Vec2, b: Vec2, edges: &[Vec2]| {
-        (0..edges.len()).any(|i| {
-            let (c, d) = (edges[i], edges[(i + 1) % edges.len()]);
-            if [c, d].iter().any(|&p| p.distance_squared(a) < 1e-14 || p.distance_squared(b) < 1e-14) {
-                return false;
-            }
-            let (o1, o2, o3, o4) = ((b - a).perp_dot(c - a), (b - a).perp_dot(d - a), (d - c).perp_dot(a - c), (d - c).perp_dot(b - c));
-            o1 * o2 < 0.0 && o3 * o4 < 0.0
-        })
-    };
-    for k in 0..holes.len() {
-        let hole = &holes[k];
-        let m = (0..hole.len()).max_by(|&i, &j| hole[i].x.total_cmp(&hole[j].x)).unwrap_or(0);
-        let mut order: Vec<usize> = (0..poly.len()).collect();
-        order.sort_by(|&i, &j| poly[i].distance_squared(hole[m]).total_cmp(&poly[j].distance_squared(hole[m])));
-        let seen = |v: usize| {
-            !crosses(hole[m], poly[v], &poly) && !crosses(hole[m], poly[v], hole) && holes[k + 1..].iter().all(|other| !crosses(hole[m], poly[v], other))
-        };
-        // A hole that sees no vertex (overlapping input) is left out rather than corrupting the shape.
-        let Some(v) = order.into_iter().find(|&v| seen(v)) else { continue };
-        let mut joined: Vec<Vec2> = poly[..=v].to_vec();
-        joined.extend((0..=hole.len()).map(|i| hole[(m + i) % hole.len()]));
-        joined.extend_from_slice(&poly[v..]);
-        poly = joined;
-    }
-    poly
-}
-
-/// Ear-clipping triangulation of a simple polygon (either winding): triples of indices.
-pub fn triangulate(poly: &[Vec2]) -> Vec<[usize; 3]> {
-    let n = poly.len();
-    let area: f32 = (0..n).map(|i| poly[i].perp_dot(poly[(i + 1) % n])).sum::<f32>() / 2.0;
-    let mut idx: Vec<usize> = if area >= 0.0 { (0..n).collect() } else { (0..n).rev().collect() };
-    let mut out = Vec::with_capacity(n.saturating_sub(2));
-    let inside = |p: Vec2, a: Vec2, b: Vec2, c: Vec2| {
-        let (d1, d2, d3) = ((b - a).perp_dot(p - a), (c - b).perp_dot(p - b), (a - c).perp_dot(p - c));
-        d1 >= 0.0 && d2 >= 0.0 && d3 >= 0.0
-    };
-    let mut guard = 0;
-    while idx.len() > 3 && guard < n * n {
-        guard += 1;
-        let m = idx.len();
-        let ear = (0..m).find(|&i| {
-            let (a, b, c) = (idx[(i + m - 1) % m], idx[i], idx[(i + 1) % m]);
-            let (pa, pb, pc) = (poly[a], poly[b], poly[c]);
-            if (pb - pa).perp_dot(pc - pb) <= 1e-12 {
-                return false;
-            }
-            idx.iter().all(|&o| o == a || o == b || o == c || poly[o] == pa || poly[o] == pb || poly[o] == pc || !inside(poly[o], pa, pb, pc))
-        });
-        match ear {
-            Some(i) => {
-                let (a, b, c) = (idx[(i + m - 1) % m], idx[i], idx[(i + 1) % m]);
-                out.push([a, b, c]);
-                idx.remove(i);
-            }
-            // Degenerate input (collinear runs): drop the flattest corner so the loop always ends.
-            None => {
-                idx.remove(0);
-            }
-        }
-    }
-    if idx.len() == 3 {
-        out.push([idx[0], idx[1], idx[2]]);
-    }
-    out
+/// Triangles (index triples, counter-clockwise) filling the polygon `outer` (either winding) less `holes` (inside it, apart). Indices
+/// count the points of `outer`, then those of each hole in turn.
+pub fn triangulate(outer: &[Vec2], holes: &[Vec<Vec2>]) -> Vec<[usize; 3]> {
+    let pts: Vec<Vec2> = outer.iter().chain(holes.iter().flatten()).copied().collect();
+    let flat: Vec<f32> = pts.iter().flat_map(|p| [p.x, p.y]).collect();
+    let starts: Vec<usize> = holes.iter().scan(outer.len(), |n, h| Some(std::mem::replace(n, *n + h.len()))).collect();
+    // Degenerate input (collinear runs) fills nothing rather than failing the draw.
+    let idx = earcutr::earcut(&flat, &starts, 2).unwrap_or_default();
+    idx.chunks(3).map(|t| if (pts[t[1]] - pts[t[0]]).perp_dot(pts[t[2]] - pts[t[0]]) < 0.0 { [t[0], t[2], t[1]] } else { [t[0], t[1], t[2]] }).collect()
 }
 
 #[cfg(test)]
@@ -512,12 +434,12 @@ mod tests {
     #[test]
     fn triangulation_covers_convex_and_concave_polygons() {
         let square = [Vec2::new(0.0, 0.0), Vec2::new(1.0, 0.0), Vec2::new(1.0, 1.0), Vec2::new(0.0, 1.0)];
-        assert!((polygon_area(&square, &triangulate(&square)) - 1.0).abs() < 1e-6);
+        assert!((polygon_area(&square, &triangulate(&square, &[])) - 1.0).abs() < 1e-6);
         // An L shape (concave), area 3, in clockwise order too.
         let l = [Vec2::new(0.0, 0.0), Vec2::new(2.0, 0.0), Vec2::new(2.0, 1.0), Vec2::new(1.0, 1.0), Vec2::new(1.0, 2.0), Vec2::new(0.0, 2.0)];
-        assert!((polygon_area(&l, &triangulate(&l)) - 3.0).abs() < 1e-6);
+        assert!((polygon_area(&l, &triangulate(&l, &[])) - 3.0).abs() < 1e-6);
         let reversed: Vec<Vec2> = l.iter().rev().copied().collect();
-        assert!((polygon_area(&reversed, &triangulate(&reversed)) - 3.0).abs() < 1e-6);
+        assert!((polygon_area(&reversed, &triangulate(&reversed, &[])) - 3.0).abs() < 1e-6);
     }
 
     #[test]

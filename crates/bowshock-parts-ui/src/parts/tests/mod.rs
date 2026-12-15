@@ -34,16 +34,12 @@ fn derived(state: &State, ctx: &Ctx) -> Rc<Derived> {
     state.derived(ctx).expect("catalog loaded")
 }
 
-fn temp(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bowshock-parts-ui-ui-{}-{name}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("temp dir");
-    dir.join("inventory.json")
+fn temp(_name: &str) -> std::path::PathBuf {
+    tempfile::tempdir().unwrap().keep().join("inventory.json")
 }
 
-fn temp_dir(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bowshock-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn temp_dir(_name: &str) -> std::path::PathBuf {
+    tempfile::tempdir().unwrap().keep()
 }
 
 /// The triangles of a binary STL.

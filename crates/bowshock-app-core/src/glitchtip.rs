@@ -2,9 +2,9 @@
 //! Never sends automatically; only invoked when the user clicks Send in the modal.
 
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
+use base64::Engine as _;
 use bowshock_model::Rocket;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -231,7 +231,7 @@ pub fn encode_bundle_zip_b64(zip_bytes: &[u8]) -> Option<String> {
     if zip_bytes.is_empty() || zip_bytes.len().div_ceil(3).saturating_mul(4) > MAX_BUNDLE_ZIP_B64_BYTES {
         return None;
     }
-    Some(base64_encode(zip_bytes))
+    Some(base64::engine::general_purpose::STANDARD.encode(zip_bytes))
 }
 
 /// Explicit user-initiated submission payload.
@@ -421,19 +421,6 @@ fn truncate_utf8(s: &str, max_bytes: usize, note: &str) -> String {
     out
 }
 
-fn base64_encode(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = (u32::from(chunk[0]) << 16) | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8) | u32::from(*chunk.get(2).unwrap_or(&0));
-        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
-        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
-        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 0x3f) as usize] as char } else { '=' });
-        out.push(if chunk.len() > 2 { TABLE[(n & 0x3f) as usize] as char } else { '=' });
-    }
-    out
-}
-
 fn push_json_line(out: &mut String, val: &Value) {
     if let Ok(line) = serde_json::to_string(val) {
         out.push_str(&line);
@@ -442,21 +429,7 @@ fn push_json_line(out: &mut String, val: &Value) {
 }
 
 fn generate_event_id() -> String {
-    static SEQ: AtomicU64 = AtomicU64::new(1);
-    let seq = SEQ.fetch_add(1, Ordering::Relaxed);
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let pid = u64::from(std::process::id());
-    let hi = mix64((nanos as u64) ^ pid.rotate_left(17) ^ seq.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-    let lo = mix64(((nanos >> 64) as u64) ^ hi ^ seq.rotate_left(31) ^ pid.wrapping_mul(0xBF58_476D_1CE4_E5B9));
-    format!("{hi:016x}{lo:016x}")
-}
-
-fn mix64(mut x: u64) -> u64 {
-    x ^= x >> 30;
-    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    x ^= x >> 27;
-    x = x.wrapping_mul(0x94D0_49BB_1331_11EB);
-    x ^ (x >> 31)
+    uuid::Uuid::new_v4().simple().to_string()
 }
 
 #[cfg(test)]

@@ -107,10 +107,8 @@ pub fn fetch(base: &str, cache: Option<&Path>, current: &str) -> Result<Option<C
 mod tests {
     use super::*;
 
-    fn temp(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("bowshock-parts-ui-test-{}-{name}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        dir.join("catalog.bin")
+    fn temp(_name: &str) -> std::path::PathBuf {
+        tempfile::tempdir().unwrap().keep().join("catalog.bin")
     }
 
     fn snapshot(generated: &str) -> Catalog {

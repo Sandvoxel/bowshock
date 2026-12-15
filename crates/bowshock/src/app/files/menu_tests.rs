@@ -63,37 +63,16 @@ fn print_enter_only_opens_a_picker_when_save_is_enabled() {
     assert!(app.print.is_open(), "Escape must not close the dialog while its picker is pending");
 }
 
-/// A ZIP of stored entries (the importer does not check CRCs).
+/// A ZIP of stored entries.
 fn stored_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
-    let (mut zip, mut central) = (Vec::new(), Vec::new());
+    use std::io::Write;
+    let mut w = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for (name, data) in entries {
-        let offset = zip.len() as u32;
-        for (bytes, header) in [(&mut zip, true), (&mut central, false)] {
-            bytes.extend_from_slice(if header { &[0x50, 0x4b, 3, 4] } else { &[0x50, 0x4b, 1, 2, 20, 0] });
-            bytes.extend_from_slice(&[20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-            bytes.extend_from_slice(&(data.len() as u32).to_le_bytes());
-            bytes.extend_from_slice(&(data.len() as u32).to_le_bytes());
-            bytes.extend_from_slice(&(name.len() as u16).to_le_bytes());
-            bytes.extend_from_slice(&[0, 0]);
-            if !header {
-                bytes.extend_from_slice(&[0; 10]);
-                bytes.extend_from_slice(&offset.to_le_bytes());
-            }
-            bytes.extend_from_slice(name.as_bytes());
-            if header {
-                bytes.extend_from_slice(data);
-            }
-        }
+        w.start_file(*name, opts).unwrap();
+        w.write_all(data).unwrap();
     }
-    let start = zip.len() as u32;
-    zip.extend_from_slice(&central);
-    zip.extend_from_slice(&[0x50, 0x4b, 5, 6, 0, 0, 0, 0]);
-    zip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    zip.extend_from_slice(&(entries.len() as u16).to_le_bytes());
-    zip.extend_from_slice(&(central.len() as u32).to_le_bytes());
-    zip.extend_from_slice(&start.to_le_bytes());
-    zip.extend_from_slice(&[0, 0]);
-    zip
+    w.finish().unwrap().into_inner()
 }
 
 /// A design whose configurations fly the given `(designation, manufacturer, digest)` motors from one mount.

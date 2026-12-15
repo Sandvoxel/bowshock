@@ -1,8 +1,6 @@
 //! The ejection charge's rows of the inspector, and the vent holes of a tube or coupler. A charge is a part
 //! ([`bowshock_model::InternalKind::EjectionCharge`]); this builds the rows and says what an edit does. Charges only plan.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use bowshock_model::{
     ChargeRole, ChargeSetup, JointFit, Packing, PartId, PartKind, PinKind, Rocket, SizeBy, TestShot, Vent, CHARGE_LENGTH, HIGH_ALTITUDE, MAX_PINS, MAX_TESTS,
     MIN_MARGIN, PIN_SAFETY, VENT_MAX_COUNT,
@@ -215,22 +213,7 @@ pub fn add_charge(r: &mut Rocket, device: PartId) -> Option<PartId> {
 
 /// Today's date as `YYYY-MM-DD` (UTC).
 fn today() -> String {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    iso_date(i64::try_from(secs / 86_400).unwrap_or(0))
-}
-
-/// The date `days` after 1970-01-01 as `YYYY-MM-DD` (the proleptic Gregorian calendar, H. Hinnant's `civil_from_days`).
-fn iso_date(days: i64) -> String {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
+    chrono::Utc::now().format("%Y-%m-%d").to_string()
 }
 
 /// A one-line muted note.
@@ -637,14 +620,6 @@ pub fn vent_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_calendar_dates_come_out_right() {
-        assert_eq!(iso_date(0), "1970-01-01");
-        assert_eq!(iso_date(19_723), "2024-01-01");
-        assert_eq!(iso_date(19_782), "2024-02-29");
-        assert_eq!(iso_date(20_453), "2025-12-31");
-    }
 
     #[test]
     fn a_new_test_shot_fires_the_charge_in_use() {

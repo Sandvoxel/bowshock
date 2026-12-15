@@ -1,8 +1,9 @@
 //! RockSim engine (`.rse`) parser (XML: lengths mm, masses g, `t` s, `f` N; `delays` a comma list where `P` or >= [`PLUGGED_DELAY`] s means no ejection charge).
-//! A small hand-written tag scanner (no XML dependency); the per-sample mass column is ignored ([`Motor`] burns propellant in proportion to impulse).
+//! The per-sample mass column is ignored ([`Motor`] burns propellant in proportion to impulse).
 
 use crate::motor::{common_name, Motor};
 use crate::rasp::normalize_manufacturer;
+use roxmltree::Node;
 use std::fmt;
 
 /// Delays at or above this many seconds mean "plugged" (no ejection charge); some tools write 1000 for it.
@@ -27,124 +28,14 @@ fn err<T>(message: impl Into<String>) -> Result<T, RseError> {
     Err(RseError { message: message.into() })
 }
 
-/// One start or empty-element tag: its (lower-cased) name and its attributes (names lower-cased, entities decoded).
-struct Tag {
-    name: String,
-    attrs: Vec<(String, String)>,
-    /// `<x/>`: no content follows.
-    empty: bool,
+/// An element is named `name` (XML tag names here are matched case-insensitively, as RockSim files vary).
+fn is(n: Node, name: &str) -> bool {
+    n.is_element() && n.tag_name().name().eq_ignore_ascii_case(name)
 }
 
-impl Tag {
-    fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
-    }
-}
-
-/// The text a markup chunk stands for: the five predefined entities and numeric character references decoded.
-fn decode(s: &str) -> String {
-    if !s.contains('&') {
-        return s.to_string();
-    }
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        rest = &rest[at..];
-        let replaced = rest.find(';').filter(|&end| end <= 10).and_then(|end| {
-            let ch = match &rest[1..end] {
-                "amp" => Some('&'),
-                "lt" => Some('<'),
-                "gt" => Some('>'),
-                "quot" => Some('"'),
-                "apos" => Some('\''),
-                num => num
-                    .strip_prefix('#')
-                    .and_then(|n| n.strip_prefix(['x', 'X']).map_or_else(|| n.parse().ok(), |h| u32::from_str_radix(h, 16).ok()))
-                    .and_then(char::from_u32),
-            }?;
-            Some((ch, end))
-        });
-        match replaced {
-            Some((ch, end)) => {
-                out.push(ch);
-                rest = &rest[end + 1..];
-            }
-            None => {
-                out.push('&');
-                rest = &rest[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// What the scanner found.
-enum Item {
-    Open(Tag),
-    Close(String),
-    Text(String),
-}
-
-/// Splits `src` into tags and text; comments, processing instructions and doctypes are skipped, CDATA becomes text.
-fn scan(src: &str) -> Result<Vec<Item>, RseError> {
-    let mut items = Vec::new();
-    let mut rest = src;
-    while !rest.is_empty() {
-        let Some(lt) = rest.find('<') else {
-            items.push(Item::Text(decode(rest)));
-            break;
-        };
-        if lt > 0 {
-            items.push(Item::Text(decode(&rest[..lt])));
-        }
-        rest = &rest[lt..];
-        if let Some(body) = rest.strip_prefix("<!--") {
-            let Some(end) = body.find("-->") else { return err("unterminated XML comment") };
-            rest = &body[end + 3..];
-        } else if let Some(body) = rest.strip_prefix("<![CDATA[") {
-            let Some(end) = body.find("]]>") else { return err("unterminated CDATA section") };
-            items.push(Item::Text(body[..end].to_string()));
-            rest = &body[end + 3..];
-        } else if rest.starts_with("<?") || rest.starts_with("<!") {
-            let Some(end) = rest.find('>') else { return err("unterminated XML declaration") };
-            rest = &rest[end + 1..];
-        } else {
-            let Some((tag, after)) = tag(&rest[1..]) else { return err("malformed XML tag") };
-            items.push(tag);
-            rest = after;
-        }
-    }
-    Ok(items)
-}
-
-/// Parses a tag whose `<` has been consumed; returns it and the text after its `>`.
-fn tag(s: &str) -> Option<(Item, &str)> {
-    if let Some(body) = s.strip_prefix('/') {
-        let end = body.find('>')?;
-        return Some((Item::Close(body[..end].trim().to_ascii_lowercase()), &body[end + 1..]));
-    }
-    let name_end = s.find(|c: char| c.is_whitespace() || c == '>' || c == '/').unwrap_or(s.len());
-    let name = s[..name_end].to_ascii_lowercase();
-    let mut rest = &s[name_end..];
-    let mut attrs = Vec::new();
-    loop {
-        rest = rest.trim_start();
-        if let Some(after) = rest.strip_prefix("/>") {
-            return Some((Item::Open(Tag { name, attrs, empty: true }), after));
-        }
-        if let Some(after) = rest.strip_prefix('>') {
-            return Some((Item::Open(Tag { name, attrs, empty: false }), after));
-        }
-        let eq = rest.find('=')?;
-        let key = rest[..eq].trim().to_ascii_lowercase();
-        let value = rest[eq + 1..].trim_start();
-        let quote = value.chars().next().filter(|q| *q == '"' || *q == '\'')?;
-        let close = value[1..].find(quote)?;
-        attrs.push((key, decode(&value[1..1 + close])));
-        rest = &value[close + 2..];
-    }
+/// The value of the attribute `name` (case-insensitive; the first match wins).
+fn attr<'a>(n: Node<'a, '_>, name: &str) -> Option<&'a str> {
+    n.attributes().find(|a| a.name().eq_ignore_ascii_case(name)).map(|a| a.value())
 }
 
 /// An engine being read.
@@ -160,59 +51,18 @@ struct Engine {
 /// Parses every `<engine>` of an `.rse` source into a [`Motor`] (SI; [`Motor::id`] is [`Motor::file_id`]); comments go to [`Motor::comments`].
 /// Bad samples, sizes or masses, or a source with no `<engine>`, are errors naming the engine `code`.
 pub fn parse_rse(src: &str) -> Result<Vec<Motor>, RseError> {
-    let items = scan(src)?;
+    let doc = roxmltree::Document::parse(src).map_err(|e| RseError { message: format!("malformed XML: {e}") })?;
     let mut motors = Vec::new();
-    let mut current: Option<Engine> = None;
-    let mut in_comments = false;
-    let mut comment_text = String::new();
-    for item in items {
-        match item {
-            Item::Open(t) => match t.name.as_str() {
-                "engine" => {
-                    if let Some(done) = current.take() {
-                        motors.push(finish(done)?);
-                    }
-                    let engine = open_engine(&t)?;
-                    if t.empty {
-                        motors.push(finish(engine)?);
-                    } else {
-                        current = Some(engine);
-                    }
-                }
-                "comments" if current.is_some() && !t.empty => {
-                    in_comments = true;
-                    comment_text.clear();
-                }
-                "eng-data" => {
-                    if let Some(e) = &mut current {
-                        sample(e, &t)?;
-                    }
-                }
-                _ => {}
-            },
-            Item::Close(name) => match name.as_str() {
-                "engine" => {
-                    if let Some(done) = current.take() {
-                        motors.push(finish(done)?);
-                    }
-                }
-                "comments" if in_comments => {
-                    in_comments = false;
-                    if let Some(e) = &mut current {
-                        e.motor.comments = comment_text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
-                    }
-                }
-                _ => {}
-            },
-            Item::Text(text) => {
-                if in_comments {
-                    comment_text.push_str(&text);
-                }
-            }
+    for engine in doc.descendants().filter(|n| is(*n, "engine")) {
+        let mut e = open_engine(engine)?;
+        if let Some(c) = engine.descendants().find(|n| is(*n, "comments")) {
+            let text: String = c.descendants().filter_map(|n| n.text().filter(|_| n.is_text())).collect();
+            e.motor.comments = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
         }
-    }
-    if let Some(done) = current.take() {
-        motors.push(finish(done)?);
+        for s in engine.descendants().filter(|n| is(*n, "eng-data")) {
+            sample(&mut e, s)?;
+        }
+        motors.push(finish(e)?);
     }
     if motors.is_empty() {
         return err("no <engine> found");
@@ -220,13 +70,13 @@ pub fn parse_rse(src: &str) -> Result<Vec<Motor>, RseError> {
     Ok(motors)
 }
 
-fn open_engine(t: &Tag) -> Result<Engine, RseError> {
-    let code = t.attr("code").map(str::trim).unwrap_or("");
+fn open_engine(t: Node) -> Result<Engine, RseError> {
+    let code = attr(t, "code").map(str::trim).unwrap_or("");
     if code.is_empty() {
         return err("an <engine> has no code");
     }
     let number = |name: &str| -> Result<Option<f64>, RseError> {
-        match t.attr(name).map(str::trim) {
+        match attr(t, name).map(str::trim) {
             None | Some("") => Ok(None),
             Some(s) => match s.parse::<f64>() {
                 Ok(v) if v.is_finite() && v >= 0.0 => Ok(Some(v)),
@@ -244,13 +94,13 @@ fn open_engine(t: &Tag) -> Result<Engine, RseError> {
     let length = size("len", "length")?;
     let init_wt = number("initwt")?;
     let prop_wt = number("propwt")?;
-    let delays = parse_delays(code, t.attr("delays").unwrap_or(""))?;
+    let delays = parse_delays(code, attr(t, "delays").unwrap_or(""))?;
     let motor = Motor {
         id: String::new(),
         thrustcurve: None,
         common_name: common_name(code),
         designation: code.to_string(),
-        manufacturer: normalize_manufacturer(t.attr("mfg").unwrap_or("")),
+        manufacturer: normalize_manufacturer(attr(t, "mfg").unwrap_or("")),
         diameter,
         length,
         delays,
@@ -283,10 +133,10 @@ fn parse_delays(code: &str, field: &str) -> Result<Vec<f64>, RseError> {
     Ok(out)
 }
 
-fn sample(e: &mut Engine, t: &Tag) -> Result<(), RseError> {
+fn sample(e: &mut Engine, t: Node) -> Result<(), RseError> {
     let code = e.motor.designation.clone();
     let read = |name: &str| -> Result<f64, RseError> {
-        match t.attr(name).map(str::trim).map(str::parse::<f64>) {
+        match attr(t, name).map(str::trim).map(str::parse::<f64>) {
             Some(Ok(v)) if v.is_finite() && v >= 0.0 => Ok(v),
             Some(_) => err(format!("engine {code}: invalid thrust sample (`{name}` must be finite and >= 0)")),
             None => err(format!("engine {code}: thrust sample without `{name}`")),
@@ -298,7 +148,7 @@ fn sample(e: &mut Engine, t: &Tag) -> Result<(), RseError> {
             return err(format!("engine {code}: time {time} is not later than the previous sample at {prev}"));
         }
     }
-    if t.attr("m").is_some() {
+    if attr(t, "m").is_some() {
         let mass = read("m")?;
         e.first_mass.get_or_insert(mass);
         e.last_mass = Some(mass);
@@ -382,8 +232,13 @@ second line</comments>
     }
 
     fn one(attrs: &str, data: &str) -> Result<Vec<Motor>, RseError> {
-        // Attributes in `attrs` come first, so they override the defaults.
-        parse_rse(&format!("<engine {attrs} code=\"Z9\" mfg=\"X\" dia=\"29\" len=\"100\" initWt=\"50\" propWt=\"20\"><data>{data}</data></engine>"))
+        // `attrs` are `name="value"` pairs that replace the defaults of the same name.
+        let mut all = vec![("code", "Z9"), ("mfg", "X"), ("dia", "29"), ("len", "100"), ("initWt", "50"), ("propWt", "20")];
+        let over: Vec<(&str, &str)> = attrs.split_whitespace().map(|a| a.split_once('=').unwrap()).map(|(k, v)| (k, v.trim_matches('"'))).collect();
+        all.retain(|(k, _)| !over.iter().any(|(o, _)| o.eq_ignore_ascii_case(k)));
+        all.extend(over);
+        let attrs: String = all.iter().map(|(k, v)| format!(" {k}=\"{v}\"")).collect();
+        parse_rse(&format!("<engine{attrs}><data>{data}</data></engine>"))
     }
 
     #[test]
@@ -408,7 +263,7 @@ second line</comments>
             assert!(e.contains("Z9") && e.contains(why), "{attrs} {data}: {e}");
         }
         assert!(parse_rse("<engine-database/>").unwrap_err().to_string().contains("no <engine>"));
-        assert!(parse_rse("<engine dia=\"1\">").unwrap_err().to_string().contains("no code"));
+        assert!(parse_rse("<engine dia=\"1\"/>").unwrap_err().to_string().contains("no code"));
         assert!(parse_rse("<engine code=").is_err());
     }
 

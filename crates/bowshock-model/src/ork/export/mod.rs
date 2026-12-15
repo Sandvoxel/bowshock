@@ -6,7 +6,6 @@ mod radial;
 mod simulation;
 mod xml_writer;
 
-use super::zip;
 use crate::config::{ConfigId, EventKind, MotorRef, StageTrigger};
 use crate::geometry::Part;
 use crate::material::{Finish, MaterialId, MaterialKind};
@@ -62,7 +61,14 @@ pub fn export(rocket: &Rocket, opts: &ExportOptions) -> OrkExport {
     w.document();
     let Writer { x, warnings, .. } = w;
     let xml = x.out;
-    let bytes = zip::write(&[("rocket.ork", xml.as_bytes())]);
+    let bytes = {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).compression_level(Some(9));
+        // Writing to memory cannot fail.
+        let _ = zip.start_file("rocket.ork", opts).and_then(|()| zip.write_all(xml.as_bytes()).map_err(Into::into));
+        zip.finish().map(std::io::Cursor::into_inner).unwrap_or_default()
+    };
     OrkExport { bytes, xml, warnings }
 }
 
