@@ -60,7 +60,7 @@ pub struct Unit {
     pub offset: f64,
     /// Most decimals shown: a value typed more finely than [`coarse`](Self::coarse) keeps up to this many.
     pub decimals: usize,
-    /// Decimals a value is always shown with, and the size of a scrub step (`10^-coarse`).
+    /// The size of a scrub step, `10^-coarse` display units.
     pub coarse: usize,
 }
 
@@ -264,13 +264,13 @@ const fn unit(symbol: &'static str, to_si: f64, decimals: usize) -> Unit {
     Unit { symbol, to_si, offset: 0.0, decimals, coarse: decimals }
 }
 
-/// A unit shown with `coarse` decimals and scrubbed in steps of that size, keeping up to `decimals` for a value typed finer.
+/// A unit scrubbed in steps of `10^-coarse`, showing up to `decimals` for a value typed finer.
 const fn fine(symbol: &'static str, to_si: f64, coarse: usize, decimals: usize) -> Unit {
     Unit { symbol, to_si, offset: 0.0, decimals, coarse }
 }
 
-// Lengths drag in about 0.1–3 mm and masses in about 0.1–5 g: finer than anyone builds or weighs to, never thousandths of an inch.
-static LENGTH: [Unit; 5] = [fine("mm", 0.001, 1, 2), fine("cm", 0.01, 2, 3), fine("m", 1.0, 3, 4), fine("in", INCH, 2, 3), fine("ft", FOOT, 2, 4)];
+// Lengths drag in about 0.1–3 mm (an inch in tenths) and masses in about 0.1–5 g; finer values can still be typed.
+static LENGTH: [Unit; 5] = [fine("mm", 0.001, 1, 2), fine("cm", 0.01, 1, 3), fine("m", 1.0, 3, 4), fine("in", INCH, 1, 3), fine("ft", FOOT, 2, 4)];
 static MASS: [Unit; 4] = [unit("g", 0.001, 1), unit("kg", 1.0, 3), unit("oz", OUNCE, 2), fine("lb", POUND, 2, 3)];
 static ANGLE: [Unit; 2] = [unit("°", std::f64::consts::PI / 180.0, 1), unit("rad", 1.0, 3)];
 static VELOCITY: [Unit; 4] = [unit("m/s", 1.0, 1), unit("km/h", 1.0 / 3.6, 1), unit("ft/s", FOOT, 1), unit("mph", 1609.344 / 3600.0, 1)];
@@ -425,20 +425,8 @@ pub fn format_in(value_si: f64, unit: &Unit) -> String {
     }
     let shown = unit.from_si(value_si);
     let text = format!("{:.*}", unit.decimals, shown);
-    // Trailing zeros past the coarse decimals go: `36.00 in`, but a typed `4.724 in` keeps its third.
-    let keep = unit.coarse.min(unit.decimals);
-    let text = match text.split_once('.') {
-        Some((whole, frac)) => {
-            let frac = frac.trim_end_matches('0');
-            let frac = if frac.len() < keep { &text[whole.len() + 1..whole.len() + 1 + keep] } else { frac };
-            if frac.is_empty() {
-                whole.to_string()
-            } else {
-                format!("{whole}.{frac}")
-            }
-        }
-        None => text,
-    };
+    // No trailing zeros: `36 in`, `0.8`, while a typed `4.724 in` keeps its third decimal.
+    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text };
     match text.strip_prefix('-') {
         Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_string(),
         _ => text,

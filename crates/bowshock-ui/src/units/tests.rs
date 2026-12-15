@@ -96,8 +96,8 @@ fn temperature_conversions() {
     assert!(close(k.to_si(300.0), 300.0));
     assert!(close(c.from_si(373.15), 100.0));
     assert!(close(f.from_si(273.15), 32.0));
-    assert_eq!(format_in(273.15, c), "0.0");
-    assert_eq!(format_in(373.15, f), "212.0");
+    assert_eq!(format_in(273.15, c), "0");
+    assert_eq!(format_in(373.15, f), "212");
     // A Fahrenheit suffix typed in a Celsius field: 100 °F = 37.8 °C.
     let v = parse_quantity("100°F", Quantity::Temperature, c, &none).expect("parses");
     assert_eq!(format_in(v, c), "37.8");
@@ -108,9 +108,9 @@ fn temperature_conversions() {
 #[test]
 fn round_lengths_show_short_and_typed_precision_is_kept() {
     let inch = u(Quantity::Length, "in");
-    assert_eq!(format_in(36.0 * 0.0254, inch), "36.00", "a round size shows two decimals, not three");
+    assert_eq!(format_in(36.0 * 0.0254, inch), "36", "a round size shows no decimal");
     assert_eq!(format_in(4.724 * 0.0254, inch), "4.724", "a typed third decimal is kept");
-    assert_eq!(format_in(4.7 * 0.0254, inch), "4.70");
+    assert_eq!(format_in(4.75 * 0.0254, inch), "4.75");
     assert_eq!(format_in(0.12345, u(Quantity::Length, "mm")), "123.45");
 }
 
@@ -118,21 +118,21 @@ fn round_lengths_show_short_and_typed_precision_is_kept() {
 fn format_examples() {
     let s = UnitSystem::MM_G_S;
     assert_eq!(format(0.1524, Quantity::Length, &s), ("152.4".to_string(), "mm"));
-    assert_eq!(format_in(0.0762, u(Quantity::Length, "in")), "3.00");
+    assert_eq!(format_in(0.0762, u(Quantity::Length, "in")), "3");
     assert_eq!(format_in(1.284, u(Quantity::Mass, "kg")), "1.284");
-    assert_eq!(format_in(std::f64::consts::FRAC_PI_6, u(Quantity::Angle, "°")), "30.0");
+    assert_eq!(format_in(std::f64::consts::FRAC_PI_6, u(Quantity::Angle, "°")), "30");
     assert_eq!(format(1.92, Quantity::Calibers, &s), ("1.92".to_string(), "cal"));
-    assert_eq!(format_in(0.7, u(Quantity::Percentage, "%")), "70.0");
+    assert_eq!(format_in(0.7, u(Quantity::Percentage, "%")), "70");
     assert_eq!(format_in(1000.0, u(Quantity::Altitude, "ft")), "3281");
-    assert_eq!(format_in(1000.0, u(Quantity::Altitude, "km")), "1.000");
+    assert_eq!(format_in(1000.0, u(Quantity::Altitude, "km")), "1");
     assert_eq!(format_in(2700.0, u(Quantity::Density, "kg/m³")), "2700");
 }
 
 #[test]
 fn format_edge_cases() {
     let mm = u(Quantity::Length, "mm");
-    assert_eq!(format_in(-0.0, mm), "0.0");
-    assert_eq!(format_in(-1e-9, mm), "0.0");
+    assert_eq!(format_in(-0.0, mm), "0");
+    assert_eq!(format_in(-1e-9, mm), "0");
     assert_eq!(format_in(-0.0015, mm), "-1.5");
     assert_eq!(format_in(f64::NAN, mm), "—");
     assert_eq!(format_in(f64::INFINITY, mm), "—");
@@ -143,7 +143,7 @@ fn format_edge_cases() {
 #[test]
 fn step_is_power_of_ten() {
     assert!(close(u(Quantity::Length, "mm").step(), 0.1));
-    assert!(close(u(Quantity::Length, "in").step(), 0.01), "never thousandths of an inch");
+    assert!(close(u(Quantity::Length, "in").step(), 0.1), "an inch drags in tenths");
     assert!(close(u(Quantity::Length, "ft").step(), 0.01));
     assert!(close(u(Quantity::Mass, "lb").step(), 0.01));
     assert!(close(u(Quantity::Angle, "°").step(), 0.1));
@@ -218,7 +218,7 @@ fn a_custom_set_mixes_families_and_labels_itself() {
     assert_eq!(inch_kg.label(), "in · kg · s");
     assert_eq!(inch_kg.preset(), None);
     // Lengths in inches and masses in kilograms in the same view.
-    assert_eq!(format(0.0762, Quantity::Length, &inch_kg), ("3.00".to_string(), "in"));
+    assert_eq!(format(0.0762, Quantity::Length, &inch_kg), ("3".to_string(), "in"));
     assert_eq!(format(1.284, Quantity::Mass, &inch_kg), ("1.284".to_string(), "kg"));
     // The other families keep the base set's choice; areas and roughness follow the length unit.
     assert_eq!(Quantity::Velocity.unit_for(inch_kg).symbol, "m/s");
@@ -490,19 +490,19 @@ fn formulas_reject_what_does_not_add_up() {
 
 #[test]
 fn lengths_drop_one_decimal_and_other_quantities_keep_theirs() {
-    assert_eq!(with_unit(1.142, Quantity::Length, UnitSystem::MM_G_S), "1142.0 mm");
+    assert_eq!(with_unit(1.142, Quantity::Length, UnitSystem::MM_G_S), "1142 mm");
     assert_eq!(bare(0.7124, Quantity::Length, UnitSystem::MM_G_S), "712.4");
     assert_eq!(with_unit(1.142, Quantity::Length, UnitSystem::M_KG_S), "1.142 m");
     assert_eq!(with_unit(1.284, Quantity::Mass, UnitSystem::M_KG_S), "1.284 kg");
-    assert_eq!(with_unit(1.284, Quantity::Mass, UnitSystem::MM_G_S), "1284.0 g");
-    assert_eq!(with_unit(0.0762, Quantity::Length, UnitSystem::IN_OZ_S), "3.00 in");
+    assert_eq!(with_unit(1.284, Quantity::Mass, UnitSystem::MM_G_S), "1284 g");
+    assert_eq!(with_unit(0.0762, Quantity::Length, UnitSystem::IN_OZ_S), "3 in");
     assert_eq!(with_unit(f64::NAN, Quantity::Length, UnitSystem::MM_G_S), "— mm");
     // A mixed set: lengths in inches and masses in kilograms side by side.
     let mixed = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg");
-    assert_eq!(with_unit(0.0762, Quantity::Length, mixed), "3.00 in");
+    assert_eq!(with_unit(0.0762, Quantity::Length, mixed), "3 in");
     assert_eq!(with_unit(1.284, Quantity::Mass, mixed), "1.284 kg");
     assert_eq!(len(0.0762, UnitSystem::MM_G_S), "76.2");
-    assert_eq!(len(0.0762, mixed), "3.00");
+    assert_eq!(len(0.0762, mixed), "3");
     assert_eq!(len_unit(mixed), "in");
 }
 
@@ -522,7 +522,7 @@ fn quantities_follow_the_unit_set_per_family() {
     // Kilometres and miles keep their fraction: the decimals asked for are those of the family's first unit (metres).
     let set = UnitSystem::MM_G_S.with(Family::Distance, "km").with(Family::Velocity, "mph");
     assert_eq!(with_unit_scaled(616.0, Quantity::Altitude, set, 0), "0.616 km");
-    assert_eq!(with_unit_scaled(1609.344, Quantity::Altitude, UnitSystem::MM_G_S.with(Family::Distance, "mi"), 0), "1.000 mi");
+    assert_eq!(with_unit_scaled(1609.344, Quantity::Altitude, UnitSystem::MM_G_S.with(Family::Distance, "mi"), 0), "1 mi");
     assert_eq!(with_unit_scaled(10.0, Quantity::Velocity, set, 1), "22.4 mph");
 }
 
@@ -532,7 +532,7 @@ fn an_override_wins_over_the_system_until_cleared() {
     assert_eq!(Quantity::Length.unit_for(UnitSystem::MM_G_S).symbol, "mm");
     set_unit_override(Quantity::Length, inch);
     assert_eq!(Quantity::Length.unit_for(UnitSystem::MM_G_S).symbol, "in");
-    assert_eq!(format(0.0254, Quantity::Length, &UnitSystem::MM_G_S), ("1.00".to_string(), "in"));
+    assert_eq!(format(0.0254, Quantity::Length, &UnitSystem::MM_G_S), ("1".to_string(), "in"));
     assert_eq!(Quantity::Mass.unit_for(UnitSystem::MM_G_S).symbol, "g");
     clear_unit_overrides();
     assert_eq!(Quantity::Length.unit_for(UnitSystem::MM_G_S).symbol, "mm");

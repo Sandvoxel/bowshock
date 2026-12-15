@@ -109,7 +109,7 @@ mod edit_tests {
         let a = o.parse(Dim::Cant, "15").unwrap();
         assert!((a.to_degrees() - 15.0).abs() < 1e-9);
         assert!(o.parse(Dim::Length, "abc").is_none());
-        assert_eq!(o.delta(Dim::Length, 0.058), "+58.0");
+        assert_eq!(o.delta(Dim::Length, 0.058), "+58");
     }
 
     #[test]

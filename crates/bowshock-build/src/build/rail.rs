@@ -284,11 +284,11 @@ mod tests {
     #[test]
     fn the_tip_says_where_it_is_and_what_to_do() {
         let tip = Tip::new(&site(&[0.975]), 0.72, UnitSystem::MM_G_S);
-        assert_eq!(tip.headline(), "Forward button · 120.0 mm aft of CG · move forward");
-        assert!(tip.detail.starts_with("aim at CG 600.0 mm"), "{}", tip.detail);
+        assert_eq!(tip.headline(), "Forward button · 120 mm aft of CG · move forward");
+        assert!(tip.detail.starts_with("aim at CG 600 mm"), "{}", tip.detail);
         assert!(!tip.good);
         let tip = Tip::new(&site(&[]), 0.965, UnitSystem::MM_G_S);
-        assert_eq!(tip.headline(), "Aft button · 35.0 mm from aft end · good");
+        assert_eq!(tip.headline(), "Aft button · 35 mm from aft end · good");
         assert!(tip.good);
     }
 

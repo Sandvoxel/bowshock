@@ -71,8 +71,8 @@ fn the_cg_and_cp_markers_in_the_foot_name_themselves_and_the_margin_between_them
     assert_eq!(hover(&l, Point::new(cg, foot + FOOT)), None);
     // The tips carry the numbers: none is printed at rest.
     let tip = |over| l.hover_tip(&Interaction { over: Some(over), ..Interaction::default() }, &l.pod_layout(&axis, SIZE.width), SIZE.height - TIP_ROOM);
-    assert_eq!(tip(Over::Cg), Some(HoverTip::new("Centre of gravity").row("Station", "700.0 mm")));
-    assert_eq!(tip(Over::Cp), Some(HoverTip::new("Centre of pressure").row("Station", "850.0 mm")));
+    assert_eq!(tip(Over::Cg), Some(HoverTip::new("Centre of gravity").row("Station", "700 mm")));
+    assert_eq!(tip(Over::Cp), Some(HoverTip::new("Centre of pressure").row("Station", "850 mm")));
     assert_eq!(tip(Over::Margin), Some(HoverTip::new("Static margin").row("Margin", "1.90 cal")));
 }
 

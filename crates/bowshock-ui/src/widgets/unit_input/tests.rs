@@ -7,7 +7,7 @@ use iced::Point;
 fn a_mixed_value_shows_no_number_and_focusing_starts_empty() {
     let m = Memory::default();
     let plain: UnitInput<'_, ()> = unit_input("Length", 0.1, Quantity::Length, &UnitSystem::MM_G_S);
-    assert_eq!(plain.display(&m), "100.0");
+    assert_eq!(plain.display(&m), "100");
     let mixed: UnitInput<'_, ()> = unit_input("Length", 0.1, Quantity::Length, &UnitSystem::MM_G_S).mixed(true);
     // The text input shows its `—` placeholder over an empty value; an edit starts from nothing.
     assert_eq!(mixed.display(&m), "");
@@ -131,7 +131,7 @@ fn a_field_that_only_commits_scrubs_too() {
     let m = Memory { drag: Some(Drag { last_x: 0.0, shown: 100.051, value: 100.05, pending: false }), ..Memory::default() };
     assert_eq!(input.display(&m), "100.05");
     let live: UnitInput<'_, ()> = unit_input("", 0.1, Quantity::Length, &UnitSystem::MM_G_S).on_commit(|_| ()).on_scrub(|_| ());
-    assert_eq!(live.display(&m), "100.0", "a live field shows the app's value");
+    assert_eq!(live.display(&m), "100", "a live field shows the app's value");
 }
 
 /// Presses and releases the left button at `(x, y)` over a lone field of `AutoOff` state and returns what it published.

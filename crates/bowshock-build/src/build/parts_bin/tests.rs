@@ -6,12 +6,12 @@ use bowshock_ui::units::UnitSystem;
 fn defaults_follow_the_reference_diameter() {
     let cat = axial_catalogue();
     let (nose, tube, transition) = (&cat[0].1, &cat[5].1, &cat[6].1);
-    assert_eq!(size_label(tube, UnitSystem::MM_G_S), "Ø76.2 × 600.0");
-    assert_eq!(size_label(transition, UnitSystem::MM_G_S), "Ø76.2 → Ø54.0 × 76.2");
+    assert_eq!(size_label(tube, UnitSystem::MM_G_S), "Ø76.2 × 600");
+    assert_eq!(size_label(transition, UnitSystem::MM_G_S), "Ø76.2 → Ø54 × 76.2");
     assert_eq!(sized(nose, Some(0.1)).fore_diameter().max(sized(nose, Some(0.1)).aft_diameter()), 0.1);
     // A transition keeps its ratio and its length.
     let big = sized(transition, Some(0.1524));
-    assert_eq!(size_label(&big, UnitSystem::MM_G_S), "Ø152.4 → Ø108.0 × 76.2");
+    assert_eq!(size_label(&big, UnitSystem::MM_G_S), "Ø152.4 → Ø108 × 76.2");
     assert_eq!(sized(tube, None), *tube);
 }
 

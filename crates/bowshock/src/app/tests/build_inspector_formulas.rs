@@ -88,7 +88,7 @@ fn a_circular_formula_is_refused_with_the_kits_sentence() {
     fx.type_formula(Dim::TipChord, &format!("0.4 * {{fin_set#{fins}.root_chord}}"));
     let message = fx.error().expect("the cycle is refused");
     assert!(message.starts_with("Circular: Root chord already uses Tip chord."), "{message}");
-    assert!(message.contains("The last valid value (50.0) is kept."), "{message}");
+    assert!(message.contains("The last valid value (50) is kept."), "{message}");
     assert_eq!(fx.dim(fins, Dim::TipChord), tip_before);
     assert!(fx.rocket().formula(fins, Dim::TipChord).is_none());
 }

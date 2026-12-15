@@ -371,7 +371,7 @@ fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
     let _ = app.update(Message::Prefs(bowshock_chrome::prefs::Message::Units(mixed)));
     assert_eq!(app.ctx.units.label(), "in · kg · s");
     // Lengths read in inches and masses in kilograms through the same set.
-    assert_eq!(ui::with_unit(0.0762, Quantity::Length, app.ctx.units), "3.00 in");
+    assert_eq!(ui::with_unit(0.0762, Quantity::Length, app.ctx.units), "3 in");
     assert_eq!(ui::with_unit(1.284, Quantity::Mass, app.ctx.units), "1.284 kg");
     // The next launch reads the choice back; the document is untouched (not dirty from a display preference).
     assert_eq!(settings::Settings::load(Some(&file)).units, mixed);

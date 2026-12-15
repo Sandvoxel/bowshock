@@ -317,7 +317,7 @@ fn the_marking_table_gives_each_copy_round_the_tube() {
     assert_eq!(tables.len(), 1);
     let text: Vec<String> = tables[0].items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.clone()) } else { None }).collect();
     // Three fins 120° apart on a 238.8 mm circumference: 0, 79.6 and 159.2 mm round, 79.6 mm to the next.
-    for s in ["0.0°", "120.0°", "240.0°", "79.6 mm", "159.2 mm", "root 4.0 mm", "30.0 mm to 150.0 mm"] {
+    for s in ["0.0°", "120.0°", "240.0°", "79.6 mm", "159.2 mm", "root 4 mm", "30 mm to 150 mm"] {
         assert!(text.iter().any(|t| t == s), "{s} in {text:?}");
     }
     assert_eq!(text.iter().filter(|t| *t == "79.6 mm").count(), 4, "three gaps of 79.6 mm and the second fin's position");
@@ -330,7 +330,7 @@ fn the_marking_table_gives_each_copy_round_the_tube() {
     let table = &marking_table_drawings(&r, UnitSystem::MM_G_S, Only::ALL)[0];
     let cells: Vec<String> = table.items.iter().filter_map(|i| if let Item::Text { s, .. } = i { Some(s.clone()) } else { None }).collect();
     let row = |label: &str| cells.iter().position(|s| s == label).map(|i| cells[i + 1..i + 3].to_vec()).unwrap();
-    assert_eq!(row("Fin set A"), ["0.0°", "0.0 mm"]);
+    assert_eq!(row("Fin set A"), ["0.0°", "0 mm"]);
     assert_eq!(row("Fin set B"), ["120.0°", "79.6 mm"]);
     assert_eq!(row("Fin set C"), ["240.0°", "159.2 mm"]);
     assert!(cells.iter().any(|s| s == "Round from Fin set A"));
