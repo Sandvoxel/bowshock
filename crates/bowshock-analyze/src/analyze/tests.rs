@@ -306,24 +306,16 @@ fn dispersion_runs_per_simulate_flight_and_toggles_flights_independently_of_conf
 fn a_result_is_out_of_date_only_after_the_rocket_changes_following_a_computation() {
     let (mut state, mut ctx, _, _) = example();
     press(&mut state, &mut ctx, Message::Ignore);
-    assert!(!state.has_stale(&ctx), "nothing computed, nothing to be stale");
     assert!(!state.recomputing(), "no result on show yet");
     let key = state.wanted.clone().unwrap();
     complete(&mut state, &mut ctx, key, false);
-    assert!(!state.has_stale(&ctx));
     assert!(!state.recomputing());
 
-    // The rocket changes while another screen shows: the tab is flagged, and nothing is recomputed until Analyze shows.
+    // The rocket changes, then Analyze refreshes: the old result stays on screen, called out, until the new one lands.
     ctx.doc.edit("Rename", |r| r.name = "Renamed".into());
-    assert!(state.has_stale(&ctx));
-    assert!(!state.recomputing());
-
-    // Analyze shows again: the old result stays on screen, called out, until the new one lands.
     drop(state.refresh(&ctx));
     assert!(state.recomputing());
-    assert!(state.has_stale(&ctx));
     let key = state.wanted.clone().unwrap();
     complete(&mut state, &mut ctx, key, false);
     assert!(!state.recomputing());
-    assert!(!state.has_stale(&ctx));
 }

@@ -1,26 +1,12 @@
-//! How the app says that Simulate's results are out of date: the tab's dot, the banner and the fade.
+//! How the app says that Simulate's results are out of date: the banner and the fade.
 
-use super::simulate_support::{fly, state_for};
+use super::simulate_support::fly;
 use super::App;
 use crate::app::{Message, Mode};
 
 fn shows(app: &App, text: &str) -> bool {
     let mut screen = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1280.0, 800.0), app.view());
     screen.find(text).is_ok()
-}
-
-#[test]
-fn a_flight_is_stale_only_after_the_rocket_changes_following_its_run() {
-    let mut app = App::with_example();
-    let mut state = state_for(&app);
-    assert!(!state.has_stale(app.ctx()), "nothing has run");
-    let id = state.flights[0].id;
-    fly(&mut state, app.ctx(), id);
-    assert!(!state.has_stale(app.ctx()), "the result matches the rocket");
-    app.ctx_mut().doc.edit("Rename", |r| r.name = "Renamed".into());
-    assert!(state.has_stale(app.ctx()));
-    fly(&mut state, app.ctx(), id);
-    assert!(!state.has_stale(app.ctx()), "flying it again brings it up to date");
 }
 
 #[test]

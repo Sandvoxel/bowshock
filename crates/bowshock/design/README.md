@@ -69,7 +69,7 @@ The dark theme is the default; Light is for daylight work and printing reports. 
 - **IBM Plex Sans** for interface text, and **IBM Plex Mono** with tabular figures for **every number** and every label (section heads, status keys, Station Lanes row names, viewport annotations). Plex's engineering-drawing roots suit the tool better than a generic UI sans. Every number, whether editable or read-only. Digits must not jitter while you scrub a value, and columns of values should line up.
 - Sizes stay within 11–20 px. The single large size (`num-readout`, 20 px) is reserved for the stability margin.
 - Units are part of the value, set in `ink-muted` mono at 11 px directly after the number: `152.40 mm`. Clicking the unit cycles it (mm → cm → in).
-- Precision follows the unit: mm with 2 decimals, in with 3, kg with 3, degrees with 1, calibers with 2.
+- Precision follows the unit: mm with 1 decimal, in with 2, kg with 3, degrees with 1, calibers with 2. A value typed more finely keeps one more (in: 3), and a drag moves in the shown step (Shift for 10× finer).
 
 ## 5. Spacing & density
 

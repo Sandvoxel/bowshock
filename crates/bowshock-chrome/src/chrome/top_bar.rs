@@ -18,7 +18,7 @@ use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL, TOPBAR_H};
 use bowshock_ui::widgets::button::{button, icon_button, Weight};
 use bowshock_ui::widgets::glyph::Mark;
-use bowshock_ui::widgets::segmented::segmented_flagged;
+use bowshock_ui::widgets::segmented::segmented;
 use bowshock_ui::widgets::window_frame::drag_area;
 
 /// Undo's shortcut as the platform writes it.
@@ -115,26 +115,9 @@ const MODE_COUNT: usize = 4;
 #[cfg(not(feature = "parts"))]
 const MODE_COUNT: usize = 3;
 
-/// The tab's tip while its screen holds results of an older rocket.
-const STALE_TIP: &str = "Results are out of date; they rerun when you open this screen";
-
-/// Which screens hold results that no longer match the rocket: their tabs carry a warning dot.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct StaleTabs {
-    pub simulate: bool,
-    pub analyze: bool,
-}
-
-impl StaleTabs {
-    /// The modes whose tab shows the dot: stale ones, except the screen on show (it says so itself and reruns at once).
-    fn modes(self, shown: Mode) -> Vec<Mode> {
-        [(Mode::Simulate, self.simulate), (Mode::Analyze, self.analyze)].into_iter().filter(|&(m, stale)| stale && m != shown).map(|(m, _)| m).collect()
-    }
-}
-
 /// The bar.
-pub fn top_bar(ctx: &Ctx, stale: StaleTabs) -> Element<'_, Message> {
-    let bar = container(responsive(move |size| bar(ctx, fit(ctx, size.width), stale))).height(TOPBAR_H).boxed();
+pub fn top_bar(ctx: &Ctx) -> Element<'_, Message> {
+    let bar = container(responsive(move |size| bar(ctx, fit(ctx, size.width)))).height(TOPBAR_H).boxed();
     if OWN_TITLE_BAR {
         // The bar's empty areas move the window; what is on it keeps its own clicks.
         drag_area(bar)
@@ -147,7 +130,7 @@ pub fn top_bar(ctx: &Ctx, stale: StaleTabs) -> Element<'_, Message> {
     }
 }
 
-fn bar(ctx: &Ctx, fit: Fit, stale: StaleTabs) -> Element<'_, Message> {
+fn bar(ctx: &Ctx, fit: Fit) -> Element<'_, Message> {
     let mark: Element<'_, Message> = if fit.full_logo {
         row![canvas(logo::Mark).width(20).height(20), text("BOWSHOCK").font(SANS_SEMIBOLD).size(TEXT_BODY)].spacing(SPACE_2).align_y(Center).boxed()
     } else {
@@ -182,7 +165,7 @@ fn bar(ctx: &Ctx, fit: Fit, stale: StaleTabs) -> Element<'_, Message> {
     let mode_list = [(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze"), (Mode::Parts, "Parts")];
     #[cfg(not(feature = "parts"))]
     let mode_list = [(Mode::Build, "Build"), (Mode::Simulate, "Simulate"), (Mode::Analyze, "Analyze")];
-    let modes = segmented_flagged(&mode_list, ctx.mode, |mode| Message::Request(Request::Mode(mode)), &stale.modes(ctx.mode), STALE_TIP);
+    let modes = segmented(&mode_list, ctx.mode, |mode| Message::Request(Request::Mode(mode)));
 
     let simulate = run_control(ctx, fit.short_run);
 
@@ -413,18 +396,5 @@ mod tests {
         assert!(f.title_w >= TITLE_MIN_W && f.title_w < TITLE_MAX_W);
         let wide = fit(&ctx, 1600.0 + WINDOW_CONTROLS_W);
         assert!(wide.full_logo && wide.title_w > f.title_w, "the name gets its room back");
-    }
-}
-
-#[cfg(test)]
-mod stale_tests {
-    use super::*;
-
-    #[test]
-    fn the_dot_goes_on_stale_tabs_other_than_the_one_on_show() {
-        let both = StaleTabs { simulate: true, analyze: true };
-        assert_eq!(both.modes(Mode::Build), [Mode::Simulate, Mode::Analyze]);
-        assert_eq!(both.modes(Mode::Simulate), [Mode::Analyze]);
-        assert!(StaleTabs::default().modes(Mode::Build).is_empty());
     }
 }

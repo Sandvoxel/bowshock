@@ -7,7 +7,7 @@ use iced::Point;
 fn a_mixed_value_shows_no_number_and_focusing_starts_empty() {
     let m = Memory::default();
     let plain: UnitInput<'_, ()> = unit_input("Length", 0.1, Quantity::Length, &UnitSystem::MM_G_S);
-    assert_eq!(plain.display(&m), "100.00");
+    assert_eq!(plain.display(&m), "100.0");
     let mixed: UnitInput<'_, ()> = unit_input("Length", 0.1, Quantity::Length, &UnitSystem::MM_G_S).mixed(true);
     // The text input shows its `—` placeholder over an empty value; an edit starts from nothing.
     assert_eq!(mixed.display(&m), "");
@@ -15,12 +15,12 @@ fn a_mixed_value_shows_no_number_and_focusing_starts_empty() {
 
 #[test]
 fn slow_scrub_moves_one_display_step_per_pixel() {
-    // Section 4 of design/README.md: mm shows two decimals, so a 1 px nudge is 0.01 mm.
+    // Section 4 of design/README.md: mm drags in 0.1 mm steps, so a 1 px nudge is 0.1 mm.
     let step = units::Quantity::Length.unit_for(units::UnitSystem::MM_G_S).step();
     let (_, value) = scrub(100.0, 1.0, step, keyboard::Modifiers::default());
-    assert!((value - 100.01).abs() < 1e-9);
+    assert!((value - 100.1).abs() < 1e-9);
     let (_, value) = scrub(100.0, -1.0, step, keyboard::Modifiers::default());
-    assert!((value - 99.99).abs() < 1e-9);
+    assert!((value - 99.9).abs() < 1e-9);
 }
 
 #[test]
@@ -31,13 +31,13 @@ fn a_fast_scrub_covers_tens_of_millimetres() {
     for _ in 0..10 {
         shown = scrub(shown, 20.0, step, keyboard::Modifiers::default()).0;
     }
-    assert!((20.0..100.0).contains(&shown), "{shown}");
-    // The same distance one pixel at a time stays at 2 mm.
+    assert!((200.0..1000.0).contains(&shown), "{shown}");
+    // The same distance one pixel at a time stays at 20 mm.
     let mut slow = 0.0;
     for _ in 0..200 {
         slow = scrub(slow, 1.0, step, keyboard::Modifiers::default()).0;
     }
-    assert!((slow - 2.0).abs() < 1e-9, "{slow}");
+    assert!((slow - 20.0).abs() < 1e-9, "{slow}");
 }
 
 #[test]
@@ -114,24 +114,24 @@ fn scrub_burst(live: bool, mods: keyboard::Modifiers) -> Vec<(char, f64)> {
 #[test]
 fn a_burst_of_pointer_motion_is_one_live_value_per_frame() {
     // Five motion events between two frames (a high-rate mouse on Linux): one live edit at the frame, then the commit of that value.
-    assert_eq!(scrub_burst(true, keyboard::Modifiers::default()), [('s', 100.05), ('c', 100.05)]);
+    assert_eq!(scrub_burst(true, keyboard::Modifiers::default()), [('s', 100.5), ('c', 100.5)]);
 }
 
 #[test]
 fn a_fine_scrub_commits_the_fine_value_it_showed() {
-    // Shift: 0.001 mm a pixel; the release commits that, not the value rounded back to the 0.01 mm display step.
-    assert_eq!(scrub_burst(true, keyboard::Modifiers::SHIFT), [('s', 100.005), ('c', 100.005)]);
+    // Shift: 0.01 mm a pixel; the release commits that, not the value rounded back to the 0.1 mm step.
+    assert_eq!(scrub_burst(true, keyboard::Modifiers::SHIFT), [('s', 100.05), ('c', 100.05)]);
 }
 
 #[test]
 fn a_field_that_only_commits_scrubs_too() {
-    assert_eq!(scrub_burst(false, keyboard::Modifiers::default()), [('c', 100.05)]);
+    assert_eq!(scrub_burst(false, keyboard::Modifiers::default()), [('c', 100.5)]);
     // Mid-scrub it shows the scrubbed value: the app's stays put until the release.
     let input: UnitInput<'_, ()> = unit_input("", 0.1, Quantity::Length, &UnitSystem::MM_G_S).on_commit(|_| ());
     let m = Memory { drag: Some(Drag { last_x: 0.0, shown: 100.051, value: 100.05, pending: false }), ..Memory::default() };
     assert_eq!(input.display(&m), "100.05");
     let live: UnitInput<'_, ()> = unit_input("", 0.1, Quantity::Length, &UnitSystem::MM_G_S).on_commit(|_| ()).on_scrub(|_| ());
-    assert_eq!(live.display(&m), "100.00", "a live field shows the app's value");
+    assert_eq!(live.display(&m), "100.0", "a live field shows the app's value");
 }
 
 /// Presses and releases the left button at `(x, y)` over a lone field of `AutoOff` state and returns what it published.

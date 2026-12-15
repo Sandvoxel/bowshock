@@ -58,8 +58,10 @@ pub struct Unit {
     pub to_si: f64,
     /// SI value of display zero (non-zero only for temperatures).
     pub offset: f64,
-    /// Decimals shown when formatting.
+    /// Most decimals shown: a value typed more finely than [`coarse`](Self::coarse) keeps up to this many.
     pub decimals: usize,
+    /// Decimals a value is always shown with, and the size of a scrub step (`10^-coarse`).
+    pub coarse: usize,
 }
 
 impl Unit {
@@ -75,9 +77,9 @@ impl Unit {
         shown * self.to_si + self.offset
     }
 
-    /// One scrub step in display units: `10^-decimals`.
+    /// One scrub step in display units: `10^-coarse`.
     pub fn step(&self) -> f64 {
-        10f64.powi(-(self.decimals as i32))
+        10f64.powi(-(self.coarse.min(self.decimals) as i32))
     }
 }
 
@@ -259,11 +261,17 @@ const G0: f64 = 9.80665;
 const LBF: f64 = 4.4482216152605;
 
 const fn unit(symbol: &'static str, to_si: f64, decimals: usize) -> Unit {
-    Unit { symbol, to_si, offset: 0.0, decimals }
+    Unit { symbol, to_si, offset: 0.0, decimals, coarse: decimals }
 }
 
-static LENGTH: [Unit; 5] = [unit("mm", 0.001, 2), unit("cm", 0.01, 3), unit("m", 1.0, 4), unit("in", INCH, 3), unit("ft", FOOT, 4)];
-static MASS: [Unit; 4] = [unit("g", 0.001, 1), unit("kg", 1.0, 3), unit("oz", OUNCE, 2), unit("lb", POUND, 3)];
+/// A unit shown with `coarse` decimals and scrubbed in steps of that size, keeping up to `decimals` for a value typed finer.
+const fn fine(symbol: &'static str, to_si: f64, coarse: usize, decimals: usize) -> Unit {
+    Unit { symbol, to_si, offset: 0.0, decimals, coarse }
+}
+
+// Lengths drag in about 0.1–3 mm and masses in about 0.1–5 g: finer than anyone builds or weighs to, never thousandths of an inch.
+static LENGTH: [Unit; 5] = [fine("mm", 0.001, 1, 2), fine("cm", 0.01, 2, 3), fine("m", 1.0, 3, 4), fine("in", INCH, 2, 3), fine("ft", FOOT, 2, 4)];
+static MASS: [Unit; 4] = [unit("g", 0.001, 1), unit("kg", 1.0, 3), unit("oz", OUNCE, 2), fine("lb", POUND, 2, 3)];
 static ANGLE: [Unit; 2] = [unit("°", std::f64::consts::PI / 180.0, 1), unit("rad", 1.0, 3)];
 static VELOCITY: [Unit; 4] = [unit("m/s", 1.0, 1), unit("km/h", 1.0 / 3.6, 1), unit("ft/s", FOOT, 1), unit("mph", 1609.344 / 3600.0, 1)];
 static ACCELERATION: [Unit; 3] = [unit("g", G0, 2), unit("m/s²", 1.0, 2), unit("ft/s²", FOOT, 2)];
@@ -273,9 +281,9 @@ static DENSITY: [Unit; 3] = [unit("kg/m³", 1.0, 0), unit("g/cm³", 1000.0, 3), 
 static AREA: [Unit; 4] = [unit("mm²", 1e-6, 1), unit("cm²", 1e-4, 2), unit("m²", 1.0, 4), unit("in²", INCH * INCH, 3)];
 static TIME: [Unit; 3] = [unit("s", 1.0, 2), unit("ms", 0.001, 1), unit("min", 60.0, 2)];
 static TEMPERATURE: [Unit; 3] = [
-    Unit { symbol: "°C", to_si: 1.0, offset: 273.15, decimals: 1 },
-    Unit { symbol: "K", to_si: 1.0, offset: 0.0, decimals: 1 },
-    Unit { symbol: "°F", to_si: 5.0 / 9.0, offset: 459.67 * 5.0 / 9.0, decimals: 1 },
+    Unit { symbol: "°C", to_si: 1.0, offset: 273.15, decimals: 1, coarse: 1 },
+    Unit { symbol: "K", to_si: 1.0, offset: 0.0, decimals: 1, coarse: 1 },
+    Unit { symbol: "°F", to_si: 5.0 / 9.0, offset: 459.67 * 5.0 / 9.0, decimals: 1, coarse: 1 },
 ];
 static ROUGHNESS: [Unit; 2] = [unit("µm", 1e-6, 1), unit("mil", 25.4e-6, 2)];
 static ALTITUDE: [Unit; 4] = [unit("m", 1.0, 0), unit("ft", FOOT, 0), unit("km", 1000.0, 3), unit("mi", 1609.344, 3)];
@@ -417,6 +425,20 @@ pub fn format_in(value_si: f64, unit: &Unit) -> String {
     }
     let shown = unit.from_si(value_si);
     let text = format!("{:.*}", unit.decimals, shown);
+    // Trailing zeros past the coarse decimals go: `36.00 in`, but a typed `4.724 in` keeps its third.
+    let keep = unit.coarse.min(unit.decimals);
+    let text = match text.split_once('.') {
+        Some((whole, frac)) => {
+            let frac = frac.trim_end_matches('0');
+            let frac = if frac.len() < keep { &text[whole.len() + 1..whole.len() + 1 + keep] } else { frac };
+            if frac.is_empty() {
+                whole.to_string()
+            } else {
+                format!("{whole}.{frac}")
+            }
+        }
+        None => text,
+    };
     match text.strip_prefix('-') {
         Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_string(),
         _ => text,

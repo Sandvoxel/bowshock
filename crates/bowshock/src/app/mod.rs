@@ -430,8 +430,7 @@ impl App {
             Mode::Parts => self.parts.view(ctx).map(Message::Parts).boxed(),
             Mode::Analyze => self.analyze.view(ctx).map(Message::Analyze).boxed(),
         };
-        let stale = chrome::StaleTabs { simulate: self.simulate.has_stale(ctx), analyze: self.analyze.has_stale(ctx) };
-        let mut page = column![chrome::top_bar(ctx, stale).map(from_chrome)];
+        let mut page = column![chrome::top_bar(ctx).map(from_chrome)];
         if let Some(error) = files::error_banner(ctx) {
             page = page.push(error);
         }

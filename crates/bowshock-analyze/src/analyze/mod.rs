@@ -270,14 +270,6 @@ impl State {
         self.done.as_ref().is_some_and(|d| d.key.analysis == self.analysis && Some(&d.key) == self.wanted.as_ref())
     }
 
-    /// Whether a computed result is held for an older rocket, motor database or document than the one now open. The screen
-    /// recomputes when it is next shown; the top bar's Analyze tab says so meanwhile.
-    pub fn has_stale(&self, ctx: &Ctx) -> bool {
-        self.done
-            .as_ref()
-            .is_some_and(|d| d.key.document != ctx.load_ticket || d.key.revision != ctx.doc.revision() || d.key.motors != ctx.physics.motor_revision())
-    }
-
     /// Whether the result on show was made for an older request and a newer one is being computed. A computation that failed
     /// replaces the whole screen with its error (`centre`), so it needs no banner here.
     pub(crate) fn recomputing(&self) -> bool {

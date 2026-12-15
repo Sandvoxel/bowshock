@@ -24,7 +24,7 @@ use bowshock_ui::widgets::tip::Tip;
 pub use menu_bar::overlay as menu_overlay;
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
-pub use top_bar::{top_bar, StaleTabs, MIN_WIDTH};
+pub use top_bar::{top_bar, MIN_WIDTH};
 pub use window_controls::{window_frame, OWN_TITLE_BAR, WINDOW_CONTROLS_W};
 
 /// Id of the rename field, so it can take focus when it appears.

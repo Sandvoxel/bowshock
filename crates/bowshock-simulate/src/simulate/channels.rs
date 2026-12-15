@@ -46,14 +46,14 @@ pub enum Dim {
 }
 
 /// Reynolds numbers reach millions: shown in units of 10⁶ so the axis labels stay short.
-static REYNOLDS: Unit = Unit { symbol: "×10⁶", to_si: 1e6, offset: 0.0, decimals: 2 };
+static REYNOLDS: Unit = Unit { symbol: "×10⁶", to_si: 1e6, offset: 0.0, decimals: 2, coarse: 2 };
 /// Dimensionless: no unit text.
-static PLAIN: Unit = Unit { symbol: "", to_si: 1.0, offset: 0.0, decimals: 2 };
+static PLAIN: Unit = Unit { symbol: "", to_si: 1.0, offset: 0.0, decimals: 2, coarse: 2 };
 /// Rotation rates: degrees per second.
-static ANGULAR_RATE: Unit = Unit { symbol: "°/s", to_si: std::f64::consts::PI / 180.0, offset: 0.0, decimals: 1 };
+static ANGULAR_RATE: Unit = Unit { symbol: "°/s", to_si: std::f64::consts::PI / 180.0, offset: 0.0, decimals: 1, coarse: 1 };
 /// Spin rates and frequencies: turns (or swings) per second, so a roll rate and the pitch frequency it is measured against
 /// share one axis. One hertz is 2 pi rad/s.
-static FREQUENCY: Unit = Unit { symbol: "Hz", to_si: std::f64::consts::TAU, offset: 0.0, decimals: 2 };
+static FREQUENCY: Unit = Unit { symbol: "Hz", to_si: std::f64::consts::TAU, offset: 0.0, decimals: 2, coarse: 2 };
 
 impl Dim {
     /// The display unit in `units`: the pick of the dimension's family (distances in the altitude family, stations in the

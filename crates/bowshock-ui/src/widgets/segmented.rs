@@ -42,17 +42,7 @@ where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
-    strip(plain(options), selected, on_select, Layout::Natural, Dense { height: CONTROL_H, pad: SPACE_3 - 2.0, size: SEGMENT_TEXT }, &[])
-}
-
-/// Like [`segmented`], with a small warning dot after the label of each option in `flagged`, and `tip` on hover over those.
-pub fn segmented_flagged<'a, T, M>(options: &[(T, &'a str)], selected: T, on_select: impl Fn(T) -> M, flagged: &[T], tip: &'a str) -> Element<'a, M>
-where
-    T: Copy + PartialEq + 'a,
-    M: Clone + 'a,
-{
-    let options = options.iter().map(|&(value, label)| (value, Cow::Borrowed(label), flagged.contains(&value).then_some(Cow::Borrowed(tip)))).collect();
-    strip(options, selected, on_select, Layout::Natural, Dense { height: CONTROL_H, pad: SPACE_3 - 2.0, size: SEGMENT_TEXT }, flagged)
+    strip(plain(options), selected, on_select, Layout::Natural, Dense { height: CONTROL_H, pad: SPACE_3 - 2.0, size: SEGMENT_TEXT })
 }
 
 /// Like [`segmented`], but the strip fills the available width and the segments share it, weighted by label length.
@@ -61,7 +51,7 @@ where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
-    strip(plain(options), selected, on_select, Layout::Equal, Dense { height: CONTROL_H, pad: 2.0, size: SEGMENT_TEXT }, &[])
+    strip(plain(options), selected, on_select, Layout::Equal, Dense { height: CONTROL_H, pad: 2.0, size: SEGMENT_TEXT })
 }
 
 /// A dense strip with natural-width segments (`dense` sets height, padding and size). With `stretch` the frame fills the
@@ -71,7 +61,7 @@ where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
-    strip(plain(options), selected, on_select, if stretch { Layout::Stretch } else { Layout::Natural }, dense, &[])
+    strip(plain(options), selected, on_select, if stretch { Layout::Stretch } else { Layout::Natural }, dense)
 }
 
 /// Like [`segmented_dense`] (natural width) with owned labels, each with an optional tooltip: the full text of a label shortened
@@ -81,14 +71,7 @@ where
     T: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
-    strip(
-        options.into_iter().map(|(value, label, tip)| (value, Cow::Owned(label), tip.map(Cow::Owned))).collect(),
-        selected,
-        on_select,
-        Layout::Natural,
-        dense,
-        &[],
-    )
+    strip(options.into_iter().map(|(value, label, tip)| (value, Cow::Owned(label), tip.map(Cow::Owned))).collect(), selected, on_select, Layout::Natural, dense)
 }
 
 /// One cell of a strip: `content` on a [`theme::segment`] button `inner_h` tall (the strip's height less its frame) with the 2 px
@@ -124,7 +107,6 @@ fn strip<'a, T, M>(
     on_select: impl Fn(T) -> M,
     layout: Layout,
     dense: Dense,
-    flagged: &[T],
 ) -> Element<'a, M>
 where
     T: Copy + PartialEq + 'a,
@@ -155,17 +137,6 @@ where
         }
         // A button puts its content at the top-left of its box, so the label is centred in the box here, not left to the button.
         let label = if equal { container(label).center(Fill).boxed() } else { container(label).center_y(Fill).boxed() };
-        // A flagged option carries a dot in the warn colour after its label, centred on the label's line.
-        let label: Element<'a, M> = if flagged.contains(&value) {
-            let dot = container(Space::new()).width(6).height(6).style(|t: &Theme| container::Style {
-                background: Some(theme::tokens(t).warn.into()),
-                border: iced::border::rounded(3),
-                ..container::Style::default()
-            });
-            row![label, dot].spacing(SPACE_1 + 1.0).align_y(iced::Center).boxed()
-        } else {
-            label
-        };
         let cell = cell(label, active, width, inner_h, dense.pad, on_select(value));
         cells.push(match tip {
             // The bubble as a button's tooltip draws it (see `widgets::button`).
