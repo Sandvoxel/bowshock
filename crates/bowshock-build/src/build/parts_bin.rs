@@ -375,23 +375,23 @@ impl State {
             Message::Hover(on) => {
                 self.hovered = on;
                 // The laid-out bounds win over hover messages, which can arrive in any order; they decide once recorded.
-                if ctx.bin_bounds.get().is_none() {
-                    ctx.over_bin = on;
+                if ctx.drag.bin_bounds.get().is_none() {
+                    ctx.drag.over_bin = on;
                     if !on {
-                        ctx.over_shelf = false;
+                        ctx.drag.over_shelf = false;
                     }
                 } else {
-                    ctx.refresh_over();
+                    ctx.drag.refresh_over(ctx.cursor);
                 }
             }
             Message::ShelfHover(on) => {
-                if ctx.bin_bounds.get().is_none() {
-                    ctx.over_shelf = on;
+                if ctx.drag.bin_bounds.get().is_none() {
+                    ctx.drag.over_shelf = on;
                     if on {
-                        ctx.over_bin = true;
+                        ctx.drag.over_bin = true;
                     }
                 } else {
-                    ctx.refresh_over();
+                    ctx.drag.refresh_over(ctx.cursor);
                 }
             }
             Message::TilePress(id) => self.shelf.press(ctx, id),
@@ -668,14 +668,14 @@ impl State {
         // An empty rocket with nothing saved has nothing to show here yet.
         if !rocket.ids().is_empty() || self.shelf.count(ctx.core) > 0 {
             let shelf = self.shelf.view(ctx, self.shelf_open);
-            let shelf = if save_zone { stack![shelf, slim_zone(DROP_TO_SAVE, ZoneTone::Save, ctx.over_shelf)].boxed() } else { shelf };
+            let shelf = if save_zone { stack![shelf, slim_zone(DROP_TO_SAVE, ZoneTone::Save, ctx.drag.over_shelf)].boxed() } else { shelf };
             body = body.push(rule().boxed()).push(shelf);
         }
         if self.shows_copies(ctx) {
             body = body.push(rule().boxed()).push(copies_block(ctx));
         }
         if picked {
-            let active = ctx.over_bin && !(save_zone && ctx.over_shelf);
+            let active = ctx.drag.over_bin && !(save_zone && ctx.drag.over_shelf);
             body =
                 body.push(container(slim_zone(DROP_TO_DELETE, ZoneTone::Delete, active)).height(DELETE_STRIP_H).padding([SPACE_1, theme::PAD_PANEL]).boxed());
         }
@@ -686,17 +686,17 @@ impl State {
             area = area.on_press(Message::BinPress);
         }
         // Always a stack, so the bin's hover state survives the strip coming and going.
-        stack![area, shelf::probe(&ctx.core.bin_bounds)].boxed()
+        stack![area, shelf::probe(&ctx.drag.bin_bounds)].boxed()
     }
 
     /// The cue for a part carried over the bin: `Drop to save` over the shelf, else `Drop to delete`, with whether it deletes. `None`
     /// while nothing is carried, the cursor is elsewhere or the part came from the bin.
     pub fn cue_words(&self, ctx: BuildRef<'_>) -> Option<(&'static str, bool)> {
-        if !ctx.over_bin || !ctx.drag.in_hand() || !Self::picked(ctx) {
+        if !ctx.drag.over_bin || !ctx.drag.in_hand() || !Self::picked(ctx) {
             return None;
         }
         // Over the shelf (inside the bin) a carried part from the rocket or an instance is saved.
-        if ctx.over_shelf && ctx.assembly_doc.is_none() {
+        if ctx.drag.over_shelf && ctx.assembly_doc.is_none() {
             return Some((DROP_TO_SAVE, false));
         }
         Some((DROP_TO_DELETE, true))

@@ -163,14 +163,6 @@ pub struct Ctx {
     pub placement: crate::settings::Placement,
     /// The first part placed on an empty rocket, offered its starting size (see `bowshock_build::build::inspector::start_size`).
     pub start_size: Option<PartId>,
-    /// The cursor is over the parts bin (the bin reports it): a carried part released or clicked there is deleted or put back.
-    pub over_bin: bool,
-    /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
-    pub over_shelf: bool,
-    /// Where the parts bin was last laid out (window coordinates), recorded by the bin's view as it draws.
-    pub bin_bounds: std::cell::Cell<Option<iced::Rectangle>>,
-    /// Where the saved shelf was last laid out (window coordinates), recorded by the shelf's view.
-    pub shelf_bounds: std::cell::Cell<Option<iced::Rectangle>>,
     /// The assemblies library on this computer (see [`library`]).
     pub library: library::Library,
     /// The user's own launch sites (see [`user_sites`]).
@@ -243,10 +235,6 @@ impl Ctx {
             start_view: crate::settings::StartView::default(),
             placement: crate::settings::Placement::default(),
             start_size: None,
-            over_bin: false,
-            over_shelf: false,
-            bin_bounds: std::cell::Cell::new(None),
-            shelf_bounds: std::cell::Cell::new(None),
             library,
             user_sites,
             assembly_doc: None,
@@ -262,14 +250,6 @@ impl Ctx {
         } else {
             &tokens::LIGHT
         }
-    }
-
-    /// Decides `over_bin` and `over_shelf` from the cursor against the laid-out bin and shelf bounds (before they are recorded, the bin's hover messages decide).
-    /// The shelf is inside the bin. Called on every cursor move and before a release, so the cue and the action agree.
-    pub fn refresh_over(&mut self) {
-        let (Some(bin), Some(at)) = (self.bin_bounds.get(), self.cursor) else { return };
-        self.over_bin = bin.contains(at);
-        self.over_shelf = self.over_bin && self.shelf_bounds.get().is_some_and(|s| s.contains(at));
     }
 
     /// Shows `message` in the status strip for a few seconds.

@@ -524,7 +524,7 @@ impl State {
             column_ = column_.push(self.body(ctx));
         }
         let area = mouse_area(column_).on_enter(Message::ShelfHover(true)).on_exit(Message::ShelfHover(false));
-        stack![area, probe(&ctx.core.shelf_bounds)].boxed()
+        stack![area, probe(&ctx.drag.shelf_bounds)].boxed()
     }
 
     /// The sections of the open shelf (a bounded body that scrolls past about three tiles), or one faint line while nothing is saved.
@@ -562,7 +562,7 @@ impl State {
         let rows = menu_rows(menu.side, assembly::used(ctx.doc.rocket(), &menu.id), update, add);
         let height = rows.iter().map(MenuRow::height).sum::<f32>() + 2.0;
         let at = menu.at;
-        let right = ctx.bin_bounds.get().map_or(MENU_EDGE, |b| b.x + b.width);
+        let right = ctx.drag.bin_bounds.get().map_or(MENU_EDGE, |b| b.x + b.width);
         Some(
             responsive(move |window: Size| {
                 let card = container(column(rows.iter().map(menu_entry)).padding([1.0, 0.0])).width(MENU_W).style(theme::overlay);

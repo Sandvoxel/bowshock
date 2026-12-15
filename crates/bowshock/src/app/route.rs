@@ -205,8 +205,8 @@ impl App {
                 // The viewport, the lanes and the bin only exist in Build: a part in hand goes back when it is left.
                 if mode != Mode::Build {
                     drag::cancel(&mut BuildCtx::new(ctx, carry));
-                    ctx.over_bin = false;
-                    ctx.over_shelf = false;
+                    carry.over_bin = false;
+                    carry.over_shelf = false;
                 }
                 #[cfg(feature = "parts")]
                 if mode == Mode::Parts {
@@ -234,7 +234,7 @@ impl App {
             }
             Message::Cursor(at) => {
                 ctx.cursor = Some(at);
-                ctx.refresh_over();
+                carry.refresh_over(ctx.cursor);
                 self.lanes.cursor_moved(&mut BuildCtx::new(ctx, carry));
                 return self.parts_bin.update(parts_bin::Message::CursorMoved, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
             }
@@ -243,8 +243,8 @@ impl App {
                 let task = self.parts_bin.update(parts_bin::Message::Released, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
                 // A release no overlay took: over the shelf it is saved, over the rest of the bin it is the bin drop, anywhere else it
                 // ends the carry (drag and drop); a part held by click to place stays in hand.
-                ctx.refresh_over();
-                let over = drag::over_bin_or_shelf(ctx).unwrap_or(drag::Over::Elsewhere);
+                carry.refresh_over(ctx.cursor);
+                let over = drag::over_bin_or_shelf(carry).unwrap_or(drag::Over::Elsewhere);
                 drag::end_carry(&mut BuildCtx::new(ctx, carry), drag::Gesture::Release, over);
                 ctx.doc.seal();
                 return task;
@@ -512,10 +512,10 @@ impl App {
             Message::PartsBin(m) => return self.parts_bin.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin)),
             Message::Viewport(viewport::Message::ToggleSidePanes) if ctx.mode == Mode::Build && !ctx.doc.dragging() => {
                 self.layout.toggle_sides();
-                ctx.over_bin = false;
-                ctx.over_shelf = false;
-                ctx.bin_bounds.set(None);
-                ctx.shelf_bounds.set(None);
+                carry.over_bin = false;
+                carry.over_shelf = false;
+                carry.bin_bounds.set(None);
+                carry.shelf_bounds.set(None);
             }
             Message::Viewport(m) => return self.viewport.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Viewport)),
             Message::Lanes(m) => return self.lanes.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Lanes)),

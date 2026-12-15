@@ -71,10 +71,10 @@ pub fn end_carry(ctx: &mut BuildCtx<'_>, gesture: Gesture, over: Over) {
 }
 
 /// Where the cursor is as far as the bin is concerned: over its shelf, over the rest of it, or neither (`None`).
-pub fn over_bin_or_shelf(ctx: &Ctx) -> Option<Over> {
-    if ctx.over_shelf {
+pub fn over_bin_or_shelf(drag: &Drags) -> Option<Over> {
+    if drag.over_shelf {
         Some(Over::Shelf)
-    } else if ctx.over_bin {
+    } else if drag.over_bin {
         Some(Over::Bin)
     } else {
         None
@@ -150,7 +150,7 @@ fn drop_on_bin(ctx: &mut BuildCtx<'_>) {
 /// Ends the carry of an internal part along the rocket (the manipulation overlay's `Edit::Carry`: the part moves inside the rocket
 /// as a live edit): placed where it is as one undo step, or, with the cursor over the parts bin, deleted ([`drop_on_bin`]).
 pub fn end_lifted(ctx: &mut BuildCtx<'_>) {
-    if ctx.over_bin {
+    if ctx.drag.over_bin {
         drop_on_bin(ctx);
     } else {
         ctx.drag.lifted = None;
