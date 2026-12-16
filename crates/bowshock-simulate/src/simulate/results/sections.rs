@@ -16,7 +16,7 @@ use bowshock_ui::widgets::tip;
 
 use super::bands::{band_line, descent_band_line, lost_stability, BandFormat};
 use super::bodies::{bodies_table, ejection_rows, opening_shock_rows, peak_branch_opening_shock_row, summary_opening_shock_rows_data};
-use super::rows::{badge, check_badge, headline, line, BadgeCtx};
+use super::rows::{badge, check_badge, headline, landing_badge, line, BadgeCtx};
 
 /// 01 APOGEE: the headline, when it happens and the delay the motor's optimum asks for.
 pub(super) fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
@@ -182,28 +182,8 @@ pub(super) fn descent_rows<'a>(
     let sys = badge.units;
     let checks = badge.checks;
     let vel = |v: f64| units::num_scaled(v, Quantity::Velocity, sys, 1);
-    let energy = 0.5 * landing_mass * hit * hit;
-    let over_speed = checks.on(Id::LandingSpeed) && hit > checks.landing_speed();
-    let over_energy = checks.on(Id::LandingEnergy) && energy > checks.value(Id::LandingEnergy);
-    let hit_chip = || {
-        if !over_speed && over_energy {
-            Some(check_badge(
-                Severity::Warn,
-                format!("> {:.0} J", checks.value(Id::LandingEnergy)),
-                OpenCheck::new(site, CheckTarget::Check(Id::LandingEnergy)),
-                badge,
-            ))
-        } else if checks.on(Id::LandingSpeed) {
-            Some(check_badge(
-                if over_speed { Severity::Warn } else { Severity::Ok },
-                format!("{} {}", if over_speed { ">" } else { "<" }, vel(checks.landing_speed()).0),
-                OpenCheck::new(site, CheckTarget::Check(Id::LandingSpeed)),
-                badge,
-            ))
-        } else {
-            None
-        }
-    };
+    let hit_chip =
+        || landing_badge(hit, landing_mass, checks, sys).map(|(sev, label)| check_badge(sev, label, OpenCheck::new(site, CheckTarget::Landing), badge));
     let merged = rates.len() == 1 && (rates[0].1 - hit).abs() < 0.05;
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     if rates.is_empty() {

@@ -1,5 +1,6 @@
 use crate::simulate::flight::Run;
-use crate::simulate::CheckSite;
+use crate::simulate::update::matches_check;
+use crate::simulate::{CheckSite, CheckTarget, OpenCheck};
 use bowshock_app_core::checks::{Checks, Id};
 use bowshock_app_core::uncertainty::{Band, Interval};
 use bowshock_ui::tokens::SPACE_3;
@@ -14,7 +15,7 @@ use super::bodies::{
     branch_opening_shock_rows_data, format_branch_peak_shock, format_summary_peak_shock, opening_shock_label, peak_branch_opening_shock_row,
     summary_opening_shock_rows_data,
 };
-use super::rows::BadgeCtx;
+use super::rows::{landing_badge, BadgeCtx};
 use super::run_with;
 use super::sections::{descent_rows, Spin, SpinResonance};
 use super::strip::{fit_cells, key_cells};
@@ -224,4 +225,50 @@ fn summary_and_branch_opening_shocks_format_in_metric_and_imperial() {
     // Empty or long device names format cleanly.
     assert_eq!(opening_shock_label("  "), "Opening shock");
     assert!(opening_shock_label("Very Long Imported Parachute Name").ends_with("… shock"));
+}
+
+#[test]
+fn landing_badge_follows_speed_and_energy_checks() {
+    let sys = units::UnitSystem::M_KG_S;
+    let mut checks = Checks::default();
+    checks.set_value(Id::LandingSpeed, 8.0);
+    checks.set_value(Id::LandingEnergy, 100.0);
+
+    // Both on: speed dominates when ok or over speed; energy warns when speed is ok.
+    assert_eq!(landing_badge(5.0, 1.0, &checks, sys), Some((Severity::Ok, "< 8".to_string())));
+    assert_eq!(landing_badge(9.0, 1.0, &checks, sys), Some((Severity::Warn, "> 8".to_string())));
+    assert_eq!(landing_badge(6.0, 10.0, &checks, sys), Some((Severity::Warn, "> 100 J".to_string())));
+
+    // Only speed on: energy is ignored even for heavy bodies.
+    checks.set_on(Id::LandingEnergy, false);
+    assert_eq!(landing_badge(6.0, 10.0, &checks, sys), Some((Severity::Ok, "< 8".to_string())));
+
+    // Only energy on: badge stays visible showing energy limit (< / >).
+    checks.set_on(Id::LandingSpeed, false);
+    checks.set_on(Id::LandingEnergy, true);
+    assert_eq!(landing_badge(5.0, 1.0, &checks, sys), Some((Severity::Ok, "< 100 J".to_string())));
+    assert_eq!(landing_badge(6.0, 10.0, &checks, sys), Some((Severity::Warn, "> 100 J".to_string())));
+
+    // Both off: badge disappears.
+    checks.set_on(Id::LandingEnergy, false);
+    assert_eq!(landing_badge(5.0, 1.0, &checks, sys), None);
+}
+
+#[test]
+fn landing_popover_closes_only_when_both_landing_checks_are_off() {
+    let open = OpenCheck::new(CheckSite::Summary, CheckTarget::Landing);
+    let mut checks = Checks::default();
+
+    // Turning off only one landing check keeps the combined popover open.
+    checks.set_on(Id::LandingSpeed, false);
+    assert!(!matches_check(open, Id::LandingSpeed, &checks));
+    checks.set_on(Id::LandingSpeed, true);
+    checks.set_on(Id::LandingEnergy, false);
+    assert!(!matches_check(open, Id::LandingEnergy, &checks));
+
+    // Turning off the remaining landing check closes it.
+    checks.set_on(Id::LandingSpeed, false);
+    assert!(matches_check(open, Id::LandingSpeed, &checks));
+    assert!(matches_check(open, Id::LandingEnergy, &checks));
+    assert!(!matches_check(open, Id::RailExit, &checks));
 }

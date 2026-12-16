@@ -116,6 +116,7 @@ pub enum CheckSite {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckTarget {
     Check(checks::Id),
+    Landing,
     FieldRadius,
 }
 

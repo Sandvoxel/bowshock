@@ -459,7 +459,8 @@ impl State {
                     checks.set_on(id, on);
                     ctx.set_checks(checks);
                 }
-                if !ctx.effective_checks().on(id) && self.open_check.is_some_and(|open| matches_check(open, id)) {
+                let effective = ctx.effective_checks();
+                if !effective.on(id) && self.open_check.is_some_and(|open| matches_check(open, id, &effective)) {
                     self.open_check = None;
                 }
             }
@@ -480,7 +481,8 @@ impl State {
                     checks.reset(id);
                     ctx.set_checks(checks);
                 }
-                if !ctx.effective_checks().on(id) && self.open_check.is_some_and(|open| matches_check(open, id)) {
+                let effective = ctx.effective_checks();
+                if !effective.on(id) && self.open_check.is_some_and(|open| matches_check(open, id, &effective)) {
                     self.open_check = None;
                 }
             }
@@ -669,7 +671,12 @@ impl State {
     }
 }
 
-/// Whether `open` is the popover for check `id` (including `FieldRadius` for `OutsideField`).
-fn matches_check(open: OpenCheck, id: bowshock_app_core::checks::Id) -> bool {
-    open.target == CheckTarget::Check(id) || (id == bowshock_app_core::checks::Id::OutsideField && open.target == CheckTarget::FieldRadius)
+/// Whether `open`'s badge has vanished after `id` turned off (`Landing` stays open until both landing checks are off).
+pub(super) fn matches_check(open: OpenCheck, id: bowshock_app_core::checks::Id, checks: &bowshock_app_core::checks::Checks) -> bool {
+    use bowshock_app_core::checks::Id;
+    match open.target {
+        CheckTarget::Check(other) => other == id,
+        CheckTarget::FieldRadius => id == Id::OutsideField,
+        CheckTarget::Landing => matches!(id, Id::LandingSpeed | Id::LandingEnergy) && !checks.on(Id::LandingSpeed) && !checks.on(Id::LandingEnergy),
+    }
 }

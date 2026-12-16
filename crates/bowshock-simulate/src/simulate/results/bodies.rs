@@ -16,7 +16,7 @@ use bowshock_ui::widgets::accordion::Section;
 use bowshock_ui::widgets::chip::Severity;
 use bowshock_ui::widgets::glyph::Tone;
 
-use super::rows::{badge, check_badge, line, part_badge, pointer, BadgeCtx};
+use super::rows::{badge, check_badge, landing_badge, line, part_badge, pointer, BadgeCtx};
 use super::sections::{descent_rows, landing_coordinates};
 
 /// One row per joint that opened: its charge (own or suggested) and, under it, the peak load with its cause and the pins that
@@ -247,26 +247,8 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<Op
     for (i, b) in bodies.into_iter().enumerate() {
         let (hit, unit) = units::num_scaled(b.speed, Quantity::Velocity, sys, 1);
         let energy = 0.5 * b.mass * b.speed * b.speed;
-        let over_speed = checks.on(Id::LandingSpeed) && b.speed > checks.landing_speed();
-        let over_energy = checks.on(Id::LandingEnergy) && energy > checks.value(Id::LandingEnergy);
-        let limit = units::num_scaled(checks.landing_speed(), Quantity::Velocity, sys, 1).0;
-        let chip = if !over_speed && over_energy {
-            Some(check_badge(
-                Severity::Warn,
-                format!("> {:.0} J", checks.value(Id::LandingEnergy)),
-                OpenCheck::new(CheckSite::Body(i), CheckTarget::Check(Id::LandingEnergy)),
-                badge_ctx,
-            ))
-        } else if checks.on(Id::LandingSpeed) {
-            Some(check_badge(
-                if over_speed { Severity::Warn } else { Severity::Ok },
-                format!("{} {limit}", if over_speed { ">" } else { "<" }),
-                OpenCheck::new(CheckSite::Body(i), CheckTarget::Check(Id::LandingSpeed)),
-                badge_ctx,
-            ))
-        } else {
-            None
-        };
+        let chip = landing_badge(b.speed, b.mass, &checks, sys)
+            .map(|(sev, label)| check_badge(sev, label, OpenCheck::new(CheckSite::Body(i), CheckTarget::Landing), badge_ctx));
         let name = if b.name.is_empty() { "Rocket" } else { b.name };
         out.push(pointer(text(name).size(TEXT_LABEL).style(theme::ink).wrapping(text::Wrapping::Word).width(Fill).boxed(), Some(b.time)));
         out.push(line("Ground hit", chip, hit, unit, stale, Some(b.time)));

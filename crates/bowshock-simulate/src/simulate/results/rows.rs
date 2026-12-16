@@ -8,7 +8,7 @@ use bowshock_app_core::checks::{Checks, Id};
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
 use bowshock_ui::widgets::field::{checkbox, rule};
@@ -52,6 +52,26 @@ impl<'a> BadgeCtx<'a> {
     }
 }
 
+/// Severity and label for the ground-hit badge, or `None` when both landing checks are off.
+pub(super) fn landing_badge(hit: f64, landing_mass: f64, checks: &Checks, sys: UnitSystem) -> Option<(Severity, String)> {
+    let speed_on = checks.on(Id::LandingSpeed);
+    let energy_on = checks.on(Id::LandingEnergy);
+    if !speed_on && !energy_on {
+        return None;
+    }
+    let energy = 0.5 * landing_mass * hit * hit;
+    let over_speed = speed_on && hit > checks.landing_speed();
+    let over_energy = energy_on && energy > checks.value(Id::LandingEnergy);
+    if !over_speed && over_energy {
+        Some((Severity::Warn, format!("> {:.0} J", checks.value(Id::LandingEnergy))))
+    } else if speed_on {
+        let limit = units::num_scaled(checks.landing_speed(), Quantity::Velocity, sys, 1).0;
+        Some((if over_speed { Severity::Warn } else { Severity::Ok }, format!("{} {limit}", if over_speed { ">" } else { "<" })))
+    } else {
+        Some((Severity::Ok, format!("< {:.0} J", checks.value(Id::LandingEnergy))))
+    }
+}
+
 /// A clickable threshold badge: opens an inline popover to toggle or edit the check's threshold.
 pub(super) fn check_badge<'a>(severity: Severity, label: impl Into<String>, anchor: OpenCheck, badge: BadgeCtx<'_>) -> Element<'a, Message> {
     let is_open = badge.open == Some(anchor);
@@ -61,6 +81,7 @@ pub(super) fn check_badge<'a>(severity: Severity, label: impl Into<String>, anch
     } else {
         let hint = match anchor.target {
             CheckTarget::Check(id) => format!("{} — click to edit", id.label()),
+            CheckTarget::Landing => "Landing speed & energy — click to edit".to_string(),
             CheckTarget::FieldRadius => "Field radius — click to edit".to_string(),
         };
         tip::hover(trigger, hint)
@@ -75,10 +96,12 @@ fn check_popover<'a>(target: CheckTarget, badge: BadgeCtx<'_>) -> Element<'a, Me
     let units = badge.units;
     let overridden = badge.rocket.is_some_and(|r| match target {
         CheckTarget::Check(id) => id.overridden(r),
+        CheckTarget::Landing => Id::LandingSpeed.overridden(r) || Id::LandingEnergy.overridden(r),
         CheckTarget::FieldRadius => Id::OutsideField.overridden(r),
     });
     let heading = match target {
         CheckTarget::Check(id) => id.label(),
+        CheckTarget::Landing => "Ground hit limits",
         CheckTarget::FieldRadius => "Field radius",
     };
     let close: Element<'a, Message> = icon_button(Mark::Close, "Close").on_press(Message::ToggleCheckPopover(None)).width(22).into();
@@ -98,26 +121,33 @@ fn check_popover<'a>(target: CheckTarget, badge: BadgeCtx<'_>) -> Element<'a, Me
             if !id.locked() {
                 body.push(checkbox("Enabled", checks.on(id), move |on| Message::SetCheckOn(id, on)));
             }
-            if let Some(t) = id.threshold() {
-                let field = unit_input(t.label, checks.value(id), t.quantity, &units)
-                    .label_width(0.0)
-                    .on_commit(move |v| Message::SetCheckValue(id, v))
-                    .on_scrub(move |v| Message::SetCheckValue(id, v));
-                let mut line = row![container(field).width(Fill)].spacing(SPACE_1).align_y(iced::Center);
-                if !t.suffix.is_empty() {
-                    line = line.push(text(t.suffix).size(TEXT_LABEL).style(theme::muted).boxed());
-                }
-                body.push(text(t.label).size(TEXT_LABEL).style(theme::muted).boxed());
-                body.push(line.boxed());
-            }
+            push_threshold_field(&mut body, id, checks, units);
             body.push(rule());
             let mut foot: Vec<Element<'a, Message>> = Vec::new();
-            if !id.locked() && (overridden || !checks.is_default(id)) {
-                let tip = if overridden { "Follow your setting again" } else { "Back to the default" };
-                foot.push(push("Reset", Weight::Ghost).small().tooltip(tip).on_press(Message::ResetCheck(id)).into());
+            if let Some(btn) = reset_button(id, overridden, checks) {
+                foot.push(btn);
             }
             foot.push(Space::new().width(Fill).boxed());
             foot.push(push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into());
+            body.push(row(foot).spacing(SPACE_1).align_y(iced::Center).boxed());
+        }
+        CheckTarget::Landing => {
+            for (i, id) in [Id::LandingSpeed, Id::LandingEnergy].into_iter().enumerate() {
+                if i > 0 {
+                    body.push(rule());
+                }
+                let sub_overridden = badge.rocket.is_some_and(|r| id.overridden(r));
+                let mut sub_head: Vec<Element<'a, Message>> = vec![text(id.label()).font(SANS_SEMIBOLD).size(TEXT_LABEL).style(theme::ink).width(Fill).boxed()];
+                if let Some(btn) = reset_button(id, sub_overridden, checks) {
+                    sub_head.push(btn);
+                }
+                body.push(row(sub_head).spacing(SPACE_1).align_y(iced::Center).boxed());
+                body.push(checkbox("Enabled", checks.on(id), move |on| Message::SetCheckOn(id, on)));
+                push_threshold_field(&mut body, id, checks, units);
+            }
+            body.push(rule());
+            let foot: Vec<Element<'a, Message>> =
+                vec![Space::new().width(Fill).boxed(), push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into()];
             body.push(row(foot).spacing(SPACE_1).align_y(iced::Center).boxed());
         }
         CheckTarget::FieldRadius => {
@@ -138,6 +168,30 @@ fn check_popover<'a>(target: CheckTarget, badge: BadgeCtx<'_>) -> Element<'a, Me
         }
     }
     container(column(body).spacing(SPACE_2)).width(CHECK_POPOVER_W).padding(Padding::new(SPACE_2)).style(theme::overlay).boxed()
+}
+
+/// Appends the label, unit input and optional suffix for a check's threshold, when it has one.
+fn push_threshold_field<'a>(body: &mut Vec<Element<'a, Message>>, id: Id, checks: &Checks, units: UnitSystem) {
+    if let Some(t) = id.threshold() {
+        let field = unit_input(t.label, checks.value(id), t.quantity, &units)
+            .label_width(0.0)
+            .on_commit(move |v| Message::SetCheckValue(id, v))
+            .on_scrub(move |v| Message::SetCheckValue(id, v));
+        let mut line = row![container(field).width(Fill)].spacing(SPACE_1).align_y(iced::Center);
+        if !t.suffix.is_empty() {
+            line = line.push(text(t.suffix).size(TEXT_LABEL).style(theme::muted).boxed());
+        }
+        body.push(text(t.label).size(TEXT_LABEL).style(theme::muted).boxed());
+        body.push(line.boxed());
+    }
+}
+
+/// Small ghost Reset button when `id` is unlocked and either overridden for this rocket or non-default.
+fn reset_button<'a>(id: Id, overridden: bool, checks: &Checks) -> Option<Element<'a, Message>> {
+    (!id.locked() && (overridden || !checks.is_default(id))).then(|| {
+        let tip = if overridden { "Follow your setting again" } else { "Back to the default" };
+        push("Reset", Weight::Ghost).small().tooltip(tip).on_press(Message::ResetCheck(id)).into()
+    })
 }
 
 /// A clickable badge that jumps to a specific part in Build (e.g. an ejection charge for "pins do not hold").
