@@ -60,6 +60,9 @@ pub(super) fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'
         }
         InternalKind::Parachute { diameter, cd, line_count, line_length, packed_length, .. } => {
             rows.push(f.num("Canopy Ø", *diameter, Quantity::Length, Field::CanopyDiameter));
+            if let Some(hint) = chute_size_hint(p, part, *diameter, *cd) {
+                rows.push(ui::muted(hint, TEXT_LABEL));
+            }
             rows.push(f.num("Drag coeff.", *cd, Quantity::Scalar, Field::Cd));
             rows.push(f.num("Lines", f64::from(*line_count), Quantity::Count, Field::LineCount));
             rows.push(f.num("Line length", *line_length, Quantity::Length, Field::LineLength));
@@ -90,6 +93,35 @@ pub(super) fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'
         }
     }
     rows
+}
+
+/// Required canopy diameter for the active landing-speed limit (`D * v / v_max` from the flight, else dry-mass sea-level estimate).
+fn chute_size_hint(p: &Params<'_>, part: &InternalPart, diameter: f64, cd: f64) -> Option<String> {
+    let checks = p.form.ctx.effective_checks();
+    if !checks.on(bowshock_app_core::checks::Id::LandingSpeed) || cd <= 0.0 {
+        return None;
+    }
+    let name = part.display_name();
+    let rates = p.flight.as_deref().map(|f| f.descent_rates.as_slice()).unwrap_or(&[]);
+    let found = rates.iter().enumerate().find(|(_, (n, _))| *n == name);
+    if name.to_ascii_lowercase().contains("drogue") || found.is_some_and(|(i, _)| i + 1 < rates.len()) {
+        return None;
+    }
+    let v_max = checks.landing_speed();
+    if v_max <= 0.0 {
+        return None;
+    }
+    let needed = if let Some((_, (_, rate))) = found.filter(|(_, (_, r))| *r > 0.0 && diameter > 0.0) {
+        diameter * (*rate / v_max)
+    } else {
+        let mass = p.rocket.dry_mass().mass;
+        if mass <= 0.0 {
+            return None;
+        }
+        (8.0 * mass * 9.80665 / (std::f64::consts::PI * 1.225 * cd * v_max * v_max)).sqrt()
+    };
+    let u = p.form.ctx.units;
+    Some(format!("Needs \u{2265} {} for \u{2264} {}", ui::with_unit(needed, Quantity::Length, u), ui::with_unit(v_max, Quantity::Velocity, u)))
 }
 
 /// A parachute's or streamer's trigger, altitude and delay in the active configuration, under a `PER CONFIG` head (the part's
