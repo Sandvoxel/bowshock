@@ -60,8 +60,8 @@ pub(super) fn check_badge<'a>(severity: Severity, label: impl Into<String>, anch
         trigger.into()
     } else {
         let hint = match anchor.target {
-            CheckTarget::Check(_) => "Click to edit threshold",
-            CheckTarget::FieldRadius => "Click to edit field radius",
+            CheckTarget::Check(id) => format!("{} — click to edit", id.label()),
+            CheckTarget::FieldRadius => "Field radius — click to edit".to_string(),
         };
         tip::hover(trigger, hint)
     };
