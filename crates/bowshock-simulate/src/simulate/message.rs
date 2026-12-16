@@ -229,6 +229,10 @@ pub enum Message {
     OpenDispersion,
     /// The results' optimum delay: open the first stage's motor mount in Build, at its Motor and ejection disclosure.
     OpenDelay,
+    /// A threshold badge in Results: open Preferences > Checks to edit thresholds.
+    OpenChecks,
+    /// A part-specific warning badge (e.g. "pins do not hold"): switch to Build and select that part.
+    OpenPart(bowshock_model::PartId),
     /// The empty state's action: go to Build to fix what stops the flight.
     GoBuild,
     /// Open the source picker to choose what the plots are drawn against.

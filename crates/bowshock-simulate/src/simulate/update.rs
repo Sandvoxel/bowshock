@@ -437,6 +437,8 @@ impl State {
                     Task::done(Action::Request(Request::InspectorRevealMotor)),
                 ]);
             }
+            Message::OpenChecks => return Task::done(Action::Request(Request::PrefsOpen(bowshock_app_core::menu::PrefsSection::Checks))),
+            Message::OpenPart(id) => return Task::done(Action::Request(Request::ChromeSelectIssue(Some(id), None))),
             Message::GoBuild => return Task::done(Action::Request(Request::Mode(AppMode::Build))),
             Message::Replay(m) => self.update_replay(m, ctx),
             Message::Fold(key) => self.folded.toggle(key),

@@ -17,9 +17,14 @@ pub(super) const ROW_H: f32 = 22.0;
 const VALUE_W: f32 = 52.0;
 const UNIT_W: f32 = 30.0;
 
-/// A chip as an element.
+/// A clickable threshold badge: opens Preferences > Checks to edit thresholds.
 pub(super) fn badge<'a>(severity: Severity, label: impl Into<String>) -> Element<'a, Message> {
-    chip(severity, label).into()
+    bowshock_ui::widgets::tip::hover(chip(severity, label).on_press(Message::OpenChecks), "Edit thresholds in Preferences > Checks")
+}
+
+/// A clickable badge that jumps to a specific part in Build (e.g. an ejection charge for "pins do not hold").
+pub(super) fn part_badge<'a>(severity: Severity, label: impl Into<String>, part: bowshock_model::PartId, tip: &'static str) -> Element<'a, Message> {
+    bowshock_ui::widgets::tip::hover(chip(severity, label).on_press(Message::OpenPart(part)), tip)
 }
 
 /// A panel head: the title, a note at the right and the button that collapses the panel.

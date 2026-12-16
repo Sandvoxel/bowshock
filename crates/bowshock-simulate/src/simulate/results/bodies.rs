@@ -16,7 +16,7 @@ use bowshock_ui::widgets::accordion::Section;
 use bowshock_ui::widgets::chip::Severity;
 use bowshock_ui::widgets::glyph::Tone;
 
-use super::rows::{badge, line, pointer};
+use super::rows::{badge, line, part_badge, pointer};
 use super::sections::{descent_rows, landing_coordinates};
 
 /// One row per joint that opened: its charge (own or suggested) and, under it, the peak load with its cause and the pins that
@@ -64,7 +64,8 @@ pub fn ejection_rows<'a>(run: &'a Run, ctx: &'a Ctx) -> Vec<Element<'a, Message>
         let detail = text(format!("{load} · {pins}")).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::Word).width(Fill);
         let mut cells: Vec<Element<'a, Message>> = vec![detail.boxed()];
         if let Some(note) = note {
-            cells.push(badge(Severity::Warn, note));
+            let target = e.part.unwrap_or(report.aft);
+            cells.push(part_badge(Severity::Warn, note, target, "Open in Build to edit shear pins and charge"));
         }
         out.push(pointer(row(cells).spacing(SPACE_2).align_y(iced::Center).boxed(), Some(report.open_at)));
     }
