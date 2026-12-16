@@ -536,6 +536,9 @@ pub fn attach_internal(ctx: &mut Ctx, name: &str, kind: InternalKind) -> Option<
     let mut joint = NoseJoint::Elsewhere;
     let id = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| {
         r.attach_internal(host, offset, kind).ok().inspect(|&id| {
+            if name == "Drogue" {
+                r.set_name(id, Some("Drogue".into()));
+            }
             drag::number_new(r, id);
             if name == COUPLER_NAME {
                 joint = fit_coupler_to_nose(r, id);

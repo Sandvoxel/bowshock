@@ -78,6 +78,9 @@ pub(super) fn land_internal(r: &mut Rocket, drag: &InternalDrag, t: InternalTarg
                 let length = r.part(t.parent).map_or(0.0, |p| p.kind.length());
                 let aft = drag.kind.is_motor_mount() || t.offset + drag.kind.extent() / 2.0 > length / 2.0;
                 r.set_anchor(id, if aft { Anchor::Bottom } else { Anchor::Top });
+                if drag.name == "Drogue" {
+                    r.set_name(id, Some("Drogue".into()));
+                }
                 number_new(r, id);
                 if drag.name == items::COUPLER_NAME {
                     items::fit_coupler_to_nose(r, id);
