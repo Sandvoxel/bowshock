@@ -478,6 +478,15 @@ impl State {
         }
     }
 
+    /// Warnings and errors from the currently selected non-stale completed run, for the status strip.
+    pub fn active_warnings(&self, ctx: &Ctx) -> Vec<bowshock_sim::from_model::Warning> {
+        let flight = self.selected_flight();
+        if self.result_status(ctx, flight) != ResultStatus::Ready {
+            return Vec::new();
+        }
+        flight.run.as_ref().map_or_else(Vec::new, |run| run.warnings(&flight.name, &ctx.effective_checks(), ctx.units))
+    }
+
     /// Recomputes what the plots and ground track show.
     pub fn rebuild(&mut self) {
         // Comparing, the plots show every ticked flight that has run; otherwise the selected one, so they are never another

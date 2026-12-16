@@ -342,3 +342,17 @@ fn a_parse_error_names_the_file_and_line() {
     assert!(e.starts_with("Broken.eng · line 2: "), "{e}");
     assert_eq!(db.len(), before);
 }
+
+#[test]
+fn sim_warnings_appear_in_issues_and_deduplicate_against_static_warnings() {
+    let mut physics = Physics::new();
+    let rocket = finned();
+    physics.sync(&rocket, 1, bowshock_ui::units::UnitSystem::MM_G_S, false);
+    let existing = physics.issues().next().unwrap().clone();
+    let extra = Warning { level: Level::Warn, message: "Rail exit speed 12.0 m/s, below 15 m/s minimum".into(), part: None, target: None, check: None };
+    physics.set_sim_warnings(vec![existing.clone(), extra.clone()]);
+    assert_eq!(physics.issues().filter(|w| w.message == existing.message).count(), 1);
+    assert!(physics.issues().any(|w| w.message == extra.message));
+    physics.set_sim_warnings(Vec::new());
+    assert!(!physics.issues().any(|w| w.message == extra.message));
+}

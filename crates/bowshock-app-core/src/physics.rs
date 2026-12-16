@@ -202,6 +202,8 @@ pub struct Physics {
     /// What the flight (default launch, whole stack) says is wrong: a fin set flutters, an ejection delay is off. Counted by
     /// [`issues`](Physics::issues) beside `warnings`, and kept while a previewed list is shown.
     flight_issues: Vec<Warning>,
+    /// What the active Simulate flight flags (off-rail stability, rail exit, landing, resonance, anomalies).
+    pub sim_warnings: Vec<Warning>,
     /// The checks that are on and their thresholds (Preferences > Checks): the user's, which the open rocket's own overrides are
     /// applied to ([`Checks::with_overrides`]) wherever the health list and the flight issues are judged.
     checks: Checks,
@@ -251,6 +253,7 @@ impl Physics {
             warnings: Vec::new(),
             previewed: None,
             flight_issues: Vec::new(),
+            sim_warnings: Vec::new(),
             checks: Checks::default(),
             checks_changed: false,
             flight: None,
@@ -597,6 +600,11 @@ impl Physics {
         self.previewed = warnings;
     }
 
+    /// Replaces the active Simulate flight's warnings.
+    pub fn set_sim_warnings(&mut self, warnings: Vec<Warning>) {
+        self.sim_warnings = warnings;
+    }
+
     /// The same with the motors burned out (casings only).
     #[cfg(any(test, feature = "test-support"))]
     pub fn burnout(&self) -> Option<&Balance> {
@@ -619,9 +627,13 @@ impl Physics {
         self.previewed.as_deref().unwrap_or(&self.warnings)
     }
 
-    /// The warnings that are not mere `Ok` readings, and what the flight flags: what the status strip's chip counts.
+    /// The warnings that are not mere `Ok` readings, plus the flight's and active Simulate run's flags: what the status strip counts.
     pub fn issues(&self) -> impl Iterator<Item = &Warning> {
-        self.warnings().iter().chain(&self.flight_issues).filter(|w| w.level != Level::Ok)
+        let base = self.warnings();
+        let sim = self.sim_warnings.iter().filter(move |sw| {
+            !base.iter().chain(&self.flight_issues).any(|w| w.level != Level::Ok && (w.message == sw.message || (sw.check.is_some() && w.check == sw.check)))
+        });
+        base.iter().chain(&self.flight_issues).chain(sim).filter(|w| w.level != Level::Ok)
     }
 
     /// The worst level among [`issues`](Self::issues), `Ok` when there are none.

@@ -258,3 +258,65 @@ fn clicking_the_ejection_delay_row_of_the_build_health_list_focuses_the_delay() 
     assert!(app.inspector.disclosed.is_open("motor"));
     assert!(seen.iter().any(|m| m.contains("FocusKey(\"insp:EjectionDelay\")")), "{seen:?}");
 }
+
+#[test]
+fn active_simulate_run_warnings_appear_in_issues_and_clear_on_stale_or_reload() {
+    use bowshock_sim::from_model::Level;
+    use bowshock_sim::roll::RollResonance;
+    use bowshock_sim::{FlightResult, Summary};
+    use bowshock_simulate::simulate::results::run_with;
+    use std::sync::Arc;
+
+    let mut app = App::with_example();
+    let spec = app.simulate.selected_flight().spec.clone();
+    let revision = app.simulate.stamp(&app.ctx, &spec);
+    let summary = Summary {
+        apogee: 400.0,
+        max_velocity: 110.0,
+        max_mach: 0.32,
+        rail_exit_velocity: 11.2,
+        stability_off_rail_cal: 0.72,
+        ground_hit_velocity: 8.4,
+        landing_mass: 1.0,
+        landing: (spec.field_radius + 120.0, 45.0),
+        roll_resonance: Some(RollResonance { time: 1.4, roll_rate: 12.0, pitch_frequency: 12.0, crossed: true }),
+        ..Summary::default()
+    };
+    let mut run = run_with(0);
+    run.spec = spec;
+    run.revision = revision;
+    run.result = Arc::new(FlightResult { summary, ..FlightResult::default() });
+    app.simulate.flights[0].run = Some(run);
+    app.sync();
+
+    let issues: Vec<(Level, String)> = app.ctx().physics.issues().map(|w| (w.level, w.message.clone())).collect();
+    assert!(issues.iter().any(|(l, m)| *l == Level::Warn && m.contains("Off-rail stability")), "{issues:?}");
+    assert!(issues.iter().any(|(l, m)| *l == Level::Warn && m.contains("Rail exit speed")), "{issues:?}");
+    assert!(issues.iter().any(|(l, m)| *l == Level::Warn && m.contains("Hard landing")), "{issues:?}");
+    assert!(issues.iter().any(|(l, m)| *l == Level::Warn && m.contains("Lands outside field")), "{issues:?}");
+    assert!(issues.iter().any(|(l, m)| *l == Level::Warn && m.contains("Roll–pitch resonance")), "{issues:?}");
+
+    // Severe off-rail stability (< 0.5 cal) and flight anomaly escalate to Err.
+    let run = app.simulate.flights[0].run.as_mut().unwrap();
+    let mut bad = (*run.result).clone();
+    bad.summary.stability_off_rail_cal = 0.3;
+    bad.summary.peak_angle_of_attack = 40.0_f64.to_radians();
+    run.result = Arc::new(bad);
+    app.sync();
+    assert!(app.ctx().physics.issues().any(|w| w.level == Level::Err && w.message.contains("Off-rail stability")));
+    assert!(app.ctx().physics.issues().any(|w| w.level == Level::Err && w.message.contains("unstable flight")));
+
+    // Editing the rocket makes the run stale and clears its status-strip warnings.
+    app.ctx_mut().doc.edit("Rename", |r| r.name = "Changed".into());
+    app.sync();
+    assert!(!app.ctx().physics.issues().any(|w| w.message.contains("Off-rail stability") || w.message.contains("Rail exit speed")));
+
+    // Re-stamp to active, then reload the document: warnings clear on reload.
+    let rev = app.simulate.stamp(&app.ctx, &app.simulate.flights[0].spec);
+    app.simulate.flights[0].run.as_mut().unwrap().revision = rev;
+    app.sync();
+    assert!(app.ctx().physics.issues().any(|w| w.message.contains("Off-rail stability")));
+    app.ctx_mut().loaded();
+    app.sync();
+    assert!(!app.ctx().physics.issues().any(|w| w.message.contains("Off-rail stability") || w.message.contains("Lands outside field")));
+}

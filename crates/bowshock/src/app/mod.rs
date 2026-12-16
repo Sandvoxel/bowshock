@@ -394,6 +394,7 @@ impl App {
         self.parts_bin.sync_shelf(BuildRef { core: &self.ctx, drag: &self.drag });
         self.simulate.sync(&self.ctx, reloaded);
         self.ctx.selected_flight = Some(self.simulate.selected_id());
+        self.ctx.physics.set_sim_warnings(self.simulate.active_warnings(&self.ctx));
         self.viewport.track_free(&mut BuildCtx::new(&mut self.ctx, &mut self.drag));
         self.viewport.resnap(&mut BuildCtx::new(&mut self.ctx, &mut self.drag));
         self.viewport.sync(BuildRef { core: &self.ctx, drag: &self.drag });

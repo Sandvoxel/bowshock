@@ -5,12 +5,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bowshock_model::{AirStart, FlightDef, Location, WindLevel};
+use bowshock_sim::from_model::{Level, Warning};
 use bowshock_sim::{BranchKind, EventKind, FlightResult, Turbulence};
 
 use bowshock_app_core::checks::{Checks, Id};
 use bowshock_app_core::envelope;
 use bowshock_app_core::flight::{FlightId, Spec};
 use bowshock_app_core::uncertainty::Band;
+use bowshock_ui::units::{self, Quantity, UnitSystem};
 use bowshock_ui::widgets::chip::Severity;
 
 /// The times of the flight a result number points at (clicking the number moves the plot crosshair there).
@@ -123,6 +125,85 @@ impl Run {
     /// Whether it lands within the field radius it was flown with.
     pub fn in_field(&self) -> bool {
         self.result.summary.landing.0 <= self.spec.field_radius
+    }
+
+    /// Warnings and errors for the status strip from this completed run.
+    pub fn warnings(&self, name: &str, checks: &Checks, sys: UnitSystem) -> Vec<Warning> {
+        let s = &self.result.summary;
+        let mut out = Vec::new();
+        let warn = |level, message| Warning { level, message, part: None, target: None, check: None };
+        if !s.apogee.is_finite() || !s.max_velocity.is_finite() || !s.max_mach.is_finite() || !s.ground_hit_velocity.is_finite() || !s.landing.0.is_finite() {
+            out.push(warn(Level::Err, format!("{name}: simulation produced non-finite values")));
+        }
+        if s.rail_exit_velocity <= 0.0 {
+            out.push(warn(Level::Err, format!("{name}: rocket never left the launch rail")));
+        }
+        let aoa_deg = s.peak_angle_of_attack.to_degrees();
+        if aoa_deg > 25.0 {
+            out.push(warn(Level::Err, format!("{name}: unstable flight (peak angle of attack {aoa_deg:.0}°)")));
+        }
+        if checks.on(Id::OffRail) && s.stability_off_rail_cal < checks.value(Id::OffRail) {
+            let level = if s.stability_off_rail_cal < 0.5 { Level::Err } else { Level::Warn };
+            let min = checks.value(Id::OffRail);
+            let cal = format!("{:.2}", s.stability_off_rail_cal).replace('-', "\u{2212}");
+            out.push(warn(level, format!("Off-rail stability {cal} cal, below {min:.1} cal minimum")));
+        }
+        if checks.on(Id::RailExit) && s.rail_exit_velocity > 0.0 && s.rail_exit_velocity < checks.rail_exit() {
+            out.push(warn(
+                Level::Warn,
+                format!(
+                    "Rail exit speed {}, below {} minimum",
+                    units::with_unit_scaled(s.rail_exit_velocity, Quantity::Velocity, sys, 1),
+                    units::with_unit_scaled(checks.rail_exit(), Quantity::Velocity, sys, 0),
+                ),
+            ));
+        }
+        if checks.lands_hard(s.ground_hit_velocity, s.landing_mass) {
+            let msg = if checks.on(Id::LandingSpeed) && s.ground_hit_velocity > checks.landing_speed() {
+                format!(
+                    "Hard landing: {}, above {} limit",
+                    units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1),
+                    units::with_unit_scaled(checks.landing_speed(), Quantity::Velocity, sys, 1),
+                )
+            } else {
+                let energy = 0.5 * s.landing_mass * s.ground_hit_velocity * s.ground_hit_velocity;
+                format!("Hard landing: {energy:.0} J, above {:.0} J limit", checks.value(Id::LandingEnergy))
+            };
+            out.push(warn(Level::Warn, msg));
+        }
+        for branch in self.result.branches.iter().filter(|b| b.kind == BranchKind::Body) {
+            let bs = &branch.summary;
+            if checks.lands_hard(bs.ground_hit_velocity, bs.landing_mass) {
+                out.push(warn(
+                    Level::Warn,
+                    format!("{} hard landing: {}", branch.name, units::with_unit_scaled(bs.ground_hit_velocity, Quantity::Velocity, sys, 1)),
+                ));
+            }
+        }
+        if checks.on(Id::OutsideField) && !self.in_field() {
+            out.push(warn(
+                Level::Warn,
+                format!(
+                    "Lands outside field: {} from pad ({} radius)",
+                    units::with_unit_scaled(s.landing.0, Quantity::Altitude, sys, 0),
+                    units::with_unit_scaled(self.spec.field_radius, Quantity::Altitude, sys, 0),
+                ),
+            ));
+        }
+        if let Some(r) = s.roll_resonance {
+            let pitch = r.pitch_frequency / std::f64::consts::TAU;
+            let msg = if r.crossed {
+                format!("Roll–pitch resonance: spin crosses pitch frequency ({pitch:.1} Hz) at {:.1} s", r.time)
+            } else {
+                format!(
+                    "Roll–pitch resonance: spin within {:.0}% of pitch frequency ({pitch:.1} Hz) at {:.1} s",
+                    100.0 * (r.roll_rate / r.pitch_frequency - 1.0).abs(),
+                    r.time,
+                )
+            };
+            out.push(warn(Level::Warn, msg));
+        }
+        out
     }
 }
 
