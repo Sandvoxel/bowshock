@@ -90,9 +90,9 @@ pub struct Sample {
     pub propellant_mass: f64,
     /// Centre of gravity station (m).
     pub cg: f64,
-    /// Centre of pressure station at the current Mach and zero angle of attack (m).
+    /// Centre of pressure station at the current Mach and angle of attack in rigid-body flight, or at zero angle of attack on the rail, under recovery, or in the point-mass model (m).
     pub cp: f64,
-    /// Static margin in calibers at the current Mach, zero angle of attack and current CG.
+    /// Static margin in calibers `(cp - cg) / d_ref` at the current Mach, angle of attack (in rigid-body flight; zero otherwise) and current CG.
     pub stability_margin: f64,
     /// Angle between the rocket's axis and the air velocity (rad), 0 nose first, `pi` tail first. Zero in free point-mass flight
     /// (perfect weathercocking); non-zero there only on the rail and below 1 m/s of air speed.

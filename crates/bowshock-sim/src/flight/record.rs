@@ -2,6 +2,14 @@ use super::{Raw, Sample};
 use crate::aero::Aero;
 use crate::attitude::dot;
 
+/// Centre of pressure station (m) and static margin (cal) for a raw state, using the rigid-body CP when present and zero-AoA CP otherwise.
+pub(super) fn cp_and_margin(r: &Raw, aeros: &[Aero]) -> (f64, f64) {
+    let d = &r.d;
+    let aero = &aeros[r.nsep.min(aeros.len() - 1)];
+    let cp = d.cp.unwrap_or_else(|| aero.normal_force(d.mach, d.air_speed * d.air.density / d.air.viscosity, 0.0).cp);
+    (cp, (cp - d.cg) / aero.reference_diameter())
+}
+
 /// The recorded samples of a flight: `raws` decimated to about 2000 (always the first, the last and the `event_idx` instants), each turned into a [`Sample`].
 /// `aeros[nsep]` is the aero model of a raw state, `site_altitude` converts to altitude above sea level.
 pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], site_altitude: f64) -> Vec<Sample> {
@@ -23,8 +31,7 @@ pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], site_al
             let d = &r.d;
             let speed = dot(r.vel, r.vel).sqrt();
             let horizontal = r.vel[0].hypot(r.vel[1]);
-            let aero = &aeros[r.nsep.min(aeros.len() - 1)];
-            let cp = aero.normal_force(d.mach, d.air_speed * d.air.density / d.air.viscosity, 0.0).cp;
+            let (cp, stability_margin) = cp_and_margin(r, aeros);
             Sample {
                 t: r.t,
                 position: r.pos,
@@ -53,7 +60,7 @@ pub(super) fn samples(raws: &[Raw], event_idx: &[usize], aeros: &[Aero], site_al
                 propellant_mass: d.propellant,
                 cg: d.cg,
                 cp,
-                stability_margin: (cp - d.cg) / aero.reference_diameter(),
+                stability_margin,
                 angle_of_attack: d.alpha,
                 wind_speed: d.wind,
                 dynamic_pressure: 0.5 * d.air.density * d.air_speed * d.air_speed,

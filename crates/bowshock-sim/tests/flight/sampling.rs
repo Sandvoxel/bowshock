@@ -146,3 +146,29 @@ fn wind_and_angle_of_attack_channels_follow_the_launch_conditions() {
     let p = simulate(&point);
     assert!(p.trajectory.samples.iter().filter(|s| s.t > exit + 0.1 && s.air_speed > 1.0).all(|s| s.angle_of_attack < 1e-6));
 }
+
+#[test]
+fn off_rail_stability_summary_matches_sample_at_rail_exit() {
+    let check = |inp: &SimInput, label: &str| {
+        let r = simulate(inp);
+        let exit_t = r.trajectory.events.iter().find(|e| e.kind == EventKind::RailExit).expect(label).t;
+        let sample = r.trajectory.samples.iter().find(|s| (s.t - exit_t).abs() < 1e-9).expect(label);
+        let diff = (r.summary.stability_off_rail_cal - sample.stability_margin).abs();
+        assert!(
+            diff < 0.05,
+            "{label}: summary {:.4} cal vs sample {:.4} cal at RailExit t={exit_t:.4}s (aoa={:.1} deg)",
+            r.summary.stability_off_rail_cal,
+            sample.stability_margin,
+            sample.angle_of_attack.to_degrees(),
+        );
+    };
+    let mut windy = input();
+    windy.launch.wind_speed = 6.0;
+    check(&windy, "rigid windy");
+    let mut point = windy.clone();
+    point.model = FlightModel::PointMass;
+    check(&point, "point-mass windy");
+    let mut air = windy;
+    air.launch.air_start = Some((100.0, 25.0));
+    check(&air, "rigid air-start");
+}

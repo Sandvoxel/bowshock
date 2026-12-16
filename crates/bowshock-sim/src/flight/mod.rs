@@ -437,6 +437,8 @@ struct Diag {
     drag: f64,
     mass: f64,
     cg: f64,
+    /// Centre of pressure station (m) from rigid-body evaluation; `None` outside rigid-body mode.
+    cp: Option<f64>,
     mach: f64,
     air: AirState,
     /// Speed relative to the air (m/s).

@@ -181,7 +181,6 @@ struct Track<'a> {
     on_rail: bool,
     apogee: Option<(f64, f64)>,
     rail_exit_velocity: f64,
-    stability_off_rail: f64,
     rates: Vec<(String, f64)>,
     label: Option<String>,
     chutes: Vec<Chute>,
@@ -233,7 +232,6 @@ impl<'a> Track<'a> {
             on_rail: true,
             apogee: None,
             rail_exit_velocity: 0.0,
-            stability_off_rail: 0.0,
             rates: Vec::new(),
             label: None,
             chutes: Vec::new(),
@@ -253,7 +251,6 @@ impl<'a> Track<'a> {
             tr.vel = [axis[0] * v0, axis[1] * v0, axis[2] * v0];
             tr.on_rail = false;
             tr.rail_exit_velocity = v0;
-            tr.stability_off_rail = tr.off_rail_stability(0);
             tr.push_event(Event { t: 0.0, kind: EventKind::RailExit, altitude: h, stage: None });
         }
         tr
@@ -276,17 +273,6 @@ impl<'a> Track<'a> {
     fn push_event(&mut self, e: Event) {
         self.event_idx.push(self.raws.len());
         self.events.push(e);
-    }
-
-    fn off_rail_stability(&self, nsep: usize) -> f64 {
-        let air = self.ctx.atm.at_agl(self.pos[2]);
-        let wind = self.ctx.wind_at(self.pos[2].max(0.0));
-        let rel = [self.vel[0] - wind[0], self.vel[1] - wind[1], self.vel[2]];
-        let speed = dot(rel, rel).sqrt();
-        let alpha = if self.rigid_model && speed > 1e-9 { (dot(self.ctx.axis, rel) / speed).clamp(-1.0, 1.0).acos() } else { 0.0 };
-        let cg = self.ctx.mass_props(self.t, nsep).cg;
-        let aero = &self.ctx.aeros[nsep.min(self.ctx.aeros.len() - 1)];
-        aero.margin_cal(speed / air.speed_of_sound, speed * air.density / air.viscosity, alpha, cg)
     }
 
     /// Processes staging events due at `self.t`, enforcing tilt lockouts and recording separation handoffs.
@@ -409,11 +395,10 @@ impl<'a> Track<'a> {
         clamp_to_boundary(self.t, dt, boundaries)
     }
 
-    fn check_rail_exit(&mut self, nsep: usize) {
+    fn check_rail_exit(&mut self) {
         if dot(self.pos, self.ctx.axis) >= self.ctx.launch.rail_length {
             self.on_rail = false;
             self.rail_exit_velocity = dot(self.vel, self.vel).sqrt();
-            self.stability_off_rail = self.off_rail_stability(nsep);
             self.last_event_t = self.t;
             self.push_event(Event { t: self.t, kind: EventKind::RailExit, altitude: self.pos[2], stage: None });
         }
@@ -618,7 +603,9 @@ impl<'a> Track<'a> {
         let n = input.vehicle.stages.len();
         let t_end_ascent = self.apogee.map_or(f64::INFINITY, |a| a.0);
         let (mut max_v, mut max_m, mut max_a, mut max_alpha) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
-        let rail_exit_t = self.events.iter().find(|e| e.kind == EventKind::RailExit).map_or(f64::INFINITY, |e| e.t);
+        let rail_exit = self.events.iter().zip(&self.event_idx).find(|(e, _)| e.kind == EventKind::RailExit);
+        let rail_exit_t = rail_exit.map_or(f64::INFINITY, |(e, _)| e.t);
+        let stability_off_rail = rail_exit.and_then(|(_, &i)| self.raws.get(i)).map_or(0.0, |r| record::cp_and_margin(r, self.ctx.aeros).1);
         for r in self.raws.iter().filter(|r| r.t <= t_end_ascent) {
             if r.t > rail_exit_t && r.d.air_speed >= PEAK_ALPHA_MIN_SPEED {
                 max_alpha = max_alpha.max(r.d.alpha);
@@ -643,7 +630,7 @@ impl<'a> Track<'a> {
             peak_angle_of_attack: max_alpha,
             max_acceleration_g: max_a / G0,
             rail_exit_velocity: self.rail_exit_velocity,
-            stability_off_rail_cal: self.stability_off_rail,
+            stability_off_rail_cal: stability_off_rail,
             descent_rates: self.rates,
             ground_hit_velocity: self.ground_hit,
             landing_mass: self.raws.last().map_or(0.0, |r| r.d.mass),
@@ -701,7 +688,7 @@ fn track(input: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], fidelity
         (tr.pos, tr.vel, tr.att, tr.spin) = (next.pos, next.vel, next.q, next.w);
 
         if tr.on_rail {
-            tr.check_rail_exit(nsep);
+            tr.check_rail_exit();
             continue;
         }
         tr.check_altitude_staging();
