@@ -6,7 +6,7 @@ use iced::widget::{row, text};
 use iced::{Element, Fill, Widget};
 
 use crate::simulate::flight::Run;
-use crate::simulate::{format, CheckTarget, Message};
+use crate::simulate::{format, CheckSite, CheckTarget, Message, OpenCheck};
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
@@ -16,7 +16,7 @@ use bowshock_ui::widgets::accordion::Section;
 use bowshock_ui::widgets::chip::Severity;
 use bowshock_ui::widgets::glyph::Tone;
 
-use super::rows::{badge, check_badge, line, part_badge, pointer};
+use super::rows::{badge, check_badge, line, part_badge, pointer, BadgeCtx};
 use super::sections::{descent_rows, landing_coordinates};
 
 /// One row per joint that opened: its charge (own or suggested) and, under it, the peak load with its cause and the pins that
@@ -212,9 +212,10 @@ pub fn opening_shock_rows<'a>(rows: Vec<OpeningShockRow>, stale: bool) -> Vec<El
 
 /// The recovery table: a row per body (the flight's own, then each dropped stage and released body) with its landing speed against
 /// the safe one and the energy limit, descent rate per phase, canopies, and where and when it lands. Rows seek the landing.
-pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<'a, Message>> {
+pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<OpenCheck>) -> Vec<Element<'a, Message>> {
     let sys = ctx.units;
-    let checks = &ctx.effective_checks();
+    let checks = ctx.effective_checks();
+    let badge_ctx = BadgeCtx::of(&checks, ctx, open, 0.0);
     let s = &run.result.summary;
     let mut bodies = vec![BodyRow {
         name: &s.body,
@@ -243,7 +244,7 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
         });
     }
     let mut out: Vec<Element<'a, Message>> = vec![text("Landing by body").size(TEXT_LABEL).style(theme::faint).boxed()];
-    for b in bodies {
+    for (i, b) in bodies.into_iter().enumerate() {
         let (hit, unit) = units::num_scaled(b.speed, Quantity::Velocity, sys, 1);
         let hard = checks.lands_hard(b.speed, b.mass);
         let limit = units::num_scaled(checks.landing_speed(), Quantity::Velocity, sys, 1).0;
@@ -251,11 +252,8 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
             check_badge(
                 if hard { Severity::Warn } else { Severity::Ok },
                 format!("{} {limit}", if b.speed > checks.landing_speed() { ">" } else { "<" }),
-                CheckTarget::Check(Id::LandingSpeed),
-                None,
-                &ctx.checks,
-                sys,
-                0.0,
+                OpenCheck::new(CheckSite::Body(i), CheckTarget::Check(Id::LandingSpeed)),
+                badge_ctx,
             )
         });
         let name = if b.name.is_empty() { "Rocket" } else { b.name };
@@ -285,7 +283,7 @@ const BRANCH_IDS: [&str; 8] = ["branch1", "branch2", "branch3", "branch4", "bran
 
 /// One section per dropped stage: separation, fastest speed, descent (canopy rate, or vertical speed with no device), ground hit with
 /// the safe-speed chip, landing time and place with the in-field chip. Every number seeks its moment.
-pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<CheckTarget>, field_radius: f64) -> Vec<Section<'a, Message>> {
+pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<OpenCheck>, field_radius: f64) -> Vec<Section<'a, Message>> {
     let sys = ctx.units;
     run.result
         .branches
@@ -310,30 +308,21 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option
                 let mut rows: Vec<Element<'a, Message>> = vec![line("Separation", None, format!("{:.1}", b.start), "s", stale, Some(b.start))];
                 let (max_v, v_unit) = vel(s.max_velocity, 0);
                 rows.push(line("Max velocity", None, max_v, v_unit, stale, Some(fastest)));
-                rows.extend(descent_rows(
-                    None,
-                    &s.descent_rates,
-                    Some(s.descent_rate),
-                    s.ground_hit_velocity,
-                    deploy,
-                    landing_t,
-                    sys,
-                    stale,
-                    &ctx.effective_checks(),
-                    open,
-                ));
+                let checks = ctx.effective_checks();
+                let badge_ctx = BadgeCtx::of(&checks, ctx, open, field_radius);
+                let site = CheckSite::Branch(i);
+                rows.extend(descent_rows(None, &s.descent_rates, Some(s.descent_rate), s.ground_hit_velocity, deploy, landing_t, stale, site, badge_ctx));
                 rows.extend(opening_shock_rows(branch_opening_shock_rows_data(s, sys), stale));
                 rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
-                let lands = check_badge(
-                    if in_field { Severity::Ok } else { Severity::Warn },
-                    if in_field { "in field" } else { "outside field" },
-                    CheckTarget::FieldRadius,
-                    open,
-                    &ctx.checks,
-                    sys,
-                    field_radius,
-                );
-                rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));
+                let lands = checks.on(Id::OutsideField).then(|| {
+                    check_badge(
+                        if in_field { Severity::Ok } else { Severity::Warn },
+                        if in_field { "in field" } else { "outside field" },
+                        OpenCheck::new(site, CheckTarget::FieldRadius),
+                        badge_ctx,
+                    )
+                });
+                rows.push(line("Lands", lands, format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));
                 if let Some(at) = run.spec.location {
                     let (lat, lon) = landing_coordinates(at, s.landing_position);
                     rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(landing_t)));

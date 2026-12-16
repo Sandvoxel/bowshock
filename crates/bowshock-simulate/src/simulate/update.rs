@@ -17,7 +17,8 @@ use super::plot_edit::repaired;
 use super::run::STOPPED;
 use super::view::VIEW_NAME_ID;
 use super::{
-    forecast, left, sites, CentreView, CheckTarget, Edit, ForecastRequest, ForecastRow, ForecastSite, Message, SaveSite, SitePick, State, MAX_COMPARED,
+    forecast, left, sites, CentreView, CheckTarget, Edit, ForecastRequest, ForecastRow, ForecastSite, Message, OpenCheck, SaveSite, SitePick, State,
+    MAX_COMPARED,
 };
 
 static NEXT_FORECAST: AtomicU64 = AtomicU64::new(1);
@@ -451,25 +452,37 @@ impl State {
                 self.open_check = if self.open_check == target { None } else { target };
             }
             Message::SetCheckOn(id, on) => {
-                let mut checks = ctx.checks.clone();
-                checks.set_on(id, on);
-                ctx.set_checks(checks);
-                if !on
-                    && (self.open_check == Some(CheckTarget::Check(id))
-                        || (id == bowshock_app_core::checks::Id::OutsideField && self.open_check == Some(CheckTarget::FieldRadius)))
-                {
+                if id.overridden(ctx.doc.rocket()) {
+                    ctx.set_check_stance(id, if on { bowshock_app_core::checks::Stance::On } else { bowshock_app_core::checks::Stance::Off });
+                } else {
+                    let mut checks = ctx.checks.clone();
+                    checks.set_on(id, on);
+                    ctx.set_checks(checks);
+                }
+                if !ctx.effective_checks().on(id) && self.open_check.is_some_and(|open| matches_check(open, id)) {
                     self.open_check = None;
                 }
             }
             Message::SetCheckValue(id, value) => {
-                let mut checks = ctx.checks.clone();
-                checks.set_value(id, value);
-                ctx.set_checks(checks);
+                if id.overridden(ctx.doc.rocket()) {
+                    ctx.set_check_threshold(id, Some(value));
+                } else {
+                    let mut checks = ctx.checks.clone();
+                    checks.set_value(id, value);
+                    ctx.set_checks(checks);
+                }
             }
             Message::ResetCheck(id) => {
-                let mut checks = ctx.checks.clone();
-                checks.reset(id);
-                ctx.set_checks(checks);
+                if id.overridden(ctx.doc.rocket()) {
+                    ctx.override_check(id, None);
+                } else {
+                    let mut checks = ctx.checks.clone();
+                    checks.reset(id);
+                    ctx.set_checks(checks);
+                }
+                if !ctx.effective_checks().on(id) && self.open_check.is_some_and(|open| matches_check(open, id)) {
+                    self.open_check = None;
+                }
             }
             Message::OpenPart(id) => return Task::done(Action::Request(Request::ChromeSelectIssue(Some(id), None))),
             Message::GoBuild => return Task::done(Action::Request(Request::Mode(AppMode::Build))),
@@ -654,4 +667,9 @@ impl State {
             ctx.notify(format!("Forecast applied to {} flights · skipped {skipped} moved or removed", request.ids.len()));
         }
     }
+}
+
+/// Whether `open` is the popover for check `id` (including `FieldRadius` for `OutsideField`).
+fn matches_check(open: OpenCheck, id: bowshock_app_core::checks::Id) -> bool {
+    open.target == CheckTarget::Check(id) || (id == bowshock_app_core::checks::Id::OutsideField && open.target == CheckTarget::FieldRadius)
 }

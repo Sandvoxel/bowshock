@@ -43,7 +43,7 @@ use bowshock_ui::widgets::ground_track::GroundTrack;
 use bowshock_ui::widgets::plot::{PlotGroup, PlotState, SeriesColor};
 
 pub use edit::Edit;
-pub use message::{BandDone, CentreView, CheckTarget, Done, LayoutEdit, Message, SitePick, MAX_COMPARED};
+pub use message::{BandDone, CentreView, CheckSite, CheckTarget, Done, LayoutEdit, Message, OpenCheck, SitePick, MAX_COMPARED};
 
 use flight::Flight;
 use message::SaveSite;
@@ -138,7 +138,7 @@ pub struct State {
     /// Which section of the results panel is open (one at a time, remembered).
     pub results: Accordion,
     /// Which threshold badge's inline popover is open in the results panel.
-    pub open_check: Option<CheckTarget>,
+    pub open_check: Option<OpenCheck>,
     /// The name being typed for a new saved plot view, while the field is open.
     pub naming_view: Option<String>,
     /// The 3D replay of the reference flight.

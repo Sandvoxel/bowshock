@@ -3,8 +3,9 @@
 use iced::widget::{column, container, mouse_area, popover, row, text, Space};
 use iced::{font, mouse, Element, Fill, Length, Padding, Widget};
 
-use crate::simulate::{CheckTarget, Edit, Message};
+use crate::simulate::{CheckTarget, Edit, Message, OpenCheck};
 use bowshock_app_core::checks::{Checks, Id};
+use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
 use bowshock_ui::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::units::{Quantity, UnitSystem};
@@ -28,33 +29,54 @@ pub(super) fn badge<'a>(severity: Severity, label: impl Into<String>) -> Element
     chip(severity, label).into()
 }
 
+/// Effective check state and display context for a threshold badge's inline popover.
+#[derive(Clone, Copy)]
+pub(super) struct BadgeCtx<'a> {
+    pub(super) checks: &'a Checks,
+    pub(super) units: UnitSystem,
+    pub(super) open: Option<OpenCheck>,
+    pub(super) field_radius: f64,
+    pub(super) rocket: Option<&'a bowshock_model::Rocket>,
+}
+
+impl<'a> BadgeCtx<'a> {
+    /// Builds context from effective checks and the app context.
+    pub(super) fn of(checks: &'a Checks, ctx: &'a Ctx, open: Option<OpenCheck>, field_radius: f64) -> Self {
+        Self { checks, units: ctx.units, open, field_radius, rocket: Some(ctx.doc.rocket()) }
+    }
+
+    /// Plain context without an open popover or rocket overrides (for unit tests).
+    #[cfg(test)]
+    pub(super) fn plain(checks: &'a Checks, units: UnitSystem) -> Self {
+        Self { checks, units, open: None, field_radius: 0.0, rocket: None }
+    }
+}
+
 /// A clickable threshold badge: opens an inline popover to toggle or edit the check's threshold.
-pub(super) fn check_badge<'a>(
-    severity: Severity,
-    label: impl Into<String>,
-    target: CheckTarget,
-    open: Option<CheckTarget>,
-    checks: &Checks,
-    units: UnitSystem,
-    field_radius: f64,
-) -> Element<'a, Message> {
-    let is_open = open == Some(target);
-    let trigger = chip(severity, label).on_press(Message::ToggleCheckPopover(Some(target)));
+pub(super) fn check_badge<'a>(severity: Severity, label: impl Into<String>, anchor: OpenCheck, badge: BadgeCtx<'_>) -> Element<'a, Message> {
+    let is_open = badge.open == Some(anchor);
+    let trigger = chip(severity, label).on_press(Message::ToggleCheckPopover(Some(anchor)));
     let trigger: Element<'a, Message> = if is_open {
         trigger.into()
     } else {
-        let hint = match target {
+        let hint = match anchor.target {
             CheckTarget::Check(_) => "Click to edit threshold",
             CheckTarget::FieldRadius => "Click to edit field radius",
         };
         tip::hover(trigger, hint)
     };
-    let popup = is_open.then(|| check_popover(target, checks, units, field_radius));
+    let popup = is_open.then(|| check_popover(anchor.target, badge));
     popover(trigger, popup).position(popover::Position::Bottom).gap(SPACE_1).on_close(Message::ToggleCheckPopover(None)).boxed()
 }
 
 /// The inline popover opened from a threshold badge.
-fn check_popover<'a>(target: CheckTarget, checks: &Checks, units: UnitSystem, field_radius: f64) -> Element<'a, Message> {
+fn check_popover<'a>(target: CheckTarget, badge: BadgeCtx<'_>) -> Element<'a, Message> {
+    let checks = badge.checks;
+    let units = badge.units;
+    let overridden = badge.rocket.is_some_and(|r| match target {
+        CheckTarget::Check(id) => id.overridden(r),
+        CheckTarget::FieldRadius => Id::OutsideField.overridden(r),
+    });
     let heading = match target {
         CheckTarget::Check(id) => id.label(),
         CheckTarget::FieldRadius => "Field radius",
@@ -68,6 +90,9 @@ fn check_popover<'a>(target: CheckTarget, checks: &Checks, units: UnitSystem, fi
     .align_y(iced::Center);
 
     let mut body: Vec<Element<'a, Message>> = vec![head.boxed()];
+    if overridden {
+        body.push(text("Overridden for this rocket").size(TEXT_LABEL).style(theme::colored(|t| t.accent)).boxed());
+    }
     match target {
         CheckTarget::Check(id) => {
             if !id.locked() {
@@ -87,23 +112,29 @@ fn check_popover<'a>(target: CheckTarget, checks: &Checks, units: UnitSystem, fi
             }
             body.push(rule());
             let mut foot: Vec<Element<'a, Message>> = Vec::new();
-            if !id.locked() && !checks.is_default(id) {
-                foot.push(push("Reset", Weight::Ghost).small().tooltip("Back to the default").on_press(Message::ResetCheck(id)).into());
+            if !id.locked() && (overridden || !checks.is_default(id)) {
+                let tip = if overridden { "Follow your setting again" } else { "Back to the default" };
+                foot.push(push("Reset", Weight::Ghost).small().tooltip(tip).on_press(Message::ResetCheck(id)).into());
             }
             foot.push(Space::new().width(Fill).boxed());
             foot.push(push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into());
             body.push(row(foot).spacing(SPACE_1).align_y(iced::Center).boxed());
         }
         CheckTarget::FieldRadius => {
-            let field = unit_input("Field radius", field_radius, Quantity::Altitude, &units)
+            let field = unit_input("Field radius", badge.field_radius, Quantity::Altitude, &units)
                 .label_width(0.0)
                 .on_commit(|v| Message::Edit(Edit::FieldRadius(v)))
                 .on_scrub(|v| Message::Edit(Edit::FieldRadius(v)));
             body.push(field.into());
             body.push(checkbox("Check landing in field", checks.on(Id::OutsideField), |on| Message::SetCheckOn(Id::OutsideField, on)));
             body.push(rule());
-            let all: Element<'a, Message> = push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into();
-            body.push(row![Space::new().width(Fill), all].align_y(iced::Center).boxed());
+            let mut foot: Vec<Element<'a, Message>> = Vec::new();
+            if overridden {
+                foot.push(push("Reset", Weight::Ghost).small().tooltip("Follow your setting again").on_press(Message::ResetCheck(Id::OutsideField)).into());
+            }
+            foot.push(Space::new().width(Fill).boxed());
+            foot.push(push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into());
+            body.push(row(foot).spacing(SPACE_1).align_y(iced::Center).boxed());
         }
     }
     container(column(body).spacing(SPACE_2)).width(CHECK_POPOVER_W).padding(Padding::new(SPACE_2)).style(theme::overlay).boxed()

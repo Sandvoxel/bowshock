@@ -104,6 +104,14 @@ pub struct BandDone {
     pub band: Option<bowshock_app_core::uncertainty::Band>,
 }
 
+/// Which results row anchors an open threshold popover so duplicate badges never open two at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckSite {
+    Summary,
+    Body(usize),
+    Branch(usize),
+}
+
 /// Which threshold badge's inline popover is open in the Results panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckTarget {
@@ -111,6 +119,18 @@ pub enum CheckTarget {
     FieldRadius,
 }
 
+/// One badge anchor in Results: which row owns the popover and which check or field it edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenCheck {
+    pub site: CheckSite,
+    pub target: CheckTarget,
+}
+
+impl OpenCheck {
+    pub const fn new(site: CheckSite, target: CheckTarget) -> Self {
+        Self { site, target }
+    }
+}
 /// The Simulate screen's messages.
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -240,7 +260,7 @@ pub enum Message {
     /// A threshold badge in Results: open Preferences > Checks to edit thresholds.
     OpenChecks,
     /// Open or close a threshold badge's inline popover (`None` closes it; pressing the open badge toggles it closed).
-    ToggleCheckPopover(Option<CheckTarget>),
+    ToggleCheckPopover(Option<OpenCheck>),
     /// Toggle a check on or off from its inline popover.
     SetCheckOn(checks::Id, bool),
     /// Set a check's threshold (SI) from its inline popover.
