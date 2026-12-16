@@ -68,8 +68,13 @@ fn single<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Vec<Element
         parts.push(container(badge(Severity::Err, error.clone())).padding([0.0, SPACE_3]).boxed());
     }
     let Some(run) = &flight.run else { return parts };
-    let mut sections = vec![apogee_section(run, ctx, stale), ascent_section(run, ctx, stale), recovery_section(run, ctx, stale)];
-    sections.extend(branch_sections(run, ctx, stale));
+    let field_radius = flight.spec.field_radius;
+    let mut sections = vec![
+        apogee_section(run, ctx, stale),
+        ascent_section(run, ctx, stale, state.open_check),
+        recovery_section(run, ctx, stale, state.open_check, field_radius),
+    ];
+    sections.extend(branch_sections(run, ctx, stale, state.open_check, field_radius));
     parts.push(state.results.view("results", Some("apogee"), sections, Message::Section));
     parts.extend(notices(run));
     parts

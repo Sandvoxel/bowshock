@@ -16,7 +16,9 @@ use super::picker::{self, Mode, Picker};
 use super::plot_edit::repaired;
 use super::run::STOPPED;
 use super::view::VIEW_NAME_ID;
-use super::{forecast, left, sites, CentreView, Edit, ForecastRequest, ForecastRow, ForecastSite, Message, SaveSite, SitePick, State, MAX_COMPARED};
+use super::{
+    forecast, left, sites, CentreView, CheckTarget, Edit, ForecastRequest, ForecastRow, ForecastSite, Message, SaveSite, SitePick, State, MAX_COMPARED,
+};
 
 static NEXT_FORECAST: AtomicU64 = AtomicU64::new(1);
 
@@ -116,8 +118,12 @@ impl State {
                 let order = self.flight_ids();
                 self.selection.select_all(&order);
             }
-            Message::Tick(id) => self.tick_flight(id, ctx),
+            Message::Tick(id) => {
+                self.open_check = None;
+                self.tick_flight(id, ctx);
+            }
             Message::RestoreComparison => {
+                self.open_check = None;
                 self.solo_run = false;
                 self.rebuild();
             }
@@ -437,7 +443,34 @@ impl State {
                     Task::done(Action::Request(Request::InspectorRevealMotor)),
                 ]);
             }
-            Message::OpenChecks => return Task::done(Action::Request(Request::PrefsOpen(bowshock_app_core::menu::PrefsSection::Checks))),
+            Message::OpenChecks => {
+                self.open_check = None;
+                return Task::done(Action::Request(Request::PrefsOpen(bowshock_app_core::menu::PrefsSection::Checks)));
+            }
+            Message::ToggleCheckPopover(target) => {
+                self.open_check = if self.open_check == target { None } else { target };
+            }
+            Message::SetCheckOn(id, on) => {
+                let mut checks = ctx.checks.clone();
+                checks.set_on(id, on);
+                ctx.set_checks(checks);
+                if !on
+                    && (self.open_check == Some(CheckTarget::Check(id))
+                        || (id == bowshock_app_core::checks::Id::OutsideField && self.open_check == Some(CheckTarget::FieldRadius)))
+                {
+                    self.open_check = None;
+                }
+            }
+            Message::SetCheckValue(id, value) => {
+                let mut checks = ctx.checks.clone();
+                checks.set_value(id, value);
+                ctx.set_checks(checks);
+            }
+            Message::ResetCheck(id) => {
+                let mut checks = ctx.checks.clone();
+                checks.reset(id);
+                ctx.set_checks(checks);
+            }
             Message::OpenPart(id) => return Task::done(Action::Request(Request::ChromeSelectIssue(Some(id), None))),
             Message::GoBuild => return Task::done(Action::Request(Request::Mode(AppMode::Build))),
             Message::Replay(m) => self.update_replay(m, ctx),
@@ -472,8 +505,16 @@ impl State {
                     self.summary_open = true;
                 }
             }
-            Message::SummaryOpen(open) => self.summary_open = open,
-            Message::Section(m) => self.results.update(m),
+            Message::SummaryOpen(open) => {
+                if !open {
+                    self.open_check = None;
+                }
+                self.summary_open = open;
+            }
+            Message::Section(m) => {
+                self.open_check = None;
+                self.results.update(m);
+            }
             Message::Ignore => {}
             _ => {}
         }
@@ -537,6 +578,9 @@ impl State {
         }
         if self.renaming.is_some() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) {
             return Some(Message::CancelRename);
+        }
+        if self.open_check.is_some() && matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) {
+            return Some(Message::ToggleCheckPopover(None));
         }
         if matches!(key, keyboard::Key::Named(keyboard::key::Named::Escape)) {
             if self.site_rename.is_some() {

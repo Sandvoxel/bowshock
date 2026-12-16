@@ -5,7 +5,7 @@ use iced::widget::mouse_area;
 use iced::{mouse, Element, Widget};
 
 use crate::simulate::flight::Run;
-use crate::simulate::{format, Message};
+use crate::simulate::{format, CheckTarget, Message};
 use bowshock_app_core::checks::{Checks, Id};
 use bowshock_app_core::Ctx;
 use bowshock_ui::units::{self, Quantity};
@@ -57,7 +57,7 @@ pub(super) fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Sec
 }
 
 /// 02 ASCENT: the fastest it flew, the rail exit and the stability off the rail, and the spin of a rocket with canted fins.
-pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
+pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<CheckTarget>) -> Section<'a, Message> {
     let s = &run.result.summary;
     let sys = ctx.units;
     let checks = ctx.effective_checks();
@@ -77,11 +77,27 @@ pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Sec
         let (max_v, v_unit) = vel(s.max_velocity, 0);
         let (rail, rail_unit) = vel(s.rail_exit_velocity, 1);
         let rail_chip = checks.on(Id::RailExit).then(|| {
-            check_badge(if rail_ok { Severity::Ok } else { Severity::Warn }, format!("{} {}", if rail_ok { "≥" } else { "<" }, vel(checks.rail_exit(), 0).0))
+            check_badge(
+                if rail_ok { Severity::Ok } else { Severity::Warn },
+                format!("{} {}", if rail_ok { "≥" } else { "<" }, vel(checks.rail_exit(), 0).0),
+                CheckTarget::Check(Id::RailExit),
+                open,
+                &ctx.checks,
+                sys,
+                0.0,
+            )
         });
         let stab_chip = checks.on(Id::OffRail).then(|| {
             let min = checks.value(Id::OffRail);
-            check_badge(if stable { Severity::Ok } else { Severity::Err }, format!("{} {min:.1}", if stable { "≥" } else { "<" }))
+            check_badge(
+                if stable { Severity::Ok } else { Severity::Err },
+                format!("{} {min:.1}", if stable { "≥" } else { "<" }),
+                CheckTarget::Check(Id::OffRail),
+                open,
+                &ctx.checks,
+                sys,
+                0.0,
+            )
         });
         let mut rows = vec![line("Max velocity", None, max_v, v_unit, stale, Some(t.max_speed))];
         rows.extend(band_line(run, |b| b.max_speed, BandFormat::In(Quantity::Velocity, 0), sys, stale, false));
@@ -99,7 +115,7 @@ pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Sec
             rows.push(line("Spin at burnout", None, format!("{:.1}", spin.burnout_hz), "Hz", stale, Some(t.burnout)));
             rows.push(line("Spin at apogee", None, format!("{:.1}", spin.apogee_hz), "Hz", stale, Some(t.apogee)));
             if let Some(r) = &spin.resonance {
-                let chip = check_badge(Severity::Warn, r.chip.clone());
+                let chip = badge(Severity::Warn, r.chip.clone());
                 rows.push(line(r.label, Some(chip), format!("{:.1}", r.time), "s", stale, Some(r.time)));
             }
         }
@@ -109,7 +125,7 @@ pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Sec
 }
 
 /// 03 RECOVERY: how it came down (one row where the descent rate is the ground hit), where it lands and the bodies' table.
-pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
+pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<CheckTarget>, field_radius: f64) -> Section<'a, Message> {
     let s = &run.result.summary;
     let sys = ctx.units;
     let checks = ctx.effective_checks();
@@ -122,7 +138,7 @@ pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> S
         format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
     Section::new("recovery", "Recovery", summary, move || {
         let t = &run.times;
-        let mut rows = descent_rows(Some(run), &s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale, &checks);
+        let mut rows = descent_rows(Some(run), &s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, sys, stale, &checks, open);
         let shocks = summary_opening_shock_rows_data(s, sys);
         if !shocks.is_empty() {
             rows.extend(opening_shock_rows(shocks, stale));
@@ -130,9 +146,17 @@ pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> S
             rows.extend(opening_shock_rows(vec![shock], stale));
         }
         rows.push(line("Flight time", None, format!("{:.1}", s.flight_time), "s", stale, Some(t.landing)));
-        let lands = checks
-            .on(Id::OutsideField)
-            .then(|| check_badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in field" } else { "outside field" }));
+        let lands = checks.on(Id::OutsideField).then(|| {
+            check_badge(
+                if run.in_field() { Severity::Ok } else { Severity::Warn },
+                if run.in_field() { "in field" } else { "outside field" },
+                CheckTarget::FieldRadius,
+                open,
+                &ctx.checks,
+                sys,
+                field_radius,
+            )
+        });
         rows.push(line("Lands", lands, format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(t.landing)));
         rows.extend(band_line(run, |b| b.landing, BandFormat::In(Quantity::Altitude, 0), sys, stale, true));
         if let Some(at) = run.spec.location {
@@ -162,12 +186,21 @@ pub(super) fn descent_rows<'a>(
     sys: units::UnitSystem,
     stale: bool,
     checks: &Checks,
+    open: Option<CheckTarget>,
 ) -> Vec<Element<'a, Message>> {
     let vel = |v: f64| units::num_scaled(v, Quantity::Velocity, sys, 1);
     let hard = checks.on(Id::LandingSpeed) && hit > checks.landing_speed();
     let hit_chip = || {
         checks.on(Id::LandingSpeed).then(|| {
-            check_badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {}", if hard { ">" } else { "<" }, vel(checks.landing_speed()).0))
+            check_badge(
+                if hard { Severity::Warn } else { Severity::Ok },
+                format!("{} {}", if hard { ">" } else { "<" }, vel(checks.landing_speed()).0),
+                CheckTarget::Check(Id::LandingSpeed),
+                open,
+                checks,
+                sys,
+                0.0,
+            )
         })
     };
     let merged = rates.len() == 1 && (rates[0].1 - hit).abs() < 0.05;

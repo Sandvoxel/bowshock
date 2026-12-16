@@ -6,6 +6,7 @@ use std::time::Duration;
 use bowshock_sim::FlightResult;
 use iced::keyboard;
 
+use bowshock_app_core::checks;
 use bowshock_app_core::flight::{FlightId, MotorChoice, Spec};
 use bowshock_model::PlotX;
 use bowshock_ui::widgets::accordion;
@@ -101,6 +102,13 @@ pub struct BandDone {
     pub ticket: u64,
     /// `None` when the worker died.
     pub band: Option<bowshock_app_core::uncertainty::Band>,
+}
+
+/// Which threshold badge's inline popover is open in the Results panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckTarget {
+    Check(checks::Id),
+    FieldRadius,
 }
 
 /// The Simulate screen's messages.
@@ -231,6 +239,14 @@ pub enum Message {
     OpenDelay,
     /// A threshold badge in Results: open Preferences > Checks to edit thresholds.
     OpenChecks,
+    /// Open or close a threshold badge's inline popover (`None` closes it; pressing the open badge toggles it closed).
+    ToggleCheckPopover(Option<CheckTarget>),
+    /// Toggle a check on or off from its inline popover.
+    SetCheckOn(checks::Id, bool),
+    /// Set a check's threshold (SI) from its inline popover.
+    SetCheckValue(checks::Id, f64),
+    /// Reset a check to its default from its inline popover.
+    ResetCheck(checks::Id),
     /// A part-specific warning badge (e.g. "pins do not hold"): switch to Build and select that part.
     OpenPart(bowshock_model::PartId),
     /// The empty state's action: go to Build to fix what stops the flight.

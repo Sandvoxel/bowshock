@@ -35,6 +35,9 @@ impl App {
                     carry.over_bin = false;
                     carry.over_shelf = false;
                 }
+                if mode != Mode::Simulate {
+                    self.simulate.open_check = None;
+                }
                 #[cfg(feature = "parts")]
                 if mode == Mode::Parts {
                     self.chrome.dismiss();

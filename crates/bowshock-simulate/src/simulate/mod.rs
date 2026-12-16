@@ -43,7 +43,7 @@ use bowshock_ui::widgets::ground_track::GroundTrack;
 use bowshock_ui::widgets::plot::{PlotGroup, PlotState, SeriesColor};
 
 pub use edit::Edit;
-pub use message::{BandDone, CentreView, Done, LayoutEdit, Message, SitePick, MAX_COMPARED};
+pub use message::{BandDone, CentreView, CheckTarget, Done, LayoutEdit, Message, SitePick, MAX_COMPARED};
 
 use flight::Flight;
 use message::SaveSite;
@@ -137,6 +137,8 @@ pub struct State {
     compact_summary: bool,
     /// Which section of the results panel is open (one at a time, remembered).
     pub results: Accordion,
+    /// Which threshold badge's inline popover is open in the results panel.
+    pub open_check: Option<CheckTarget>,
     /// The name being typed for a new saved plot view, while the field is open.
     pub naming_view: Option<String>,
     /// The 3D replay of the reference flight.
@@ -201,6 +203,7 @@ impl State {
             summary_open: true,
             compact_summary: false,
             results: Accordion::default(),
+            open_check: None,
             naming_view: None,
             replay: replay::Replay::new(),
             imagery: imagery::Imagery::default(),
@@ -398,6 +401,7 @@ impl State {
     /// Makes `id` the only selected flight.
     pub fn select_only(&mut self, id: FlightId) {
         self.selection.only(Some(id));
+        self.open_check = None;
     }
 
     /// Changes the edit selection by a click on `id`. A toggle never empties the selection; a range runs from the last flight
@@ -406,6 +410,7 @@ impl State {
         if self.flight(id).is_none() {
             return;
         }
+        self.open_check = None;
         let order = self.flight_ids();
         match how {
             PickMode::Only => self.select_only(id),

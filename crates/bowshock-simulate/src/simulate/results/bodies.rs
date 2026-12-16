@@ -6,7 +6,7 @@ use iced::widget::{row, text};
 use iced::{Element, Fill, Widget};
 
 use crate::simulate::flight::Run;
-use crate::simulate::{format, Message};
+use crate::simulate::{format, CheckTarget, Message};
 use bowshock_app_core::checks::Id;
 use bowshock_app_core::Ctx;
 use bowshock_ui::theme::{self, MONO};
@@ -248,7 +248,15 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
         let hard = checks.lands_hard(b.speed, b.mass);
         let limit = units::num_scaled(checks.landing_speed(), Quantity::Velocity, sys, 1).0;
         let chip = checks.on(Id::LandingSpeed).then(|| {
-            check_badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {limit}", if b.speed > checks.landing_speed() { ">" } else { "<" }))
+            check_badge(
+                if hard { Severity::Warn } else { Severity::Ok },
+                format!("{} {limit}", if b.speed > checks.landing_speed() { ">" } else { "<" }),
+                CheckTarget::Check(Id::LandingSpeed),
+                None,
+                &ctx.checks,
+                sys,
+                0.0,
+            )
         });
         let name = if b.name.is_empty() { "Rocket" } else { b.name };
         out.push(pointer(text(name).size(TEXT_LABEL).style(theme::ink).wrapping(text::Wrapping::Word).width(Fill).boxed(), Some(b.time)));
@@ -277,7 +285,7 @@ const BRANCH_IDS: [&str; 8] = ["branch1", "branch2", "branch3", "branch4", "bran
 
 /// One section per dropped stage: separation, fastest speed, descent (canopy rate, or vertical speed with no device), ground hit with
 /// the safe-speed chip, landing time and place with the in-field chip. Every number seeks its moment.
-pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Section<'a, Message>> {
+pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<CheckTarget>, field_radius: f64) -> Vec<Section<'a, Message>> {
     let sys = ctx.units;
     run.result
         .branches
@@ -312,10 +320,19 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Secti
                     sys,
                     stale,
                     &ctx.effective_checks(),
+                    open,
                 ));
                 rows.extend(opening_shock_rows(branch_opening_shock_rows_data(s, sys), stale));
                 rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
-                let lands = check_badge(if in_field { Severity::Ok } else { Severity::Warn }, if in_field { "in field" } else { "outside field" });
+                let lands = check_badge(
+                    if in_field { Severity::Ok } else { Severity::Warn },
+                    if in_field { "in field" } else { "outside field" },
+                    CheckTarget::FieldRadius,
+                    open,
+                    &ctx.checks,
+                    sys,
+                    field_radius,
+                );
                 rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));
                 if let Some(at) = run.spec.location {
                     let (lat, lon) = landing_coordinates(at, s.landing_position);

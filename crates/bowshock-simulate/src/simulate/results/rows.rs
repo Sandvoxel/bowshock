@@ -1,30 +1,112 @@
 //! The heads and rows every section of the results panel is made of.
 
-use iced::widget::{container, mouse_area, row, text, Space};
-use iced::{font, mouse, Element, Fill, Length, Widget};
+use iced::widget::{column, container, mouse_area, popover, row, text, Space};
+use iced::{font, mouse, Element, Fill, Length, Padding, Widget};
 
-use crate::simulate::Message;
+use crate::simulate::{CheckTarget, Edit, Message};
+use bowshock_app_core::checks::{Checks, Id};
 use bowshock_ui::theme::{self, MONO, SANS_SEMIBOLD};
-use bowshock_ui::tokens::{text as scale, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
-use bowshock_ui::widgets::button::icon_button;
+use bowshock_ui::tokens::{text as scale, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::units::{Quantity, UnitSystem};
+use bowshock_ui::widgets::button::{button as push, icon_button, Weight};
 use bowshock_ui::widgets::chip::{chip, Severity};
+use bowshock_ui::widgets::field::{checkbox, rule};
 use bowshock_ui::widgets::glyph::Mark;
-
+use bowshock_ui::widgets::tip;
+use bowshock_ui::widgets::unit_input::unit_input;
 /// Height of a result row.
 pub(super) const ROW_H: f32 = 22.0;
 
 /// Width of the value column and of the unit column.
 const VALUE_W: f32 = 52.0;
 const UNIT_W: f32 = 30.0;
+/// Width of the inline check-threshold popover.
+const CHECK_POPOVER_W: f32 = 230.0;
 
 /// A plain non-clickable status badge.
 pub(super) fn badge<'a>(severity: Severity, label: impl Into<String>) -> Element<'a, Message> {
     chip(severity, label).into()
 }
 
-/// A clickable threshold badge: opens Preferences > Checks to edit thresholds.
-pub(super) fn check_badge<'a>(severity: Severity, label: impl Into<String>) -> Element<'a, Message> {
-    bowshock_ui::widgets::tip::hover(chip(severity, label).on_press(Message::OpenChecks), "Edit thresholds in Preferences > Checks")
+/// A clickable threshold badge: opens an inline popover to toggle or edit the check's threshold.
+pub(super) fn check_badge<'a>(
+    severity: Severity,
+    label: impl Into<String>,
+    target: CheckTarget,
+    open: Option<CheckTarget>,
+    checks: &Checks,
+    units: UnitSystem,
+    field_radius: f64,
+) -> Element<'a, Message> {
+    let is_open = open == Some(target);
+    let trigger = chip(severity, label).on_press(Message::ToggleCheckPopover(Some(target)));
+    let trigger: Element<'a, Message> = if is_open {
+        trigger.into()
+    } else {
+        let hint = match target {
+            CheckTarget::Check(_) => "Click to edit threshold",
+            CheckTarget::FieldRadius => "Click to edit field radius",
+        };
+        tip::hover(trigger, hint)
+    };
+    let popup = is_open.then(|| check_popover(target, checks, units, field_radius));
+    popover(trigger, popup).position(popover::Position::Bottom).gap(SPACE_1).on_close(Message::ToggleCheckPopover(None)).boxed()
+}
+
+/// The inline popover opened from a threshold badge.
+fn check_popover<'a>(target: CheckTarget, checks: &Checks, units: UnitSystem, field_radius: f64) -> Element<'a, Message> {
+    let heading = match target {
+        CheckTarget::Check(id) => id.label(),
+        CheckTarget::FieldRadius => "Field radius",
+    };
+    let close: Element<'a, Message> = icon_button(Mark::Close, "Close").on_press(Message::ToggleCheckPopover(None)).width(22).into();
+    let head = row![
+        text(heading).font(SANS_SEMIBOLD).size(TEXT_BODY).style(theme::ink).width(Fill).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End),
+        close,
+    ]
+    .spacing(SPACE_1)
+    .align_y(iced::Center);
+
+    let mut body: Vec<Element<'a, Message>> = vec![head.boxed()];
+    match target {
+        CheckTarget::Check(id) => {
+            if !id.locked() {
+                body.push(checkbox("Enabled", checks.on(id), move |on| Message::SetCheckOn(id, on)));
+            }
+            if let Some(t) = id.threshold() {
+                let field = unit_input(t.label, checks.value(id), t.quantity, &units)
+                    .label_width(0.0)
+                    .on_commit(move |v| Message::SetCheckValue(id, v))
+                    .on_scrub(move |v| Message::SetCheckValue(id, v));
+                let mut line = row![container(field).width(Fill)].spacing(SPACE_1).align_y(iced::Center);
+                if !t.suffix.is_empty() {
+                    line = line.push(text(t.suffix).size(TEXT_LABEL).style(theme::muted).boxed());
+                }
+                body.push(text(t.label).size(TEXT_LABEL).style(theme::muted).boxed());
+                body.push(line.boxed());
+            }
+            body.push(rule());
+            let mut foot: Vec<Element<'a, Message>> = Vec::new();
+            if !id.locked() && !checks.is_default(id) {
+                foot.push(push("Reset", Weight::Ghost).small().tooltip("Back to the default").on_press(Message::ResetCheck(id)).into());
+            }
+            foot.push(Space::new().width(Fill).boxed());
+            foot.push(push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into());
+            body.push(row(foot).spacing(SPACE_1).align_y(iced::Center).boxed());
+        }
+        CheckTarget::FieldRadius => {
+            let field = unit_input("Field radius", field_radius, Quantity::Altitude, &units)
+                .label_width(0.0)
+                .on_commit(|v| Message::Edit(Edit::FieldRadius(v)))
+                .on_scrub(|v| Message::Edit(Edit::FieldRadius(v)));
+            body.push(field.into());
+            body.push(checkbox("Check landing in field", checks.on(Id::OutsideField), |on| Message::SetCheckOn(Id::OutsideField, on)));
+            body.push(rule());
+            let all: Element<'a, Message> = push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into();
+            body.push(row![Space::new().width(Fill), all].align_y(iced::Center).boxed());
+        }
+    }
+    container(column(body).spacing(SPACE_2)).width(CHECK_POPOVER_W).padding(Padding::new(SPACE_2)).style(theme::overlay).boxed()
 }
 
 /// A clickable badge that jumps to a specific part in Build (e.g. an ejection charge for "pins do not hold").

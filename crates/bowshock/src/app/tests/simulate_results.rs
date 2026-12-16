@@ -6,10 +6,10 @@ use bowshock_simulate::simulate::results::{bodies_table, branch_sections};
 #[test]
 fn a_dropped_stage_gets_a_section_after_the_recovery_and_a_single_stage_flight_none() {
     let app = App::with_example();
-    assert!(branch_sections(&run_with(0), app.ctx(), false).is_empty());
-    assert_eq!(branch_sections(&run_with(1), app.ctx(), false).len(), 1);
+    assert!(branch_sections(&run_with(0), app.ctx(), false, None, 500.0).is_empty());
+    assert_eq!(branch_sections(&run_with(1), app.ctx(), false, None, 500.0).len(), 1);
     // One section per separation, after the recovery.
-    assert_eq!(branch_sections(&run_with(2), app.ctx(), true).len(), 2);
+    assert_eq!(branch_sections(&run_with(2), app.ctx(), true, None, 500.0).len(), 2);
 }
 
 #[test]
@@ -45,4 +45,53 @@ fn the_recovery_table_has_a_row_and_a_detail_line_per_body_and_flags_hard_landin
     let checks = Checks::default();
     assert!(!checks.lands_hard(5.0, 0.7) && checks.lands_hard(13.8, 0.07) && checks.lands_hard(6.0, 6.0));
     assert!(checks.lands_hard(6.2, 0.1) && !checks.lands_hard(6.0, 5.0));
+}
+
+#[test]
+fn inline_check_popover_toggles_edits_and_closes_on_escape_flight_or_mode_switch() {
+    use super::Message;
+    use bowshock_app_core::checks::Id;
+    use bowshock_app_core::Mode;
+    use bowshock_simulate::simulate::{CheckTarget, Message as Sim};
+    use iced::keyboard;
+
+    let mut app = App::with_example();
+    let _ = app.update(Message::Mode(Mode::Simulate));
+    let target = CheckTarget::Check(Id::RailExit);
+
+    // Open, edit threshold, reset, toggle closed.
+    let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(target))));
+    assert_eq!(app.simulate.open_check, Some(target));
+    let _ = app.update(Message::Simulate(Sim::SetCheckValue(Id::RailExit, 20.0)));
+    assert!((app.ctx().checks.value(Id::RailExit) - 20.0).abs() < 1e-9);
+    let _ = app.update(Message::Simulate(Sim::ResetCheck(Id::RailExit)));
+    assert!(app.ctx().checks.is_default(Id::RailExit));
+    let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(target))));
+    assert_eq!(app.simulate.open_check, None);
+
+    // Escape closes the popover.
+    let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(CheckTarget::FieldRadius))));
+    assert_eq!(app.simulate.open_check, Some(CheckTarget::FieldRadius));
+    let esc = app.simulate.on_key(&keyboard::Key::Named(keyboard::key::Named::Escape), keyboard::Modifiers::empty(), app.ctx());
+    assert!(matches!(esc, Some(Sim::ToggleCheckPopover(None))));
+    if let Some(m) = esc {
+        let _ = app.update(Message::Simulate(m));
+    }
+    assert_eq!(app.simulate.open_check, None);
+
+    // Switching flights or modes closes the popover.
+    let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(target))));
+    let _ = app.update(Message::Simulate(Sim::AddFlight));
+    assert_eq!(app.simulate.open_check, None);
+
+    let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(target))));
+    let _ = app.update(Message::Mode(Mode::Build));
+    assert_eq!(app.simulate.open_check, None);
+
+    // Disabling the open check closes its popover.
+    let _ = app.update(Message::Mode(Mode::Simulate));
+    let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(target))));
+    let _ = app.update(Message::Simulate(Sim::SetCheckOn(Id::RailExit, false)));
+    assert!(!app.ctx().checks.on(Id::RailExit));
+    assert_eq!(app.simulate.open_check, None);
 }
