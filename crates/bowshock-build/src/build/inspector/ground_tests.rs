@@ -329,8 +329,9 @@ fn charge_block<'a>(ctx: &'a Ctx, id: PartId) -> Element<'a, Message> {
         let used = format!("{} in use \u{00B7} {} recommended", ejection::grams(e.charge, system), ejection::grams(e.recommended, system));
         body.push(text(used).font(MONO).size(TEXT_LABEL).style(theme::ink).boxed());
         let mut ladder: Vec<Element<'a, Message>> = vec![faint("Ladder", Length::Shrink)];
+        let charge_units = units::charge_system(system);
         for (kg, share) in e.ladder().into_iter().zip(TEST_LADDER) {
-            let (n, unit) = units::num_scaled(kg, Quantity::Mass, system, 1);
+            let (n, unit) = units::num_scaled(kg, Quantity::Mass, charge_units, 1);
             let label = format!("{:.0}% \u{00B7} {n} {unit}", share * 100.0);
             let mut pill = button(label, Weight::Secondary).small().tooltip("Log a shot at this charge").on_press(edit(ChargeEdit::AddTestAt(kg)));
             if setup.tests.len() >= MAX_TESTS {
@@ -360,7 +361,8 @@ fn charge_block<'a>(ctx: &'a Ctx, id: PartId) -> Element<'a, Message> {
             .padding([4.0, SPACE_2])
             .style(theme::input)
             .width(COL_DATE);
-        let charge = unit_input("", shot.charge, Quantity::Mass, &system)
+        let charge_units = units::charge_system(system);
+        let charge = unit_input("", shot.charge, Quantity::Mass, &charge_units)
             .label_width(0.0)
             .on_scrub(move |v| Message::Edit(id, ChargeEdit::TestCharge(i, v), true))
             .on_commit(move |v| Message::Edit(id, ChargeEdit::TestCharge(i, v), false));

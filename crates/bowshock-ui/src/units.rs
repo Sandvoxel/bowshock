@@ -469,6 +469,15 @@ pub fn is_imperial(system: UnitSystem) -> bool {
     matches!(Quantity::Length.unit_for(system).symbol, "in" | "ft")
 }
 
+/// Unit system for ejection charges: keeps `oz` when the user's mass unit is `oz`, otherwise defaults to grams (`g`).
+pub fn charge_system(system: UnitSystem) -> UnitSystem {
+    if system.unit(Family::Mass).symbol == "oz" {
+        system
+    } else {
+        system.with(Family::Mass, "g")
+    }
+}
+
 /// A length in the display unit of `system`, number only and a decimal short of an input field's, as the viewport tags, the
 /// parts bin and the size lines show lengths (`76.2` in mm, `3.00` in in). Pair it with [`len_unit`].
 pub fn len(metres: f64, system: UnitSystem) -> String {

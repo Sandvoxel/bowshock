@@ -239,7 +239,8 @@ fn field<'a>(
     reset: Option<Message>,
 ) -> Element<'a, Message> {
     let (scrub, commit) = (set.clone(), set);
-    let input = unit_input(label, value, quantity, &p.form.ctx.units).on_scrub(move |v| scrub(v, true)).on_commit(move |v| commit(v, false));
+    let units = if quantity == Quantity::Mass { units::charge_system(p.form.ctx.units) } else { p.form.ctx.units };
+    let input = unit_input(label, value, quantity, &units).on_scrub(move |v| scrub(v, true)).on_commit(move |v| commit(v, false));
     match (auto, reset) {
         (true, _) => input.state(State::Auto).into(),
         (false, Some(reset)) => input.state(State::AutoOff).on_badge(reset).into(),
@@ -258,7 +259,7 @@ fn volume_text(volume: f64, system: UnitSystem) -> String {
 
 /// A mass in the system's units to a tenth of a gram.
 pub(super) fn grams(kg: f64, system: UnitSystem) -> String {
-    units::with_unit_scaled(kg, Quantity::Mass, system, 1)
+    units::with_unit_scaled(kg, Quantity::Mass, units::charge_system(system), 1)
 }
 
 /// The rows of ejection charge part `id`: role, charge, joint, the pins and sizing, what it comes to, what the flight asks and
@@ -339,7 +340,12 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
     }
     rows.push(labeled(
         "Force",
-        row![text(force).font(MONO).size(12.5).style(theme::ink), Element::from(chip(severity, words))].spacing(SPACE_2).align_y(iced::Center).boxed(),
+        row![text(force).font(MONO).size(12.5).style(theme::ink), Element::from(chip(severity, words))]
+            .spacing(SPACE_2)
+            .align_y(iced::Center)
+            .wrap()
+            .vertical_spacing(4.0)
+            .boxed(),
     ));
     if !e.breaks() && e.pins > 0 {
         rows.push(text_row("To break them", format!("{} for ×{:.1} margin", grams(e.mass_for_pins(e.pins), system), e.sized_margin.max(MIN_MARGIN))));
@@ -358,13 +364,18 @@ fn pin_rows<'a>(p: &Params<'a>, id: PartId, setup: &ChargeSetup) -> Vec<Element<
     let counts: Vec<(u8, String)> = (0..=MAX_PINS).map(|n| (n, if n == 0 { "No pins".to_string() } else { n.to_string() })).collect();
     let mut kinds: Vec<(PinKind, String)> = PinKind::PRESETS.iter().map(|k| (*k, k.name().replace(" nylon", ""))).collect();
     kinds.push((PinKind::Custom(setup.pin.lower()), "Custom".to_string()));
-    rows.push(labeled(
-        "Shear pins",
-        row![choose(counts, &setup.pins, move |n| edit(ChargeEdit::Pins(n))), choose(kinds, &setup.pin, move |k| edit(ChargeEdit::Pin(k)))]
-            .spacing(SPACE_2)
-            .align_y(iced::Center)
-            .boxed(),
-    ));
+    let pins_control: Element<'a, Message> = if setup.pins == 0 {
+        choose(counts, &setup.pins, move |n| edit(ChargeEdit::Pins(n)))
+    } else {
+        row![
+            iced::widget::container(choose(counts, &setup.pins, move |n| edit(ChargeEdit::Pins(n)))).width(56.0),
+            choose(kinds, &setup.pin, move |k| edit(ChargeEdit::Pin(k))),
+        ]
+        .spacing(SPACE_2)
+        .align_y(iced::Center)
+        .boxed()
+    };
+    rows.push(labeled("Shear pins", pins_control));
     if let PinKind::Custom(n) = setup.pin {
         rows.push(field(p, "Pin strength", n, Quantity::Force, false, move |v, live| Message::Charge(id, ChargeEdit::PinStrength(v), live), None));
     }

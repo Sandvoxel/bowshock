@@ -33,7 +33,7 @@ pub fn ejection_rows<'a>(run: &'a Run, ctx: &'a Ctx) -> Vec<Element<'a, Message>
         let check = e.pin_check(report.load.peak);
         let name = plan.joint_by_aft(report.aft).and_then(|j| j.opened_by.first()).and_then(|id| plan.device(*id)).map_or("Separation", |d| d.name.as_str());
         let label = if e.part.is_some() { format!("Eject {name}") } else { format!("Eject {name} (suggested)") };
-        let (grams, unit) = units::num_scaled(e.charge, Quantity::Mass, sys, 1);
+        let (grams, unit) = units::num_scaled(e.charge, Quantity::Mass, units::charge_system(sys), 1);
         out.push(line(label, None, grams, unit, false, Some(report.open_at)));
         let cause = match report.load.cause {
             LoadCause::Drag => "drag",
