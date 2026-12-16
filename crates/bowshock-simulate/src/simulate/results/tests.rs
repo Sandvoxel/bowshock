@@ -231,10 +231,9 @@ fn summary_and_branch_opening_shocks_format_in_metric_and_imperial() {
 fn landing_badge_follows_speed_and_energy_checks() {
     let sys = units::UnitSystem::M_KG_S;
     let mut checks = Checks::default();
+    checks.set_on(Id::LandingEnergy, true);
     checks.set_value(Id::LandingSpeed, 8.0);
     checks.set_value(Id::LandingEnergy, 100.0);
-
-    // Both on: speed dominates when ok or over speed; energy warns when speed is ok.
     assert_eq!(landing_badge(5.0, 1.0, &checks, sys), Some((Severity::Ok, "< 8".to_string())));
     assert_eq!(landing_badge(9.0, 1.0, &checks, sys), Some((Severity::Warn, "> 8".to_string())));
     assert_eq!(landing_badge(6.0, 10.0, &checks, sys), Some((Severity::Warn, "> 100 J".to_string())));
@@ -258,8 +257,7 @@ fn landing_badge_follows_speed_and_energy_checks() {
 fn landing_popover_closes_only_when_both_landing_checks_are_off() {
     let open = OpenCheck::new(CheckSite::Summary, CheckTarget::Landing);
     let mut checks = Checks::default();
-
-    // Turning off only one landing check keeps the combined popover open.
+    checks.set_on(Id::LandingEnergy, true);
     checks.set_on(Id::LandingSpeed, false);
     assert!(!matches_check(open, Id::LandingSpeed, &checks));
     checks.set_on(Id::LandingSpeed, true);

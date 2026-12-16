@@ -41,10 +41,11 @@ fn the_recovery_table_has_a_row_and_a_detail_line_per_body_and_flags_hard_landin
     run.result = std::sync::Arc::new(FlightResult { summary, branches: vec![nose], ..FlightResult::default() });
     // A caption, then three elements (name, ground-hit row, and detail) for each of the two bodies.
     assert_eq!(bodies_table(&run, app.ctx(), false, None).len(), 1 + 2 * 3);
-    // Slow with a canopy lands softly; fast, or heavy enough that the energy is over 75 ft-lbf, lands hard.
-    let checks = Checks::default();
-    assert!(!checks.lands_hard(5.0, 0.7) && checks.lands_hard(13.8, 0.07) && checks.lands_hard(6.0, 6.0));
-    assert!(checks.lands_hard(6.2, 0.1) && !checks.lands_hard(6.0, 5.0));
+    // Slow with a canopy lands softly; fast lands hard, and heavy lands hard when LandingEnergy is enabled.
+    let mut checks = Checks::default();
+    assert!(!checks.lands_hard(5.0, 0.7) && checks.lands_hard(13.8, 0.07) && !checks.lands_hard(6.0, 6.0));
+    checks.set_on(bowshock_app_core::checks::Id::LandingEnergy, true);
+    assert!(checks.lands_hard(6.0, 6.0) && checks.lands_hard(6.2, 0.1) && !checks.lands_hard(6.0, 5.0));
 }
 
 #[test]

@@ -348,19 +348,25 @@ impl Id {
     pub fn of_check(check: Check) -> Id {
         Id::ALL.into_iter().find(|id| id.sim() == Some(check)).expect("every health-list check has an id")
     }
+
+    /// Whether this check is enabled by default (`LandingEnergy` is opt-in; ground hit defaults to speed only).
+    pub fn default_on(self) -> bool {
+        self != Id::LandingEnergy
+    }
 }
 
-/// Which checks are off and which thresholds were changed; everything else is the default.
+/// Which checks differ from their default enabled state and which thresholds were changed; everything else is the default.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Checks {
     off: BTreeSet<Id>,
+    on: BTreeSet<Id>,
     values: BTreeMap<Id, f64>,
 }
 
 impl Checks {
     /// Whether `id` runs: a locked check always does.
     pub fn on(&self, id: Id) -> bool {
-        id.locked() || !self.off.contains(&id)
+        id.locked() || if id.default_on() { !self.off.contains(&id) } else { self.on.contains(&id) }
     }
 
     /// The threshold of `id`, SI. Zero for a check without one.
@@ -370,10 +376,19 @@ impl Checks {
 
     /// Switches `id` on or off; a locked check stays on.
     pub fn set_on(&mut self, id: Id, on: bool) {
-        if on || id.locked() {
-            self.off.remove(&id);
+        if id.locked() {
+            return;
+        }
+        if id.default_on() {
+            if on {
+                self.off.remove(&id);
+            } else {
+                self.off.insert(id);
+            }
+        } else if on {
+            self.on.insert(id);
         } else {
-            self.off.insert(id);
+            self.on.remove(&id);
         }
     }
 
@@ -388,16 +403,15 @@ impl Checks {
         }
     }
 
-    /// Whether `id` is as shipped: on, at its default threshold.
+    /// Whether `id` is as shipped: at its default enabled state and threshold.
     pub fn is_default(&self, id: Id) -> bool {
-        !self.off.contains(&id) && !self.values.contains_key(&id)
+        self.on(id) == id.default_on() && !self.values.contains_key(&id)
     }
 
     /// Whether every check is as shipped.
     pub fn all_default(&self) -> bool {
-        self.off.is_empty() && self.values.is_empty()
+        self.off.is_empty() && self.on.is_empty() && self.values.is_empty()
     }
-
     /// These checks with `rocket`'s overrides applied: an override switches a check on or off (a locked one stays on) and replaces its threshold.
     /// An id this build does not know is skipped.
     pub fn with_overrides(&self, rocket: &Rocket) -> Checks {
@@ -417,6 +431,7 @@ impl Checks {
     /// Puts `id` back to on, at its default threshold.
     pub fn reset(&mut self, id: Id) {
         self.off.remove(&id);
+        self.on.remove(&id);
         self.values.remove(&id);
     }
 
@@ -481,10 +496,16 @@ impl Checks {
             || (self.on(Id::LandingEnergy) && 0.5 * mass * speed * speed > self.value(Id::LandingEnergy))
     }
 
-    /// The settings-file form: `{"off": [keys], "values": {key: SI value}}`.
+    /// The settings-file form: `{"off": [keys], "on": [keys], "values": {key: SI value}}`.
     pub fn to_json(&self) -> serde_json::Value {
         let values: serde_json::Map<String, serde_json::Value> = self.values.iter().map(|(id, v)| (id.key().to_string(), (*v).into())).collect();
-        serde_json::json!({ "off": self.off.iter().map(|id| id.key()).collect::<Vec<_>>(), "values": values })
+        let mut obj = serde_json::Map::new();
+        obj.insert("off".into(), serde_json::json!(self.off.iter().map(|id| id.key()).collect::<Vec<_>>()));
+        if !self.on.is_empty() {
+            obj.insert("on".into(), serde_json::json!(self.on.iter().map(|id| id.key()).collect::<Vec<_>>()));
+        }
+        obj.insert("values".into(), serde_json::Value::Object(values));
+        serde_json::Value::Object(obj)
     }
 
     /// Reads [`to_json`](Self::to_json); a key this build does not know, or a value that is not a number, is skipped.
@@ -493,6 +514,11 @@ impl Checks {
         for key in value.get("off").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()) {
             if let Some(id) = Id::from_key(key) {
                 checks.set_on(id, false);
+            }
+        }
+        for key in value.get("on").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()) {
+            if let Some(id) = Id::from_key(key) {
+                checks.set_on(id, true);
             }
         }
         for (key, v) in value.get("values").and_then(|v| v.as_object()).into_iter().flatten() {
@@ -551,7 +577,10 @@ mod tests {
     #[test]
     fn a_hard_landing_follows_its_two_checks() {
         let mut checks = Checks::default();
-        assert!(!checks.lands_hard(5.0, 0.7) && checks.lands_hard(13.8, 0.07) && checks.lands_hard(6.0, 6.0));
+        assert!(!checks.on(Id::LandingEnergy));
+        assert!(!checks.lands_hard(5.0, 0.7) && checks.lands_hard(13.8, 0.07) && !checks.lands_hard(6.0, 6.0));
+        checks.set_on(Id::LandingEnergy, true);
+        assert!(checks.lands_hard(6.0, 6.0));
         checks.set_on(Id::LandingEnergy, false);
         assert!(!checks.lands_hard(6.0, 6.0));
         checks.set_value(Id::LandingSpeed, 4.0);

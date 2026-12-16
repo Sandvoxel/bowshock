@@ -81,7 +81,13 @@ pub(super) fn check_badge<'a>(severity: Severity, label: impl Into<String>, anch
     } else {
         let hint = match anchor.target {
             CheckTarget::Check(id) => format!("{} — click to edit", id.label()),
-            CheckTarget::Landing => "Landing speed & energy — click to edit".to_string(),
+            CheckTarget::Landing => {
+                if badge.checks.on(Id::LandingEnergy) {
+                    "Landing speed & energy — click to edit".to_string()
+                } else {
+                    "Landing speed — click to edit".to_string()
+                }
+            }
             CheckTarget::FieldRadius => "Field radius — click to edit".to_string(),
         };
         tip::hover(trigger, hint)
@@ -99,9 +105,16 @@ fn check_popover<'a>(target: CheckTarget, badge: BadgeCtx<'_>) -> Element<'a, Me
         CheckTarget::Landing => Id::LandingSpeed.overridden(r) || Id::LandingEnergy.overridden(r),
         CheckTarget::FieldRadius => Id::OutsideField.overridden(r),
     });
+    let show_energy = checks.on(Id::LandingEnergy);
     let heading = match target {
         CheckTarget::Check(id) => id.label(),
-        CheckTarget::Landing => "Ground hit limits",
+        CheckTarget::Landing => {
+            if show_energy {
+                "Ground hit limits"
+            } else {
+                Id::LandingSpeed.label()
+            }
+        }
         CheckTarget::FieldRadius => "Field radius",
     };
     let close: Element<'a, Message> = icon_button(Mark::Close, "Close").on_press(Message::ToggleCheckPopover(None)).width(22).into();
@@ -132,22 +145,32 @@ fn check_popover<'a>(target: CheckTarget, badge: BadgeCtx<'_>) -> Element<'a, Me
             body.push(row(foot).spacing(SPACE_1).align_y(iced::Center).boxed());
         }
         CheckTarget::Landing => {
-            for (i, id) in [Id::LandingSpeed, Id::LandingEnergy].into_iter().enumerate() {
+            let ids: &[Id] = if show_energy { &[Id::LandingSpeed, Id::LandingEnergy] } else { &[Id::LandingSpeed] };
+            for (i, &id) in ids.iter().enumerate() {
                 if i > 0 {
                     body.push(rule());
                 }
                 let sub_overridden = badge.rocket.is_some_and(|r| id.overridden(r));
-                let mut sub_head: Vec<Element<'a, Message>> = vec![text(id.label()).font(SANS_SEMIBOLD).size(TEXT_LABEL).style(theme::ink).width(Fill).boxed()];
-                if let Some(btn) = reset_button(id, sub_overridden, checks) {
-                    sub_head.push(btn);
+                if show_energy {
+                    let mut sub_head: Vec<Element<'a, Message>> =
+                        vec![text(id.label()).font(SANS_SEMIBOLD).size(TEXT_LABEL).style(theme::ink).width(Fill).boxed()];
+                    if let Some(btn) = reset_button(id, sub_overridden, checks) {
+                        sub_head.push(btn);
+                    }
+                    body.push(row(sub_head).spacing(SPACE_1).align_y(iced::Center).boxed());
                 }
-                body.push(row(sub_head).spacing(SPACE_1).align_y(iced::Center).boxed());
                 body.push(checkbox("Enabled", checks.on(id), move |on| Message::SetCheckOn(id, on)));
                 push_threshold_field(&mut body, id, checks, units);
             }
             body.push(rule());
-            let foot: Vec<Element<'a, Message>> =
-                vec![Space::new().width(Fill).boxed(), push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into()];
+            let mut foot: Vec<Element<'a, Message>> = Vec::new();
+            if !show_energy {
+                if let Some(btn) = reset_button(Id::LandingSpeed, badge.rocket.is_some_and(|r| Id::LandingSpeed.overridden(r)), checks) {
+                    foot.push(btn);
+                }
+            }
+            foot.push(Space::new().width(Fill).boxed());
+            foot.push(push("All checks…", Weight::Ghost).small().on_press(Message::OpenChecks).into());
             body.push(row(foot).spacing(SPACE_1).align_y(iced::Center).boxed());
         }
         CheckTarget::FieldRadius => {

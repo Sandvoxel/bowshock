@@ -3,4 +3,4 @@ category = "changes"
 area = "simulate"
 +++
 
-Clicking any `Ground hit` badge in Simulate now opens a combined `Ground hit limits` popover with both **Landing speed** and **Landing energy** controls, so both limits are always editable and the popover stays open while editing.
+`Landing energy` (Joules) is now off by default so `Ground hit` judges and shows landing speed only unless `Landing energy` is explicitly enabled in `Preferences > Checks`.
