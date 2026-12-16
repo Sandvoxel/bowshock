@@ -361,21 +361,13 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
 fn pin_rows<'a>(p: &Params<'a>, id: PartId, setup: &ChargeSetup) -> Vec<Element<'a, Message>> {
     let edit = move |change: ChargeEdit| Message::Charge(id, change, false);
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
-    let counts: Vec<(u8, String)> = (0..=MAX_PINS).map(|n| (n, if n == 0 { "No pins".to_string() } else { n.to_string() })).collect();
-    let mut kinds: Vec<(PinKind, String)> = PinKind::PRESETS.iter().map(|k| (*k, k.name().replace(" nylon", ""))).collect();
-    kinds.push((PinKind::Custom(setup.pin.lower()), "Custom".to_string()));
-    let pins_control: Element<'a, Message> = if setup.pins == 0 {
-        choose(counts, &setup.pins, move |n| edit(ChargeEdit::Pins(n)))
-    } else {
-        row![
-            iced::widget::container(choose(counts, &setup.pins, move |n| edit(ChargeEdit::Pins(n)))).width(56.0),
-            choose(kinds, &setup.pin, move |k| edit(ChargeEdit::Pin(k))),
-        ]
-        .spacing(SPACE_2)
-        .align_y(iced::Center)
-        .boxed()
-    };
-    rows.push(labeled("Shear pins", pins_control));
+    let counts: Vec<(u8, String)> = (0..=MAX_PINS).map(|n| (n, if n == 0 { "0 (none)".to_string() } else { n.to_string() })).collect();
+    rows.push(labeled("Shear pins", choose(counts, &setup.pins, move |n| edit(ChargeEdit::Pins(n)))));
+    if setup.pins > 0 {
+        let mut kinds: Vec<(PinKind, String)> = PinKind::PRESETS.iter().map(|k| (*k, k.name().replace(" nylon", ""))).collect();
+        kinds.push((PinKind::Custom(setup.pin.lower()), "Custom".to_string()));
+        rows.push(labeled("Pin size", choose(kinds, &setup.pin, move |k| edit(ChargeEdit::Pin(k)))));
+    }
     if let PinKind::Custom(n) = setup.pin {
         rows.push(field(p, "Pin strength", n, Quantity::Force, false, move |v, live| Message::Charge(id, ChargeEdit::PinStrength(v), live), None));
     }
@@ -531,11 +523,8 @@ fn vent_inline<'a>(p: &Params<'a>, tube: PartId, aft: PartId, fit: JointFit, lea
     head.push(chip(severity, words).into());
     let mut rows: Vec<Element<'a, Message>> = vec![row(head).spacing(SPACE_2).align_y(iced::Center).boxed()];
     if let Some(vent) = report.stored {
-        let less = button("−", Weight::Ghost).small().tooltip("Fewer holes").on_press(edit(VentEdit::Count(vent.count.saturating_sub(1).max(1))));
-        let more = button("+", Weight::Ghost).small().tooltip("More holes").on_press(edit(VentEdit::Count((vent.count + 1).min(VENT_MAX_COUNT))));
-        let count = text(format!("{} ×", vent.count)).font(MONO).size(12.5).style(theme::ink);
-        rows.push(row![Element::from(less), count, Element::from(more)].spacing(SPACE_2).align_y(iced::Center).boxed());
-        // The size is a row of its own (a labelled field like the tube's own "Hole Ø"), so the stepper and the number never share
+        let counts: Vec<(u8, String)> = (1..=VENT_MAX_COUNT).map(|n| (n, n.to_string())).collect();
+        rows.push(labeled("Hole count", choose(counts, &vent.count, move |n| edit(VentEdit::Count(n)))));
         // a width that is too small for both.
         rows.push(field(
             p,
