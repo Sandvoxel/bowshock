@@ -12,7 +12,7 @@ fn unsaved_work_comes_back_at_the_next_start_after_a_crash() {
         let mut app = App::launch_in(env(), true);
         app.ctx_mut().doc.edit("Rename rocket", |r| r.name = "Crashed".to_string());
         app.sync();
-        app.ctx_mut().recovery.flush();
+        app.recovery.flush();
         // Dropped here without the quit that removes the file.
     }
     let app = App::launch_in(env(), false);

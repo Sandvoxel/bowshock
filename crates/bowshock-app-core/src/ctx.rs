@@ -9,7 +9,6 @@ use iced::Point;
 use crate::document::{AssemblyDoc, Document};
 use crate::physics::Physics;
 use crate::recent::Recent;
-use crate::recovery::Recovery;
 use crate::{env, library, live, refs, selection_set, symmetry, user_sites};
 use bowshock_ui::tokens::{self, Tokens};
 use bowshock_ui::units::UnitSystem;
@@ -111,13 +110,9 @@ pub struct Ctx {
     pub recent: Recent,
     /// Ask the viewport to frame the rocket once its mesh is current (set after adding a part or loading a document).
     pub camera_fit: bool,
-    /// The document was just replaced: select nothing and let the gauge jump rather than animate.
-    pub reloaded: bool,
     /// Counts the documents loaded so far; a motor fetch answers with the count it started for, so a document that has been
     /// replaced since is told apart (see `motor_fetch`).
     pub load_ticket: u64,
-    /// A document was just opened or imported: the next update looks for the motors it is missing.
-    pub fetch_wanted: bool,
     /// Which copy of the selected symmetry group is the clicked one, and a pending rejoin (see [`symmetry`]).
     pub symmetry: symmetry::SymmetryUi,
     /// Pick mode and the formula UI's transient state (see [`refs`]).
@@ -150,8 +145,6 @@ pub struct Ctx {
     pub user_sites: user_sites::UserSites,
     /// The document is an assembly opened for editing (see [`AssemblyDoc`]).
     pub assembly_doc: Option<AssemblyDoc>,
-    /// The crash-recovery file of the open document and the local undo history of saved ones (see [`crate::recovery`]).
-    pub recovery: Recovery,
     /// One member of an assembly instance opened on its own (a double click, a row of the assembly panel): selected alone, shown
     /// read-only.
     pub(super) peek: Option<PartId>,
@@ -174,7 +167,6 @@ impl Ctx {
     pub fn with_env(env: env::Env) -> Self {
         let library = library::Library::at(env.assemblies_dir.clone());
         let user_sites = user_sites::UserSites::at(env.sites_file.clone());
-        let recovery = Recovery::new(env.recovery_dir.clone(), env.history_dir.clone());
         Ctx {
             doc: Document::default(),
             selection: Selection::None,
@@ -201,9 +193,7 @@ impl Ctx {
             menu: None,
             menu_group: None,
             camera_fit: false,
-            reloaded: false,
             load_ticket: 0,
-            fetch_wanted: false,
             symmetry: symmetry::SymmetryUi::default(),
             refs: refs::Ui::default(),
             flash: None,
@@ -219,7 +209,6 @@ impl Ctx {
             library,
             user_sites,
             assembly_doc: None,
-            recovery,
             peek: None,
         }
     }
@@ -287,10 +276,8 @@ impl Ctx {
         self.symmetry = symmetry::SymmetryUi::default();
         self.refs = refs::Ui::default();
         self.camera_fit = true;
-        self.reloaded = true;
         self.dismiss_run();
         self.load_ticket += 1;
-        self.fetch_wanted = false;
         self.start_size = None;
     }
 

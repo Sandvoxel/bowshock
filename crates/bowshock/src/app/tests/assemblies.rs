@@ -36,7 +36,7 @@ fn grouped() -> (App, [PartId; 3], PartId, InstanceId) {
 }
 
 fn over_bin(app: &mut App, over: bool) {
-    let _ = app.update(Message::PartsBin(parts_bin::Message::Hover(over)));
+    let _ = app.update(Message::PartsBin(if over { parts_bin::Message::BinEnter } else { parts_bin::Message::BinExit }));
 }
 
 #[test]
@@ -387,7 +387,7 @@ fn click_to_place_puts_a_shelf_tile_down_by_a_click_and_escape_puts_it_back() {
 }
 
 fn over_shelf(app: &mut App, over: bool) {
-    let _ = app.update(Message::PartsBin(parts_bin::Message::ShelfHover(over)));
+    let _ = app.update(Message::PartsBin(if over { parts_bin::Message::ShelfEnter } else { parts_bin::Message::ShelfExit }));
 }
 
 #[test]
@@ -603,19 +603,16 @@ fn no_part_is_dropped_inside_an_instance_and_the_part_menu_of_a_member_is_the_as
 }
 
 #[test]
-fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_order() {
+fn the_cue_and_the_drop_follow_bin_and_shelf_hover_messages() {
     let (mut app, [_, tube, _]) = fitted();
-    // As drawn: the bin down the left, its shelf in the lower part (window coordinates).
-    app.drag.bin_bounds.set(Some(iced::Rectangle::new(Point::new(0.0, 40.0), iced::Size::new(276.0, 720.0))));
-    app.drag.shelf_bounds.set(Some(iced::Rectangle::new(Point::new(0.0, 570.0), iced::Size::new(276.0, 190.0))));
     let before = rocket(&app);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
 
-    // Over the shelf: the save cue. Then over the list rows: the delete cue, whatever stale hover messages say.
-    let _ = app.update(Message::Cursor(Point::new(100.0, 650.0)));
+    // Over the shelf: the save cue. Leaving the shelf into the bin: the delete cue.
+    over_bin(&mut app, true);
+    over_shelf(&mut app, true);
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_SAVE, false)));
-    let _ = app.update(Message::Cursor(Point::new(100.0, 300.0)));
-    let _ = app.update(Message::PartsBin(parts_bin::Message::ShelfHover(true)));
+    over_shelf(&mut app, false);
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), Some((parts_bin::DROP_TO_DELETE, true)));
     // Released there: deleted, not grouped (the same answer the cue gave).
     let _ = app.update(Message::Released);
@@ -626,13 +623,13 @@ fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_orde
 
     // Released over the shelf: grouped.
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    let _ = app.update(Message::Cursor(Point::new(100.0, 650.0)));
+    over_shelf(&mut app, true);
     let _ = app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket().instances().len(), 1);
-    // Out of the bin altogether: no cue, and a release puts the part back.
+    // Out of the bin altogether: clears both flags, no cue, and a release puts the part back.
     let _ = app.update(Message::Undo);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
-    let _ = app.update(Message::Cursor(Point::new(600.0, 300.0)));
+    over_bin(&mut app, false);
     assert_eq!(app.parts_bin.cue_words(BuildRef { core: &app.ctx, drag: &app.drag }), None);
     vp(&mut app, Vp::DropAxial);
 }

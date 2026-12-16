@@ -120,8 +120,8 @@ fn search(client: &Client, reference: &MotorRef) -> Result<Vec<RemoteMotor>, TcE
 
 /// After a load: when the document names motors the database lacks and fetching is on, shows the start notice and returns the
 /// worker task that looks them up and answers [`Message::MotorsFetched`].
-pub(super) fn start(ctx: &mut Ctx) -> Task<Message> {
-    if !std::mem::take(&mut ctx.fetch_wanted) || !ctx.env.fetch_motors {
+pub(super) fn start(ctx: &mut Ctx, fetch_wanted: &mut bool) -> Task<Message> {
+    if !std::mem::take(fetch_wanted) || !ctx.env.fetch_motors {
         return Task::none();
     }
     let wanted = missing(ctx.doc.rocket(), ctx.physics.motors());
@@ -314,9 +314,9 @@ mod tests {
     #[test]
     fn no_fetch_without_the_gate_or_a_load() {
         let mut ctx = loaded_ctx([("X999Q", "AeroTech"), ("Y888Q", "AeroTech"), ("H128W", "AeroTech")]);
-        ctx.fetch_wanted = true;
+        let mut fetch_wanted = true;
         assert!(!ctx.env.fetch_motors);
-        let _ = start(&mut ctx);
-        assert!(!ctx.fetch_wanted && ctx.notice.is_none(), "a run without the gate never announces or starts a lookup");
+        let _ = start(&mut ctx, &mut fetch_wanted);
+        assert!(!fetch_wanted && ctx.notice.is_none(), "a run without the gate never announces or starts a lookup");
     }
 }

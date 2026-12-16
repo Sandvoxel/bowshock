@@ -341,3 +341,31 @@ fn nose_shape_and_continuous_variables_optimize_jointly_in_best_and_tradeoff() {
     assert!(first.iter().any(|r| r.1 == Stage::Evolve), "trade-off evolved");
     assert!(first.iter().all(|r| r.4.is_some()), "every trade-off row carries a nose shape");
 }
+
+#[test]
+fn spec_motor_delay_and_stripped_metadata_match_clean_flight() {
+    let mut clean = problem(Goal::MaxApogee, 20);
+    let mount = bowshock_app_core::flight::first_mount_of(&clean.rocket).unwrap();
+    let alt = clean.motors.fitting(mount.inner_diameter, Some(mount.room())).find(|m| m.total_impulse() > 0.0).map(from_model::motor_ref).unwrap();
+    clean.spec.motor = FlightMotorChoice::Motor(alt);
+    clean.spec.delay = Some(7.0);
+
+    let mut heavy = clean.clone();
+    let part_id = heavy.rocket.parts()[0].id;
+    heavy.rocket.set_note(part_id, "Heavy design note");
+    heavy.rocket.set_check_override("flutter", bowshock_model::CheckOverride { enabled: Some(false), threshold: None });
+    let carried = bowshock_app_core::flight::carried_for_save(&heavy.rocket, &heavy.motors);
+    heavy.rocket.set_carried(carried);
+
+    assert_eq!(designs(&clean), designs(&heavy));
+    let (expected_input, _) = bowshock_app_core::flight::prepare_rocket(clean.rocket.clone(), &clean.motors, &clean.spec).unwrap();
+    let expected = bowshock_sim::simulate_summary(&expected_input);
+    let base_metrics = Mutex::new(None);
+    let _ = run(&heavy, &AtomicBool::new(false), &|e| {
+        if let Event::Evaluated { index: 0, metrics, .. } = e {
+            *base_metrics.lock().unwrap() = metrics;
+        }
+    });
+    let m = base_metrics.into_inner().unwrap().unwrap();
+    assert!((m.apogee - expected.apogee).abs() < 1e-9, "got {}, expected {}", m.apogee, expected.apogee);
+}

@@ -88,6 +88,12 @@ pub struct App {
     ground_tests: inspector::ground_tests::State,
     /// The document's revision and dirty flag the crash recovery file was last brought up to date for (see [`App::after_update`]).
     recovery_seen: Option<(u64, bool)>,
+    /// The crash-recovery file of the open document and the local undo history of saved ones.
+    recovery: bowshock_app_core::recovery::Recovery,
+    /// The document load ticket last seen by [`App::after_update`] (a higher `ctx.load_ticket` means the document was replaced).
+    seen_load_ticket: u64,
+    /// A document was just opened or imported: the next update looks for the motors it is missing.
+    fetch_wanted: bool,
     /// The Scale overlay, if open.
     scale: Option<overlay::ScaleDialog>,
     /// The File > Import assemblies… window, while it is open.
@@ -119,6 +125,7 @@ impl App {
 
     /// The app over `env`, with nothing loaded.
     pub fn with_env(env: env::Env) -> Self {
+        let recovery = bowshock_app_core::recovery::Recovery::new(env.recovery_dir.clone(), env.history_dir.clone());
         App {
             parts_bin: parts_bin::State::from_env(&env),
             analyze: analyze::State::from_env(&env),
@@ -140,6 +147,9 @@ impl App {
             bug_report: bug_report::BugReportModal::new(),
             ground_tests: inspector::ground_tests::State::new(),
             recovery_seen: None,
+            recovery,
+            seen_load_ticket: 0,
+            fetch_wanted: false,
             scale: None,
             import: None,
             part_menu: None,
@@ -167,10 +177,10 @@ impl App {
     pub(crate) fn launch_in(env: env::Env, example: bool) -> Self {
         let mut app = App::with_env(env);
         if example {
-            files::example(&mut BuildCtx::new(&mut app.ctx, &mut app.drag));
+            app.fetch_wanted = files::example(&mut BuildCtx::new(&mut app.ctx, &mut app.drag));
         }
         if let Some(path) = app.ctx.env.open_path.clone() {
-            files::open(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &path);
+            app.fetch_wanted |= files::open(&mut BuildCtx::new(&mut app.ctx, &mut app.drag), &path);
         }
         app.ctx.recent = recent::Recent::load(app.ctx.env.recent_file.clone());
         // Unit choices are the user's, kept across documents and runs. Unit tests start from the defaults, never the real file.
@@ -216,7 +226,7 @@ impl App {
         let mut orphans = bowshock_app_core::recovery::orphans(&dir).into_iter();
         if opening.is_none() && !example {
             if let Some(first) = orphans.next() {
-                files::restore(&mut BuildCtx::new(&mut self.ctx, &mut self.drag), &first);
+                self.fetch_wanted |= files::restore(&mut BuildCtx::new(&mut self.ctx, &mut self.drag), &first);
             }
         }
         for path in orphans {
@@ -231,7 +241,7 @@ impl App {
     /// Preferences > About asks for it and the environment allows the network ([`Env::update_url`](bowshock_app_core::env::Env::update_url)).
     pub fn boot(example: bool, animate: bool) -> (Self, Task<Message>) {
         let mut app = App::launch(example, animate);
-        let fetch = motor_fetch::start(&mut app.ctx);
+        let fetch = motor_fetch::start(&mut app.ctx, &mut app.fetch_wanted);
         // The welcome asks first: its answer starts the check (see `route`).
         let updates = if app.ctx.check_updates && app.ctx.env.update_url.is_some() && !app.welcome.is_open() {
             Task::done(Message::Prefs(prefs::Message::CheckUpdates))
@@ -299,7 +309,7 @@ impl App {
         let task = self.route(message);
         self.ctx.clear_stale_notice();
         self.hold_still(pinned);
-        let task = Task::batch([task, motor_fetch::start(&mut self.ctx)]);
+        let task = Task::batch([task, motor_fetch::start(&mut self.ctx, &mut self.fetch_wanted)]);
         self.track_drop();
         self.after_update();
         self.ctx.track_live(before, self.drag.active());
@@ -364,7 +374,8 @@ impl App {
         let ctx = &mut self.ctx;
         let live = ctx.doc.editing_live();
         ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, live);
-        let reloaded = std::mem::take(&mut ctx.reloaded);
+        let reloaded = self.seen_load_ticket != ctx.load_ticket;
+        self.seen_load_ticket = ctx.load_ticket;
         if reloaded {
             self.part_menu = None;
             self.scale = None;
@@ -374,9 +385,9 @@ impl App {
         if self.recovery_seen != Some(seen) && !ctx.doc.dragging() {
             self.recovery_seen = Some(seen);
             if ctx.doc.is_dirty() {
-                ctx.recovery.update(&ctx.doc, ctx.assembly_doc.as_ref());
+                self.recovery.update(&ctx.doc, ctx.assembly_doc.as_ref());
             } else {
-                ctx.recovery.discard();
+                self.recovery.discard();
             }
         }
         ctx.sanitize_selection(self.drag.active());

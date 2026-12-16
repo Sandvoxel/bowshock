@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use bowshock_model::{MotorRef, NoseShape, PartId};
 use bowshock_sim::Summary;
 
-use super::fly::{prepare, Measured, Prepared};
+use super::fly::{prepare, Base, Measured, Prepared};
 use super::{Constraints, Event, Goal, Metrics, Problem, Stage};
 
 /// Penalty weight of normalised constraint violations.
@@ -155,6 +155,7 @@ pub(super) fn par_map<T: Sync, R: Send>(items: &[T], cancel: &AtomicBool, f: imp
 /// The search state shared across stages. Only the calling thread touches it: the workers of a batch fly designs and nothing else.
 pub(super) struct Search<'a> {
     pub(super) problem: &'a Problem,
+    base: Base,
     pub(super) cancel: &'a AtomicBool,
     emit: &'a (dyn Fn(Event) + Sync),
     count: Cell<usize>,
@@ -179,6 +180,7 @@ impl<'a> Search<'a> {
     pub(super) fn new(problem: &'a Problem, cancel: &'a AtomicBool, emit: &'a (dyn Fn(Event) + Sync), limit: usize) -> Self {
         Search {
             problem,
+            base: Base::new(problem),
             cancel,
             emit,
             count: Cell::new(0),
@@ -223,7 +225,8 @@ impl<'a> Search<'a> {
     /// a cancel, in design order.
     fn fly_all(&self, fresh: &[Fresh]) -> Vec<Result<Measured, String>> {
         let problem = self.problem;
-        let built = par_map(fresh, self.cancel, |f| prepare(problem, &f.values, f.motor.as_ref(), f.nose_shape));
+        let base = &self.base;
+        let built = par_map(fresh, self.cancel, |f| prepare(base, problem, &f.values, f.motor.as_ref(), f.nose_shape));
         let built: Vec<Result<Prepared, String>> = built.into_iter().map_while(|r| r).collect();
         let jobs: Vec<(&Prepared, usize)> = built.iter().filter_map(|r| r.as_ref().ok()).flat_map(|p| (0..p.flights()).map(move |i| (p, i))).collect();
         let flown: Vec<Option<Summary>> = par_map(&jobs, self.cancel, |&(p, i)| p.fly(i));

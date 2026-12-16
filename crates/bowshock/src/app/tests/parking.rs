@@ -70,7 +70,7 @@ fn a_fin_can_dragged_off_the_rocket_parks_as_a_ghost_and_one_undo_puts_it_back()
 fn a_part_released_over_the_bin_is_deleted_not_parked() {
     let (mut app, _, can) = rig();
     vp(&mut app, Vp::Grab(Pick::Axial(can)));
-    let _ = app.update(Message::PartsBin(parts_bin::Message::Hover(true)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::BinEnter));
     let _ = app.update(Message::Released);
     assert_eq!((app.ctx.doc.rocket().parts().len(), app.ctx.doc.rocket().parked().len()), (2, 0));
 }
@@ -457,7 +457,7 @@ fn releasing_a_new_part_over_the_bin_still_cancels() {
     let _ = app.update(Message::Cursor(Point::new(100.0, 700.0)));
     let _ = app.update(Message::PartsBin(parts_bin::Message::RowPress(row)));
     let _ = app.update(Message::Cursor(Point::new(130.0, 700.0)));
-    let _ = app.update(Message::PartsBin(parts_bin::Message::Hover(true)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::BinEnter));
     let _ = app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }
@@ -508,7 +508,7 @@ fn a_copy_released_over_the_bin_is_still_discarded() {
     let (mut app, _, can) = rig();
     let before = app.ctx.doc.rocket().clone();
     vp(&mut app, Vp::GrabCopy(Pick::Axial(can)));
-    let _ = app.update(Message::PartsBin(parts_bin::Message::Hover(true)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::BinEnter));
     let _ = app.update(Message::Released);
     assert_eq!(app.ctx.doc.rocket(), &before);
 }

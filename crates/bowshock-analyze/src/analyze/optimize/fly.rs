@@ -1,18 +1,60 @@
 //! Flying one design: building it from its variables, the flights it takes (one, or one per dispersed draw) and the [`Metrics`] they add up to.
 
+use std::sync::Arc;
+
 use bowshock_model::{ConfigId, MotorRef, NoseShape, PartId, PartKind, Rocket};
 use bowshock_motors::MotorDb;
 use bowshock_sim::from_model::{self, Phase};
-use bowshock_sim::{simulate_summary, Atmosphere, DispersedFlights, SimInput, Summary};
-
-use bowshock_app_core::flight::{prepare_rocket, MotorChoice as FlightMotorChoice};
-use bowshock_app_core::flutter::stocks;
+use bowshock_sim::{simulate_summary, AirState, Atmosphere, DispersedFlights, Launch, SimInput, Summary};
 
 use super::{Metrics, Problem, ROBUST_QUANTILE};
 use crate::analyze::percentile;
+use bowshock_app_core::flight::{first_mount_of, launch_of, MotorChoice as FlightMotorChoice};
+use bowshock_app_core::flutter::stocks;
 
 /// Mach at which the static margin is taken (the builder's).
 const MARGIN_MACH: f64 = 0.3;
+
+/// Shared immutable context built once per search: a lean base [`Rocket`] (shared across workers via `Arc`) plus precomputed [`Launch`] and ground [`AirState`].
+pub(super) struct Base {
+    rocket: Arc<Rocket>,
+    launch: Launch,
+    ground_air: AirState,
+}
+
+impl Base {
+    pub(super) fn new(problem: &Problem) -> Self {
+        let rocket = Arc::new(lean_rocket(&problem.rocket));
+        let launch = launch_of(&problem.spec);
+        let ground_air = Atmosphere::new(launch.site_altitude, launch.ground_temperature).at_agl(0.0);
+        Self { rocket, launch, ground_air }
+    }
+}
+
+/// Strips non-flight document metadata once so per-candidate clones copy only geometry, masses, configs, formulas and recovery.
+fn lean_rocket(src: &Rocket) -> Rocket {
+    let mut rocket = src.clone();
+    rocket.name.clear();
+    rocket.designer.clear();
+    rocket.info = Default::default();
+    rocket.set_carried(Default::default());
+    rocket.set_flights(Vec::new());
+    rocket.set_plot_views(Vec::new());
+    rocket.set_plot_layout(Default::default());
+    for id in rocket.ids() {
+        rocket.set_note(id, "");
+    }
+    for id in rocket.sourcing().keys().copied().collect::<Vec<_>>() {
+        rocket.set_sourcing(id, None);
+    }
+    for id in rocket.parked().iter().map(|p| p.id).collect::<Vec<_>>() {
+        rocket.delete_parked(id);
+    }
+    for id in rocket.check_overrides().keys().cloned().collect::<Vec<_>>() {
+        rocket.set_check_override(&id, Default::default());
+    }
+    rocket
+}
 
 /// The flights a design takes.
 enum Flights {
@@ -44,7 +86,9 @@ pub(super) struct Measured {
 /// Swaps `mref` into `(config, mount)` on `rocket`, giving an empty slot a usable delay.
 fn apply_motor(rocket: &mut Rocket, db: &MotorDb, config: ConfigId, mount: PartId, mref: &MotorRef) -> Result<(), String> {
     let was_empty = rocket.configuration(config).and_then(|c| c.slot(mount)).is_none_or(|s| s.motor.is_none() && s.delay == 0.0);
-    rocket.select_configuration(config);
+    if !rocket.select_configuration(config) {
+        return Err("that configuration no longer exists".to_string());
+    }
     rocket.set_motor(config, mount, Some(mref.clone())).map_err(|e| e.to_string())?;
     if was_empty {
         let delay = from_model::find_motor(db, mref)
@@ -66,31 +110,63 @@ pub(crate) fn apply_nose_shape(rocket: &mut Rocket, part: PartId, shape: NoseSha
     Ok(())
 }
 
-/// Builds the design with `values` (SI) and optional `motor`/`nose_shape`: its dimensions, balance, flight input and, when robust, its dispersed draws.
-pub(super) fn prepare(problem: &Problem, values: &[f64], motor: Option<&MotorRef>, nose_shape: Option<(PartId, NoseShape)>) -> Result<Prepared, String> {
-    let mut rocket = problem.rocket.clone();
-    let mut spec = problem.spec.clone();
-    if let (Some(ms), Some(mref)) = (&problem.motor_search, motor) {
-        apply_motor(&mut rocket, &problem.motors, ms.config, ms.mount, mref)?;
-        spec.motor = FlightMotorChoice::Config(ms.config);
+/// Applies `problem.spec`'s motor and delay overrides to `rocket` in place (skipping motor when the search already applied a candidate motor).
+fn apply_flight_spec(rocket: &mut Rocket, problem: &Problem, motor_overridden: bool) -> Result<(), String> {
+    let motor_choice = (!motor_overridden).then_some(&problem.spec.motor);
+    let needs_mount = matches!(motor_choice, Some(FlightMotorChoice::Motor(_))) || problem.spec.delay.is_some();
+    let mount = needs_mount.then(|| first_mount_of(rocket)).flatten();
+    if let Some(choice) = motor_choice {
+        match choice {
+            FlightMotorChoice::Active => {}
+            FlightMotorChoice::Config(id) => {
+                if !rocket.select_configuration(*id) {
+                    return Err("that configuration no longer exists".to_string());
+                }
+            }
+            FlightMotorChoice::Motor(m) => {
+                let mount = mount.as_ref().ok_or("the rocket has no motor mount")?;
+                rocket.set_motor(rocket.active_config_id(), mount.id, Some(m.clone())).map_err(|e| e.to_string())?;
+            }
+        }
     }
+    if let (Some(delay), Some(mount)) = (problem.spec.delay, mount.as_ref()) {
+        rocket.set_motor_delay(rocket.active_config_id(), mount.id, delay).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Builds the design with `values` (SI) and optional `motor`/`nose_shape`: its dimensions, balance, flight input and, when robust, its dispersed draws.
+pub(super) fn prepare(
+    base: &Base,
+    problem: &Problem,
+    values: &[f64],
+    motor: Option<&MotorRef>,
+    nose_shape: Option<(PartId, NoseShape)>,
+) -> Result<Prepared, String> {
+    let mut rocket = (*base.rocket).clone();
+    let motor_overridden = if let (Some(ms), Some(mref)) = (&problem.motor_search, motor) {
+        apply_motor(&mut rocket, &problem.motors, ms.config, ms.mount, mref)?;
+        true
+    } else {
+        false
+    };
     if let Some((part, shape)) = nose_shape {
         apply_nose_shape(&mut rocket, part, shape)?;
     }
-    let mut set = Vec::with_capacity(values.len());
     for (v, &value) in problem.variables.iter().zip(values) {
         rocket.set_dim(v.field.part, v.field.dim, value).ok_or("a dimension cannot be set")?;
-        set.push(v.field);
     }
     rocket.apply_formulas();
-    let actual: Vec<f64> = set.iter().map(|f| rocket.dim(f.part, f.dim).unwrap_or(f64::NAN)).collect();
+    let actual: Vec<f64> = problem.variables.iter().take(values.len()).map(|v| rocket.dim(v.field.part, v.field.dim).unwrap_or(f64::NAN)).collect();
     let balance = from_model::balance(&rocket, &problem.motors, Phase::Full, MARGIN_MACH, 0.0, true).map_err(|e| e.to_string())?;
-    let (input, _delay) = prepare_rocket(rocket.clone(), &problem.motors, &spec)?;
+    apply_flight_spec(&mut rocket, problem, motor_overridden)?;
+    let input = from_model::sim_input(&rocket, &problem.motors, Phase::Full, base.launch.clone()).map_err(|e| format!("Cannot fly: {e}"))?;
+    if input.vehicle.stages.iter().all(|s| s.motor.is_none()) {
+        return Err("Cannot fly: no motor in the configuration".to_string());
+    }
     let fin_stocks = stocks(&rocket, &input.vehicle);
-    let flutter_velocity = (!fin_stocks.is_empty()).then(|| {
-        let air = Atmosphere::new(input.launch.site_altitude, input.launch.ground_temperature).at_agl(0.0);
-        fin_stocks.iter().map(|st| bowshock_sim::flutter_velocity(&st.fin, &air)).fold(f64::INFINITY, f64::min)
-    });
+    let flutter_velocity =
+        (!fin_stocks.is_empty()).then(|| fin_stocks.iter().map(|st| bowshock_sim::flutter_velocity(&st.fin, &base.ground_air)).fold(f64::INFINITY, f64::min));
     let flights = match &problem.robust {
         Some(r) => Flights::Dispersed(DispersedFlights::new(&input, r.draws, &r.sigma)),
         None => Flights::Nominal(input),

@@ -13,7 +13,7 @@ fn save_clears_dirty_and_reports() {
     example(&mut BuildCtx::new(&mut ctx, &mut bowshock_build::drag::Drags::default()));
     ctx.doc.edit("Rename", |r| r.name = "x".to_string());
     assert!(ctx.doc.is_dirty());
-    save_to(&mut ctx, &path);
+    save_to(&mut ctx, &mut recovery::Recovery::new(None, None), &path);
     std::fs::remove_file(&path).ok();
     assert!(!ctx.doc.is_dirty());
     assert_eq!(ctx.notice.as_ref().map(|n| n.0.clone()), Some(format!("Saved {}.{EXTENSION}", ctx.doc.title())));
@@ -147,7 +147,8 @@ fn an_ork_with_stored_thrust_curves_flies_them_without_a_lookup() {
     ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
     assert!(!ctx.physics.warnings().iter().any(|w| w.message.contains("not in the motor database")), "{:?}", ctx.physics.warnings());
     assert!(ctx.import_notes.iter().any(|n| n == "3 motors use thrust curves stored in the file (Q33N, Q32N, Q34N)"), "{:?}", ctx.import_notes);
-    let _ = super::super::motor_fetch::start(&mut ctx);
+    let mut fetch_wanted = true;
+    let _ = super::super::motor_fetch::start(&mut ctx, &mut fetch_wanted);
     assert!(!ctx.notice.as_ref().is_some_and(|n| n.0.starts_with("Fetching")), "no lookup for motors the file carries");
 }
 

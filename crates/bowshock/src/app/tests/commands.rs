@@ -20,10 +20,10 @@ fn hovering_the_parts_bin_keeps_the_menu_open() {
     let _ = app.update(Message::Menu(Some(crate::app::menu::TopMenu::File)));
     assert!(app.ctx.menu.is_some());
     let row = parts_bin::RowId::new(parts_bin::Category::Fins, 0);
-    let _ = app.update(Message::PartsBin(parts_bin::Message::Hover(true)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::BinEnter));
     let _ = app.update(Message::PartsBin(parts_bin::Message::RowHover(Some(row))));
     let _ = app.update(Message::PartsBin(parts_bin::Message::RowHover(None)));
-    let _ = app.update(Message::PartsBin(parts_bin::Message::Hover(false)));
+    let _ = app.update(Message::PartsBin(parts_bin::Message::BinExit));
     assert!(app.ctx.menu.is_some(), "hover must not dismiss the menu");
     let _ = app.update(Message::PartsBin(parts_bin::Message::Category(parts_bin::Category::Fins)));
     assert!(app.ctx.menu.is_none(), "a real action closes it");

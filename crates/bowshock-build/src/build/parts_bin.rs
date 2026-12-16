@@ -123,8 +123,10 @@ pub enum Message {
     BinPress,
     /// The cursor entered or left a row.
     RowHover(Option<RowId>),
-    /// The cursor entered or left the bin (the rail keys `1`..`7` only work while it is over).
-    Hover(bool),
+    /// The cursor entered the bin (the rail keys `1`..`7` only work while it is over).
+    BinEnter,
+    /// The cursor left the bin.
+    BinExit,
     /// The cursor moved (sent by the app for every move, so a press can turn into a drag).
     CursorMoved,
     /// Left button released anywhere nothing took it: a press that never became a drag is a click.
@@ -159,8 +161,10 @@ pub enum Message {
     RenameCommit,
     /// `Update all` on the shelf.
     UpdateAll,
-    /// The cursor entered or left the shelf.
-    ShelfHover(bool),
+    /// The cursor entered the shelf.
+    ShelfEnter,
+    /// The cursor left the shelf.
+    ShelfExit,
 }
 
 /// A pressed row that has not yet become a click or a drag.
@@ -338,8 +342,10 @@ impl State {
                 | Message::RenameCommit
                 | Message::CursorMoved
                 | Message::Released
-                | Message::Hover(_)
-                | Message::ShelfHover(_)
+                | Message::BinEnter
+                | Message::BinExit
+                | Message::ShelfEnter
+                | Message::ShelfExit
                 | Message::RowHover(_)
                 | Message::TileEnter(_)
                 | Message::TileLeave(_)
@@ -372,27 +378,21 @@ impl State {
             }
             Message::RowPress(row) => self.press = Some(Press { row, origin: ctx.cursor }),
             Message::RowHover(row) => self.row_hover = row,
-            Message::Hover(on) => {
-                self.hovered = on;
-                // The laid-out bounds win over hover messages, which can arrive in any order; they decide once recorded.
-                if ctx.drag.bin_bounds.get().is_none() {
-                    ctx.drag.over_bin = on;
-                    if !on {
-                        ctx.drag.over_shelf = false;
-                    }
-                } else {
-                    ctx.drag.refresh_over(ctx.cursor);
-                }
+            Message::BinEnter => {
+                self.hovered = true;
+                ctx.drag.over_bin = true;
             }
-            Message::ShelfHover(on) => {
-                if ctx.drag.bin_bounds.get().is_none() {
-                    ctx.drag.over_shelf = on;
-                    if on {
-                        ctx.drag.over_bin = true;
-                    }
-                } else {
-                    ctx.drag.refresh_over(ctx.cursor);
-                }
+            Message::BinExit => {
+                self.hovered = false;
+                ctx.drag.over_bin = false;
+                ctx.drag.over_shelf = false;
+            }
+            Message::ShelfEnter => {
+                ctx.drag.over_shelf = true;
+                ctx.drag.over_bin = true;
+            }
+            Message::ShelfExit => {
+                ctx.drag.over_shelf = false;
             }
             Message::TilePress(id) => self.shelf.press(ctx, id),
             Message::TileMenu(id) => self.shelf.open_menu(ctx, shelf::Side::Rocket, id),
@@ -680,13 +680,12 @@ impl State {
                 body.push(container(slim_zone(DROP_TO_DELETE, ZoneTone::Delete, active)).height(DELETE_STRIP_H).padding([SPACE_1, theme::PAD_PANEL]).boxed());
         }
         let content = container(row![rail, body]).height(Fill).style(theme::panel);
-        let mut area = mouse_area(content).on_enter(Message::Hover(true)).on_exit(Message::Hover(false));
+        let mut area = mouse_area(content).on_enter(Message::BinEnter).on_exit(Message::BinExit);
         // Click to place: with a part in hand, a press on the bin (that no row or button took) puts it back or deletes it.
         if (ctx.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() {
             area = area.on_press(Message::BinPress);
         }
-        // Always a stack, so the bin's hover state survives the strip coming and going.
-        stack![area, shelf::probe(&ctx.drag.bin_bounds)].boxed()
+        area.boxed()
     }
 
     /// The cue for a part carried over the bin: `Drop to save` over the shelf, else `Drop to delete`, with whether it deletes. `None`

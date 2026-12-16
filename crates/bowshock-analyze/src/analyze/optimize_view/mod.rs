@@ -561,7 +561,8 @@ impl State {
             Msg::Apply => self.apply(ctx),
             Msg::Run => match self.prepare(ctx) {
                 Ok(problem) => {
-                    let (task, stream) = spawn(problem.clone(), self.serial);
+                    let problem = Arc::new(problem);
+                    let (task, stream) = spawn(Arc::clone(&problem), self.serial);
                     self.begin(&problem, stream, ctx);
                     return task;
                 }
@@ -757,7 +758,7 @@ impl State {
 
 /// Runs the search on its own thread and delivers its events as [`Message::OptEvent`]; a beat sends [`Event::Tick`] every
 /// quarter second until the search is over, so the clock on screen moves between evaluations.
-fn spawn(problem: Problem, serial: u64) -> (Task<Action<Message>>, worker::StreamHandle) {
+fn spawn(problem: Arc<Problem>, serial: u64) -> (Task<Action<Message>>, worker::StreamHandle) {
     worker::spawn_stream(
         serial,
         Some((BEAT, || Event::Tick)),

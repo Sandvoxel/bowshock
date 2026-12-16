@@ -12,7 +12,7 @@ use super::Message;
 use crate::{assembly, drag};
 use bowshock_app_core::{Action, Ctx, Request};
 use bowshock_ui::theme::{self, MONO};
-use bowshock_ui::tokens::{PART_ROW_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::tokens::{BIN_W, PART_ROW_H, RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui::label;
 use bowshock_ui::widgets::button::{button as kit_button, Weight};
 use bowshock_ui::widgets::dashed;
@@ -142,23 +142,6 @@ pub fn body_height(sections: usize, tiles: usize) -> f32 {
     (heads + tiles as f32 * PART_ROW_H).min(heads + TILES_SHOWN * PART_ROW_H)
 }
 
-/// An invisible layer that records the bounds it is laid out in (window coordinates) into `cell` as it draws: how the bin and the
-/// shelf tell the app where they are, so the cursor against them decides what a drop does (`Ctx::refresh_over`).
-struct Probe<'a>(&'a std::cell::Cell<Option<iced::Rectangle>>);
-
-impl<M> iced::widget::canvas::Program<M> for Probe<'_> {
-    type State = ();
-
-    fn draw(&self, _: &(), _: &iced::Renderer, _: &Theme, bounds: iced::Rectangle, _: mouse::Cursor) -> Vec<iced::widget::canvas::Geometry> {
-        self.0.set(Some(bounds));
-        Vec::new()
-    }
-}
-
-/// The probe layer for `cell`, filling whatever it is stacked over.
-pub fn probe<'a, M: 'a>(cell: &'a std::cell::Cell<Option<iced::Rectangle>>) -> Element<'a, M> {
-    iced::widget::canvas(Probe(cell)).width(Fill).height(Fill).boxed()
-}
 /// One section of the shelf: a heading over tiles.
 struct Section<'a> {
     title: &'static str,
@@ -523,8 +506,7 @@ impl State {
         if open {
             column_ = column_.push(self.body(ctx));
         }
-        let area = mouse_area(column_).on_enter(Message::ShelfHover(true)).on_exit(Message::ShelfHover(false));
-        stack![area, probe(&ctx.drag.shelf_bounds)].boxed()
+        mouse_area(column_).on_enter(Message::ShelfEnter).on_exit(Message::ShelfExit).boxed()
     }
 
     /// The sections of the open shelf (a bounded body that scrolls past about three tiles), or one faint line while nothing is saved.
@@ -562,7 +544,7 @@ impl State {
         let rows = menu_rows(menu.side, assembly::used(ctx.doc.rocket(), &menu.id), update, add);
         let height = rows.iter().map(MenuRow::height).sum::<f32>() + 2.0;
         let at = menu.at;
-        let right = ctx.drag.bin_bounds.get().map_or(MENU_EDGE, |b| b.x + b.width);
+        let right = (RAIL_W + BIN_W).max(at.x);
         Some(
             responsive(move |window: Size| {
                 let card = container(column(rows.iter().map(menu_entry)).padding([1.0, 0.0])).width(MENU_W).style(theme::overlay);

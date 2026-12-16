@@ -37,16 +37,19 @@ pub(super) fn guard(ctx: &Ctx, unsaved: &mut Option<Pending>, what: Pending) -> 
 }
 
 /// Runs a command the unsaved-changes modal was holding back.
-pub(super) fn proceed(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
+pub(super) fn proceed(ctx: &mut BuildCtx<'_>, recovery: &mut recovery::Recovery, fetch_wanted: &mut bool, what: Pending) -> Task<Message> {
     match what {
-        Pending::New => new(ctx),
+        Pending::New => {
+            new(ctx);
+            *fetch_wanted = false;
+        }
         Pending::Open => return pick_open(),
-        Pending::Example => example(ctx),
-        Pending::OpenExample(id) => open_example(ctx, id),
+        Pending::Example => *fetch_wanted |= example(ctx),
+        Pending::OpenExample(id) => *fetch_wanted |= open_example(ctx, id),
         Pending::Import => return pick_import(),
-        Pending::Recent(path) => open(ctx, &path),
+        Pending::Recent(path) => *fetch_wanted |= open(ctx, &path),
         Pending::Exit => {
-            ctx.recovery.shutdown();
+            recovery.shutdown();
             return iced::exit();
         }
     }
@@ -55,25 +58,37 @@ pub(super) fn proceed(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
 
 /// The modal's *Save*: saves to the document's path (or opens Save As) and then runs the held command. A failed save, or a
 /// Save As that is cancelled, abandons the command and keeps the document.
-pub(super) fn save_then(ctx: &mut BuildCtx<'_>, saving_for: &mut Option<Pending>, what: Pending) -> Task<Message> {
+pub(super) fn save_then(
+    ctx: &mut BuildCtx<'_>,
+    saving_for: &mut Option<Pending>,
+    recovery: &mut recovery::Recovery,
+    fetch_wanted: &mut bool,
+    what: Pending,
+) -> Task<Message> {
     if ctx.doc.path().is_none() && ctx.assembly_doc.is_none() {
         *saving_for = Some(what);
         return pick_save(ctx);
     }
-    let task = save(ctx);
+    let task = save(ctx, recovery);
     if ctx.doc.is_dirty() {
         return task;
     }
-    proceed(ctx, what)
+    proceed(ctx, recovery, fetch_wanted, what)
 }
 
 /// The save dialog answered while the modal's *Save* waited for it.
-pub(super) fn saved_as(ctx: &mut BuildCtx<'_>, saving_for: &mut Option<Pending>, path: Option<PathBuf>) -> Task<Message> {
+pub(super) fn saved_as(
+    ctx: &mut BuildCtx<'_>,
+    saving_for: &mut Option<Pending>,
+    recovery: &mut recovery::Recovery,
+    fetch_wanted: &mut bool,
+    path: Option<PathBuf>,
+) -> Task<Message> {
     let pending = saving_for.take();
     let Some(path) = path else { return Task::none() };
-    save_to(ctx, &path);
+    save_to(ctx, recovery, &path);
     match pending {
-        Some(what) if !ctx.doc.is_dirty() => proceed(ctx, what),
+        Some(what) if !ctx.doc.is_dirty() => proceed(ctx, recovery, fetch_wanted, what),
         _ => Task::none(),
     }
 }
@@ -86,43 +101,43 @@ pub(super) fn new(ctx: &mut BuildCtx<'_>) {
 }
 
 /// Loads the default example (or the one `BOWSHOCK_EXAMPLE` names) as an unsaved document named after it.
-pub(super) fn example(ctx: &mut BuildCtx<'_>) {
+pub(super) fn example(ctx: &mut BuildCtx<'_>) -> bool {
     let id = ctx.env.example.clone().and_then(|id| examples::get(&id).map(|e| e.id)).unwrap_or(examples::DEFAULT);
-    open_example(ctx, id);
+    open_example(ctx, id)
 }
 
 /// Loads the example `id` ([`examples::ALL`]) as an unsaved document named after it.
-pub(super) fn open_example(ctx: &mut BuildCtx<'_>, id: &str) {
+pub(super) fn open_example(ctx: &mut BuildCtx<'_>, id: &str) -> bool {
     let Some(example) = examples::get(id) else {
         ctx.notify(format!("There is no example {id}"));
-        return;
+        return false;
     };
     match Rocket::from_bytes(example.bytes) {
         Ok(rocket) => {
             ctx.doc.replace(rocket, None);
             ctx.loaded();
             ctx.drag.reload();
-            ctx.fetch_wanted = true;
             log::info!("opened example {id}");
+            true
         }
         Err(e) => {
             log::error!("example {id} is not loadable: {e}");
             ctx.notify(format!("The example rocket is not loadable: {e}"));
+            false
         }
     }
 }
 
 /// Opens the file at `path`, reporting failure in the status strip. An OpenRocket `.ork` is imported as a new untitled document
 /// (see `bowshock_model::ork`); the status strip says how many things could not be carried over.
-pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
+pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) -> bool {
     let has_extension = |ext: &str| path.extension().is_some_and(|x| x.eq_ignore_ascii_case(ext));
     if has_extension(library::EXTENSION) {
         open_assembly(ctx, path);
-        return;
+        return false;
     }
     if has_extension(recovery::EXTENSION) {
-        restore(ctx, path);
-        return;
+        return restore(ctx, path);
     }
     if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("ork")) {
         match bowshock_model::ork::import_file(path) {
@@ -136,7 +151,6 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
                 ctx.doc.replace(rocket, None);
                 ctx.loaded();
                 ctx.drag.reload();
-                ctx.fetch_wanted = true;
                 ctx.notify(match notes.len() {
                     0 => "Imported from OpenRocket".to_string(),
                     1 => "Imported from OpenRocket · 1 note".to_string(),
@@ -144,13 +158,14 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
                 });
                 ctx.import_notes = notes;
                 diagnostics::log(Level::Info, "files", format!("Imported OpenRocket {}", path.display()));
+                return true;
             }
             Err(e) => {
                 diagnostics::log(Level::Error, "files", format!("Could not import {}: {e}", path.display()));
                 ctx.file_error = Some(format!("Could not import {}: {e}", path.display()));
+                return false;
             }
         }
-        return;
     }
     let mut notices = Vec::new();
     let physics = &mut ctx.core.physics;
@@ -163,7 +178,6 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
             diagnostics::log(Level::Info, "files", format!("Opened {}", path.display()));
             ctx.loaded();
             ctx.drag.reload();
-            ctx.fetch_wanted = true;
             ctx.recent.push(path);
             if let Some(dir) = ctx.env.history_dir.clone() {
                 history::apply_saved(&mut ctx.doc, &dir);
@@ -176,17 +190,19 @@ pub(super) fn open(ctx: &mut BuildCtx<'_>, path: &Path) {
                     "Made with a newer Bowshock (file format {v}). Save will ask for a new file so the original keeps what this version doesn't know."
                 ));
             }
+            true
         }
         Err(e) => {
             diagnostics::log(Level::Error, "files", format!("Could not open {}: {e}", path.display()));
             ctx.file_error = Some(format!("Could not open {}: {e}", path.display()));
+            false
         }
     }
 }
 
 /// Restores the crash recovery file at `path` into this window (see `bowshock_app_core::recovery`): the document comes back
 /// unsaved, with its undo history.
-pub(super) fn restore(ctx: &mut BuildCtx<'_>, path: &Path) {
+pub(super) fn restore(ctx: &mut BuildCtx<'_>, path: &Path) -> bool {
     match recovery::restore(path) {
         Ok((doc, assembly, title)) => {
             ctx.doc = doc;
@@ -196,13 +212,14 @@ pub(super) fn restore(ctx: &mut BuildCtx<'_>, path: &Path) {
                 ctx.mode = Mode::Build;
             }
             ctx.assembly_doc = assembly;
-            ctx.fetch_wanted = true;
             ctx.notify(format!("Recovered unsaved changes to {title}"));
             diagnostics::log(Level::Info, "recovery", format!("Restored {}", path.display()));
+            true
         }
         Err(e) => {
             diagnostics::log(Level::Error, "recovery", format!("Could not recover {}: {e}", path.display()));
             ctx.file_error = Some(format!("Could not recover {}: {e}", path.display()));
+            false
         }
     }
 }
@@ -416,7 +433,7 @@ fn save_info(ctx: &Ctx) -> (String, Option<Summary>, Vec<u8>) {
 
 /// Writes the document to `path` (its own path when `None`) with the copies of the motors and products it uses, then keeps its
 /// undo history on this computer.
-fn write_document(ctx: &mut Ctx, path: Option<&Path>) -> Result<(), DocError> {
+fn write_document(ctx: &mut Ctx, recovery: &mut recovery::Recovery, path: Option<&Path>) -> Result<(), DocError> {
     let carried = carried_for_save(ctx.doc.rocket(), ctx.physics.motors());
     #[cfg(feature = "parts")]
     let carried = {
@@ -431,14 +448,14 @@ fn write_document(ctx: &mut Ctx, path: Option<&Path>) -> Result<(), DocError> {
         Some(path) => ctx.doc.save_as(path, &save)?,
         None => ctx.doc.save(&save)?,
     }
-    ctx.recovery.save_history(&ctx.doc);
+    recovery.save_history(&ctx.doc);
     ctx.file_error = None;
     Ok(())
 }
 
 /// Saves to the document's path, or asks for one. A document from a newer Bowshock is not written over: Save asks for a new
 /// file, so the original keeps what this version dropped.
-pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
+pub(super) fn save(ctx: &mut Ctx, recovery: &mut recovery::Recovery) -> Task<Message> {
     if ctx.assembly_doc.is_some() {
         save_assembly(ctx);
         return Task::none();
@@ -446,7 +463,7 @@ pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
     if ctx.doc.path().is_none() || ctx.doc.newer_format().is_some() {
         return pick_save(ctx);
     }
-    match write_document(ctx, None) {
+    match write_document(ctx, recovery, None) {
         Ok(()) => {
             diagnostics::log(Level::Info, "files", format!("Saved {}.{EXTENSION}", ctx.doc.title()));
             ctx.notify(format!("Saved {}.{EXTENSION}", ctx.doc.title()));
@@ -460,8 +477,8 @@ pub(super) fn save(ctx: &mut Ctx) -> Task<Message> {
 }
 
 /// Saves to `path` and makes it the document's path.
-pub(super) fn save_to(ctx: &mut Ctx, path: &Path) {
-    match write_document(ctx, Some(path)) {
+pub(super) fn save_to(ctx: &mut Ctx, recovery: &mut recovery::Recovery, path: &Path) {
+    match write_document(ctx, recovery, Some(path)) {
         Ok(()) => {
             diagnostics::log(Level::Info, "files", format!("Saved {}", path.display()));
             ctx.notify(format!("Saved {}.{EXTENSION}", ctx.doc.title()));

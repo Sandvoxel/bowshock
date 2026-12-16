@@ -151,9 +151,11 @@ impl App {
                     | Message::Focused
                     | Message::Key(_)
                     | Message::PartsBin(
-                        parts_bin::Message::Hover(_)
+                        parts_bin::Message::BinEnter
+                            | parts_bin::Message::BinExit
                             | parts_bin::Message::RowHover(_)
-                            | parts_bin::Message::ShelfHover(_)
+                            | parts_bin::Message::ShelfEnter
+                            | parts_bin::Message::ShelfExit
                             | parts_bin::Message::TileEnter(_)
                             | parts_bin::Message::TileLeave(_)
                             | parts_bin::Message::LibraryTileEnter(_)
@@ -234,7 +236,6 @@ impl App {
             }
             Message::Cursor(at) => {
                 ctx.cursor = Some(at);
-                carry.refresh_over(ctx.cursor);
                 self.lanes.cursor_moved(&mut BuildCtx::new(ctx, carry));
                 return self.parts_bin.update(parts_bin::Message::CursorMoved, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
             }
@@ -243,7 +244,6 @@ impl App {
                 let task = self.parts_bin.update(parts_bin::Message::Released, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
                 // A release no overlay took: over the shelf it is saved, over the rest of the bin it is the bin drop, anywhere else it
                 // ends the carry (drag and drop); a part held by click to place stays in hand.
-                carry.refresh_over(ctx.cursor);
                 let over = drag::over_bin_or_shelf(carry).unwrap_or(drag::Over::Elsewhere);
                 drag::end_carry(&mut BuildCtx::new(ctx, carry), drag::Gesture::Release, over);
                 ctx.doc.seal();
@@ -326,6 +326,7 @@ impl App {
                 if files::guard(ctx, &mut self.unsaved, Pending::New) {
                     let prev_ticket = ctx.load_ticket;
                     files::new(&mut BuildCtx::new(ctx, carry));
+                    self.fetch_wanted = false;
                     log_doc_loaded(ctx, prev_ticket, "new");
                 }
             }
@@ -366,16 +367,16 @@ impl App {
             Message::OpenPath(path) => {
                 if let Some(path) = path {
                     let prev_ticket = ctx.load_ticket;
-                    files::open(&mut BuildCtx::new(ctx, carry), &path);
+                    self.fetch_wanted |= files::open(&mut BuildCtx::new(ctx, carry), &path);
                     log_doc_loaded(ctx, prev_ticket, "open");
                 }
             }
-            Message::Save => return files::save(ctx),
+            Message::Save => return files::save(ctx, &mut self.recovery),
             Message::SaveAs if ctx.assembly_doc.is_some() => files::save_assembly_as(ctx),
             Message::SaveAs => return files::pick_save(ctx),
             Message::SavePath(path) => {
                 let prev_ticket = ctx.load_ticket;
-                let task = files::saved_as(&mut BuildCtx::new(ctx, carry), &mut self.saving_for, path);
+                let task = files::saved_as(&mut BuildCtx::new(ctx, carry), &mut self.saving_for, &mut self.recovery, &mut self.fetch_wanted, path);
                 log_doc_loaded(ctx, prev_ticket, "load");
                 return task;
             }
@@ -383,14 +384,14 @@ impl App {
             Message::Example => {
                 if files::guard(ctx, &mut self.unsaved, Pending::Example) {
                     let prev_ticket = ctx.load_ticket;
-                    files::example(&mut BuildCtx::new(ctx, carry));
+                    self.fetch_wanted |= files::example(&mut BuildCtx::new(ctx, carry));
                     log_doc_loaded(ctx, prev_ticket, "example");
                 }
             }
             Message::OpenExample(id) => {
                 if files::guard(ctx, &mut self.unsaved, Pending::OpenExample(id)) {
                     let prev_ticket = ctx.load_ticket;
-                    files::open_example(&mut BuildCtx::new(ctx, carry), id);
+                    self.fetch_wanted |= files::open_example(&mut BuildCtx::new(ctx, carry), id);
                     log_doc_loaded(ctx, prev_ticket, "example");
                 }
             }
@@ -431,14 +432,14 @@ impl App {
             Message::OpenRecent(path) | Message::OpenDropped(path) => {
                 if files::guard(ctx, &mut self.unsaved, Pending::Recent(path.clone())) {
                     let prev_ticket = ctx.load_ticket;
-                    files::open(&mut BuildCtx::new(ctx, carry), &path);
+                    self.fetch_wanted |= files::open(&mut BuildCtx::new(ctx, carry), &path);
                     log_doc_loaded(ctx, prev_ticket, "open");
                 }
             }
             Message::UnsavedSave => {
                 if let Some(what) = self.unsaved.take() {
                     let prev_ticket = ctx.load_ticket;
-                    let task = files::save_then(&mut BuildCtx::new(ctx, carry), &mut self.saving_for, what);
+                    let task = files::save_then(&mut BuildCtx::new(ctx, carry), &mut self.saving_for, &mut self.recovery, &mut self.fetch_wanted, what);
                     log_doc_loaded(ctx, prev_ticket, "load");
                     return task;
                 }
@@ -446,7 +447,7 @@ impl App {
             Message::UnsavedDiscard => {
                 if let Some(what) = self.unsaved.take() {
                     let prev_ticket = ctx.load_ticket;
-                    let task = files::proceed(&mut BuildCtx::new(ctx, carry), what);
+                    let task = files::proceed(&mut BuildCtx::new(ctx, carry), &mut self.recovery, &mut self.fetch_wanted, what);
                     log_doc_loaded(ctx, prev_ticket, "load");
                     return task;
                 }
@@ -470,7 +471,7 @@ impl App {
             Message::CloseRequested => {
                 if files::guard(ctx, &mut self.unsaved, Pending::Exit) {
                     log::info!(target: "bowshock::app", "exiting");
-                    ctx.recovery.shutdown();
+                    self.recovery.shutdown();
                     return iced::exit();
                 }
             }
@@ -514,8 +515,6 @@ impl App {
                 self.layout.toggle_sides();
                 carry.over_bin = false;
                 carry.over_shelf = false;
-                carry.bin_bounds.set(None);
-                carry.shelf_bounds.set(None);
             }
             Message::Viewport(m) => return self.viewport.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Viewport)),
             Message::Lanes(m) => return self.lanes.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Lanes)),

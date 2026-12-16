@@ -32,7 +32,7 @@ pub(super) fn bulkhead(app: &mut App, tube: PartId) -> PartId {
 }
 
 fn over_bin(app: &mut App, over: bool) {
-    let _ = app.update(Message::PartsBin(parts_bin::Message::Hover(over)));
+    let _ = app.update(Message::PartsBin(if over { parts_bin::Message::BinEnter } else { parts_bin::Message::BinExit }));
 }
 
 #[test]
