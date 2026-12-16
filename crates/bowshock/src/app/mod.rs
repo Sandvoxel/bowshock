@@ -15,7 +15,7 @@ pub mod scale;
 #[cfg(test)]
 mod tests;
 
-pub use bowshock_app_core::{ctx, diagnostics, dialogs, document, env, flash, library, menu, physics, recent, request, settings, worker};
+pub use bowshock_app_core::{diagnostics, dialogs, document, env, flash, library, menu, physics, recent, request, settings, worker};
 pub use bowshock_app_core::{Action, Ctx, Mode, Request, Selection};
 pub use message::{KeyPress, Message};
 
