@@ -32,7 +32,7 @@ use crate::viewport::assembly::{body_of, Drag};
 use crate::viewport::pick::{Pick, SurfaceTarget};
 use crate::viewport::surface::RadialDrag;
 use bowshock_app_core::render::held::{land_carried, restore_motors, Origin};
-use bowshock_app_core::{Ctx, Selection};
+use bowshock_app_core::Selection;
 use bowshock_ui::ui;
 use bowshock_ui::units::UnitSystem;
 
@@ -72,6 +72,14 @@ pub struct Drags {
     /// What the preview of the carry's landing was worked out for (see [`sync_shown`]): `Some` while a part is carried, with the
     /// document's revision, the physics phase and the landing (`None`: no valid target).
     preview: Option<(u64, Phase, Option<Landing>)>,
+    /// The cursor is over the parts bin (the bin reports it): a carried part released or clicked there is deleted or put back.
+    pub over_bin: bool,
+    /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
+    pub over_shelf: bool,
+    /// Where the parts bin was last laid out (window coordinates), recorded by the bin's view as it draws.
+    pub bin_bounds: std::cell::Cell<Option<iced::Rectangle>>,
+    /// Where the saved shelf was last laid out (window coordinates), recorded by the shelf's view.
+    pub shelf_bounds: std::cell::Cell<Option<iced::Rectangle>>,
 }
 
 impl Default for Drags {
@@ -90,6 +98,10 @@ impl Default for Drags {
             symmetry: 3,
             angle_snap: 0,
             preview: None,
+            over_bin: false,
+            over_shelf: false,
+            bin_bounds: std::cell::Cell::new(None),
+            shelf_bounds: std::cell::Cell::new(None),
         }
     }
 }
@@ -97,7 +109,24 @@ impl Default for Drags {
 impl Drags {
     /// Drops everything in hand after a document was loaded (see [`Ctx::loaded`]); the placement settings stay.
     pub fn reload(&mut self) {
-        *self = Drags { symmetry: self.symmetry, angle_snap: self.angle_snap, ..Drags::default() };
+        let (bin, shelf) = (self.bin_bounds.take(), self.shelf_bounds.take());
+        *self = Drags {
+            symmetry: self.symmetry,
+            angle_snap: self.angle_snap,
+            over_bin: self.over_bin,
+            over_shelf: self.over_shelf,
+            bin_bounds: std::cell::Cell::new(bin),
+            shelf_bounds: std::cell::Cell::new(shelf),
+            ..Drags::default()
+        };
+    }
+
+    /// Decides `over_bin` and `over_shelf` from the cursor against the laid-out bin and shelf bounds (before they are recorded, the bin's hover messages decide).
+    /// The shelf is inside the bin. Called on every cursor move and before a release, so the cue and the action agree.
+    pub fn refresh_over(&mut self, cursor: Option<iced::Point>) {
+        let (Some(bin), Some(at)) = (self.bin_bounds.get(), cursor) else { return };
+        self.over_bin = bin.contains(at);
+        self.over_shelf = self.over_bin && self.shelf_bounds.get().is_some_and(|s| s.contains(at));
     }
 
     /// Whether a part is out of the rocket in a drag in progress: the carries above, which the rest of the app previews and

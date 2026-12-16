@@ -37,7 +37,7 @@ pub enum Message {
 }
 
 /// Carries out a message of the overlay.
-pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
+pub fn update(ctx: &mut Ctx, scale: &mut Option<ScaleDialog>, message: Message) -> iced::Task<AppMessage> {
     let unit = Quantity::Length.unit_for(ctx.units);
     let length = ctx.doc.rocket().length();
     match message {
@@ -46,7 +46,7 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
                 ctx.notify("Ungroup the assemblies to scale the whole rocket");
                 return iced::Task::none();
             }
-            ctx.scale = Some(ScaleDialog::whole(ctx));
+            *scale = Some(ScaleDialog::whole(ctx));
             return focus_factor();
         }
         Message::OpenParts => {
@@ -56,32 +56,32 @@ pub fn update(ctx: &mut Ctx, message: Message) -> iced::Task<AppMessage> {
                 return iced::Task::none();
             }
             if !parts.is_empty() {
-                ctx.scale = Some(ScaleDialog::parts(parts));
+                *scale = Some(ScaleDialog::parts(parts));
                 return focus_factor();
             }
         }
         Message::Factor(text) => {
-            if let Some(d) = &mut ctx.scale {
+            if let Some(d) = scale.as_mut() {
                 d.set_factor(text, length, unit);
             }
         }
         Message::Target(text) => {
-            if let Some(d) = ctx.scale.as_mut().filter(|d| d.parts.is_none()) {
+            if let Some(d) = scale.as_mut().filter(|d| d.parts.is_none()) {
                 d.set_target(text, length, unit);
             }
         }
         Message::Masses(on) => {
-            if let Some(d) = &mut ctx.scale {
+            if let Some(d) = scale.as_mut() {
                 d.masses = on;
             }
         }
-        Message::Close => ctx.scale = None,
+        Message::Close => *scale = None,
         Message::Apply => {
-            let Some(dialog) = ctx.scale.as_ref() else { return iced::Task::none() };
+            let Some(dialog) = scale.as_ref() else { return iced::Task::none() };
             let Ok(factor) = dialog.value(length, unit) else { return iced::Task::none() };
             let whole = dialog.parts.is_none();
             let (scope, masses) = (dialog.scope(), dialog.masses);
-            ctx.scale = None;
+            *scale = None;
             let changed = ctx.doc.edit(&format!("Scale ×{factor:.3}"), |r: &mut Rocket| r.scale(factor, &scope, masses));
             if changed > 0 && whole {
                 ctx.camera_fit = true;
@@ -102,8 +102,8 @@ fn focus_factor() -> iced::Task<AppMessage> {
 }
 
 /// The overlay: a dimmed backdrop that takes every click and a centred card; `None` while it is closed.
-pub fn view(ctx: &Ctx) -> Option<Element<'_, AppMessage>> {
-    let dialog = ctx.scale.as_ref()?;
+pub fn view<'a>(ctx: &'a Ctx, scale: &'a Option<ScaleDialog>) -> Option<Element<'a, AppMessage>> {
+    let dialog = scale.as_ref()?;
     let unit = Quantity::Length.unit_for(ctx.units);
     let wrap = AppMessage::Scale;
     let nothing = || AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing);

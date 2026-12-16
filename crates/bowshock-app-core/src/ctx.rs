@@ -7,7 +7,6 @@ use bowshock_model::{ParkedId, PartId};
 use iced::Point;
 
 use crate::document::{AssemblyDoc, Document};
-use crate::overlay::{ImportDialog, PartMenuOpen, ScaleDialog};
 use crate::physics::Physics;
 use crate::recent::Recent;
 use crate::recovery::Recovery;
@@ -54,25 +53,6 @@ impl Selection {
             _ => None,
         }
     }
-}
-
-/// A file command held back by the "Save changes?" modal until the user answers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Pending {
-    /// File > New.
-    New,
-    /// Open (the file dialog comes after the answer).
-    Open,
-    /// Open the built-in example.
-    Example,
-    /// Open the example with this id (File > EXAMPLES).
-    OpenExample(&'static str),
-    /// Import an OpenRocket design (the file dialog comes after the answer).
-    Import,
-    /// Open recent file (the path is already known).
-    Recent(std::path::PathBuf),
-    /// Quit the application (the window was asked to close).
-    Exit,
 }
 
 /// Everything the areas share: the document and its physics, the selection, the unit system and the
@@ -138,10 +118,6 @@ pub struct Ctx {
     pub load_ticket: u64,
     /// A document was just opened or imported: the next update looks for the motors it is missing.
     pub fetch_wanted: bool,
-    /// A file command that would discard unsaved changes, waiting on the "Save changes?" modal (which is open while this is set).
-    pub unsaved: Option<Pending>,
-    /// The same command while the Save As dialog the modal's Save opened is up; cancelling the dialog abandons it.
-    pub saving_for: Option<Pending>,
     /// Which copy of the selected symmetry group is the clicked one, and a pending rejoin (see [`symmetry`]).
     pub symmetry: symmetry::SymmetryUi,
     /// Pick mode and the formula UI's transient state (see [`refs`]).
@@ -155,10 +131,6 @@ pub struct Ctx {
     pub(super) live: live::Live,
     /// The balance of the part being carried as it would land (see [`live::Preview`]).
     pub preview: live::Preview,
-    /// The part context menu (right-click on a part), if open (see `part_menu`).
-    pub part_menu: Option<PartMenuOpen>,
-    /// The Scale overlay, if open (see `scale`).
-    pub scale: Option<ScaleDialog>,
     /// The flight selected on the Simulate screen (the Optimize analysis starts from it).
     pub selected_flight: Option<bowshock_model::FlightId>,
     /// The last run's worker ownership and toast report (see [`crate::run_report`]).
@@ -172,20 +144,10 @@ pub struct Ctx {
     pub placement: crate::settings::Placement,
     /// The first part placed on an empty rocket, offered its starting size (see `bowshock_build::build::inspector::start_size`).
     pub start_size: Option<PartId>,
-    /// The cursor is over the parts bin (the bin reports it): a carried part released or clicked there is deleted or put back.
-    pub over_bin: bool,
-    /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
-    pub over_shelf: bool,
-    /// Where the parts bin was last laid out (window coordinates), recorded by the bin's view as it draws.
-    pub bin_bounds: std::cell::Cell<Option<iced::Rectangle>>,
-    /// Where the saved shelf was last laid out (window coordinates), recorded by the shelf's view.
-    pub shelf_bounds: std::cell::Cell<Option<iced::Rectangle>>,
     /// The assemblies library on this computer (see [`library`]).
     pub library: library::Library,
     /// The user's own launch sites (see [`user_sites`]).
     pub user_sites: user_sites::UserSites,
-    /// The File > Import assemblies… window, while it is open (see `import`).
-    pub import: Option<ImportDialog>,
     /// The document is an assembly opened for editing (see [`AssemblyDoc`]).
     pub assembly_doc: Option<AssemblyDoc>,
     /// The crash-recovery file of the open document and the local undo history of saved ones (see [`crate::recovery`]).
@@ -242,29 +204,20 @@ impl Ctx {
             reloaded: false,
             load_ticket: 0,
             fetch_wanted: false,
-            unsaved: None,
-            saving_for: None,
             symmetry: symmetry::SymmetryUi::default(),
             refs: refs::Ui::default(),
             flash: None,
             multi: selection_set::MultiSet::default(),
             live: live::Live::default(),
             preview: live::Preview::default(),
-            part_menu: None,
-            scale: None,
             selected_flight: None,
             run: None,
             click_to_place: false,
             start_view: crate::settings::StartView::default(),
             placement: crate::settings::Placement::default(),
             start_size: None,
-            over_bin: false,
-            over_shelf: false,
-            bin_bounds: std::cell::Cell::new(None),
-            shelf_bounds: std::cell::Cell::new(None),
             library,
             user_sites,
-            import: None,
             assembly_doc: None,
             recovery,
             peek: None,
@@ -278,14 +231,6 @@ impl Ctx {
         } else {
             &tokens::LIGHT
         }
-    }
-
-    /// Decides `over_bin` and `over_shelf` from the cursor against the laid-out bin and shelf bounds (before they are recorded, the bin's hover messages decide).
-    /// The shelf is inside the bin. Called on every cursor move and before a release, so the cue and the action agree.
-    pub fn refresh_over(&mut self) {
-        let (Some(bin), Some(at)) = (self.bin_bounds.get(), self.cursor) else { return };
-        self.over_bin = bin.contains(at);
-        self.over_shelf = self.over_bin && self.shelf_bounds.get().is_some_and(|s| s.contains(at));
     }
 
     /// Shows `message` in the status strip for a few seconds.
@@ -340,8 +285,6 @@ impl Ctx {
         self.import_notes.clear();
         self.file_error = None;
         self.symmetry = symmetry::SymmetryUi::default();
-        self.part_menu = None;
-        self.scale = None;
         self.refs = refs::Ui::default();
         self.camera_fit = true;
         self.reloaded = true;

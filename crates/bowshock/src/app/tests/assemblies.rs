@@ -208,9 +208,9 @@ fn a_member_cannot_be_edited_through_the_inspector_the_handles_or_resized_in_the
     let _ = app.update(Message::PartMenu(part_menu::Action::Scale));
     app.ctx.select_one(Some(tube));
     let _ = app.update(Message::Scale(scale::Message::OpenParts));
-    assert!(app.ctx.scale.is_none());
+    assert!(app.scale.is_none());
     let _ = app.update(Message::Scale(scale::Message::OpenWhole));
-    assert!(app.ctx.scale.is_none(), "the whole rocket is not scaled under its instances");
+    assert!(app.scale.is_none(), "the whole rocket is not scaled under its instances");
 }
 
 #[test]
@@ -606,8 +606,8 @@ fn no_part_is_dropped_inside_an_instance_and_the_part_menu_of_a_member_is_the_as
 fn the_cue_and_the_drop_follow_the_cursor_against_the_bins_bounds_not_hover_order() {
     let (mut app, [_, tube, _]) = fitted();
     // As drawn: the bin down the left, its shelf in the lower part (window coordinates).
-    app.ctx.bin_bounds.set(Some(iced::Rectangle::new(Point::new(0.0, 40.0), iced::Size::new(276.0, 720.0))));
-    app.ctx.shelf_bounds.set(Some(iced::Rectangle::new(Point::new(0.0, 570.0), iced::Size::new(276.0, 190.0))));
+    app.drag.bin_bounds.set(Some(iced::Rectangle::new(Point::new(0.0, 40.0), iced::Size::new(276.0, 720.0))));
+    app.drag.shelf_bounds.set(Some(iced::Rectangle::new(Point::new(0.0, 570.0), iced::Size::new(276.0, 190.0))));
     let before = rocket(&app);
     vp(&mut app, Vp::Grab(Pick::Axial(tube)));
 

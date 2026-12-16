@@ -131,9 +131,9 @@ fn escape_dismisses_the_inspector_before_the_build_fallback() {
     assert_eq!(app.viewport.inside(), InsideView::Exploded);
 
     let _ = app.update(Message::New);
-    assert!(app.ctx.unsaved.is_some());
+    assert!(app.unsaved.is_some());
     let _ = app.update(escape(false));
-    assert!(app.ctx.unsaved.is_none() && app.inspector.renaming.is_some(), "the modal gets Escape first");
+    assert!(app.unsaved.is_none() && app.inspector.renaming.is_some(), "the modal gets Escape first");
 
     let status = {
         let mut sim = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());
@@ -192,7 +192,7 @@ fn modal_tab_stays_in_scale_and_background_cannot_capture_escape() {
     assert!(matches!(focused.finish(), Outcome::Some(id) if id == rename));
     drop(sim);
     let _ = app.update(Message::Key(KeyPress { key: Key::Named(Named::Escape), modifiers: Modifiers::empty(), captured }));
-    assert!(app.ctx.scale.is_none());
+    assert!(app.scale.is_none());
     assert!(app.inspector.renaming.is_some(), "Escape closes only the foreground dialog");
 }
 
@@ -204,9 +204,9 @@ fn native_close_dismisses_the_dialog_before_requesting_document_exit() {
     assert!(app.export.is_open());
     let _ = app.update(Message::CloseRequested);
     assert!(!app.export.is_open());
-    assert!(app.ctx.unsaved.is_none());
+    assert!(app.unsaved.is_none());
     let _ = app.update(Message::CloseRequested);
-    assert_eq!(app.ctx.unsaved, Some(Pending::Exit));
+    assert_eq!(app.unsaved, Some(Pending::Exit));
 }
 
 #[test]

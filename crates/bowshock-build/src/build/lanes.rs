@@ -182,7 +182,7 @@ impl State {
             Message::EditEnd => {
                 if !self.end_edit(ctx, true) {
                     // A release over the parts bin (a bar can be released anywhere) is the bin drop; else it ends the carry over the lanes.
-                    drag::end_carry(ctx, drag::Gesture::Release, if ctx.over_bin { drag::Over::Bin } else { drag::Over::Surface });
+                    drag::end_carry(ctx, drag::Gesture::Release, if ctx.drag.over_bin { drag::Over::Bin } else { drag::Over::Surface });
                     ctx.doc.seal();
                 }
             }

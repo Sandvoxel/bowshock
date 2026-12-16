@@ -27,12 +27,12 @@ const EXAMPLE: &[u8] = include_bytes!("../../../assets/examples/hpr_l1_cert.bows
 const TWO_STAGE: &[u8] = include_bytes!("../../../assets/examples/two_stage.bowshock");
 
 /// Whether the command `what` may replace the document now. With unsaved changes it does not: the command is parked in
-/// [`Ctx::unsaved`] and the "Save changes?" modal opens; its three answers are [`proceed`] (after saving, or without).
-pub(super) fn guard(ctx: &mut Ctx, what: Pending) -> bool {
+/// `unsaved` and the "Save changes?" modal opens; its three answers are [`proceed`] (after saving, or without).
+pub(super) fn guard(ctx: &Ctx, unsaved: &mut Option<Pending>, what: Pending) -> bool {
     if !ctx.doc.is_dirty() {
         return true;
     }
-    ctx.unsaved = Some(what);
+    *unsaved = Some(what);
     false
 }
 
@@ -55,9 +55,9 @@ pub(super) fn proceed(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
 
 /// The modal's *Save*: saves to the document's path (or opens Save As) and then runs the held command. A failed save, or a
 /// Save As that is cancelled, abandons the command and keeps the document.
-pub(super) fn save_then(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> {
+pub(super) fn save_then(ctx: &mut BuildCtx<'_>, saving_for: &mut Option<Pending>, what: Pending) -> Task<Message> {
     if ctx.doc.path().is_none() && ctx.assembly_doc.is_none() {
-        ctx.saving_for = Some(what);
+        *saving_for = Some(what);
         return pick_save(ctx);
     }
     let task = save(ctx);
@@ -68,8 +68,8 @@ pub(super) fn save_then(ctx: &mut BuildCtx<'_>, what: Pending) -> Task<Message> 
 }
 
 /// The save dialog answered while the modal's *Save* waited for it.
-pub(super) fn saved_as(ctx: &mut BuildCtx<'_>, path: Option<PathBuf>) -> Task<Message> {
-    let pending = ctx.saving_for.take();
+pub(super) fn saved_as(ctx: &mut BuildCtx<'_>, saving_for: &mut Option<Pending>, path: Option<PathBuf>) -> Task<Message> {
+    let pending = saving_for.take();
     let Some(path) = path else { return Task::none() };
     save_to(ctx, &path);
     match pending {
@@ -556,7 +556,7 @@ pub(super) fn pick_save(ctx: &Ctx) -> Task<Message> {
 
 /// The "Save changes to <name>?" modal, centred over a dimmed backdrop that takes every click; `None` while no command waits on
 /// an answer. Save (Enter) is the one primary action, Don't save is destructive, Cancel (Esc) goes back to the document.
-pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
+pub(super) fn unsaved_modal<'a>(ctx: &'a Ctx, unsaved: &Option<Pending>) -> Option<iced::Element<'a, Message>> {
     use iced::widget::{row, text, Space};
     use iced::{Fill, Widget};
 
@@ -564,7 +564,7 @@ pub(super) fn unsaved_modal(ctx: &Ctx) -> Option<iced::Element<'_, Message>> {
     use bowshock_ui::tokens::{SPACE_2, TEXT_BODY};
     use bowshock_ui::widgets::button::{button, Weight};
 
-    ctx.unsaved.as_ref()?;
+    unsaved.as_ref()?;
     let nothing = || Message::Chrome(bowshock_chrome::chrome::Message::Nothing);
     let body = text("Your changes will be lost if you don't save them.").size(TEXT_BODY).style(theme::muted);
     let discard: iced::Element<'_, Message> = button("Don't save", Weight::Destructive).on_press(Message::UnsavedDiscard).into();

@@ -35,15 +35,15 @@ pub(super) enum Modal {
 impl App {
     pub(super) fn active_modal(&self) -> Option<Modal> {
         let visible = [
-            (self.ctx.unsaved.is_some(), Modal::Unsaved),
+            (self.unsaved.is_some(), Modal::Unsaved),
             (self.welcome.is_open(), Modal::Welcome),
             (self.export.is_open(), Modal::Export),
             (self.print.is_open(), Modal::Print),
             (self.prefs.is_open(), Modal::Preferences),
             (self.ground_tests.is_open(), Modal::GroundTests),
             (self.chrome.picker_open(), Modal::MotorPicker),
-            (self.ctx.import.is_some(), Modal::Import),
-            (self.ctx.scale.is_some(), Modal::Scale),
+            (self.import.is_some(), Modal::Import),
+            (self.scale.is_some(), Modal::Scale),
             (self.bug_report.is_open(), Modal::BugReport),
             #[cfg(feature = "parts")]
             (self.ctx.mode == Mode::Parts && self.parts.modal_open(), Modal::Parts),
@@ -161,7 +161,7 @@ impl App {
                     )
             );
         if !passive && !matches!(message, Message::OpenPartMenu(_) | Message::PartMenu(_) | Message::Chrome(chrome::Message::Nothing)) {
-            self.ctx.part_menu = None;
+            self.part_menu = None;
         }
         // Folding a File-menu group out keeps the menu open.
         if !passive && !matches!(message, Message::Menu(_) | Message::Chrome(chrome::Message::Nothing | chrome::Message::SetGroup(_))) {
@@ -205,8 +205,8 @@ impl App {
                 // The viewport, the lanes and the bin only exist in Build: a part in hand goes back when it is left.
                 if mode != Mode::Build {
                     drag::cancel(&mut BuildCtx::new(ctx, carry));
-                    ctx.over_bin = false;
-                    ctx.over_shelf = false;
+                    carry.over_bin = false;
+                    carry.over_shelf = false;
                 }
                 #[cfg(feature = "parts")]
                 if mode == Mode::Parts {
@@ -234,7 +234,7 @@ impl App {
             }
             Message::Cursor(at) => {
                 ctx.cursor = Some(at);
-                ctx.refresh_over();
+                carry.refresh_over(ctx.cursor);
                 self.lanes.cursor_moved(&mut BuildCtx::new(ctx, carry));
                 return self.parts_bin.update(parts_bin::Message::CursorMoved, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
             }
@@ -243,8 +243,8 @@ impl App {
                 let task = self.parts_bin.update(parts_bin::Message::Released, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin));
                 // A release no overlay took: over the shelf it is saved, over the rest of the bin it is the bin drop, anywhere else it
                 // ends the carry (drag and drop); a part held by click to place stays in hand.
-                ctx.refresh_over();
-                let over = drag::over_bin_or_shelf(ctx).unwrap_or(drag::Over::Elsewhere);
+                carry.refresh_over(ctx.cursor);
+                let over = drag::over_bin_or_shelf(carry).unwrap_or(drag::Over::Elsewhere);
                 drag::end_carry(&mut BuildCtx::new(ctx, carry), drag::Gesture::Release, over);
                 ctx.doc.seal();
                 return task;
@@ -272,7 +272,7 @@ impl App {
                         return self.route(Message::Parts(message));
                     }
                 }
-                ctx.scale = None;
+                self.scale = None;
                 if !carry.active() {
                     ctx.clear_multi();
                 }
@@ -302,7 +302,7 @@ impl App {
             Message::Group if ctx.mode == Mode::Build => assembly::group_selection(&mut BuildCtx::new(ctx, carry)),
             Message::Ungroup if ctx.mode == Mode::Build => assembly::ungroup_selection(&mut BuildCtx::new(ctx, carry)),
             Message::Group | Message::Ungroup => {}
-            Message::Import(m) => return import::update(ctx, m),
+            Message::Import(m) => return import::update(ctx, &mut self.import, m),
             Message::Focused => {
                 ctx.library.refresh();
             }
@@ -323,7 +323,7 @@ impl App {
                 }
             }
             Message::New => {
-                if files::guard(ctx, Pending::New) {
+                if files::guard(ctx, &mut self.unsaved, Pending::New) {
                     let prev_ticket = ctx.load_ticket;
                     files::new(&mut BuildCtx::new(ctx, carry));
                     log_doc_loaded(ctx, prev_ticket, "new");
@@ -359,7 +359,7 @@ impl App {
             }
             Message::UpdateInstalled(Ok(())) => return iced::exit(),
             Message::Open => {
-                if files::guard(ctx, Pending::Open) {
+                if files::guard(ctx, &mut self.unsaved, Pending::Open) {
                     return files::pick_open();
                 }
             }
@@ -375,20 +375,20 @@ impl App {
             Message::SaveAs => return files::pick_save(ctx),
             Message::SavePath(path) => {
                 let prev_ticket = ctx.load_ticket;
-                let task = files::saved_as(&mut BuildCtx::new(ctx, carry), path);
+                let task = files::saved_as(&mut BuildCtx::new(ctx, carry), &mut self.saving_for, path);
                 log_doc_loaded(ctx, prev_ticket, "load");
                 return task;
             }
             Message::DismissFileError => ctx.file_error = None,
             Message::Example => {
-                if files::guard(ctx, Pending::Example) {
+                if files::guard(ctx, &mut self.unsaved, Pending::Example) {
                     let prev_ticket = ctx.load_ticket;
                     files::example(&mut BuildCtx::new(ctx, carry));
                     log_doc_loaded(ctx, prev_ticket, "example");
                 }
             }
             Message::OpenExample(id) => {
-                if files::guard(ctx, Pending::OpenExample(id)) {
+                if files::guard(ctx, &mut self.unsaved, Pending::OpenExample(id)) {
                     let prev_ticket = ctx.load_ticket;
                     files::open_example(&mut BuildCtx::new(ctx, carry), id);
                     log_doc_loaded(ctx, prev_ticket, "example");
@@ -400,7 +400,7 @@ impl App {
                 ctx.menu_group = None;
             }
             Message::ImportOrk => {
-                if files::guard(ctx, Pending::Import) {
+                if files::guard(ctx, &mut self.unsaved, Pending::Import) {
                     return files::pick_import();
                 }
             }
@@ -429,29 +429,29 @@ impl App {
                 }
             },
             Message::OpenRecent(path) | Message::OpenDropped(path) => {
-                if files::guard(ctx, Pending::Recent(path.clone())) {
+                if files::guard(ctx, &mut self.unsaved, Pending::Recent(path.clone())) {
                     let prev_ticket = ctx.load_ticket;
                     files::open(&mut BuildCtx::new(ctx, carry), &path);
                     log_doc_loaded(ctx, prev_ticket, "open");
                 }
             }
             Message::UnsavedSave => {
-                if let Some(what) = ctx.unsaved.take() {
+                if let Some(what) = self.unsaved.take() {
                     let prev_ticket = ctx.load_ticket;
-                    let task = files::save_then(&mut BuildCtx::new(ctx, carry), what);
+                    let task = files::save_then(&mut BuildCtx::new(ctx, carry), &mut self.saving_for, what);
                     log_doc_loaded(ctx, prev_ticket, "load");
                     return task;
                 }
             }
             Message::UnsavedDiscard => {
-                if let Some(what) = ctx.unsaved.take() {
+                if let Some(what) = self.unsaved.take() {
                     let prev_ticket = ctx.load_ticket;
                     let task = files::proceed(&mut BuildCtx::new(ctx, carry), what);
                     log_doc_loaded(ctx, prev_ticket, "load");
                     return task;
                 }
             }
-            Message::UnsavedCancel => ctx.unsaved = None,
+            Message::UnsavedCancel => self.unsaved = None,
             Message::Window(request) => {
                 use bowshock_app_core::WindowRequest as W;
                 use iced::window;
@@ -468,7 +468,7 @@ impl App {
             Message::WindowResized => return iced::window::latest().and_then(iced::window::is_maximized).map(Message::WindowMaximized),
             Message::WindowMaximized(maximized) => ctx.window_maximized = maximized,
             Message::CloseRequested => {
-                if files::guard(ctx, Pending::Exit) {
+                if files::guard(ctx, &mut self.unsaved, Pending::Exit) {
                     log::info!(target: "bowshock::app", "exiting");
                     ctx.recovery.shutdown();
                     return iced::exit();
@@ -477,12 +477,12 @@ impl App {
             Message::OpenPartMenu(part) => {
                 // The stand-in host of an assembly document has no menu: nothing can be done to it.
                 if ctx.mode == Mode::Build && ctx.doc.rocket().stand_in() != Some(part) {
-                    ctx.part_menu = ctx.cursor.map(|at| overlay::PartMenuOpen { part, at });
+                    self.part_menu = ctx.cursor.map(|at| overlay::PartMenuOpen { part, at });
                 }
             }
-            Message::Scale(m) => return scale::update(ctx, m),
+            Message::Scale(m) => return scale::update(ctx, &mut self.scale, m),
             Message::PartMenu(action) => {
-                let Some(open) = ctx.part_menu.take() else { return Task::none() };
+                let Some(open) = self.part_menu.take() else { return Task::none() };
                 let tasks: Vec<Task<Message>> = part_menu::messages(ctx, open.part, action).into_iter().map(|m| self.update(m)).collect();
                 return Task::batch(tasks);
             }
@@ -512,10 +512,10 @@ impl App {
             Message::PartsBin(m) => return self.parts_bin.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::PartsBin)),
             Message::Viewport(viewport::Message::ToggleSidePanes) if ctx.mode == Mode::Build && !ctx.doc.dragging() => {
                 self.layout.toggle_sides();
-                ctx.over_bin = false;
-                ctx.over_shelf = false;
-                ctx.bin_bounds.set(None);
-                ctx.shelf_bounds.set(None);
+                carry.over_bin = false;
+                carry.over_shelf = false;
+                carry.bin_bounds.set(None);
+                carry.shelf_bounds.set(None);
             }
             Message::Viewport(m) => return self.viewport.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Viewport)),
             Message::Lanes(m) => return self.lanes.update(m, &mut BuildCtx::new(ctx, carry)).map(lift(Message::Lanes)),
