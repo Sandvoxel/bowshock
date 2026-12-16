@@ -359,7 +359,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-analyze",
  "bowshock-app-core",
@@ -386,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-analyze"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-app-core",
  "bowshock-model",
@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-app-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "bowshock-model",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-build"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-app-core",
  "bowshock-model",
@@ -455,7 +455,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-chrome"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-app-core",
  "bowshock-model",
@@ -468,11 +468,11 @@ dependencies = [
 
 [[package]]
 name = "bowshock-gasdynamics"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "bowshock-model"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-gasdynamics",
  "ciborium",
@@ -486,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-motors"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-parts"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-model",
  "bowshock-motors",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-parts-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-app-core",
  "bowshock-build",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-sim"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-gasdynamics",
  "bowshock-model",
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-simulate"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-app-core",
  "bowshock-model",
@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "bowshock-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bowshock-model",
  "glam",
@@ -4572,7 +4572,7 @@ checksum = "e450f9b2ed1dff33c94c12589a87338689467b9c4f5d8a5710bd09a847d2c8a7"
 
 [[package]]
 name = "xtask"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",

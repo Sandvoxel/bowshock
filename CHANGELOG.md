@@ -6,6 +6,72 @@ The aerodynamic model has its own, more detailed research log: [`docs/aero-chang
 
 ## [Unreleased](changelog.d/)
 
+## v0.1.2 (2026-12-16)
+
+### Added
+
+#### General
+
+- Added 1-click in-app auto-updating ("Install & restart") in Preferences > About with Ed25519-signed release manifests, SHA-256 download verification, per-OS install and relaunch, and fallback to the GitHub release page.
+- Click MASS in the bottom bar to show masses in the next unit (g, kg, oz, lb).
+
+#### Build
+
+- Parachute inspector now shows the required canopy diameter (`Needs ≥ … for ≤ …`) right under `Canopy Ø` for the active landing-speed limit.
+
+#### Simulate
+
+- Clicking any Simulate threshold badge opens a compact inline popover to toggle, edit, or reset that check (or field radius) in place, respecting per-rocket overrides; clicking pin/charge warning badges opens the charge in Build; active Simulate flight warnings and shear-pin issues now appear in the bottom status strip; and `Landing by body` wraps long body names cleanly.
+
+### Changes
+
+#### General
+
+- CFD is no longer part of Bowshock. The experimental CFD table, flow viewer, remote compute and their preferences are gone; the solver now lives in its own repository. Rockets and settings saved with CFD data still open, and the stored CFD data is ignored.
+- Multi-series plots now highlight the hovered series closest to the cursor on both the curve and tooltip, and keep showing graph values when hovering over vertical event lines.
+
+#### Build
+
+- Numbers read shorter and unit fields drag in sensible steps: values show no trailing zeros (`36 in`, `0.8`), and inches drag by 0.1 in (millimetres by 0.1 mm) instead of thousandths. A value typed more precisely is kept and shown as typed, and Shift still drags 10× finer.
+- Placing the `Drogue` tile from the Parts Bin now names the part `"Drogue"` (instead of `"Parachute"`).
+- Ejection charge weights now default to grams (`g`, or `oz` when the user's mass unit is `oz`), the Ejection Charge inspector groups Charge/Force, Shear pins + Flight load/Pins needed, and Volume + Venting together, vent `Hole count` matches Body tube's dropdown, and the misleading green `no pins` chip on `Force` is removed.
+
+#### Simulate
+
+- `Landing energy` (Joules) is now off by default so `Ground hit` judges and shows landing speed only unless `Landing energy` is explicitly enabled in `Preferences > Checks`.
+- Out-of-date results are easy to spot: Simulate and Analyze fade old results under an "Out of date" banner while they rerun or after a failed run.
+
+#### Analyze
+
+- The shaded part of the Aerodynamics, Drag and Altitude plots is labelled "Beyond flight envelope" on the plot.
+
+#### Motors
+
+- A malformed .rse motor file is now refused with an error naming the problem, instead of being read partly.
+
+#### Files and import/export
+
+- Opening an OpenRocket .ork file now checks each entry's checksum, so a damaged file is reported instead of loading wrong values.
+
+### Bug fixes
+
+#### Build
+
+- Drogue and intermediate canopies are now judged against a drogue descent band (`12–35 m/s` / `40–115 ft/s`) in the Build Inspector instead of the ground-hit landing speed limit.
+- Lengthening a fin's root chord keeps it flush with the bottom of its tube: the fin grows forward instead of sliding off the end, and the canvas handle sits on the leading edge.
+- Legacy couplers named `"Avionics bay"` (with `bay: None`) are now recognized as avionics bays so both switch-band joints separate cleanly without requiring electronics inside.
+
+#### Simulate
+
+- Trajectory samples now record the rigid-body angle-of-attack CP (`Diag::cp`) so `Summary` off-rail stability agrees with the `Stability margin` plot curve at `RailExit`.
+- Simulate flies a flight again as soon as its result is out of date, so a change to the rocket (such as a new deployment setting) never leaves an old result on screen.
+
+### Internal
+
+#### General
+
+- About 2,800 lines of code removed: pointless tests and dead code deleted, hand-written ZIP, XML, triangulation, date and version code replaced by maintained crates, and duplicated helpers merged.
+
 ## v0.1.1 (2026-12-14)
 
 ### Added

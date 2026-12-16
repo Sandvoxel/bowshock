@@ -5,13 +5,13 @@ exclude = ["vendor"]
 resolver = "2"
 
 [workspace.package]
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/Sandvoxel/bowshock"
 
 [workspace.dependencies]
-bowshock-gasdynamics = { path = "crates/bowshock-gasdynamics", version = "0.1.1" }
+bowshock-gasdynamics = { path = "crates/bowshock-gasdynamics", version = "0.1.2" }
 log = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tempfile = "3"
