@@ -251,7 +251,8 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
             .on(Id::LandingSpeed)
             .then(|| badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {limit}", if b.speed > checks.landing_speed() { ">" } else { "<" })));
         let name = if b.name.is_empty() { "Rocket" } else { b.name };
-        out.push(line(name, chip, hit, unit, stale, Some(b.time)));
+        out.push(pointer(text(name).size(TEXT_LABEL).style(theme::ink).wrapping(text::Wrapping::Word).width(Fill).boxed(), Some(b.time)));
+        out.push(line("Ground hit", chip, hit, unit, stale, Some(b.time)));
         let rates: Vec<String> = b
             .phases
             .iter()
@@ -266,7 +267,7 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
         if let Some(shock) = &b.peak_shock {
             detail.push_str(&format!(" · shock {shock}"));
         }
-        out.push(pointer(text(detail).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::Word).boxed(), Some(b.time)));
+        out.push(pointer(text(detail).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::Word).width(Fill).boxed(), Some(b.time)));
     }
     out
 }
