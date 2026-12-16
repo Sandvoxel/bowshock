@@ -17,8 +17,13 @@ pub(super) const ROW_H: f32 = 22.0;
 const VALUE_W: f32 = 52.0;
 const UNIT_W: f32 = 30.0;
 
-/// A clickable threshold badge: opens Preferences > Checks to edit thresholds.
+/// A plain non-clickable status badge.
 pub(super) fn badge<'a>(severity: Severity, label: impl Into<String>) -> Element<'a, Message> {
+    chip(severity, label).into()
+}
+
+/// A clickable threshold badge: opens Preferences > Checks to edit thresholds.
+pub(super) fn check_badge<'a>(severity: Severity, label: impl Into<String>) -> Element<'a, Message> {
     bowshock_ui::widgets::tip::hover(chip(severity, label).on_press(Message::OpenChecks), "Edit thresholds in Preferences > Checks")
 }
 

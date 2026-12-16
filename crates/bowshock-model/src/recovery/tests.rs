@@ -134,6 +134,18 @@ fn a_coupler_without_electronics_stays_glued() {
     }
 }
 
+#[test]
+fn legacy_named_avionics_bay_coupler_separates_without_electronics() {
+    let (mut r, [_, main_bay, av, drogue_bay], [main, drogue]) = av_bay_stack(None);
+    let coupler = coupler_of(&r, av);
+    assert!(r.set_name(coupler, Some("Avionics bay".to_string())));
+    let joints = r.recovery_joints();
+    assert!(!joints[1].coupled && !joints[2].coupled, "{joints:?}");
+    let plan = r.recovery_plan();
+    assert_eq!(plan.device(main).unwrap().opens.unwrap().between, (main_bay, av));
+    assert_eq!(plan.device(drogue).unwrap().opens.unwrap().between, (av, drogue_bay));
+}
+
 /// Sustainer: nose | fore (drogue, cord) | av band | aft (main, cord, motor). Booster: av band (coupler reaching up into the
 /// sustainer) | extension (main, cord, glued plain coupler) | aft (motor).
 fn two_stage() -> (Rocket, [PartId; 7], [PartId; 3]) {

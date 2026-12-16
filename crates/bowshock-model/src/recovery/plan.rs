@@ -71,7 +71,9 @@ impl Rocket {
                     mid > a - TOL && mid < b + TOL
                 })
             };
-            if c.kind.bay().is_some() || electronics.iter().any(|m| m.parent == c.parent || inside(m)) {
+            const LEGACY_BAY: &str = "avionics bay";
+            let legacy_bay = c.name.as_deref().and_then(|n| n.get(..LEGACY_BAY.len())).is_some_and(|p| p.eq_ignore_ascii_case(LEGACY_BAY));
+            if c.kind.bay().is_some() || legacy_bay || electronics.iter().any(|m| m.parent == c.parent || inside(m)) {
                 out[i] = true;
             }
         }

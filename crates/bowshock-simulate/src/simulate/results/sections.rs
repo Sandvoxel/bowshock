@@ -16,7 +16,7 @@ use bowshock_ui::widgets::tip;
 
 use super::bands::{band_line, descent_band_line, lost_stability, BandFormat};
 use super::bodies::{bodies_table, ejection_rows, opening_shock_rows, peak_branch_opening_shock_row, summary_opening_shock_rows_data};
-use super::rows::{badge, headline, line};
+use super::rows::{badge, check_badge, headline, line};
 
 /// 01 APOGEE: the headline, when it happens and the delay the motor's optimum asks for.
 pub(super) fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
@@ -77,11 +77,11 @@ pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Sec
         let (max_v, v_unit) = vel(s.max_velocity, 0);
         let (rail, rail_unit) = vel(s.rail_exit_velocity, 1);
         let rail_chip = checks.on(Id::RailExit).then(|| {
-            badge(if rail_ok { Severity::Ok } else { Severity::Warn }, format!("{} {}", if rail_ok { "≥" } else { "<" }, vel(checks.rail_exit(), 0).0))
+            check_badge(if rail_ok { Severity::Ok } else { Severity::Warn }, format!("{} {}", if rail_ok { "≥" } else { "<" }, vel(checks.rail_exit(), 0).0))
         });
         let stab_chip = checks.on(Id::OffRail).then(|| {
             let min = checks.value(Id::OffRail);
-            badge(if stable { Severity::Ok } else { Severity::Err }, format!("{} {min:.1}", if stable { "≥" } else { "<" }))
+            check_badge(if stable { Severity::Ok } else { Severity::Err }, format!("{} {min:.1}", if stable { "≥" } else { "<" }))
         });
         let mut rows = vec![line("Max velocity", None, max_v, v_unit, stale, Some(t.max_speed))];
         rows.extend(band_line(run, |b| b.max_speed, BandFormat::In(Quantity::Velocity, 0), sys, stale, false));
@@ -99,7 +99,7 @@ pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Sec
             rows.push(line("Spin at burnout", None, format!("{:.1}", spin.burnout_hz), "Hz", stale, Some(t.burnout)));
             rows.push(line("Spin at apogee", None, format!("{:.1}", spin.apogee_hz), "Hz", stale, Some(t.apogee)));
             if let Some(r) = &spin.resonance {
-                let chip = badge(Severity::Warn, r.chip.clone());
+                let chip = check_badge(Severity::Warn, r.chip.clone());
                 rows.push(line(r.label, Some(chip), format!("{:.1}", r.time), "s", stale, Some(r.time)));
             }
         }
@@ -132,7 +132,7 @@ pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> S
         rows.push(line("Flight time", None, format!("{:.1}", s.flight_time), "s", stale, Some(t.landing)));
         let lands = checks
             .on(Id::OutsideField)
-            .then(|| badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in field" } else { "outside field" }));
+            .then(|| check_badge(if run.in_field() { Severity::Ok } else { Severity::Warn }, if run.in_field() { "in field" } else { "outside field" }));
         rows.push(line("Lands", lands, format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(t.landing)));
         rows.extend(band_line(run, |b| b.landing, BandFormat::In(Quantity::Altitude, 0), sys, stale, true));
         if let Some(at) = run.spec.location {
@@ -166,9 +166,9 @@ pub(super) fn descent_rows<'a>(
     let vel = |v: f64| units::num_scaled(v, Quantity::Velocity, sys, 1);
     let hard = checks.on(Id::LandingSpeed) && hit > checks.landing_speed();
     let hit_chip = || {
-        checks
-            .on(Id::LandingSpeed)
-            .then(|| badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {}", if hard { ">" } else { "<" }, vel(checks.landing_speed()).0)))
+        checks.on(Id::LandingSpeed).then(|| {
+            check_badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {}", if hard { ">" } else { "<" }, vel(checks.landing_speed()).0))
+        })
     };
     let merged = rates.len() == 1 && (rates[0].1 - hit).abs() < 0.05;
     let mut rows: Vec<Element<'a, Message>> = Vec::new();

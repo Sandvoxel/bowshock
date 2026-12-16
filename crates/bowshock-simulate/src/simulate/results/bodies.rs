@@ -16,7 +16,7 @@ use bowshock_ui::widgets::accordion::Section;
 use bowshock_ui::widgets::chip::Severity;
 use bowshock_ui::widgets::glyph::Tone;
 
-use super::rows::{badge, line, part_badge, pointer};
+use super::rows::{badge, check_badge, line, part_badge, pointer};
 use super::sections::{descent_rows, landing_coordinates};
 
 /// One row per joint that opened: its charge (own or suggested) and, under it, the peak load with its cause and the pins that
@@ -64,7 +64,7 @@ pub fn ejection_rows<'a>(run: &'a Run, ctx: &'a Ctx) -> Vec<Element<'a, Message>
         let detail = text(format!("{load} · {pins}")).font(MONO).size(TEXT_LABEL).style(theme::faint).wrapping(text::Wrapping::Word).width(Fill);
         let mut cells: Vec<Element<'a, Message>> = vec![detail.boxed()];
         if let Some(note) = note {
-            let target = e.part.unwrap_or(report.aft);
+            let target = e.part.unwrap_or_else(|| plan.joint_by_aft(report.aft).and_then(|j| j.opened_by.first().copied()).unwrap_or(report.aft));
             cells.push(part_badge(Severity::Warn, note, target, "Open in Build to edit shear pins and charge"));
         }
         out.push(pointer(row(cells).spacing(SPACE_2).align_y(iced::Center).boxed(), Some(report.open_at)));
@@ -247,9 +247,9 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Element<
         let (hit, unit) = units::num_scaled(b.speed, Quantity::Velocity, sys, 1);
         let hard = checks.lands_hard(b.speed, b.mass);
         let limit = units::num_scaled(checks.landing_speed(), Quantity::Velocity, sys, 1).0;
-        let chip = checks
-            .on(Id::LandingSpeed)
-            .then(|| badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {limit}", if b.speed > checks.landing_speed() { ">" } else { "<" })));
+        let chip = checks.on(Id::LandingSpeed).then(|| {
+            check_badge(if hard { Severity::Warn } else { Severity::Ok }, format!("{} {limit}", if b.speed > checks.landing_speed() { ">" } else { "<" }))
+        });
         let name = if b.name.is_empty() { "Rocket" } else { b.name };
         out.push(pointer(text(name).size(TEXT_LABEL).style(theme::ink).wrapping(text::Wrapping::Word).width(Fill).boxed(), Some(b.time)));
         out.push(line("Ground hit", chip, hit, unit, stale, Some(b.time)));
@@ -315,7 +315,7 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Vec<Secti
                 ));
                 rows.extend(opening_shock_rows(branch_opening_shock_rows_data(s, sys), stale));
                 rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
-                let lands = badge(if in_field { Severity::Ok } else { Severity::Warn }, if in_field { "in field" } else { "outside field" });
+                let lands = check_badge(if in_field { Severity::Ok } else { Severity::Warn }, if in_field { "in field" } else { "outside field" });
                 rows.push(line("Lands", Some(lands), format::landing(s.landing.0, s.landing.1, sys), "", stale, Some(landing_t)));
                 if let Some(at) = run.spec.location {
                     let (lat, lon) = landing_coordinates(at, s.landing_position);
