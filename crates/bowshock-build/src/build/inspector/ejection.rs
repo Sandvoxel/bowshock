@@ -327,26 +327,25 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
         .then(|| button("Use", Weight::Ghost).small().tooltip("Back to the calculator's charge").on_press(edit(ChargeEdit::Charge(None))).into());
     rows.push(value_row("Recommended", recommended, use_it));
 
-    let (severity, words) = if e.pins == 0 {
-        (Severity::Ok, "no pins".to_string())
-    } else if e.breaks() {
-        (Severity::Ok, format!("×{:.1}", e.margin))
-    } else {
-        (Severity::Warn, format!("×{:.1}: below {MIN_MARGIN:.1}", e.margin))
-    };
     let mut force = units::with_unit_scaled(e.force, Quantity::Force, system, 0);
     if setup.charge.is_some() {
         force.push_str(&format!(" at {}", units::with_unit_scaled(e.pressure, Quantity::Pressure, system, 1)));
     }
-    rows.push(labeled(
-        "Force",
-        row![text(force).font(MONO).size(12.5).style(theme::ink), Element::from(chip(severity, words))]
-            .spacing(SPACE_2)
-            .align_y(iced::Center)
-            .wrap()
-            .vertical_spacing(4.0)
-            .boxed(),
-    ));
+    if e.pins == 0 {
+        rows.push(text_row("Force", force));
+    } else {
+        let (severity, words) =
+            if e.breaks() { (Severity::Ok, format!("×{:.1}", e.margin)) } else { (Severity::Warn, format!("×{:.1}: below {MIN_MARGIN:.1}", e.margin)) };
+        rows.push(labeled(
+            "Force",
+            row![text(force).font(MONO).size(12.5).style(theme::ink), Element::from(chip(severity, words))]
+                .spacing(SPACE_2)
+                .align_y(iced::Center)
+                .wrap()
+                .vertical_spacing(4.0)
+                .boxed(),
+        ));
+    }
     if !e.breaks() && e.pins > 0 {
         rows.push(text_row("To break them", format!("{} for ×{:.1} margin", grams(e.mass_for_pins(e.pins), system), e.sized_margin.max(MIN_MARGIN))));
     }
