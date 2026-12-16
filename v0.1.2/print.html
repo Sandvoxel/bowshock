@@ -1,0 +1,766 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>The bowshock Guide</title>
+        <meta name="robots" content="noindex">
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="User guide for Bowshock, a desktop rocket builder, flight simulator and analysis tool">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="theme/versions-b53a0b80.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-261a0319.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-f55722b2.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">The bowshock Guide</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/Sandvoxel/bowshock" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="introduction"><a class="header" href="#introduction">Introduction</a></h1>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/hero.png" alt="Bowshock’s Build screen with the L2 dual-deploy example in cutaway"><span class="img-wrapper"><img src="images/hero.png" alt="Bowshock’s Build screen with the L2 dual-deploy example in cutaway"></span></label></p>
+<p>Bowshock is a desktop app for designing a rocket, flying it, and checking that it will be stable and come down where you expect. It is for model, high-power and sounding-rocket builders: you assemble the rocket from a parts bin in a live 3D view, fly it in a six-degree-of-freedom simulation, and sweep its aerodynamics, stability, fin flutter and landing scatter.</p>
+<blockquote>
+<p><strong>Pre-alpha.</strong> Bowshock is early software. Its predictions have not been validated for flight safety. Check the stability margin and the apogee with another tool or by hand before you fly. The <strong>PRE-ALPHA</strong> chip in the top bar says the same.</p>
+</blockquote>
+<h2 id="the-three-screens"><a class="header" href="#the-three-screens">The three screens</a></h2>
+<p>The switch in the middle of the top bar moves between them.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Screen</th><th>What you do there</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Build</strong></td><td>Assemble the rocket: parts, fins, motors, recovery, avionics. The CG, CP and stability margin are always on screen.</td></tr>
+<tr><td><strong>Simulate</strong></td><td>Fly it: launch site, rail, wind, motors. Plots, a map of where everything lands, a 3D replay, and a table per flight phase.</td></tr>
+<tr><td><strong>Analyze</strong></td><td>Study it without flying: stability and drag against Mach and angle of attack, a drag breakdown, fin flutter, and a Monte Carlo dispersion study.</td></tr>
+</tbody>
+</table>
+</div>
+<p>A rocket is one file, a <code>.bowshock</code> document. It holds the parts, materials, motor configurations, recovery plan, stored flights and plot layouts. Every edit can be undone.</p>
+<h2 id="how-far-to-trust-it"><a class="header" href="#how-far-to-trust-it">How far to trust it</a></h2>
+<p>Bowshock’s aerodynamics are engineering methods from the published literature (Barrowman, NACA and the Aeroprediction code), checked against wind-tunnel and flight measurements. Its stability errors in the cases checked are on the safe side. Apogee predictions are typically within about 5–10 %, and farther off for supersonic flights. The <a href="#accuracy">Accuracy</a> chapter has the numbers and what they mean for you.</p>
+<h2 id="where-to-go-next"><a class="header" href="#where-to-go-next">Where to go next</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>If you want to</th><th>Read</th></tr>
+</thead>
+<tbody>
+<tr><td>install Bowshock and open an example</td><td><a href="#getting-started">Getting started</a></td></tr>
+<tr><td>build or change a rocket</td><td><a href="#building-a-rocket">Building a rocket</a></td></tr>
+<tr><td>choose motors and set up configurations</td><td><a href="#motors-and-configurations">Motors and configurations</a></td></tr>
+<tr><td>set up parachutes, charges and shear pins</td><td><a href="#recovery">Recovery</a></td></tr>
+<tr><td>reuse an avionics bay or a fin can</td><td><a href="#assemblies-and-the-library">Assemblies and the library</a></td></tr>
+<tr><td>fly it</td><td><a href="#simulating-flights">Simulating flights</a></td></tr>
+<tr><td>study stability, drag, flutter and dispersion</td><td><a href="#analysis">Analysis</a></td></tr>
+<tr><td>open, save, import and export</td><td><a href="#files-import-and-export">Files, import and export</a></td></tr>
+<tr><td>change units, theme, or check for updates</td><td><a href="#preferences">Preferences</a></td></tr>
+<tr><td>know how far to trust a number</td><td><a href="#accuracy">Accuracy</a></td></tr>
+<tr><td>find a key</td><td><a href="#keyboard-shortcuts">Keyboard shortcuts</a></td></tr>
+<tr><td>fix a problem</td><td><a href="#faq">FAQ</a></td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="getting-started"><a class="header" href="#getting-started">Getting started</a></h1>
+<h2 id="install"><a class="header" href="#install">Install</a></h2>
+<p>Download the installer for your computer from the <a href="https://github.com/Sandvoxel/bowshock/releases">releases page</a>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Computer</th><th>File</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>macOS (Apple silicon or Intel)</td><td><code>Bowshock_&lt;version&gt;_universal.dmg</code></td><td>Open it and drag Bowshock to Applications.</td></tr>
+<tr><td>Windows</td><td><code>bowshock_&lt;version&gt;_x64-setup.exe</code></td><td>Installs for you only, with no administrator prompt. An <code>.msi</code> is also provided.</td></tr>
+<tr><td>Linux (Debian, Ubuntu and similar)</td><td><code>bowshock_&lt;version&gt;_amd64.deb</code></td><td><code>sudo apt install ./bowshock_&lt;version&gt;_amd64.deb</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The installers are not signed yet, so the first launch needs one extra step:</p>
+<ul>
+<li><strong>macOS:</strong> open Bowshock once and close the message that Apple could not verify it. Then go to <strong>System Settings › Privacy &amp; Security</strong>, scroll to the message about Bowshock and click <strong>Open Anyway</strong>, then confirm with your password. After that it opens normally. (On macOS 14 and earlier, right-click Bowshock in Applications and choose <strong>Open</strong> instead.)</li>
+<li><strong>Windows:</strong> if SmartScreen says it protected your PC, click <strong>More info</strong>, then <strong>Run anyway</strong>.</li>
+</ul>
+<p>Bowshock checks for a newer release when it starts and shows an <strong>UPDATE</strong> chip in the top bar when there is one. See <a href="#about-and-updates">Preferences</a>.</p>
+<h3 id="building-from-source"><a class="header" href="#building-from-source">Building from source</a></h3>
+<p>You need a recent stable <a href="https://rustup.rs">Rust</a> toolchain.</p>
+<pre><code class="language-sh">git clone --recurse-submodules https://github.com/Sandvoxel/bowshock
+cd bowshock
+cargo run --release -p bowshock
+</code></pre>
+<p>The motor and parts catalogues come from the <code>data/</code> submodule; in an existing checkout without it, run <code>git submodule update --init</code>.</p>
+<h2 id="the-first-launch"><a class="header" href="#the-first-launch">The first launch</a></h2>
+<p>The first time you start Bowshock, a welcome window asks for the basics: units (a named set, or <strong>Custom</strong> to pick a unit for each quantity), theme, how the Build view opens (2D or 3D, and Solid, Cutaway or X-ray), and whether to check for updates at start-up. Then start with the example rocket, a blank rocket or a file of your own. <strong>Skip</strong> (Esc) keeps the defaults. Everything it asks can be changed later in <a href="#preferences">Preferences</a>.</p>
+<h2 id="your-first-five-minutes"><a class="header" href="#your-first-five-minutes">Your first five minutes</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"><span class="img-wrapper"><img src="images/examples-menu.png" alt="The File menu with the examples expanded"></span></label></p>
+<ol>
+<li><strong>Open an example.</strong> <strong>File &gt; Examples</strong> lists eight rockets, from a low-power Lark to a Mach 2 minimum-diameter rocket. <strong>Cmd/Ctrl+E</strong> opens the L1 certification rocket. The examples use most of what Bowshock can do, so they are a good place to look around.</li>
+<li><strong>Look at the rocket.</strong> The Build screen shows it side-on in 2D; <strong>3D</strong> in the view’s toolbar lets you right-drag to orbit. Scroll to zoom. The CG (blue) and CP (red) markers and the stability margin in the status bar follow every change.</li>
+<li><strong>Change something.</strong> Click a part to select it. Drag a handle in the 3D view or type a number in the inspector on the right; both change the same dimension. Watch the margin move.</li>
+<li><strong>Fly it.</strong> Switch to <strong>Simulate</strong> and press <strong>F5</strong>. Each stored flight is flown and its apogee, speeds and landing appear on the right.</li>
+<li><strong>Save.</strong> <strong>Cmd/Ctrl+S</strong> saves a <code>.bowshock</code> file.</li>
+</ol>
+<p>To start your own rocket, use <strong>File &gt; New</strong> for a blank sheet and drag a body tube from the parts bin on the left; the inspector then offers its starting size and a motor tube in one click. <a href="#building-a-rocket">Building a rocket</a> explains the rest.</p>
+<p>Settings such as units and theme belong to you, not to the rocket file: see <a href="#preferences">Preferences</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="building-a-rocket"><a class="header" href="#building-a-rocket">Building a rocket</a></h1>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/build.png" alt="The Build screen: parts bin, 3D view, Station Lanes and the inspector"><span class="img-wrapper"><img src="images/build.png" alt="The Build screen: parts bin, 3D view, Station Lanes and the inspector"></span></label></p>
+<p>The Build screen has four areas:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Area</th><th>Where</th><th>What it is for</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Parts bin</strong></td><td>left</td><td>every part you can add, by category, with a search box</td></tr>
+<tr><td><strong>3D view</strong></td><td>centre</td><td>the rocket itself; select parts and drag their handles</td></tr>
+<tr><td><strong>Station Lanes</strong></td><td>the column beside the 3D view</td><td>every part lined up by its position along the rocket, grouped by system</td></tr>
+<tr><td><strong>Inspector</strong></td><td>right</td><td>the numbers of the selected part, or of the whole rocket when nothing is selected</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Tab</strong> folds both side columns away for a full-screen view. The status bar along the bottom shows the active motor configuration, the mass and the stability margin at all times.</p>
+<h2 id="adding-parts"><a class="header" href="#adding-parts">Adding parts</a></h2>
+<p>The parts bin has seven categories, picked with the rail on its left edge (or the keys <strong>1</strong> to <strong>7</strong> while the pointer is over the bin). <strong>/</strong> searches all of them.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Category</th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td>Airframe</td><td>nose cones, body tubes, transitions, boattails, payload bays, pods</td></tr>
+<tr><td>Fins &amp; guides</td><td>fin sets, launch lugs, rail buttons</td></tr>
+<tr><td>Internal</td><td>inner tubes and motor mounts, centering rings, bulkheads, couplers, avionics bays</td></tr>
+<tr><td>Recovery</td><td>parachutes, streamers, shock cord, ejection charges</td></tr>
+<tr><td>Mass</td><td>altimeters, trackers, batteries, payload, ballast</td></tr>
+<tr><td>Motors</td><td>motors that fit the selected mount</td></tr>
+<tr><td>Presets</td><td>parts you saved for reuse (drag one onto the rocket, or click it)</td></tr>
+</tbody>
+</table>
+</div>
+<p>Drag a part onto the rocket and let go where it belongs. If you prefer, <strong>Preferences &gt; Editor &gt; Click to place</strong> lets you click a part, then click where it goes (<strong>Esc</strong> puts it back). While you hold a part, the bin turns into a drop zone: drop on it to delete the part, or on the shelf at its foot to save it as an <a href="#assemblies-and-the-library">assembly</a>.</p>
+<p>New parts take the rocket’s diameter, so a tube dropped behind a nose fits it.</p>
+<p>The first part you place on an empty rocket opens a <strong>Starting size</strong> card at the top of the inspector: click a stock diameter (BT-50, BT-60, BT-80, 3 in, 4 in, or the 38 mm and 54 mm motor sizes for a minimum-diameter build) or type your own, and the part takes that size with its proportions kept. For a body tube it also offers a motor tube: none, a size that fits, or minimum diameter. Parts you add next match the size. <strong>Done</strong>, or selecting anything else, closes the card; one <strong>Undo</strong> goes back to the size you dropped.</p>
+<h3 id="parking-parts"><a class="header" href="#parking-parts">Parking parts</a></h3>
+<p>To rearrange a stack without losing anything, drag a part off the rocket (or a new part, preset or saved assembly out of the bin) and let go in empty space: it is <strong>parked</strong> as a ghost exactly where you let go (nudged sideways only if it would overlap the rocket or another ghost), with everything it carries: its fins, rings and mount, and the settings you gave them (each configuration’s motors and delays, recovery timing, notes, formulas inside the group). Parked sections take no part in the design (no mass, stability, flights or exports) but are saved with the file. Drag a ghost, or its bar in the <strong>Parked</strong> strip under Station Lanes, back onto the rocket to place it (let go in empty space instead and the ghost moves there), or click it and use <strong>Unpark at end</strong> or <strong>Delete</strong> in the inspector (<strong>Delete</strong> also works on the selected ghost). <strong>Ctrl</strong>-drag copies: a copy let go in empty space is parked and the original stays, and a <strong>Ctrl</strong>-dragged ghost carries a copy of itself. Drop a part on the parts bin to delete it instead; <strong>Esc</strong> puts a carried part, or ghost, back where it was.</p>
+<h2 id="the-3d-view"><a class="header" href="#the-3d-view">The 3D view</a></h2>
+<ul>
+<li><strong>Right-drag</strong> orbits, <strong>middle-drag</strong> pans, the <strong>scroll wheel</strong> zooms toward the pointer, <strong>Alt + right-drag</strong> rolls. On a trackpad, two-finger scrolling orbits, <strong>Shift</strong> pans and a pinch zooms.</li>
+<li><strong>F</strong> frames the whole rocket. The cube in the corner turns the view to a side; its home button returns to the three-quarter view.</li>
+<li>The toolbar switches between <strong>3D</strong> and a flat <strong>2D</strong> profile, and between <strong>Solid</strong>, <strong>Cutaway</strong>, <strong>X-ray</strong> and <strong>Exploded</strong> (keys <strong>1</strong> to <strong>4</strong> over the view), so you can see and pick the parts inside the airframe.</li>
+<li>Click a part to select it. <strong>Shift</strong>-click or <strong>Cmd/Ctrl</strong>-click adds or removes parts from the selection. Double-click focuses on a part; <strong>Esc</strong> steps back out. Right-click opens the part menu: rename, duplicate, delete, symmetry, motor mount, scale.</li>
+<li>The selected part shows <strong>handles</strong>. Drag one to change that dimension. A plain drag snaps to the grid step in the toolbar, <strong>Cmd/Ctrl</strong> snaps to a coarser step, and <strong>Shift</strong> snaps to the nearest edge of another part.</li>
+</ul>
+<h2 id="station-lanes"><a class="header" href="#station-lanes">Station Lanes</a></h2>
+<p>Station Lanes shows every part as a bar at its real position along the rocket, nose at the top, with one lane per system: Structure, Aero, Propulsion, Recovery and Avionics. The CG and CP lines run across all of them.</p>
+<ul>
+<li>Drag a bar to move the part; drag its ends to resize it. Right-click a lane for <strong>Add here…</strong>.</li>
+<li>Click a system in the legend to hide it; <strong>Shift</strong>-click to show only that system.</li>
+<li><strong>L</strong> collapses the lanes to just the ruler; <strong>M</strong> pins the mass shading.</li>
+<li><strong>View &gt; Compare configurations in lanes</strong> overlays the CG of every motor configuration.</li>
+</ul>
+<p>Recovery joints that open in flight are drawn as dashed lines with a canopy symbol (see <a href="#recovery">Recovery</a>).</p>
+<h2 id="the-inspector"><a class="header" href="#the-inspector">The inspector</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"><span class="img-wrapper"><img src="images/inspector-fins.png" alt="The inspector showing a fin set: geometry, cross-section, fillet and tab"></span></label></p>
+<p>With nothing selected, the inspector shows the <strong>rocket</strong>: its name, designer, description and tags, its reference diameter and length, the stability limits it is judged against, and its health. With a part selected it shows that part in numbered sections: <strong>Geometry</strong>, <strong>Position</strong>, <strong>Material &amp; finish</strong>, <strong>Mass</strong> and <strong>Notes</strong>, and for fins <strong>Flutter</strong>.</p>
+<ul>
+<li>Number fields take a value, a value with a unit (<code>3 in</code>, <code>76.2 mm</code>), or a short expression (<code>3*25.4</code>). Drag the grip on the left of a field to scrub it.</li>
+<li>Every edit is one undo step (<strong>Cmd/Ctrl+Z</strong>); a scrub counts as one.</li>
+<li>With several parts selected, the inspector edits the fields they share.</li>
+</ul>
+<h3 id="fins"><a class="header" href="#fins">Fins</a></h3>
+<p>Fin sets can be trapezoidal, elliptical or freeform; a freeform outline can be traced from a photo or drawing (<strong>Outline from image…</strong>). Each fin set has a <strong>cross-section</strong> (square, rounded, airfoil, double wedge, hexagonal), an optional <strong>fillet</strong> along the root, and optional <strong>through-the-wall tabs</strong>. The cross-section changes drag; fillets and tabs change mass and CG only. A new tab reaches down to the motor mount and runs along the longest stretch of the root that’s clear of the centering rings. While a tab fills the gap Bowshock gave it, it keeps filling it: move a ring, the fins or the mount and the tab grows, shrinks or moves to match. A tab you size yourself stays as you set it, unless a ring is moved onto it; if you put it through a ring, <strong>To mount</strong> in the <strong>Tab</strong> section fits it between them again.</p>
+<p>The <strong>Flutter</strong> section gathers everything that sets the fins’ flutter margin in one place: the margin from the last flight, the thickness and height, the material, its shear modulus (which you can override), and whether the fins are laminated tip to tip.</p>
+<p>Fins, lugs and rail buttons are groups of identical copies around the tube. The fin count edits the group; <strong>Unlink for this fin</strong> and <strong>Detach</strong> take one copy out, <strong>Rejoin group</strong> puts it back.</p>
+<p>Rail buttons and launch lugs go on one at a time, whatever the symmetry count, and snap in line: the first one goes where you drop it, and every one you add or move after that lands at the same angle round the tube, so they all ride the rail. To put the line somewhere else, change a button’s angle in the inspector.</p>
+<h3 id="materials"><a class="header" href="#materials">Materials</a></h3>
+<p>Every part has a material and a surface finish under <strong>Material &amp; finish</strong>. Materials set the mass, and for fins the stiffness that the flutter check uses. The finish sets skin-friction drag.</p>
+<h2 id="health-checks"><a class="header" href="#health-checks">Health checks</a></h2>
+<p>Bowshock checks the rocket as you build and reports problems in the status bar (<strong>errors</strong> in red, <strong>warnings</strong> in amber) and in the rocket inspector’s <strong>Health</strong> section. Click one to jump to the part it concerns. Typical checks:</p>
+<ul>
+<li>a stability margin outside the rocket’s limits (shown in the inspector’s <strong>Stability limits</strong>);</li>
+<li>fins that would flutter below the rocket’s top speed;</li>
+<li>a parachute that is too small for a safe descent, or does not fit its tube;</li>
+<li>a motor that does not fit its mount, or a thrust-to-weight ratio too low to leave the rail safely;</li>
+<li>an ejection charge too weak to break its shear pins.</li>
+</ul>
+<p>Each check can be switched off or given another threshold in <strong>Preferences &gt; Checks</strong>, for all rockets or for this one only.</p>
+<h2 id="scaling-and-grouping"><a class="header" href="#scaling-and-grouping">Scaling and grouping</a></h2>
+<ul>
+<li><strong>Scale rocket…</strong> (in the rocket inspector’s menu) or <strong>Scale…</strong> (part menu) scales everything by a factor or to a target length, as one undo step.</li>
+<li><strong>Edit &gt; Group</strong> (<strong>Cmd/Ctrl+G</strong>) turns the selection into a reusable <a href="#assemblies-and-the-library">assembly</a>.</li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="motors-and-configurations"><a class="header" href="#motors-and-configurations">Motors and configurations</a></h1>
+<p>A <strong>configuration</strong> is one choice of motor (and ejection delay) for every motor mount in the rocket. A rocket can have several, for example the same airframe on a J and on a K motor; the status bar shows the active one, and the stored flights each say which configuration they fly. Motor data comes from <a href="https://www.thrustcurve.org">ThrustCurve.org</a>: the catalogue ships with the app and works offline.</p>
+<h2 id="the-motor-chooser"><a class="header" href="#the-motor-chooser">The motor chooser</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/motor-chooser.png" alt="The motor chooser with the motors that fit the L2 rocket’s mount"><span class="img-wrapper"><img src="images/motor-chooser.png" alt="The motor chooser with the motors that fit the L2 rocket’s mount"></span></label></p>
+<p><strong>Cmd/Ctrl+L</strong>, or <strong>New configuration…</strong> in the configuration menu of the status bar, opens the motor chooser. <strong>Edit</strong> on an existing configuration opens it on that configuration instead.</p>
+<p>The chooser has three columns:</p>
+<ul>
+<li><strong>Filters</strong> (left): a search box, the impulse classes (click one class, then another to choose a range), the size, maker, motor type, adjustable delay, and <em>Show discontinued</em>. The search is forgiving: <code>h128</code>, <code>at j</code>, <code>cti 38</code> and <code>estes c6</code> all work.</li>
+<li><strong>Size</strong>: <em>Fits</em> lists motors of the mount’s diameter; <em>+ Adapter</em> adds the motors one size down that an AeroPack adapter holds (24→29, 29→38, 38→54, 54→75 and 75→98 mm), marked with the adapter on their row; <em>Any</em> lists every size, the ones that do not fit faint with the reason. A rocket already flying a motor in an adapter opens on <em>+ Adapter</em>. A motor may be longer than its tube and stick out of the top into the airframe: it only has to stop short of a bulkhead it cannot pass, an avionics bay or the nose. A capped mount (a bulkhead cup over the tube) stops it at the tube’s top.</li>
+<li><strong>Results</strong> (middle): the motors that fit, best match first. Next to each motor’s own numbers are what <strong>your rocket</strong> does with it: apogee, rail-exit speed and the margin off the rail, flown in the background as you scroll. A chip marks a rail exit under 15 m/s or a margin outside the rocket’s limits. Click a column heading to sort.</li>
+<li><strong>Detail</strong> (right): the highlighted motor’s thrust curve, its specs, and its <strong>ejection delay</strong>: the delay it ships with, how much to drill off, and the optimum delay for this rocket (burnout to apogee), with <strong>Apply</strong> to use the nearest cut. <strong>Plugged</strong> removes the ejection charge (for electronic deployment).</li>
+</ul>
+<p><strong>P</strong> pins up to three motors to compare their curves and numbers side by side. <strong>Enter</strong> or a double click uses the highlighted motor; <strong>Esc</strong> cancels.</p>
+<p>If a motor is not in the catalogue, type its name and choose <strong>Search ThrustCurve.org for “…”</strong>: the curve is downloaded and kept for offline use. <strong>Load .eng / .rse…</strong> adds your own motor files.</p>
+<h2 id="clusters-and-stages"><a class="header" href="#clusters-and-stages">Clusters and stages</a></h2>
+<p>A motor mount can be a <strong>cluster</strong> of identical tubes, set in the mount’s inspector: in a row, a ring, a star (one in the middle, the rest around it) or a grid, with the spacing and rotation you choose. Every tube of the cluster holds the motor you pick for the mount.</p>
+<p>A rocket with motor mounts in more than one stage gets one tab per stage in the chooser. Select a separation marker in the 3D view or the lanes to set when each stage separates and when the next one lights, per configuration.</p>
+<h2 id="when-a-file-names-a-motor-you-dont-have"><a class="header" href="#when-a-file-names-a-motor-you-dont-have">When a file names a motor you don’t have</a></h2>
+<p>A <code>.bowshock</code> file carries a copy of every motor it uses, so it flies the same on any computer. If your catalogue has the same motor with a different curve, the rocket keeps its own copy and says so; pick the catalogue’s version in the chooser if you want it.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="recovery"><a class="header" href="#recovery">Recovery</a></h1>
+<p>Recovery parts live in the <strong>Recovery</strong> category of the parts bin: parachutes, streamers, shock cord and ejection charges. Put them inside a tube like any internal part.</p>
+<h2 id="when-each-device-deploys"><a class="header" href="#when-each-device-deploys">When each device deploys</a></h2>
+<p>Every parachute and streamer has a <strong>deployment event</strong> and an optional delay:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Event</th><th>Deploys</th></tr>
+</thead>
+<tbody>
+<tr><td>Apogee</td><td>at the top of the flight</td></tr>
+<tr><td>Ejection</td><td>when the motor’s ejection charge fires</td></tr>
+<tr><td>Altitude</td><td>at a height on the way down (the usual main-parachute setting)</td></tr>
+<tr><td>Time</td><td>a set time after launch</td></tr>
+<tr><td>Speed</td><td>when the air speed drops below a value</td></tr>
+<tr><td>Tilt</td><td>when the rocket tilts past an angle</td></tr>
+</tbody>
+</table>
+</div>
+<p>A parachute’s drag comes from its diameter and drag coefficient (default 0.8); a streamer’s from its length, width and drag coefficient.</p>
+<h2 id="where-the-rocket-splits"><a class="header" href="#where-the-rocket-splits">Where the rocket splits</a></h2>
+<p>When a device deploys it <strong>opens a joint</strong> in the airframe: by default the end of its tube nearest to it. A joint a coupler runs through stays closed. In the device’s inspector you can pick another joint, let it deploy without separating anything, choose what it <strong>hangs from</strong>, and set whether the opened joint stays <strong>tethered</strong> by a shock cord or lets go. A joint can also be set to open with no canopy at all, for a drogueless descent.</p>
+<p>The rocket then comes down as separate <strong>bodies</strong>: each piece that is no longer tied to the others is flown on its own, under its canopy or tumbling. Station Lanes draws opened joints as dashed lines with the event, and the health checks warn about a device that opens no joint or a piece that would come down loose.</p>
+<h2 id="ejection-charges-and-shear-pins"><a class="header" href="#ejection-charges-and-shear-pins">Ejection charges and shear pins</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/charge.png" alt="An ejection charge selected: the sizing, shear pins, flight load and ground-test plan"><span class="img-wrapper"><img src="images/charge.png" alt="An ejection charge selected: the sizing, shear pins, flight load and ground-test plan"></span></label></p>
+<p>An <strong>ejection charge</strong> is a part you add to the bay whose joint it opens, usually against the bulkhead the gas pushes on. It is a planning tool: the flight does not depend on it (only its few grams count toward mass). Select it to see:</p>
+<ul>
+<li><strong>Charge:</strong> the black powder (FFFFg) needed, sized either for a target pressure in the bay (15 psi by default; 10–20 psi is common practice) or for the force that breaks the shear pins times a margin (1.5 by default). The bay volume is measured from the joint to the nearest bulkhead.</li>
+<li><strong>Shear pins:</strong> count and size (2-56, 4-40, 6-32 nylon, or a custom strength). Bowshock checks both that the pins <strong>hold</strong> in flight and that the charge <strong>breaks</strong> them, using the weakest and strongest plausible strength of each pin.</li>
+<li><strong>Fit:</strong> how snug the joint is (tight, normal, loose), which adds friction that the pins and the charge also have to overcome. You can type a measured pull-apart force instead.</li>
+<li><strong>Flight load:</strong> the largest force the flight puts on the joint before it is meant to open (drag separation, burnout, trapped air, an earlier canopy opening), and the number of <strong>pins needed</strong> to hold it with a factor of two.</li>
+<li><strong>Backup:</strong> a backup charge is sized at 1.2× the primary (at least 0.5 g more), for the second altimeter.</li>
+<li><strong>Ground test:</strong> the shots to fire at 70, 85, 100 and 115 % of the estimate, and a log for your own results. <strong>View &gt; Ground tests…</strong> (<strong>Shift+Cmd/Ctrl+T</strong>), or the button in the rocket’s <strong>Recovery</strong> section, shows the plan and log of every charge in one window, each marked Tested or Untested. Clicking a step logs a shot, <strong>Use</strong> puts a passing charge on the rocket, and <strong>Copy sheet</strong> copies a printable checklist for the field.</li>
+</ul>
+<p><strong>The calculator is a starting point, never a substitute for ground testing.</strong> Test the charge with the parachute packed as it will fly.</p>
+<h3 id="vent-holes"><a class="header" href="#vent-holes">Vent holes</a></h3>
+<p>Body tubes and couplers have a <strong>Vent holes</strong> setting (count and diameter). Bowshock suggests the usual size for an altimeter’s static port and works out whether air trapped in a bay with too few holes could push the joint open on a fast climb.</p>
+<h2 id="in-the-simulation"><a class="header" href="#in-the-simulation">In the simulation</a></h2>
+<p>Simulate’s <strong>Recovery</strong> card lists each joint that opened, with its charge and whether the pins hold the load the flight put on them. Each separated body is flown to the ground and shown on the map with its own landing point. In the 3D replay the charge pushes the two halves apart (for show only).</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="assemblies-and-the-library"><a class="header" href="#assemblies-and-the-library">Assemblies and the library</a></h1>
+<p>An <strong>assembly</strong> is a group of parts you reuse: an avionics bay, a fin can, a booster stage. Select the parts and choose <strong>Edit &gt; Group</strong> (<strong>Cmd/Ctrl+G</strong>); <strong>Shift+Cmd/Ctrl+G</strong> ungroups.</p>
+<ul>
+<li>An assembly placed in a rocket behaves as one piece: clicking any part of it selects the whole, and you move it by dragging. To change its parts, ungroup it, or edit the assembly itself (below).</li>
+<li>The <strong>shelf</strong> at the foot of the parts bin lists the assemblies in this rocket and those in your library. Drag one onto the rocket to place another copy. Drop a part or a selection you are holding onto the shelf to save it as an assembly.</li>
+<li>Right-click an assembly on the shelf for <strong>Update</strong>, <strong>Edit</strong>, <strong>Rename</strong>, <strong>Duplicate as new assembly</strong>, <strong>Add to my library</strong> and <strong>Delete</strong>.</li>
+<li><strong>Edit</strong> opens the assembly in a second window as a document of its own. Its inspector has a <strong>Publisher</strong> section (maker, part number, link, price, licence, what it fits) for assemblies you share.</li>
+</ul>
+<h2 id="the-library"><a class="header" href="#the-library">The library</a></h2>
+<p>Your library is a folder of <code>.bowasm</code> files, one per assembly (see <a href="#where-bowshock-keeps-things">Files</a>). When the library has a newer version of an assembly your rocket uses, its tile is marked <strong>update</strong>; <strong>Update</strong> brings the rocket up to date in one undo step.</p>
+<p><strong>File &gt; Import &gt; Assemblies…</strong> copies <code>.bowasm</code> files into your library, and opening or double-clicking a <code>.bowasm</code> adds it too. A manufacturer can publish an avionics bay or a fin can this way, ready to drop into a design.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="simulating-flights"><a class="header" href="#simulating-flights">Simulating flights</a></h1>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-plots.png" alt="Simulate: the flights on the left, plots in the middle, results on the right"><span class="img-wrapper"><img src="images/simulate-plots.png" alt="Simulate: the flights on the left, plots in the middle, results on the right"></span></label></p>
+<p>The Simulate screen has the <strong>flights</strong> and their <strong>conditions</strong> on the left, a strip of key numbers and one large view in the middle, and the <strong>results</strong> on the right. The view switches between <strong>Plots</strong>, <strong>Map</strong>, <strong>3D</strong> and <strong>Table</strong>.</p>
+<h2 id="flights"><a class="header" href="#flights">Flights</a></h2>
+<p>A <strong>flight</strong> is a saved scenario: a name, a motor configuration, and launch conditions. Flights are stored in the rocket file; a new rocket has one, <em>Nominal</em>. The examples come with several, such as <em>Windy</em> and <em>Hot day</em>.</p>
+<ul>
+<li><strong>F5</strong> (or <strong>Run</strong> in the top bar) flies every flight in the background; results appear as they finish. <strong>Run selected</strong> flies only the selected ones.</li>
+<li>A result whose rocket or conditions changed since it was flown is drawn <strong>faint</strong>: run it again.</li>
+<li>Click a flight to select it; <strong>Cmd/Ctrl</strong>-click and <strong>Shift</strong>-click select several, and the conditions then edit all of them at once.</li>
+<li>Tick up to four flights to <strong>compare</strong> them on every plot and in the results. One button flies every motor configuration and compares them.</li>
+</ul>
+<h2 id="conditions"><a class="header" href="#conditions">Conditions</a></h2>
+<ul>
+<li><strong>Motor:</strong> a configuration of the rocket, or a motor you pick for this flight.</li>
+<li><strong>Launch:</strong> rail length and angle, and the <strong>site</strong>. The site list has launch sites across North America (search by name, club or state); any other place is <em>Custom</em>, and <strong>Save as site…</strong> keeps it under <em>My sites</em>. A site with a latitude and longitude also brings its satellite imagery and terrain.</li>
+<li><strong>Atmosphere:</strong> the standard atmosphere at the site’s altitude, with a temperature offset, and the size of the landing field.</li>
+<li><strong>Wind:</strong> a ground wind (speed and the direction it comes from), a <strong>wind profile</strong> by altitude, and turbulence. <strong>Fetch</strong> fills them from the hourly forecast for a date and hour (Open-Meteo).</li>
+</ul>
+<h2 id="reading-the-results"><a class="header" href="#reading-the-results">Reading the results</a></h2>
+<p>The results column has apogee, time to apogee, maximum speed, Mach and acceleration, rail-exit speed, stability off the rail, descent rates, landing distance and the optimum ejection delay. Pointing at a number moves a crosshair to the moment it happened on every plot.</p>
+<p><strong>90 % ranges.</strong> Under the main numbers a faint line such as <code>874–985 m</code> gives the range that 90 % of 100 slightly different flights fell in: thrust, mass, the aerodynamic model’s own error, wind, rail tilt and parachute drag are varied. It is computed in the background after the result appears. If some of those flights lost stability, a <strong>Lost stability</strong> line says how many: give the rocket more margin at its top speed.</p>
+<p><strong>Outside the tested data.</strong> When a flight goes where the model has little measured data (above Mach 2.5, unusual fins, and so on), a notice says so. The flight still runs; treat its numbers with extra care. See <a href="#accuracy">Accuracy</a>.</p>
+<h3 id="plots"><a class="header" href="#plots">Plots</a></h3>
+<p>Every quantity the flight records can be plotted: position, velocity, acceleration, aerodynamics, forces, mass and balance, atmosphere, recovery. Click a panel’s title to choose what it shows; <strong>+ series</strong> adds another line with the same unit. The layout presets (Flight profile, Aerodynamics, Forces, Stability, Roll) are a starting point; your layout is saved in the rocket file. Drag across a plot and press <strong>Enter</strong> to zoom; <strong>Esc</strong> steps back.</p>
+<h3 id="map"><a class="header" href="#map">Map</a></h3>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-map.png" alt="The map: the flight track, the landing, and the dispersion ellipse"><span class="img-wrapper"><img src="images/simulate-map.png" alt="The map: the flight track, the landing, and the dispersion ellipse"></span></label></p>
+<p>The <strong>Map</strong> shows the ground track of every body that comes down (the rocket, dropped stages, separated sections), the pad, the wind and the landing field. <strong>Run dispersion</strong> flies the flight 100 times with small variations and draws where they land, with a 95 % ellipse. Where the site has a location, the map shows satellite imagery and the flight lands on the real terrain.</p>
+<h3 id="3d-replay"><a class="header" href="#3d-replay">3D replay</a></h3>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-3d.png" alt="The 3D replay of a flight"><span class="img-wrapper"><img src="images/simulate-3d.png" alt="The 3D replay of a flight"></span></label></p>
+<p>The <strong>3D</strong> view replays the flight with the rocket’s attitude, separations and canopies, over the site’s terrain. The scrubber runs the replay forward and back.</p>
+<h3 id="table"><a class="header" href="#table">Table</a></h3>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/simulate-table.png" alt="The per-phase table of a flight"><span class="img-wrapper"><img src="images/simulate-table.png" alt="The per-phase table of a flight"></span></label></p>
+<p>The <strong>Table</strong> breaks the flight into phases (boost, coast, each descent) with their times, speeds and drift.</p>
+<h2 id="what-the-flight-model-is"><a class="header" href="#what-the-flight-model-is">What the flight model is</a></h2>
+<p>A six-degree-of-freedom rigid body (pitch, yaw and roll), with the aerodynamics of the <a href="#analysis">Analyze</a> screen and the thrust curve of the motor. Stages that drop off and pieces that separate under recovery are flown on their own to the ground.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="analysis"><a class="header" href="#analysis">Analysis</a></h1>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-aero.png" alt="Analyze: the minimum-diameter rocket’s stability and drag against Mach"><span class="img-wrapper"><img src="images/analyze-aero.png" alt="Analyze: the minimum-diameter rocket’s stability and drag against Mach"></span></label></p>
+<p>The Analyze screen studies the rocket without flying it. Choose an analysis on the left; the plots in the middle share one crosshair, and the values under it are listed on the right. Any change to the rocket or the conditions recomputes in the background.</p>
+<h2 id="the-analyses"><a class="header" href="#the-analyses">The analyses</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Analysis</th><th>Shows</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Aerodynamics</strong></td><td>the stability margin, CP and CG, and drag against Mach number</td></tr>
+<tr><td><strong>Stability</strong></td><td>margin, CP, CG and normal force against angle of attack, at one Mach number</td></tr>
+<tr><td><strong>Drag breakdown</strong></td><td>drag against Mach, split into skin friction, pressure, base, fins and the rest</td></tr>
+<tr><td><strong>Altitude</strong></td><td>the same Mach sweep at several altitudes, to show how thinner air changes drag and stability</td></tr>
+<tr><td><strong>Fin flutter</strong></td><td>the margin against fin flutter along the flight, for each fin set</td></tr>
+<tr><td><strong>Dispersion</strong></td><td>where 50, 100 or 200 slightly different flights land, and the spread of apogee and speed</td></tr>
+<tr><td><strong>Optimize</strong></td><td>searches the rocket’s dimensions, and optionally its motor, for the design that best meets a goal (see below)</td></tr>
+</tbody>
+</table>
+</div>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-flutter.png" alt="Fin flutter along the flight of the minimum-diameter rocket"><span class="img-wrapper"><img src="images/analyze-flutter.png" alt="Fin flutter along the flight of the minimum-diameter rocket"></span></label></p>
+<h2 id="method-and-conditions"><a class="header" href="#method-and-conditions">Method and conditions</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Method</th><th>What it uses</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Extended</strong></td><td>Bowshock’s full model: body lift, induced drag, and the supersonic methods described in <a href="#accuracy">Accuracy</a></td></tr>
+<tr><td><strong>Barrowman</strong></td><td>the classic Barrowman method only, at zero angle of attack, for comparison</td></tr>
+</tbody>
+</table>
+</div>
+<p>The conditions set the Mach range, the angle of attack, the altitude, whether the CG is taken at lift-off or burnout, and a surface <strong>finish</strong> that overrides every part’s own (from polished to unfinished).</p>
+<h2 id="optimize"><a class="header" href="#optimize">Optimize</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"><span class="img-wrapper"><img src="images/analyze-optimize.png" alt="Optimize on the L1 rocket: apogee against mass for every design tried, and the best one against the current rocket"></span></label></p>
+<p>Optimize flies many variations of your rocket and finds the one that best meets a goal. Every design it tries is flown in full, as the flight chosen under <strong>Flight</strong> (at first, the one selected in Simulate).</p>
+<ol>
+<li><strong>Goal:</strong> maximize or minimize apogee, a target apogee, maximize or minimize top speed, a target stability margin, the shortest landing distance, or the lowest mass. <strong>Best design</strong> looks for the one design that meets it best; <strong>Trade-off</strong> looks for the best compromises between the goal and liftoff mass (<strong>vs Mass</strong>) or landing drift (<strong>vs Drift</strong>), so you can pick your own.</li>
+<li><strong>Robust:</strong> tick it to score each design over 8, 16 or 32 dispersed flights (the wind, launch angle, thrust, mass and drag spread of Dispersion, the same draws for every design) instead of the flight’s own conditions. A design counts by what 90 % of its flights reach: the low apogee of its flights when maximizing, the long drift when minimizing, and each constraint has to hold in 90 % of them. Every design then costs that many flights.</li>
+<li><strong>Variables:</strong> the dimensions it may change, each a part, a dimension and a range (up to 12). It starts with the fin height, the fin sweep and the nose length. <strong>Common sizes</strong> keeps tube diameters and lengths, motor diameters and fin thicknesses to stock sizes.</li>
+<li><strong>Motor:</strong> tick <strong>Optimize motor</strong> to also try the motors that fit the mount, filtered by impulse class (A–G, H–J, K–L). Each is flown first with the current dimensions, and the dimensions are searched for the best few. In a Trade-off the motor is part of every design the search tries.</li>
+<li><strong>Constraints:</strong> limits every design must meet: minimum and maximum margin, minimum rail-exit speed, maximum Mach, minimum flutter margin and maximum apogee. A design that breaks one is shown but never picked. The minimum margin starts on, at the rocket’s own stable limit (Inspector, Rocket, Stability limits), and so does the minimum flutter margin.</li>
+<li><strong>Run.</strong> For the best design, a broad sweep comes first, then a polish (CMA-ES, which learns how the variables work together) from the best few designs at once. A trade-off evolves a population of designs towards the best compromises (NSGA-II). Either way it stops at the number of <strong>Evaluations</strong> you allow, and the designs are flown on every core of the computer at once.</li>
+</ol>
+<p>The plot shows every design tried: the goal’s value (apogee, top speed, margin, drift or mass) against mass or landing drift, or the score of each design in turn. The best trade-offs are marked, the designs that no other design beats on both at once (the Pareto front). The table ranks the designs; click one to compare it with your rocket on the right. <strong>Apply</strong> changes the rocket to that design in one undo step.</p>
+<h2 id="comparing-with-other-tools"><a class="header" href="#comparing-with-other-tools">Comparing with other tools</a></h2>
+<p><strong>Compare</strong> overlays a CSV exported from OpenRocket (its simulation export or its aerodynamic tables) or from RASAero II (Aero Plots). <strong>Export &gt; RASAero .CDX1</strong> writes the rocket as a RASAero II file, so you can run the same design in both. <strong>Export &gt; CSV</strong> writes the curves on screen.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="files-import-and-export"><a class="header" href="#files-import-and-export">Files, import and export</a></h1>
+<h2 id="bowshock-files"><a class="header" href="#bowshock-files">Bowshock files</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>File</th><th>What it is</th></tr>
+</thead>
+<tbody>
+<tr><td><code>.bowshock</code></td><td>a rocket: parts, materials, motor configurations, recovery plan, stored flights and plot layouts</td></tr>
+<tr><td><code>.bowasm</code></td><td>one <a href="#assemblies-and-the-library">assembly</a>, such as an avionics bay or a fin can</td></tr>
+</tbody>
+</table>
+</div>
+<p>A <code>.bowshock</code> file carries a copy of every motor, material and catalogue product it uses, so it opens and flies the same on any computer, and it stores a small picture of the rocket that file browsers can show. Files from older versions of Bowshock always open. A file saved by a newer version usually opens too; if it uses something this version does not understand, Bowshock says which version you need, and <strong>Save</strong> asks for a new file name so the original is left untouched.</p>
+<p>Double-click a <code>.bowshock</code> or <code>.bowasm</code> file to open it, or drag it onto the window.</p>
+<h2 id="nothing-is-lost-if-bowshock-closes-unexpectedly"><a class="header" href="#nothing-is-lost-if-bowshock-closes-unexpectedly">Nothing is lost if Bowshock closes unexpectedly</a></h2>
+<p>While you work, Bowshock keeps a recovery copy of any unsaved changes. If the app or the computer stops before you save, the next launch brings the rocket back as it was, with its undo history. Quitting normally still asks whether to save.</p>
+<p>Undo history is also kept for saved files, on your computer only: reopen a file you saved and <strong>Undo</strong> still works, as long as the file has not been changed elsewhere in the meantime. The history is never stored in the <code>.bowshock</code> file itself, so files you share don’t carry your deleted work.</p>
+<h2 id="importing-from-openrocket"><a class="header" href="#importing-from-openrocket">Importing from OpenRocket</a></h2>
+<p><strong>File &gt; Import &gt; OpenRocket (.ork)…</strong>, or opening an <code>.ork</code> file, loads an OpenRocket design as a new unsaved rocket. Anything Bowshock cannot represent exactly is listed in a warning, so nothing is dropped silently. Motors stored in the file come with it; others are looked up in the catalogue and on ThrustCurve.org.</p>
+<p>From a terminal: <code>bowshock import design.ork rocket.bowshock</code>.</p>
+<h2 id="exporting"><a class="header" href="#exporting">Exporting</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Menu item</th><th>Writes</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>File &gt; Export &gt; OpenRocket (.ork)…</strong></td><td>the rocket as an OpenRocket design (what OpenRocket cannot hold is listed)</td></tr>
+<tr><td><strong>File &gt; Export &gt; 3D model…</strong></td><td>an OBJ or STL model in millimetres, optionally with the internal parts</td></tr>
+<tr><td><strong>File &gt; Print / export PDF…</strong> (<strong>Cmd/Ctrl+P</strong>)</td><td>a design report and full-size templates</td></tr>
+<tr><td><strong>File &gt; Export &gt; Cutouts of selection (PDF)…</strong></td><td>full-size templates of the selected parts only</td></tr>
+<tr><td>Analyze: <strong>Export</strong></td><td>the curves on screen as CSV, or the rocket as a RASAero II <code>.CDX1</code> file</td></tr>
+</tbody>
+</table>
+</div>
+<p>The PDF has the parts list, a side view with the CG and CP, the configurations and flights, and the health warnings, followed by <strong>templates at 1:1</strong>: fin outlines, centering rings and bulkheads, flat patterns for cones and transitions, and a fin-marking guide for the tube. Large templates are split across pages with a 10 mm overlap. To join two sheets, cut the first along its solid <strong>cut along this line</strong> seam, lay the cut edge on the next sheet’s dashed <strong>lay the cut edge here</strong> line so the numbered ticks meet, and tape. Every page has a 25 mm and a 1 in square so you can check the scale. Print at 100 %.</p>
+<p>The <strong>fin marking guide</strong> is a band you wrap round the tube, left edge on the +Y side and bottom edge on the tube’s aft end (or at the distance it states), with a 10 mm overlap to tape under the start. It has a line at each fin, rail button and lug. Each through-the-wall fin’s slot is drawn to size as a solid outline: cut the slots out of the paper and use the band to mark or cut the tube. Surface-mounted fins’ roots are dashed. The <strong>fin marking table</strong> lists the same marks for a flexible tape measure: measured round the tube from the first fin (fin A is always 0): each one’s angle and distance from it, the distance to the next mark, and where its slot or root lies from the aft end.</p>
+<p>To print only some templates, select those parts (Shift-click to add more) and choose <strong>File &gt; Export &gt; Cutouts of selection (PDF)…</strong>, or <strong>Print cutouts…</strong> in the part’s <strong>⋯</strong> menu in the inspector. Fins, a nose, a tapered transition, a bulkhead or a bay’s closures each have a cutout; selecting fins also prints the marking guide of the tube they’re on. The option is greyed out when nothing selected has a cutout.</p>
+<h2 id="where-bowshock-keeps-things"><a class="header" href="#where-bowshock-keeps-things">Where Bowshock keeps things</a></h2>
+<p>Your files live where you save them. Bowshock’s own files are in <code>~/.config/bowshock/</code> (on Windows, <code>%USERPROFILE%\.config\bowshock</code>):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Folder or file</th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>settings.json</code></td><td>your <a href="#preferences">preferences</a></td></tr>
+<tr><td><code>recent.txt</code></td><td>the recent-files list</td></tr>
+<tr><td><code>motors/</code></td><td>motors downloaded from ThrustCurve.org, and any <code>.eng</code> or <code>.rse</code> files you put there</td></tr>
+<tr><td><code>assemblies/</code></td><td>your assembly library</td></tr>
+<tr><td><code>presets/</code></td><td>parts you saved as presets</td></tr>
+<tr><td><code>sites.toml</code></td><td>your own launch sites</td></tr>
+<tr><td><code>recovery/</code></td><td>recovery copies of unsaved work</td></tr>
+<tr><td><code>history/</code></td><td>undo history of saved files</td></tr>
+</tbody>
+</table>
+</div>
+<p>Downloaded satellite imagery and terrain are kept in your system’s cache folder. <strong>Preferences &gt; Storage</strong> shows each place and its size, opens it, and clears the caches.</p>
+<p>Bowshock works offline. It goes online only to search and download motors, fetch a wind forecast, download imagery and terrain, and check for updates.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="preferences"><a class="header" href="#preferences">Preferences</a></h1>
+<p><strong>Edit &gt; Preferences…</strong> (<strong>Cmd/Ctrl+,</strong>, or the sliders button in the top bar) opens the preferences. Changes apply at once and are kept for you, not in the rocket file. The search box at the top finds any setting.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Section</th><th>What it sets</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Appearance</strong></td><td>dark or light theme; satellite imagery and terrain for launch sites</td></tr>
+<tr><td><strong>Editor</strong></td><td>drag and drop parts, or click to place them; the symmetry count and angle snap Build starts with; how the Build view starts (2D or 3D, and Solid, Cutaway or X-ray)</td></tr>
+<tr><td><strong>Units</strong></td><td>the unit set (mm / g, cm / g, m / kg, in / oz, ft / lb) or a unit per kind of quantity. Files always store SI units; only the display changes</td></tr>
+<tr><td><strong>Checks</strong></td><td>which health checks are on and their thresholds. <strong>This rocket</strong> overrides a check for the open rocket only, and is saved in its file</td></tr>
+<tr><td><strong>Storage</strong></td><td>where Bowshock keeps its files and caches, how large they are, and <strong>Clear</strong> for the caches. Clearing never touches your rockets or settings</td></tr>
+<tr><td><strong>About</strong></td><td>the version, updates, reporting a bug, and credits</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="about-and-updates"><a class="header" href="#about-and-updates">About and updates</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="images/about.png" alt="Preferences &gt; About"><span class="img-wrapper"><img src="images/about.png" alt="Preferences &gt; About"></span></label></p>
+<ul>
+<li><strong>Version</strong> shows the version you are running and that it is pre-alpha.</li>
+<li><strong>Updates:</strong> Bowshock asks GitHub for the latest release when it starts (switch this off with <strong>Check for updates at start-up</strong>), or when you press <strong>Check now</strong>. When a newer version is out, an <strong>UPDATE</strong> chip appears in the top bar and <strong>Download</strong> opens its release page. Nothing is downloaded or installed without you.</li>
+<li><strong>Report a bug</strong> opens a new issue on GitHub with your version and system filled in. Attach the <code>.bowshock</code> file if you can.</li>
+<li><strong>Credits:</strong> motor data is courtesy of <a href="https://www.thrustcurve.org">ThrustCurve.org</a>. Bowshock is free software under the GNU AGPL v3 or later.</li>
+</ul>
+<p>The <strong>PRE-ALPHA</strong> chip in the top bar opens this page too.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="accuracy"><a class="header" href="#accuracy">Accuracy</a></h1>
+<p>Bowshock’s numbers come from engineering methods, not from a wind tunnel. This chapter says how they compare with measurements, what that means when you design a rocket, and where they are weakest. The full figures, with sources, are in the repository’s <a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md">docs/accuracy.md</a>.</p>
+<h2 id="what-the-model-is"><a class="header" href="#what-the-model-is">What the model is</a></h2>
+<ul>
+<li><strong>Subsonic:</strong> the Barrowman method for lift and centre of pressure, with body lift at angle of attack, and a component drag build-up (skin friction, pressure, base and fin drag).</li>
+<li><strong>Supersonic:</strong> published methods for each part: exact cone solutions and NACA reports for the nose and the lift it carries onto the body, Busemann’s second-order theory for fins, and the method of characteristics for boattail drag. Each was adopted only if it matched wind-tunnel data better than what it replaced.</li>
+<li><strong>Flight:</strong> a six-degree-of-freedom rigid body, flown with the motor’s thrust curve, then each separated piece flown to the ground under its canopy or tumbling.</li>
+</ul>
+<h2 id="how-it-compares"><a class="header" href="#how-it-compares">How it compares</a></h2>
+<p>Bowshock is checked against a registry of published wind-tunnel and free-flight measurements, and against flights with recorded apogees. On data it was not tuned on, its lift slope is within about 8 % and its centre of pressure within about 0.5 calibers of the tunnel data. Where the centre of pressure is off, it is usually too far forward: Bowshock reports <strong>less</strong> stability than the rocket has, the safe direction. On 35 flights it was not tuned on, apogee reads about 11 % high on average (6 % on the 21 it was tuned on), partly because design files are usually lighter than the rocket that flew. <a href="https://github.com/Sandvoxel/bowshock/blob/main/docs/accuracy.md">docs/accuracy.md</a> has the tables.</p>
+<h2 id="what-this-means-for-you"><a class="header" href="#what-this-means-for-you">What this means for you</a></h2>
+<ul>
+<li><strong>Stability:</strong> comparing two designs of your own is where Bowshock is strongest. A margin difference between two fin sets is reliable even where the absolute margin is off by a few tenths of a caliber. Keep a healthy margin (the default limits are 1 to 3 calibers) and check the margin at your top speed, not just on the pad: the <strong>Analyze &gt; Aerodynamics</strong> plot shows it.</li>
+<li><strong>Apogee:</strong> expect the real flight to come in somewhat lower than predicted, typically by around 10 %, and occasionally by a third. Weigh the finished rocket and put the real mass in the design: it is the biggest single improvement. A rough finish, rail guides, and anything not in the design (camera shrouds, tape, decals) add drag the model cannot see. The <strong>90 % range</strong> under each result is the spread to plan with; it held 87 % of the measured apogees Bowshock was not tuned on.</li>
+<li><strong>Descent and drift:</strong> simpler than the ascent. Parachute drag varies from canopy to canopy by about 20 %; the descent-rate ranges show that.</li>
+</ul>
+<h2 id="where-to-be-careful"><a class="header" href="#where-to-be-careful">Where to be careful</a></h2>
+<p>Simulate marks a flight that goes <strong>outside the tested data</strong>: above Mach 2.5, airfoil fins above Mach 1.9, tube fins, fins on pods, a boattail behind fins, or a motor exhaust the data do not cover. Bowshock still flies these, but treat the numbers with extra caution and cross-check them.</p>
+<p>Bowshock is pre-alpha. <strong>Check the stability margin and the apogee with another tool or by hand before you fly</strong>, and follow your club’s and your certification body’s safety code.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="keyboard-shortcuts"><a class="header" href="#keyboard-shortcuts">Keyboard shortcuts</a></h1>
+<p><strong>Cmd</strong> on macOS is <strong>Ctrl</strong> on Windows and Linux. The menus show each shortcut beside its command.</p>
+<h2 id="everywhere"><a class="header" href="#everywhere">Everywhere</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Cmd+N, Cmd+O</td><td>New, Open</td></tr>
+<tr><td>Cmd+S, Shift+Cmd+S</td><td>Save, Save as</td></tr>
+<tr><td>Cmd+E</td><td>Open the example rocket</td></tr>
+<tr><td>Cmd+P</td><td>Print / export PDF</td></tr>
+<tr><td>Cmd+Z; Shift+Cmd+Z or Cmd+Y</td><td>Undo; Redo</td></tr>
+<tr><td>Cmd+G, Shift+Cmd+G</td><td>Group the selection into an assembly, Ungroup</td></tr>
+<tr><td>Cmd+L</td><td>New motor configuration (opens the motor chooser)</td></tr>
+<tr><td>Shift+Cmd+T</td><td>Ground tests</td></tr>
+<tr><td>Cmd+,</td><td>Preferences</td></tr>
+<tr><td>F2</td><td>Rename</td></tr>
+<tr><td>Delete or Backspace</td><td>Delete the selection (on Build, when no text field has focus)</td></tr>
+<tr><td>F5</td><td>Run all flights</td></tr>
+<tr><td>Esc</td><td>Close a menu or window, put back a part you are holding, clear a selection, step out of a focused part or the exploded view</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="build"><a class="header" href="#build">Build</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Tab</td><td>Fold the side columns away for a full-screen view</td></tr>
+<tr><td>1–4 (pointer over the 3D view)</td><td>Solid, Cutaway, X-ray, Exploded</td></tr>
+<tr><td>1–7 (pointer over the parts bin)</td><td>Parts bin categories</td></tr>
+<tr><td>/</td><td>Search the parts bin</td></tr>
+<tr><td>F (pointer over the 3D view)</td><td>Frame the whole rocket</td></tr>
+<tr><td>X, Shift+X</td><td>Change the symmetry count of the part you are holding</td></tr>
+<tr><td>L</td><td>Collapse or expand Station Lanes</td></tr>
+<tr><td>M</td><td>Pin the mass shading in Station Lanes</td></tr>
+<tr><td>Shift-click, Cmd-click</td><td>Add to or toggle the selection</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="motor-chooser"><a class="header" href="#motor-chooser">Motor chooser</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Type</td><td>Search</td></tr>
+<tr><td>↑ ↓, Page Up, Page Down, Home, End</td><td>Move through the motors</td></tr>
+<tr><td>Enter, or double-click</td><td>Use the highlighted motor</td></tr>
+<tr><td>P</td><td>Pin the motor to compare (up to three)</td></tr>
+<tr><td>Esc</td><td>Cancel</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="simulate-and-analyze"><a class="header" href="#simulate-and-analyze">Simulate and Analyze</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Keys</th><th>Does</th></tr>
+</thead>
+<tbody>
+<tr><td>Cmd+A</td><td>Select every flight</td></tr>
+<tr><td>Shift-click, Cmd-click</td><td>Select a range of flights, toggle one</td></tr>
+<tr><td>Drag on a plot, then Enter</td><td>Zoom to the dragged band; Esc steps back</td></tr>
+</tbody>
+</table>
+</div>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="faq"><a class="header" href="#faq">FAQ</a></h1>
+<h2 id="what-does-pre-alpha-mean"><a class="header" href="#what-does-pre-alpha-mean">What does PRE-ALPHA mean?</a></h2>
+<p>Bowshock is early software. Its predictions are checked against measured data (<a href="#accuracy">Accuracy</a>) but not validated for flight safety. Check the stability margin and the apogee with another tool or by hand before you fly.</p>
+<h2 id="how-do-i-update"><a class="header" href="#how-do-i-update">How do I update?</a></h2>
+<p>When a newer version is out, an <strong>UPDATE</strong> chip appears in the top bar. Click it, then <strong>Download</strong> to open the release page, and install the new version over the old one. Your settings, library and rockets are kept. <strong>Preferences &gt; About &gt; Check now</strong> checks at any time.</p>
+<h2 id="how-do-i-report-a-bug"><a class="header" href="#how-do-i-report-a-bug">How do I report a bug?</a></h2>
+<p><strong>Help &gt; Found an issue…</strong> opens a short form. Say what happened; you can include the recent log and your rocket. <strong>Send report</strong> sends it to the Bowshock team at errors.bowshock.org; nothing is sent until you press it. <strong>GitHub…</strong> opens a public issue instead, and <strong>Copy</strong> or <strong>Save…</strong> give you the report to pass on yourself. After a crash, Bowshock offers the same form with the crash log attached.</p>
+<h2 id="macos-says-bowshock-cannot-be-opened"><a class="header" href="#macos-says-bowshock-cannot-be-opened">macOS says Bowshock “cannot be opened”</a></h2>
+<p>The installers are not signed with an Apple Developer ID yet. Open Bowshock once and close the message, then go to <strong>System Settings › Privacy &amp; Security</strong> and click <strong>Open Anyway</strong> next to the message about Bowshock. You only need to do this once. (On macOS 14 and earlier, right-click Bowshock in Applications and choose <strong>Open</strong>.)</p>
+<h2 id="windows-says-it-protected-your-pc"><a class="header" href="#windows-says-it-protected-your-pc">Windows says it “protected your PC”</a></h2>
+<p>Click <strong>More info</strong>, then <strong>Run anyway</strong>. This is because the installer is not signed yet.</p>
+<h2 id="bowshock-closed-and-i-had-not-saved"><a class="header" href="#bowshock-closed-and-i-had-not-saved">Bowshock closed and I had not saved</a></h2>
+<p>Start it again: your unsaved rocket comes back as it was, with its undo history.</p>
+<h2 id="a-flight-result-looks-faint"><a class="header" href="#a-flight-result-looks-faint">A flight result looks faint</a></h2>
+<p>The rocket or the flight’s conditions changed since it was flown. Press <strong>F5</strong> to fly it again.</p>
+<h2 id="a-motor-in-my-design-is-not-found"><a class="header" href="#a-motor-in-my-design-is-not-found">A motor in my design is not found</a></h2>
+<p>Bowshock looks up missing motors on ThrustCurve.org when a rocket opens. Offline, or for a motor ThrustCurve.org does not list, put its <code>.eng</code> or <code>.rse</code> file in the <code>motors</code> folder (see <a href="#where-bowshock-keeps-things">Files</a>) or use <strong>Load .eng / .rse…</strong> in the motor chooser.</p>
+<h2 id="where-are-my-settings-and-assemblies"><a class="header" href="#where-are-my-settings-and-assemblies">Where are my settings and assemblies?</a></h2>
+<p>In <code>~/.config/bowshock/</code>. <strong>Preferences &gt; Storage</strong> opens each folder. See <a href="#where-bowshock-keeps-things">Files</a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="theme/versions-415f1d1a.js"></script>
+
+        <script>
+        window.addEventListener('load', function() {
+            window.setTimeout(window.print, 100);
+        });
+        </script>
+
+
+    </div>
+    </body>
+</html>
