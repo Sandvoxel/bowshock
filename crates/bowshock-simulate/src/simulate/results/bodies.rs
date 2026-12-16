@@ -246,16 +246,27 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<Op
     let mut out: Vec<Element<'a, Message>> = vec![text("Landing by body").size(TEXT_LABEL).style(theme::faint).boxed()];
     for (i, b) in bodies.into_iter().enumerate() {
         let (hit, unit) = units::num_scaled(b.speed, Quantity::Velocity, sys, 1);
-        let hard = checks.lands_hard(b.speed, b.mass);
+        let energy = 0.5 * b.mass * b.speed * b.speed;
+        let over_speed = checks.on(Id::LandingSpeed) && b.speed > checks.landing_speed();
+        let over_energy = checks.on(Id::LandingEnergy) && energy > checks.value(Id::LandingEnergy);
         let limit = units::num_scaled(checks.landing_speed(), Quantity::Velocity, sys, 1).0;
-        let chip = checks.on(Id::LandingSpeed).then(|| {
-            check_badge(
-                if hard { Severity::Warn } else { Severity::Ok },
-                format!("{} {limit}", if b.speed > checks.landing_speed() { ">" } else { "<" }),
+        let chip = if !over_speed && over_energy {
+            Some(check_badge(
+                Severity::Warn,
+                format!("> {:.0} J", checks.value(Id::LandingEnergy)),
+                OpenCheck::new(CheckSite::Body(i), CheckTarget::Check(Id::LandingEnergy)),
+                badge_ctx,
+            ))
+        } else if checks.on(Id::LandingSpeed) {
+            Some(check_badge(
+                if over_speed { Severity::Warn } else { Severity::Ok },
+                format!("{} {limit}", if over_speed { ">" } else { "<" }),
                 OpenCheck::new(CheckSite::Body(i), CheckTarget::Check(Id::LandingSpeed)),
                 badge_ctx,
-            )
-        });
+            ))
+        } else {
+            None
+        };
         let name = if b.name.is_empty() { "Rocket" } else { b.name };
         out.push(pointer(text(name).size(TEXT_LABEL).style(theme::ink).wrapping(text::Wrapping::Word).width(Fill).boxed(), Some(b.time)));
         out.push(line("Ground hit", chip, hit, unit, stale, Some(b.time)));
@@ -265,7 +276,6 @@ pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<Op
             .map(|(n, r)| format!("{} {}", n.split_whitespace().next().unwrap_or(n), units::num_scaled(*r, Quantity::Velocity, sys, 1).0))
             .collect();
         let canopy = if b.canopies.is_empty() { "no canopy".to_string() } else { b.canopies.join(", ") };
-        let energy = 0.5 * b.mass * b.speed * b.speed;
         let mut detail = format!("{canopy} · {} {unit} · {} · {:.0} s", rates.join(" → "), format::landing(b.landing.0, b.landing.1, sys), b.time);
         if checks.on(Id::LandingEnergy) && energy > checks.value(Id::LandingEnergy) {
             detail.push_str(&format!(" · {energy:.0} J"));
