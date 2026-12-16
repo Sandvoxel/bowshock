@@ -1,0 +1,14 @@
+# Regression: Simulate threshold badge opens Preferences > Checks, and plot hover shows values + nearest-line highlight.
+#   ICED_TEST_BACKEND=tiny-skia cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate-badges-and-hover.drive out/simulate-badges
+viewport 1280x800
+click "Simulate"
+click "Run"
+click (17, 138)
+move (630, 260)
+move (640, 260)
+screenshot plot-hover.png
+click (17, 138)
+click "03 RECOVERY"
+click "in field"
+expect "Checks"
+screenshot checks-opened.png

@@ -62,7 +62,16 @@ pub(super) fn readout_position(plot: Rectangle, avoid: Option<Rectangle>, cx: f3
 }
 
 /// The compare tooltip: the x on top, then one row per line (stroke sample, name, formatted value) in legend order.
-pub(super) fn draw_tooltip(f: &mut Frame, t: &Tokens, plot: Rectangle, cx: f32, xs: &str, avoid: Option<Rectangle>, rows: &[(&Series, String)]) {
+pub(super) fn draw_tooltip(
+    f: &mut Frame,
+    t: &Tokens,
+    plot: Rectangle,
+    cx: f32,
+    xs: &str,
+    avoid: Option<Rectangle>,
+    rows: &[(&Series, String)],
+    nearest: Option<usize>,
+) {
     let name_w = rows.iter().map(|(s, _)| s.name.chars().count()).max().unwrap_or(0);
     let value_w = rows.iter().map(|(_, v)| v.chars().count()).max().unwrap_or(0);
     let row_h = 16.0;
@@ -82,10 +91,19 @@ pub(super) fn draw_tooltip(f: &mut Frame, t: &Tokens, plot: Rectangle, cx: f32, 
     put(f, &xs, Point::new(origin.x + TAG_PAD, origin.y + 5.0 + row_h / 2.0), t.ink_faint, FONT_SMALL, left, mid, MONO);
     for (k, (s, value)) in rows.iter().enumerate() {
         let y = origin.y + 5.0 + row_h * (k as f32 + 1.5);
-        line(f, Point::new(origin.x + TAG_PAD, y), Point::new(origin.x + TAG_PAD + 10.0, y), s.color.resolve(t), 2.0, s.style);
+        let hot = nearest == Some(k);
+        if hot {
+            f.fill_rectangle(Point::new(origin.x + 1.0, y - row_h / 2.0), Size::new(w - 2.0, row_h), t.bg_300);
+        }
+        let (sw, ink) = match nearest {
+            Some(_) if hot => (3.0, t.ink),
+            Some(_) => (2.0, t.ink_muted),
+            None => (2.0, t.ink),
+        };
+        line(f, Point::new(origin.x + TAG_PAD, y), Point::new(origin.x + TAG_PAD + 10.0, y), s.color.resolve(t), sw, s.style);
         let name = ellipsize_mono(&s.name, w - padding - mono_width(2 + value_w, FONT_TICK), FONT_TICK);
-        put(f, &name, Point::new(origin.x + TAG_PAD + 14.0, y), t.ink, FONT_TICK, left, mid, MONO);
-        put(f, value, Point::new(origin.x + w - TAG_PAD, y), t.ink, FONT_TICK, Alignment::Right, mid, MONO);
+        put(f, &name, Point::new(origin.x + TAG_PAD + 14.0, y), ink, FONT_TICK, left, mid, MONO);
+        put(f, value, Point::new(origin.x + w - TAG_PAD, y), ink, FONT_TICK, Alignment::Right, mid, MONO);
     }
 }
 

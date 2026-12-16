@@ -153,6 +153,23 @@ pub fn issues(rocket: &Rocket, motors: &MotorDb, flight: &Flight, checks: &Check
         let message = format!("{name} {verb}: {margin:.2}\u{00D7}, below {min:.2}\u{00D7}");
         out.push(Warning { level, message, part: Some(stock.source), target: Some(Target::Flutter), check: Some(Check::Flutter) });
     }
+    for report in &flight.joints {
+        let Some(e) = rocket.joint_ejection(report.aft) else { continue };
+        let check = e.pin_check(report.load.peak);
+        let part = e.part.or(Some(report.aft));
+        let label = e.part.and_then(|id| rocket.internal(id)).map_or_else(|| "Recovery joint".to_string(), |p| p.display_name());
+        if !check.holds {
+            out.push(Warning { level: Level::Warn, message: format!("{label}: shear pins do not hold against flight load"), part, target: None, check: None });
+        } else if e.pins > 0 && e.margin < bowshock_model::MIN_MARGIN {
+            out.push(Warning {
+                level: Level::Warn,
+                message: format!("{label}: charge margin \u{00D7}{:.1} is below \u{00D7}{:.1}", e.margin, bowshock_model::MIN_MARGIN),
+                part,
+                target: None,
+                check: None,
+            });
+        }
+    }
     let Some(optimum) = flight.optimum_delay.filter(|_| checks.on(Id::EjectionDelay)) else { return out };
     let last = rocket.stages().len();
     let config = rocket.active_configuration();

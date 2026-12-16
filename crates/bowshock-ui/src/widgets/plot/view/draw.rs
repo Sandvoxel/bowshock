@@ -360,47 +360,16 @@ impl PlotView<'_> {
     }
 
     fn draw_series_lines(&self, f: &mut Frame, cx: &PanelCtx, panel: &Panel) {
-        let (w0, w1) = cx.layout.window;
-        let columns = cx.plot.width as usize;
         for s in panel.series.iter().filter(|s| s.fill.is_none()) {
-            let pts = decimate(window_points(&s.points, w0, w1), w0, w1, columns);
-            if pts.len() < 2 {
-                continue;
-            }
-            let path = Path::new(|b| {
-                for (k, p) in pts.iter().enumerate() {
-                    if k == 0 {
-                        b.move_to(cx.pt(p.0, p.1));
-                    } else {
-                        b.line_to(cx.pt(p.0, p.1));
-                    }
-                }
-            });
-            f.stroke(&path, stroke(s.color.resolve(cx.t), 1.5, s.style));
+            stroke_series(f, cx.layout, cx.plot, |y| cx.ymap(y), s, s.color.resolve(cx.t), 1.5);
         }
     }
 
     /// The right axis: its lines against its own y, tick labels and vertical axis label in the right gutter.
     fn draw_right_axis(&self, f: &mut Frame, cx: &PanelCtx, axis: &RightAxis, (rlo, rhi): (f64, f64)) {
-        let (w0, w1) = cx.layout.window;
-        let columns = cx.plot.width as usize;
         let rmap = |y: f64| cx.bottom() - ((y - rlo) / (rhi - rlo)) as f32 * cx.plot.height;
         for s in &axis.series {
-            let pts = decimate(window_points(&s.points, w0, w1), w0, w1, columns);
-            if pts.len() < 2 {
-                continue;
-            }
-            let path = Path::new(|b| {
-                for (k, p) in pts.iter().enumerate() {
-                    let at = Point::new(cx.layout.px(p.0), rmap(p.1));
-                    if k == 0 {
-                        b.move_to(at);
-                    } else {
-                        b.line_to(at);
-                    }
-                }
-            });
-            f.stroke(&path, stroke(s.color.resolve(cx.t), 1.5, s.style));
+            stroke_series(f, cx.layout, cx.plot, rmap, s, s.color.resolve(cx.t), 1.5);
         }
         let y_target = ((cx.plot.height / 30.0) as usize).clamp(2, 8);
         let rdec = decimals_for(nice_step(rhi - rlo, y_target));
@@ -557,14 +526,8 @@ impl PlotView<'_> {
                 }
             }
             let total = panel.stack_total_at(hx);
-            for &(i, y) in &rows {
-                dot(f, Point::new(cx, ymap(y)), panel.series[i].color.resolve(t));
-            }
-            if let Some(y) = total {
-                dot(f, Point::new(cx, ymap(y)), t.ink);
-            }
 
-            // Right-axis lines: dots at their own y, values with the right unit.
+            // Right-axis lines: values with the right unit and their pixel y.
             let mut right_rows: Vec<(&Series, String, f32)> = Vec::new();
             if let (Some(axis), Some((rlo, rhi))) = (&panel.right, rrange) {
                 let rmap = |y: f64| bottom - ((y - rlo) / (rhi - rlo)) as f32 * plot.height;
@@ -572,10 +535,49 @@ impl PlotView<'_> {
                 let suffix = if axis.unit.is_empty() { String::new() } else { format!(" {}", axis.unit) };
                 for s in &axis.series {
                     if let Some(y) = s.value_at(hx) {
-                        let at = Point::new(cx, rmap(y));
-                        dot(f, at, s.color.resolve(t));
-                        right_rows.push((s, format!("{}{suffix}", fmt_fixed(y, rdec)), at.y));
+                        right_rows.push((s, format!("{}{suffix}", fmt_fixed(y, rdec)), rmap(y)));
                     }
+                }
+            }
+
+            let nearest = (rows.len() + right_rows.len() > 1).then(|| hot.filter(|p| plot.contains(*p))).flatten().and_then(|p| {
+                rows.iter()
+                    .map(|&(_, y)| ymap(y))
+                    .chain(right_rows.iter().map(|r| r.2))
+                    .enumerate()
+                    .min_by(|a, b| (a.1 - p.y).abs().total_cmp(&(b.1 - p.y).abs()))
+                    .map(|(k, _)| k)
+            });
+            if let Some(k) = nearest {
+                if let Some(&(i, _)) = rows.get(k) {
+                    let s = &panel.series[i];
+                    stroke_series(f, layout, *plot, ymap, s, s.color.resolve(t), 2.75);
+                } else if let (Some((s, _, _)), Some((rlo, rhi))) = (right_rows.get(k - rows.len()), rrange) {
+                    let rmap = |y: f64| bottom - ((y - rlo) / (rhi - rlo)) as f32 * plot.height;
+                    stroke_series(f, layout, *plot, rmap, s, s.color.resolve(t), 2.75);
+                }
+            }
+            let ring = |f: &mut Frame, at: Point, color: Color| {
+                let bounds = Rectangle::new(Point::new(at.x - 7.0, at.y - 7.0), Size::new(14.0, 14.0));
+                if !avoid.is_some_and(|r| r.intersects(&bounds)) {
+                    f.stroke(&Path::circle(at, 6.0), Stroke::default().with_color(color).with_width(1.5));
+                }
+            };
+            for (k, &(i, y)) in rows.iter().enumerate() {
+                let (at, color) = (Point::new(cx, ymap(y)), panel.series[i].color.resolve(t));
+                dot(f, at, color);
+                if nearest == Some(k) {
+                    ring(f, at, color);
+                }
+            }
+            if let Some(y) = total {
+                dot(f, Point::new(cx, ymap(y)), t.ink);
+            }
+            for (j, &(s, _, py)) in right_rows.iter().enumerate() {
+                let (at, color) = (Point::new(cx, py), s.color.resolve(t));
+                dot(f, at, color);
+                if nearest == Some(rows.len() + j) {
+                    ring(f, at, color);
                 }
             }
 
@@ -613,13 +615,32 @@ impl PlotView<'_> {
                         let mut all: Vec<(&Series, String)> =
                             rows.iter().map(|&(i, y)| (&panel.series[i], format!("{}{}", fmt_fixed(y, dec), unit_suffix(panel)))).collect();
                         all.extend(right_rows.into_iter().map(|(s, v, _)| (s, v)));
-                        draw_tooltip(f, t, *plot, cx, &xs, avoid, &all);
+                        draw_tooltip(f, t, *plot, cx, &xs, avoid, &all, nearest);
                     }
                     _ => {}
                 },
             }
         }
     }
+}
+
+fn stroke_series(f: &mut Frame, layout: &Layout, plot: Rectangle, ymap: impl Fn(f64) -> f32, s: &Series, color: Color, width: f32) {
+    let (w0, w1) = layout.window;
+    let pts = decimate(window_points(&s.points, w0, w1), w0, w1, plot.width as usize);
+    if pts.len() < 2 {
+        return;
+    }
+    let path = Path::new(|b| {
+        for (k, p) in pts.iter().enumerate() {
+            let at = Point::new(layout.px(p.0), ymap(p.1));
+            if k == 0 {
+                b.move_to(at);
+            } else {
+                b.line_to(at);
+            }
+        }
+    });
+    f.stroke(&path, stroke(color, width, s.style));
 }
 
 struct PanelCtx<'a> {

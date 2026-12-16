@@ -94,6 +94,7 @@ jobs:
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/unsaved-modal.drive target/drive-smoke/unsaved
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/qa-warning.drive target/drive-smoke/warnings
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate-compact.drive target/drive-smoke/simulate-compact
+      - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/simulate-badges-and-hover.drive target/drive-smoke/simulate-badges-and-hover
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/bug-report.drive target/drive-smoke/bug-report
       - run: cargo run -q -p bowshock -- drive --example --welcome crates/bowshock/scripts/welcome-compact.drive target/drive-smoke/welcome
       - run: cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/analyze-aero-sweep.drive target/drive-smoke/analyze-aero-sweep

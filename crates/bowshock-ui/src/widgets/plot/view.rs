@@ -674,7 +674,7 @@ impl PlotView<'_> {
         if let (Some(band), true) = (self.state.band(), self.selection_chip) {
             draw_selection_chip(&mut f, t, self.group, &layout, band);
         }
-        if let (Some(x), false, true) = (self.state.hover_x(), st.shaping_band(), lit.is_empty()) {
+        if let (Some(x), false) = (self.state.hover_x(), st.shaping_band()) {
             if x >= layout.window.0 && x <= layout.window.1 {
                 let (ranges, rights) = self.y_ranges(&layout);
                 self.draw_hover(&mut f, t, &layout, &ranges, &rights, x, hot);
