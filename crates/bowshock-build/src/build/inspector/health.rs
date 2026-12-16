@@ -52,13 +52,20 @@ pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
     Some(Check { severity, text, row: "Flutter", target: Some(Target::Flutter) })
 }
 
-/// The descent-rate check of recovery device `id`, against the landing speed limit; `None` while that check is off.
+/// The descent-rate check of recovery device `id`: landing-speed limit for the final/main canopy, or drogue band (12–35 m/s) for an intermediate drogue.
 pub fn descent(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Option<Check> {
     ctx.effective_checks().on(Id::LandingSpeed).then_some(())?;
     let part = rocket.internal(id).filter(|p| matches!(p.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. }))?;
     let name = part.display_name();
-    let (_, rate) = flight.descent_rates.iter().find(|(n, _)| *n == name)?;
+    let (pos, (_, rate)) = flight.descent_rates.iter().enumerate().find(|(_, (n, _))| *n == name)?;
     let rate_text = ui::with_unit(*rate, Quantity::Velocity, ctx.units);
+    let is_drogue = pos + 1 < flight.descent_rates.len() || name.to_ascii_lowercase().contains("drogue");
+    if is_drogue {
+        let (lo, hi) = (12.0, 35.0);
+        let severity = if (*rate >= lo) && (*rate <= hi) { Severity::Ok } else { Severity::Warn };
+        let text = format!("{rate_text} (drogue)");
+        return Some(Check { severity, text, row: "Descent", target: Some(Target::DeviceSize) });
+    }
     let (ok, warn) = (ctx.effective_checks().landing_speed(), ctx.effective_checks().descent_error());
     let limit = ui::bare(ok, Quantity::Velocity, ctx.units);
     let text = format!("{rate_text} (max {limit})");
