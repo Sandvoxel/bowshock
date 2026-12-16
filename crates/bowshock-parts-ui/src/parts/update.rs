@@ -5,6 +5,58 @@ use super::*;
 impl State {
     pub(super) fn handle(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
+            msg @ (Message::Booted(_) | Message::CheckUpdates | Message::Fetched(..) | Message::LoadFile | Message::FilePicked(_) | Message::FileLoaded(_)) => {
+                self.handle_catalog(msg, ctx)
+            }
+            msg @ (Message::Select(_)
+            | Message::NextUnsourced
+            | Message::ShowOrder(_)
+            | Message::ToggleBay(_)
+            | Message::HoverPart(_)
+            | Message::Hover(_)
+            | Message::Pick(_)) => self.handle_selection(msg, ctx),
+            msg @ (Message::InStock(_) | Message::Search(_) | Message::ToggleMaterial(_) | Message::ClearMaterials | Message::ClearFilters) => {
+                self.handle_filter(msg, ctx);
+                Task::none()
+            }
+            msg @ (Message::OpenStores
+            | Message::Include(..)
+            | Message::IncludeAll(_)
+            | Message::CloseModal
+            | Message::Shipping(..)
+            | Message::ServerText(_)
+            | Message::CommitServer) => self.handle_stores(msg, ctx),
+            msg @ (Message::SetMethod(..)
+            | Message::Apply
+            | Message::UseKeep
+            | Message::ClearChoice
+            | Message::Target(..)
+            | Message::ResetTarget
+            | Message::Suggest
+            | Message::MarkOrdered) => {
+                self.handle_sourcing(msg, ctx);
+                Task::none()
+            }
+            msg @ (Message::ExportMenu(_)
+            | Message::ExportCsv
+            | Message::CsvPath(_)
+            | Message::PrintFormat(_)
+            | Message::CutFormat(_)
+            | Message::ExportPrint
+            | Message::PrintPath(..)
+            | Message::PrintOption(..)
+            | Message::Paper(_)
+            | Message::ExportCut
+            | Message::CutPath(..)) => self.handle_export(msg, ctx),
+            msg @ (Message::Cutaway(_) | Message::CloseUp(_) | Message::TipCloseUp(_) | Message::PreviewNav(_) | Message::OpenUrl(_)) => {
+                self.handle_preview(msg, ctx)
+            }
+            Message::Nothing => Task::none(),
+        }
+    }
+
+    fn handle_catalog(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
             Message::Booted(boot) => {
                 let boot = boot.unwrap_or_else(|| Boot { active: Active::bundled(), inventory: Ok(Inventory::default()), settings: Ok(Settings::default()) });
                 match boot.settings {
@@ -66,6 +118,13 @@ impl State {
                 Some(Err(e)) => ctx.notify(format!("Could not load the catalog: {e}")),
                 None => ctx.notify("Could not load the catalog: the worker stopped"),
             },
+            _ => unreachable!("routed by handle"),
+        }
+        Task::none()
+    }
+
+    fn handle_selection(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
             Message::Select(part) => {
                 let changed = self.selected(ctx) != part;
                 self.select(ctx, part);
@@ -106,38 +165,39 @@ impl State {
                 }
             }
             Message::HoverPart(part) => self.hover_part = part,
-            Message::SetMethod(part, pick) => {
-                let method = pick.method();
-                ctx.doc.edit("Set how a part is sourced", |r| {
-                    let mut choice = r.sourcing().get(&part).cloned().unwrap_or_default();
-                    if choice.method != method {
-                        choice.product = None;
-                        choice.inventory = None;
-                    }
-                    choice.method = method;
-                    r.set_sourcing(part, Some(choice));
-                });
-                self.select(ctx, Some(part));
-                self.clear_picks();
+            Message::Hover(id) => {
+                if self.current(ctx, self.picked.as_ref()).is_none() {
+                    self.hover = id.and_then(|id| {
+                        let d = self.derived(ctx)?;
+                        let detail = d.detail.as_ref()?;
+                        detail.rows.iter().any(|r| r.id == id).then(|| self.candidate(ctx, detail, id))
+                    });
+                }
             }
-            Message::InStock(on) => {
-                self.in_stock = on;
-                self.clear_picks();
+            Message::Pick(id) => {
+                let Some(d) = self.derived(ctx) else { return Task::none() };
+                let Some(detail) = d.detail.as_ref().filter(|d| d.rows.iter().any(|r| r.id == id)) else { return Task::none() };
+                if self.current(ctx, self.picked.as_ref()).is_some_and(|p| p.product == id) {
+                    return Task::none();
+                }
+                let hover = self.hover.take();
+                self.picked = if self.current(ctx, hover.as_ref()).is_some_and(|p| p.product == id) { hover } else { Some(self.candidate(ctx, detail, id)) };
             }
-            Message::Search(s) => {
-                self.search = s;
-                self.clear_picks();
-            }
+            _ => unreachable!("routed by handle"),
+        }
+        Task::none()
+    }
+
+    fn handle_filter(&mut self, message: Message, ctx: &mut Ctx) {
+        match message {
+            Message::InStock(on) => self.in_stock = on,
+            Message::Search(s) => self.search = s,
             Message::ToggleMaterial(key) => {
                 if !self.materials.remove(&key) {
                     self.materials.insert(key);
                 }
-                self.clear_picks();
             }
-            Message::ClearMaterials => {
-                self.materials.clear();
-                self.clear_picks();
-            }
+            Message::ClearMaterials => self.materials.clear(),
             Message::ClearFilters => {
                 self.in_stock = false;
                 self.search.clear();
@@ -146,8 +206,14 @@ impl State {
                     self.settings.excluded.clear();
                     self.save_settings(ctx);
                 }
-                self.clear_picks();
             }
+            _ => unreachable!("routed by handle"),
+        }
+        self.clear_picks();
+    }
+
+    fn handle_stores(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
             Message::OpenStores => {
                 self.export_open = false;
                 self.modal = Some(Modal::Stores);
@@ -167,53 +233,49 @@ impl State {
                 self.save_settings(ctx);
                 self.clear_picks();
             }
-            Message::Hover(id) => {
-                if self.current(ctx, self.picked.as_ref()).is_none() {
-                    self.hover = id.and_then(|id| {
-                        let d = self.derived(ctx)?;
-                        let detail = d.detail.as_ref()?;
-                        detail.rows.iter().any(|r| r.id == id).then(|| self.candidate(ctx, detail, id))
-                    });
+            Message::CloseModal => self.modal = None,
+            Message::Shipping(vendor, text) => {
+                let trimmed = text.trim();
+                if trimmed.is_empty() {
+                    self.settings.shipping.remove(&vendor);
+                } else if let Some(v) = trimmed.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0) {
+                    self.settings.shipping.insert(vendor.clone(), v);
+                }
+                self.ship_text.insert(vendor, text);
+                self.save_settings(ctx);
+            }
+            Message::ServerText(text) => self.server_text = text,
+            Message::CommitServer => {
+                let url = self.server_text.trim().to_string();
+                self.settings.parts_server = (!url.is_empty()).then_some(url);
+                self.save_settings(ctx);
+                if !self.server_checked {
+                    return self.check_updates(ctx, false);
                 }
             }
-            Message::Pick(id) => {
-                let Some(d) = self.derived(ctx) else { return Task::none() };
-                let Some(detail) = d.detail.as_ref().filter(|d| d.rows.iter().any(|r| r.id == id)) else { return Task::none() };
-                if self.current(ctx, self.picked.as_ref()).is_some_and(|p| p.product == id) {
-                    return Task::none();
-                }
-                let hover = self.hover.take();
-                self.picked = if self.current(ctx, hover.as_ref()).is_some_and(|p| p.product == id) { hover } else { Some(self.candidate(ctx, detail, id)) };
-            }
-            Message::Apply => {
-                let Some(d) = self.derived(ctx) else { return Task::none() };
-                let Some(detail) = d.detail.as_ref().filter(|x| x.mode == ListMode::Products) else { return Task::none() };
-                let Some(product) = self.picked_row(ctx, detail).and_then(|r| self.product(&r.id)) else { return Task::none() };
-                let part = detail.part;
-                let lock = ctx.doc.rocket().sourcing().get(&part).and_then(|c| c.lock_vendor.clone());
-                let choice = choice_for(&product, Method::Buy, lock);
-                ctx.doc.edit(&format!("Use {}", product.title), |r| {
-                    let next = apply(r, part, &product);
-                    *r = next;
+            _ => unreachable!("routed by handle"),
+        }
+        Task::none()
+    }
+
+    fn handle_sourcing(&mut self, message: Message, ctx: &mut Ctx) {
+        match message {
+            Message::SetMethod(part, pick) => {
+                let method = pick.method();
+                ctx.doc.edit("Set how a part is sourced", |r| {
+                    let mut choice = r.sourcing().get(&part).cloned().unwrap_or_default();
+                    if choice.method != method {
+                        choice.product = None;
+                        choice.inventory = None;
+                    }
+                    choice.method = method;
                     r.set_sourcing(part, Some(choice));
                 });
-                ctx.flash_part(part);
+                self.select(ctx, Some(part));
                 self.clear_picks();
             }
-            Message::UseKeep => {
-                let Some(d) = self.derived(ctx) else { return Task::none() };
-                let Some(detail) = &d.detail else { return Task::none() };
-                let Some(product) = self.picked_row(ctx, detail).filter(|r| !r.near).and_then(|r| self.product(&r.id)) else { return Task::none() };
-                let part = detail.part;
-                let method = if detail.mode == ListMode::Sheets { Method::Cut } else { Method::Buy };
-                let lock = ctx.doc.rocket().sourcing().get(&part).and_then(|c| c.lock_vendor.clone());
-                let choice = choice_for(&product, method, lock);
-                ctx.doc.edit(&format!("Use {}", product.title), |r| {
-                    r.set_sourcing(part, Some(choice));
-                });
-                ctx.flash_part(part);
-                self.clear_picks();
-            }
+            Message::Apply => self.apply_candidate(ctx, true),
+            Message::UseKeep => self.apply_candidate(ctx, false),
             Message::ClearChoice => {
                 if let Some(part) = self.derived(ctx).and_then(|d| d.selected) {
                     ctx.doc.edit("Clear the sourcing choice", |r| {
@@ -244,33 +306,60 @@ impl State {
                     self.clear_picks();
                 }
             }
-            Message::Suggest => {
-                let (Some(d), Some(loaded)) = (self.derived(ctx), &self.loaded) else { return Task::none() };
-                let src = Sources { catalog: loaded.active.catalog(), inventory: &self.inventory, settings: &self.settings, flats: &d.flats };
-                // The flat parts' shown method (manufactured, cut, until the user says otherwise) is kept, not replaced by a premade part.
-                let before = effective_choices(ctx.doc.rocket(), &d.needs);
-                let chosen = plan::suggest(&d.needs, &before, &src, &self.filter(), &d.fctx);
-                let mut changed = chosen.into_iter().filter(|(id, c)| before.get(id) != Some(c)).peekable();
-                if changed.peek().is_some() {
-                    ctx.doc.edit("Suggest sources", |r| {
-                        for (id, choice) in changed {
-                            r.set_sourcing(id, Some(choice));
-                        }
-                    });
-                }
-                self.clear_picks();
-                let after = self.derived(ctx).expect("the catalog is still loaded");
-                let missing = &after.order.missing;
-                let new = d.order.missing.iter().filter(|part| missing.binary_search(part).is_err()).count();
-                let left = missing.len();
-                let parts = |n| if n == 1 { "part" } else { "parts" };
-                ctx.notify(match (new, left) {
-                    (0, 0) => "All parts already have a source".to_string(),
-                    (0, _) => format!("No new sources found \u{b7} {left} {} still unsourced", parts(left)),
-                    (_, 0) => format!("Sourced {new} {} \u{b7} all parts have a source", parts(new)),
-                    _ => format!("Sourced {new} {} \u{b7} {left} {} still unsourced", parts(new), parts(left)),
-                });
+            Message::Suggest => self.suggest_sources(ctx),
+            Message::MarkOrdered => self.mark_ordered(ctx),
+            _ => unreachable!("routed by handle"),
+        }
+    }
+
+    fn apply_candidate(&mut self, ctx: &mut Ctx, modify_geometry: bool) {
+        let Some(d) = self.derived(ctx) else { return };
+        let Some(detail) = d.detail.as_ref().filter(|x| !modify_geometry || x.mode == ListMode::Products) else { return };
+        let Some(product) = self.picked_row(ctx, detail).filter(|r| modify_geometry || !r.near).and_then(|r| self.product(&r.id)) else { return };
+        let part = detail.part;
+        let method = if !modify_geometry && detail.mode == ListMode::Sheets { Method::Cut } else { Method::Buy };
+        let lock = ctx.doc.rocket().sourcing().get(&part).and_then(|c| c.lock_vendor.clone());
+        let choice = choice_for(&product, method, lock);
+        ctx.doc.edit(&format!("Use {}", product.title), |r| {
+            if modify_geometry {
+                *r = apply(r, part, &product);
             }
+            r.set_sourcing(part, Some(choice));
+        });
+        ctx.flash_part(part);
+        self.clear_picks();
+    }
+
+    fn suggest_sources(&mut self, ctx: &mut Ctx) {
+        let (Some(d), Some(loaded)) = (self.derived(ctx), &self.loaded) else { return };
+        let src = Sources { catalog: loaded.active.catalog(), inventory: &self.inventory, settings: &self.settings, flats: &d.flats };
+        // The flat parts' shown method (manufactured, cut, until the user says otherwise) is kept, not replaced by a premade part.
+        let before = effective_choices(ctx.doc.rocket(), &d.needs);
+        let chosen = plan::suggest(&d.needs, &before, &src, &self.filter(), &d.fctx);
+        let mut changed = chosen.into_iter().filter(|(id, c)| before.get(id) != Some(c)).peekable();
+        if changed.peek().is_some() {
+            ctx.doc.edit("Suggest sources", |r| {
+                for (id, choice) in changed {
+                    r.set_sourcing(id, Some(choice));
+                }
+            });
+        }
+        self.clear_picks();
+        let after = self.derived(ctx).expect("the catalog is still loaded");
+        let missing = &after.order.missing;
+        let new = d.order.missing.iter().filter(|part| missing.binary_search(part).is_err()).count();
+        let left = missing.len();
+        let parts = |n| if n == 1 { "part" } else { "parts" };
+        ctx.notify(match (new, left) {
+            (0, 0) => "All parts already have a source".to_string(),
+            (0, _) => format!("No new sources found \u{b7} {left} {} still unsourced", parts(left)),
+            (_, 0) => format!("Sourced {new} {} \u{b7} all parts have a source", parts(new)),
+            _ => format!("Sourced {new} {} \u{b7} {left} {} still unsourced", parts(new), parts(left)),
+        });
+    }
+
+    fn handle_export(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
             Message::ExportMenu(open) => self.export_open = open,
             Message::ExportCsv => {
                 self.export_open = false;
@@ -313,16 +402,6 @@ impl State {
             }
             Message::PrintOption(part, edit) => self.print_option(ctx, part, edit),
             Message::Paper(paper) => self.paper = paper,
-            Message::Cutaway(on) => self.cutaway = on,
-            Message::CloseUp(on) => {
-                self.close_up = on;
-                self.tip_close_up &= !on;
-            }
-            Message::TipCloseUp(on) => {
-                self.tip_close_up = on;
-                self.close_up &= !on;
-            }
-            Message::PreviewNav(nav) => self.steer(nav),
             Message::ExportCut => {
                 let Some(detail) = self.derived(ctx).and_then(|d| d.detail.clone()) else { return Task::none() };
                 let (part, format) = (detail.part, self.cut_format);
@@ -340,33 +419,29 @@ impl State {
                 Err(e) => ctx.notify(format!("Could not export the outline: {e}")),
             },
             Message::PrintPath(_, _, None) | Message::CutPath(_, _, None) => {}
-            Message::MarkOrdered => self.mark_ordered(ctx),
+            _ => unreachable!("routed by handle"),
+        }
+        Task::none()
+    }
+
+    fn handle_preview(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
+            Message::Cutaway(on) => self.cutaway = on,
+            Message::CloseUp(on) => {
+                self.close_up = on;
+                self.tip_close_up &= !on;
+            }
+            Message::TipCloseUp(on) => {
+                self.tip_close_up = on;
+                self.close_up &= !on;
+            }
+            Message::PreviewNav(nav) => self.steer(nav),
             Message::OpenUrl(url) => {
                 if ctx.env.animate {
                     return worker::perform(move || bowshock_app_core::open::open(&url), |_| own(Message::Nothing));
                 }
             }
-            Message::CloseModal => self.modal = None,
-            Message::Shipping(vendor, text) => {
-                let trimmed = text.trim();
-                if trimmed.is_empty() {
-                    self.settings.shipping.remove(&vendor);
-                } else if let Some(v) = trimmed.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0) {
-                    self.settings.shipping.insert(vendor.clone(), v);
-                }
-                self.ship_text.insert(vendor, text);
-                self.save_settings(ctx);
-            }
-            Message::ServerText(text) => self.server_text = text,
-            Message::CommitServer => {
-                let url = self.server_text.trim().to_string();
-                self.settings.parts_server = (!url.is_empty()).then_some(url);
-                self.save_settings(ctx);
-                if !self.server_checked {
-                    return self.check_updates(ctx, false);
-                }
-            }
-            Message::Nothing => {}
+            _ => unreachable!("routed by handle"),
         }
         Task::none()
     }

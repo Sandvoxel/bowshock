@@ -97,20 +97,8 @@ impl State {
         // Nothing edits the rocket while a drag has it open.
         let editing = !ctx.doc.dragging() && !ctx.drag.active();
         match message {
-            Message::Noop => {}
-            Message::Focus(dim) => {
-                let key = match ctx.selection {
-                    Selection::Part(id) if Some(Field::Dim(dim)) == part::first_field(ctx.doc.rocket(), id) => INSPECTOR_FIRST_FIELD.to_string(),
-                    Selection::Part(id) if dim == Dim::Diameter && part::first_field(ctx.doc.rocket(), id) == Some(Field::AutoDiameter) => {
-                        INSPECTOR_FIRST_FIELD.to_string()
-                    }
-                    _ => edit::focus_key(dim),
-                };
-                if let Selection::Part(id) = ctx.selection {
-                    self.reveal_dim(ctx.doc.rocket(), id, dim);
-                }
-                return Task::batch([iced::widget::operation::focus(iced::widget::Id::from(key.clone())), reveal::reveal(key)]);
-            }
+            Message::Noop | Message::FinImage(_, None) => {}
+            Message::Focus(dim) => return self.focus_dim(ctx, dim),
             Message::Reveal(target) => return self.reveal_target(target, ctx),
             Message::ShowIssue(part, target) => {
                 ctx.select_one(part);
@@ -118,22 +106,122 @@ impl State {
             }
             Message::FocusKey(key) => return Task::batch([iced::widget::operation::focus(iced::widget::Id::from(key.clone())), reveal::reveal(key)]),
             Message::Ungroup => return Task::done(Action::Request(Request::Ungroup)),
-            Message::UnparkEnd(id) => {
-                if editing {
-                    drag::unpark_at_end(ctx, id);
-                }
-            }
-            Message::DeleteParked(id) => {
-                if editing {
-                    drag::delete_parked(ctx, id);
-                }
-            }
+            Message::UnparkEnd(id) if editing => drag::unpark_at_end(ctx, id),
+            Message::DeleteParked(id) if editing => drag::delete_parked(ctx, id),
+            Message::UnparkEnd(_) | Message::DeleteParked(_) => {}
             Message::Peek(id) => ctx.peek_one(id),
             Message::SelectAssembly(id) => ctx.select_one(Some(id)),
+            Message::StartRename | Message::SelectRename | Message::RenameInput(_) | Message::RenameCancel | Message::RenameCommit => {
+                return self.update_rename(ctx, message, editing);
+            }
+            Message::MenuOpen(open) => self.menu = open.then_some(ctx.selection),
+            Message::Section(message) => self.accordion.update(message),
+            Message::Disclose(key) => self.disclosed.toggle(key),
+            Message::RevealMotor => self.reveal_motor(ctx),
+            Message::NextInstance => {
+                if let Selection::Part(id) = ctx.selection {
+                    let next = ctx.symmetry.copy_in(ctx.doc.rocket(), id) + 1;
+                    ctx.symmetry.instance = Some((id, next));
+                }
+            }
+            Message::Anchor(anchor) => {
+                if let (Selection::Part(id), true) = (ctx.selection, editing) {
+                    ctx.doc.edit("Change anchor", |r| r.set_anchor(id, anchor));
+                }
+            }
+            Message::SelectPart(id) => {
+                ctx.select_one(Some(id));
+                ctx.symmetry.instance = None;
+            }
+            Message::Delete => {
+                self.menu = None;
+                return Task::done(Action::Request(Request::Delete));
+            }
+            Message::ScaleRocket => {
+                self.menu = None;
+                return Task::done(Action::Request(Request::ScaleOpenWhole));
+            }
+            Message::StartSize(m) => crate::build::inspector::start_size::update(m, ctx),
+            Message::PrintCutouts => {
+                self.menu = None;
+                return Task::done(Action::Request(Request::PrintSelection));
+            }
+            Message::OutlineFromImage => {
+                if let Selection::Part(id) = ctx.selection {
+                    return app::dialogs::pick_bytes("Fin outline from image", ("Image", &["png", "jpg", "jpeg"]), move |res| {
+                        let res = res.map(|r| r.map_err(|e| format!("Could not read the image: {e}")));
+                        Action::Own(Message::FinImage(id, res))
+                    });
+                }
+            }
+            Message::FinImage(id, Some(bytes)) => self.apply_fin_image(ctx, id, bytes),
+            _ if !editing => {}
+            Message::Edit(field, value, live) => self.edit_field(ctx, field, value, live),
+            Message::RocketName(_)
+            | Message::RocketDesigner(_)
+            | Message::RocketDescription(_)
+            | Message::RocketTags(_)
+            | Message::Publisher(_, _)
+            | Message::Band(_, _)
+            | Message::TurnOffCheck(_)
+            | Message::FixDelay(_, _)
+            | Message::RestoreCheck(_) => self.edit_rocket(ctx, message),
+            Message::SplitTube(_, _)
+            | Message::TiltLockout(_, _)
+            | Message::StageOn(_, _, _)
+            | Message::SeparationJoint(_, _)
+            | Message::JointTether(_, _)
+            | Message::JointSeparation(_, _)
+            | Message::Charge(_, _, _)
+            | Message::Vent(_, _, _)
+            | Message::AddCharge(_) => self.edit_staging_and_recovery(ctx, message),
+            Message::OpenChooser(mount) => return Task::done(Action::Request(Request::ChromeEditConfig(ctx.doc.rocket().active_config_id(), mount))),
+            Message::OpenGroundTests => return Task::done(Action::Request(Request::GroundTestsShow)),
+            Message::RevealGroundTests(id) => return Task::done(Action::Request(Request::GroundTestsReveal(id))),
+            Message::Note(note) => {
+                if let Selection::Part(id) = ctx.selection {
+                    ctx.doc.edit_merging("Edit note", &format!("note:{id}"), |r| r.set_note(id, &note));
+                }
+            }
+            message => {
+                if let Selection::Part(id) = ctx.selection {
+                    self.edit_part(ctx, id, message);
+                }
+            }
+        }
+        Task::none()
+    }
+
+    fn focus_dim(&mut self, ctx: &BuildCtx<'_>, dim: Dim) -> Task<Action<Message>> {
+        let key = match ctx.selection {
+            Selection::Part(id) if Some(Field::Dim(dim)) == part::first_field(ctx.doc.rocket(), id) => INSPECTOR_FIRST_FIELD.to_string(),
+            Selection::Part(id) if dim == Dim::Diameter && part::first_field(ctx.doc.rocket(), id) == Some(Field::AutoDiameter) => {
+                INSPECTOR_FIRST_FIELD.to_string()
+            }
+            _ => edit::focus_key(dim),
+        };
+        if let Selection::Part(id) = ctx.selection {
+            self.reveal_dim(ctx.doc.rocket(), id, dim);
+        }
+        Task::batch([iced::widget::operation::focus(iced::widget::Id::from(key.clone())), reveal::reveal(key)])
+    }
+
+    fn reveal_motor(&mut self, ctx: &BuildCtx<'_>) {
+        if let Selection::Part(id) = ctx.selection {
+            let key = part::accordion_key(ctx.doc.rocket(), id);
+            self.accordion.update(accordion::Message::Set { key, open: Some("geometry") });
+        }
+        if !self.disclosed.is_open("motor") {
+            self.disclosed.toggle("motor");
+        }
+    }
+
+    fn update_rename(&mut self, ctx: &mut BuildCtx<'_>, message: Message, editing: bool) -> Task<Action<Message>> {
+        match message {
             Message::StartRename => {
-                let instance_name = ctx.selected_instance().and_then(|i| instance_name(ctx, i));
+                let inst = ctx.selected_instance().and_then(|i| instance_name(ctx, i));
                 let name = match ctx.selection {
-                    Selection::Part(_) if instance_name.is_some() => instance_name,
+                    Selection::Part(_) if inst.is_some() => inst,
                     Selection::Part(id) => ctx.doc.rocket().part_label(id),
                     Selection::None | Selection::Separation(_) | Selection::Parked(_) => None,
                 };
@@ -173,74 +261,30 @@ impl State {
                     }
                 }
             }
-            Message::MenuOpen(open) => self.menu = open.then_some(ctx.selection),
-            Message::Section(message) => self.accordion.update(message),
-            Message::Disclose(key) => self.disclosed.toggle(key),
-            Message::RevealMotor => {
-                if let Selection::Part(id) = ctx.selection {
-                    let key = part::accordion_key(ctx.doc.rocket(), id);
-                    self.accordion.update(accordion::Message::Set { key, open: Some("geometry") });
-                }
-                if !self.disclosed.is_open("motor") {
-                    self.disclosed.toggle("motor");
-                }
-            }
-            Message::NextInstance => {
-                if let Selection::Part(id) = ctx.selection {
-                    let next = ctx.symmetry.copy_in(ctx.doc.rocket(), id) + 1;
-                    ctx.symmetry.instance = Some((id, next));
-                }
-            }
-            Message::Anchor(anchor) => {
-                if let (Selection::Part(id), true) = (ctx.selection, editing) {
-                    ctx.doc.edit("Change anchor", |r| r.set_anchor(id, anchor));
+            _ => {}
+        }
+        Task::none()
+    }
+
+    fn apply_fin_image(&self, ctx: &mut BuildCtx<'_>, id: PartId, bytes: Result<Vec<u8>, String>) {
+        let fin = ctx.doc.rocket().radial(id).filter(|r| r.kind.is_fin()).map(|r| (r.kind.extent(), r.kind.thickness().unwrap_or(0.003), r.count));
+        let Some((root, thickness, count)) = fin else { return };
+        match bytes.and_then(|b| crate::build::fin_trace::trace(&b, root)) {
+            Ok(points) => {
+                let n = points.len();
+                let kind = bowshock_model::RadialKind::FreeformFin { points, thickness };
+                if ctx.doc.edit("Fin from image", |r| r.set_radial(id, kind, count)) {
+                    ctx.notify(format!("Fin outline traced from the image ({n} points)"));
+                } else {
+                    ctx.notify("The traced outline could not be applied");
                 }
             }
-            Message::SelectPart(id) => {
-                ctx.select_one(Some(id));
-                ctx.symmetry.instance = None;
-            }
-            Message::Delete => {
-                self.menu = None;
-                return Task::done(Action::Request(Request::Delete));
-            }
-            Message::ScaleRocket => {
-                self.menu = None;
-                return Task::done(Action::Request(Request::ScaleOpenWhole));
-            }
-            Message::StartSize(m) => crate::build::inspector::start_size::update(m, ctx),
-            Message::PrintCutouts => {
-                self.menu = None;
-                return Task::done(Action::Request(Request::PrintSelection));
-            }
-            Message::OutlineFromImage => {
-                if let Selection::Part(id) = ctx.selection {
-                    return app::dialogs::pick_bytes("Fin outline from image", ("Image", &["png", "jpg", "jpeg"]), move |res| {
-                        let res = res.map(|r| r.map_err(|e| format!("Could not read the image: {e}")));
-                        Action::Own(Message::FinImage(id, res))
-                    });
-                }
-            }
-            Message::FinImage(id, Some(bytes)) => {
-                let fin = ctx.doc.rocket().radial(id).filter(|r| r.kind.is_fin()).map(|r| (r.kind.extent(), r.kind.thickness().unwrap_or(0.003), r.count));
-                if let Some((root, thickness, count)) = fin {
-                    match bytes.and_then(|b| crate::build::fin_trace::trace(&b, root)) {
-                        Ok(points) => {
-                            let n = points.len();
-                            let kind = bowshock_model::RadialKind::FreeformFin { points, thickness };
-                            if ctx.doc.edit("Fin from image", |r| r.set_radial(id, kind, count)) {
-                                ctx.notify(format!("Fin outline traced from the image ({n} points)"));
-                            } else {
-                                ctx.notify("The traced outline could not be applied");
-                            }
-                        }
-                        Err(e) => ctx.notify(e),
-                    }
-                }
-            }
-            Message::FinImage(_, None) => {}
-            _ if !editing => {}
-            Message::Edit(field, value, live) => self.edit_field(ctx, field, value, live),
+            Err(e) => ctx.notify(e),
+        }
+    }
+
+    fn edit_rocket(&mut self, ctx: &mut BuildCtx<'_>, message: Message) {
+        match message {
             Message::RocketName(name) => {
                 ctx.doc.edit_merging("Rename rocket", "rocket:name", |r| r.name = name);
             }
@@ -275,6 +319,12 @@ impl State {
                 ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, mount));
             }
             Message::RestoreCheck(id) => ctx.override_check(id, None),
+            _ => {}
+        }
+    }
+
+    fn edit_staging_and_recovery(&mut self, ctx: &mut BuildCtx<'_>, message: Message) {
+        match message {
             Message::SplitTube(tube, station) => {
                 if ctx.doc.edit("Split tube", |r| r.split_tube(tube, station)).is_err() {
                     ctx.notify("Could not split the tube there");
@@ -296,12 +346,7 @@ impl State {
             Message::JointSeparation(aft, event) => {
                 ctx.doc.edit("Set joint separation", |r| r.set_joint_separation(aft, event));
             }
-            Message::Charge(id, change, live) => {
-                ejection::edit(ctx, id, change, live);
-            }
-            Message::OpenChooser(mount) => return Task::done(Action::Request(Request::ChromeEditConfig(ctx.doc.rocket().active_config_id(), mount))),
-            Message::OpenGroundTests => return Task::done(Action::Request(Request::GroundTestsShow)),
-            Message::RevealGroundTests(id) => return Task::done(Action::Request(Request::GroundTestsReveal(id))),
+            Message::Charge(id, change, live) => ejection::edit(ctx, id, change, live),
             Message::Vent(id, change, live) => {
                 let apply = |r: &mut Rocket| r.set_vent(id, change.apply(r.vent(id)));
                 if live {
@@ -315,18 +360,8 @@ impl State {
                     ctx.selection = Selection::Part(id);
                 }
             }
-            Message::Note(note) => {
-                if let Selection::Part(id) = ctx.selection {
-                    ctx.doc.edit_merging("Edit note", &format!("note:{id}"), |r| r.set_note(id, &note));
-                }
-            }
-            message => {
-                if let Selection::Part(id) = ctx.selection {
-                    self.edit_part(ctx, id, message);
-                }
-            }
+            _ => {}
         }
-        Task::none()
     }
 
     /// A numeric field changed.
@@ -378,25 +413,33 @@ impl State {
 
     /// Everything that edits the selected part with a single call.
     fn edit_part(&mut self, ctx: &mut Ctx, id: PartId, message: Message) {
-        let rocket = ctx.doc.rocket();
-        let instance = ctx.symmetry.copy_in(rocket, id);
+        let instance = ctx.symmetry.copy_in(ctx.doc.rocket(), id);
         match message {
-            Message::ResetAuto(Field::ShippedDelay) => {
-                let config = rocket.active_config_id();
-                ctx.doc.edit("Auto supplied delay", |r| r.set_motor_shipped(config, id, None).is_ok());
-            }
-            Message::ResetAuto(Field::Dim(Dim::InnerDiameter)) => {
-                ctx.doc.edit("Auto inner diameter", |r| edit::reset_inner_diameter(r, id));
-            }
-            Message::ResetAuto(Field::Dim(Dim::CupDepth)) => {
-                ctx.doc.edit("Auto cup depth", |r| edit::reset_cup_depth(r, id));
-            }
-            Message::ResetAuto(Field::Dim(d @ (Dim::ShoulderDiameter | Dim::ForeShoulderDiameter))) => {
-                ctx.doc.edit("Auto shoulder diameter", |r| r.reset_shoulder_diameter(id, d == Dim::ShoulderDiameter));
-            }
-            Message::ResetAuto(_) => {
-                ctx.doc.edit("Auto diameter", |r| edit::set_auto_diameter(r, id, None));
-            }
+            Message::ResetAuto(field) => reset_auto_field(ctx, id, field),
+            Message::StartOverride(field) => edit_override(ctx, id, field, true),
+            Message::ClearOverride(field) => edit_override(ctx, id, field, false),
+            Message::Count(_)
+            | Message::ConfirmCount
+            | Message::CancelCount
+            | Message::Duplicate
+            | Message::Detach
+            | Message::SplitAll
+            | Message::FieldMenu(_)
+            | Message::Unlink(_)
+            | Message::Relink(_)
+            | Message::RelinkAll
+            | Message::RejoinStart
+            | Message::RejoinWith(_)
+            | Message::RejoinCancel
+            | Message::RejoinChoose(_) => self.edit_symmetry(ctx, id, instance, message),
+            message => edit_part_property(ctx, id, message),
+        }
+    }
+
+    /// Group count, radial symmetry linking/rejoining, and part duplication.
+    fn edit_symmetry(&mut self, ctx: &mut Ctx, id: PartId, instance: usize, message: Message) {
+        let rocket = ctx.doc.rocket();
+        match message {
             Message::Count(count) => {
                 // Re-spacing a group loses its per-copy overrides: ask before throwing them away.
                 if rocket.radial(id).is_some_and(|r| r.count != count && r.has_overrides()) {
@@ -405,113 +448,12 @@ impl State {
                     ctx.doc.edit(count_label(rocket, id), |r| edit::set_count(r, id, count));
                 }
             }
-            Message::CrossSection(section) => {
-                ctx.doc.edit("Set cross-section", |r| r.set_fin_section(id, section));
-            }
-            Message::Planform(planform) => {
-                ctx.doc.edit("Set planform", |r| edit::set_planform(r, id, planform));
-            }
-            Message::NoseShape(shape) => {
-                ctx.doc.edit("Set nose shape", |r| edit::set_nose_shape(r, id, shape));
-            }
-            Message::Role(role) => {
-                ctx.doc.edit("Set role", |r| edit::set_role(r, id, role));
-            }
-            Message::Material(material) => {
-                ctx.doc.edit("Set material", |r| r.set_material(id, material));
-            }
-            Message::FilletShape(shape) => {
-                ctx.doc.edit("Set fillet shape", |r| r.set_fillet_shape(id, shape));
-            }
-            Message::FilletMaterial(material) => {
-                ctx.doc.edit("Set fillet material", |r| r.set_fillet_material(id, material));
-            }
-            Message::TipToTip(layup) => {
-                ctx.doc.edit("Set tip-to-tip layup", |r| r.set_fin_tip_to_tip(id, layup));
-            }
-            Message::OpenAft(on) => {
-                ctx.doc.edit("Set open aft end", |r| r.set_open_aft(id, on));
-            }
-            Message::TabOn(on) => {
-                if on {
-                    ctx.doc.edit("Add fin tab", |r| r.add_fin_tab(id));
-                } else {
-                    ctx.doc.edit("Remove fin tab", |r| r.set_fin_tab(id, None));
+            Message::ConfirmCount => {
+                if let Some((_, count)) = self.confirm_count.take().filter(|(part, _)| *part == id) {
+                    ctx.doc.edit(count_label(rocket, id), |r| edit::set_count(r, id, count));
                 }
             }
-            Message::TabToMotor => {
-                ctx.doc.edit("Reach tab to motor mount", |r| r.set_fin_tab_to_motor_mount(id));
-            }
-            Message::StartOverride(Field::ShearModulus) => {
-                let g = rocket.radial(id).map_or(0.0, |r| r.material_shear().0);
-                ctx.doc.edit("Override shear modulus", |r| r.set_fin_shear_modulus(id, Some(g)));
-            }
-            Message::ClearOverride(Field::ShearModulus) => {
-                ctx.doc.edit("Clear shear modulus override", |r| r.set_fin_shear_modulus(id, None));
-            }
-            Message::LineMaterial(material) => {
-                ctx.doc.edit("Set line material", |r| edit::set_line_material(r, id, material));
-            }
-            Message::Finish(finish) => {
-                ctx.doc.edit("Set finish", |r| r.set_finish(id, finish));
-            }
-            Message::DeviceJoint(choice) => {
-                ctx.doc.edit("Set opened joint", |r| r.set_device_joint(id, choice));
-            }
-            Message::DeviceHangsFrom(anchor) => {
-                ctx.doc.edit("Set hangs from", |r| r.set_device_hangs_from(id, anchor));
-            }
-            Message::Trigger(trigger) => {
-                ctx.doc.edit("Set deployment", |r| edit::set_trigger(r, id, trigger));
-            }
-            Message::Bay(change) => {
-                let target = bay::target(ctx.doc.rocket(), id);
-                ctx.doc.edit(change.undo_label(), |r| change.apply(r, target));
-            }
-            Message::Disc(change) => {
-                ctx.doc.edit(change.undo_label(), |r| change.apply(r, id));
-            }
-            Message::MotorMount(mount) => {
-                ctx.doc.edit("Set motor mount", |r| edit::set_motor_mount(r, id, mount));
-            }
-            Message::ClusterLayout(layout) => {
-                let label = if layout.is_some() { "Set motor cluster" } else { "Remove motor cluster" };
-                ctx.doc.edit(label, |r| edit::set_cluster_layout(r, id, layout));
-            }
-            Message::UseDelay(delay) => {
-                let fix = DelayFix { delay, shipped: None };
-                ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, id));
-            }
-            Message::Drill(shipped, fires) => {
-                let fix = DelayFix { delay: fires, shipped: Some(shipped) };
-                ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, id));
-            }
-            Message::Plug(plugged) => {
-                ctx.doc.edit("Set ejection charge", |r| edit::set_plugged(r, id, plugged));
-            }
-            Message::StartOverride(Field::MassOverride) => {
-                // A pod part's mass is every copy's; its override is per copy.
-                let copies = f64::from(rocket.pod_of(id).map_or(1, |pod| pod.count.max(1)));
-                let computed = rocket.component_mass(id).map_or(0.0, |m| m.mass) / copies;
-                ctx.doc.edit("Override mass", |r| r.set_mass_override(id, Some(computed)));
-            }
-            Message::StartOverride(Field::CdOverride) => {
-                let cd = edit::computed_cd(rocket, ctx.physics.motors(), id).unwrap_or(0.5);
-                ctx.doc.edit("Override drag", |r| r.set_cd_override(id, Some(cd)));
-            }
-            Message::StartOverride(_) => {
-                let cg = rocket.component_mass(id).zip(rocket.part_station(id)).map_or(0.0, |(m, station)| (m.cg - station).max(0.0));
-                ctx.doc.edit("Override CG", |r| r.set_cg_override(id, Some(cg)));
-            }
-            Message::ClearOverride(Field::MassOverride) => {
-                ctx.doc.edit("Clear mass override", |r| r.set_mass_override(id, None));
-            }
-            Message::ClearOverride(Field::CdOverride) => {
-                ctx.doc.edit("Clear drag override", |r| r.set_cd_override(id, None));
-            }
-            Message::ClearOverride(_) => {
-                ctx.doc.edit("Clear CG override", |r| r.set_cg_override(id, None));
-            }
+            Message::CancelCount => self.confirm_count = None,
             Message::Duplicate => {
                 self.menu = None;
                 if let Some(new) = ctx.doc.edit("Duplicate part", |r| edit::duplicate(r, id)) {
@@ -553,12 +495,6 @@ impl State {
                 let label = format!("Relink fin {letter}");
                 ctx.doc.edit(&label, |r| r.relink_copy(id, instance));
             }
-            Message::ConfirmCount => {
-                if let Some((_, count)) = self.confirm_count.take().filter(|(part, _)| *part == id) {
-                    ctx.doc.edit(count_label(rocket, id), |r| edit::set_count(r, id, count));
-                }
-            }
-            Message::CancelCount => self.confirm_count = None,
             Message::RejoinStart => match rocket.rejoin_candidates(id).as_slice() {
                 [] => ctx.notify("No group of the same kind to rejoin"),
                 [group] => ctx.symmetry.rejoin = Some(Rejoin { part: id, group: *group }),
@@ -584,6 +520,146 @@ impl State {
             }
             _ => {}
         }
+    }
+}
+
+fn reset_auto_field(ctx: &mut Ctx, id: PartId, field: Field) {
+    match field {
+        Field::ShippedDelay => {
+            let config = ctx.doc.rocket().active_config_id();
+            ctx.doc.edit("Auto supplied delay", |r| r.set_motor_shipped(config, id, None).is_ok());
+        }
+        Field::Dim(Dim::InnerDiameter) => {
+            ctx.doc.edit("Auto inner diameter", |r| edit::reset_inner_diameter(r, id));
+        }
+        Field::Dim(Dim::CupDepth) => {
+            ctx.doc.edit("Auto cup depth", |r| edit::reset_cup_depth(r, id));
+        }
+        Field::Dim(d @ (Dim::ShoulderDiameter | Dim::ForeShoulderDiameter)) => {
+            ctx.doc.edit("Auto shoulder diameter", |r| r.reset_shoulder_diameter(id, d == Dim::ShoulderDiameter));
+        }
+        _ => {
+            ctx.doc.edit("Auto diameter", |r| edit::set_auto_diameter(r, id, None));
+        }
+    }
+}
+
+fn edit_override(ctx: &mut Ctx, id: PartId, field: Field, start: bool) {
+    let rocket = ctx.doc.rocket();
+    match (field, start) {
+        (Field::ShearModulus, true) => {
+            let g = rocket.radial(id).map_or(0.0, |r| r.material_shear().0);
+            ctx.doc.edit("Override shear modulus", |r| r.set_fin_shear_modulus(id, Some(g)));
+        }
+        (Field::ShearModulus, false) => {
+            ctx.doc.edit("Clear shear modulus override", |r| r.set_fin_shear_modulus(id, None));
+        }
+        (Field::MassOverride, true) => {
+            // A pod part's mass is every copy's; its override is per copy.
+            let copies = f64::from(rocket.pod_of(id).map_or(1, |pod| pod.count.max(1)));
+            let computed = rocket.component_mass(id).map_or(0.0, |m| m.mass) / copies;
+            ctx.doc.edit("Override mass", |r| r.set_mass_override(id, Some(computed)));
+        }
+        (Field::MassOverride, false) => {
+            ctx.doc.edit("Clear mass override", |r| r.set_mass_override(id, None));
+        }
+        (Field::CdOverride, true) => {
+            let cd = edit::computed_cd(rocket, ctx.physics.motors(), id).unwrap_or(0.5);
+            ctx.doc.edit("Override drag", |r| r.set_cd_override(id, Some(cd)));
+        }
+        (Field::CdOverride, false) => {
+            ctx.doc.edit("Clear drag override", |r| r.set_cd_override(id, None));
+        }
+        (_, true) => {
+            let cg = rocket.component_mass(id).zip(rocket.part_station(id)).map_or(0.0, |(m, station)| (m.cg - station).max(0.0));
+            ctx.doc.edit("Override CG", |r| r.set_cg_override(id, Some(cg)));
+        }
+        (_, false) => {
+            ctx.doc.edit("Clear CG override", |r| r.set_cg_override(id, None));
+        }
+    }
+}
+
+fn edit_part_property(ctx: &mut Ctx, id: PartId, message: Message) {
+    match message {
+        Message::CrossSection(section) => {
+            ctx.doc.edit("Set cross-section", |r| r.set_fin_section(id, section));
+        }
+        Message::Planform(planform) => {
+            ctx.doc.edit("Set planform", |r| edit::set_planform(r, id, planform));
+        }
+        Message::NoseShape(shape) => {
+            ctx.doc.edit("Set nose shape", |r| edit::set_nose_shape(r, id, shape));
+        }
+        Message::Role(role) => {
+            ctx.doc.edit("Set role", |r| edit::set_role(r, id, role));
+        }
+        Message::Material(material) => {
+            ctx.doc.edit("Set material", |r| r.set_material(id, material));
+        }
+        Message::FilletShape(shape) => {
+            ctx.doc.edit("Set fillet shape", |r| r.set_fillet_shape(id, shape));
+        }
+        Message::FilletMaterial(material) => {
+            ctx.doc.edit("Set fillet material", |r| r.set_fillet_material(id, material));
+        }
+        Message::TipToTip(layup) => {
+            ctx.doc.edit("Set tip-to-tip layup", |r| r.set_fin_tip_to_tip(id, layup));
+        }
+        Message::OpenAft(on) => {
+            ctx.doc.edit("Set open aft end", |r| r.set_open_aft(id, on));
+        }
+        Message::TabOn(on) => {
+            if on {
+                ctx.doc.edit("Add fin tab", |r| r.add_fin_tab(id));
+            } else {
+                ctx.doc.edit("Remove fin tab", |r| r.set_fin_tab(id, None));
+            }
+        }
+        Message::TabToMotor => {
+            ctx.doc.edit("Reach tab to motor mount", |r| r.set_fin_tab_to_motor_mount(id));
+        }
+        Message::LineMaterial(material) => {
+            ctx.doc.edit("Set line material", |r| edit::set_line_material(r, id, material));
+        }
+        Message::Finish(finish) => {
+            ctx.doc.edit("Set finish", |r| r.set_finish(id, finish));
+        }
+        Message::DeviceJoint(choice) => {
+            ctx.doc.edit("Set opened joint", |r| r.set_device_joint(id, choice));
+        }
+        Message::DeviceHangsFrom(anchor) => {
+            ctx.doc.edit("Set hangs from", |r| r.set_device_hangs_from(id, anchor));
+        }
+        Message::Trigger(trigger) => {
+            ctx.doc.edit("Set deployment", |r| edit::set_trigger(r, id, trigger));
+        }
+        Message::Bay(change) => {
+            let target = bay::target(ctx.doc.rocket(), id);
+            ctx.doc.edit(change.undo_label(), |r| change.apply(r, target));
+        }
+        Message::Disc(change) => {
+            ctx.doc.edit(change.undo_label(), |r| change.apply(r, id));
+        }
+        Message::MotorMount(mount) => {
+            ctx.doc.edit("Set motor mount", |r| edit::set_motor_mount(r, id, mount));
+        }
+        Message::ClusterLayout(layout) => {
+            let label = if layout.is_some() { "Set motor cluster" } else { "Remove motor cluster" };
+            ctx.doc.edit(label, |r| edit::set_cluster_layout(r, id, layout));
+        }
+        Message::UseDelay(delay) => {
+            let fix = DelayFix { delay, shipped: None };
+            ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, id));
+        }
+        Message::Drill(shipped, fires) => {
+            let fix = DelayFix { delay: fires, shipped: Some(shipped) };
+            ctx.doc.edit(fix.undo_label(), |r| fix.apply(r, id));
+        }
+        Message::Plug(plugged) => {
+            ctx.doc.edit("Set ejection charge", |r| edit::set_plugged(r, id, plugged));
+        }
+        _ => {}
     }
 }
 

@@ -1,11 +1,10 @@
 //! Snap targets for direct edits, in priority order: 1 other parts, 2 matching a sibling, 3 stock sizes (Estes/Apogee BT tubes,
 //! 24-98 mm motor tubes, 1.6/3.2/4.8 mm fin sheet), 4 calibres. Priority 5 (round numbers) is the caller's grid.
 
-use crate::geometry::{NoseShape, PartKind, RadialKind};
+use crate::geometry::{NoseShape, Part, PartKind, RadialKind, RadialPart};
 use crate::handles::Dim;
-use crate::internal::{InternalKind, PartRef};
+use crate::internal::{InternalKind, InternalPart, PartRef};
 use crate::{PartId, Rocket};
-
 /// A value a drag can catch.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
@@ -64,126 +63,170 @@ impl Rocket {
         let Some(part) = self.kind_of(id) else {
             return Vec::new();
         };
-        let name_of = |p: PartId| self.part_label(p).unwrap_or_default().to_lowercase();
-        let reference = self.reference_diameter().unwrap_or(0.0);
         match (dim, part) {
-            (Dim::Length | Dim::ForeLength, PartRef::Axial(p)) => {
-                // Dragging the fore end moves every face ahead of it too, so only the aft end has faces to catch.
-                if dim == Dim::Length {
-                    let z0 = self.part_station(id).unwrap_or(0.0);
-                    self.faces(id, false, |station, label, src| out.add(station - z0, label, src, 1));
-                }
-                for other in self.parts().iter().filter(|o| o.id != id && std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
-                    out.add(other.kind.length(), format!("= {} length", other.display_name().to_lowercase()), Some(other.id), 2);
-                }
-                if matches!(p.kind, PartKind::BodyTube { .. }) {
-                    for n in TUBE_LENGTHS_IN {
-                        out.add(n * 0.0254, format!("STOCK {n:.0} in · {:.1}", n * 25.4), None, 3);
-                    }
-                }
-                if matches!(p.kind, PartKind::NoseCone { .. }) {
-                    for n in [3.0, 4.0, 5.0] {
-                        out.add(n * p.kind.aft_diameter(), format!("{n:.0} CAL"), None, 4);
-                    }
+            (Dim::Length | Dim::ForeLength, PartRef::Axial(p)) => self.snap_axial_length(id, dim, p, &mut out),
+            (Dim::Length | Dim::ForeLength | Dim::PackedLength, PartRef::Internal(_) | PartRef::Radial(_)) => self.snap_child_length(id, dim, part, &mut out),
+            (Dim::Position, PartRef::Radial(_) | PartRef::Internal(_)) => self.snap_child_position(id, part, &mut out),
+            (Dim::Diameter | Dim::ForeDiameter, PartRef::Axial(_)) => self.snap_axial_diameter(id, &mut out),
+            (Dim::Diameter, PartRef::Internal(p)) => self.snap_internal_diameter(id, p, &mut out),
+            (Dim::InnerDiameter, PartRef::Internal(p)) => self.snap_internal_inner_diameter(p, &mut out),
+            (Dim::Thickness, PartRef::Internal(p)) => self.snap_internal_thickness(id, p, &mut out),
+            (Dim::Wall, _) => self.snap_wall(id, &mut out),
+            (Dim::Thickness | Dim::Angle | Dim::Gap | Dim::Cant | Dim::Span | Dim::RootChord | Dim::TipChord | Dim::Sweep, PartRef::Radial(r)) => {
+                self.snap_radial_dim(id, dim, r, &mut out);
+            }
+            (Dim::Shape, PartRef::Axial(p)) => self.snap_axial_shape(p, &mut out),
+            (Dim::ShoulderDiameter | Dim::ForeShoulderDiameter | Dim::ShoulderLength | Dim::ForeShoulderLength, PartRef::Axial(_)) => {
+                self.snap_shoulder(id, dim, &mut out);
+            }
+            (Dim::Overhang, PartRef::Internal(_)) => out.add(0.0, "flush with mount aft", None, 1),
+            _ => {}
+        }
+        let mut list = out.list;
+        list.sort_by(|a, b| a.priority.cmp(&b.priority).then(a.value.total_cmp(&b.value)));
+        list
+    }
+
+    fn lower_name(&self, id: PartId) -> String {
+        self.part_label(id).unwrap_or_default().to_lowercase()
+    }
+
+    fn snap_axial_length(&self, id: PartId, dim: Dim, p: &Part, out: &mut Out) {
+        // Dragging the fore end moves every face ahead of it too, so only the aft end has faces to catch.
+        if dim == Dim::Length {
+            let z0 = self.part_station(id).unwrap_or(0.0);
+            self.faces(id, false, |station, label, src| out.add(station - z0, label, src, 1));
+        }
+        for other in self.parts().iter().filter(|o| o.id != id && std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
+            out.add(other.kind.length(), format!("= {} length", other.display_name().to_lowercase()), Some(other.id), 2);
+        }
+        if matches!(p.kind, PartKind::BodyTube { .. }) {
+            for n in TUBE_LENGTHS_IN {
+                out.add(n * 0.0254, format!("STOCK {n:.0} in · {:.1}", n * 25.4), None, 3);
+            }
+        }
+        if matches!(p.kind, PartKind::NoseCone { .. }) {
+            for n in [3.0, 4.0, 5.0] {
+                out.add(n * p.kind.aft_diameter(), format!("{n:.0} CAL"), None, 4);
+            }
+        }
+    }
+
+    fn snap_child_length(&self, id: PartId, dim: Dim, part: PartRef<'_>, out: &mut Out) {
+        let fore = self.part_station(id).unwrap_or(0.0);
+        let aft = fore + self.part_span(id).map_or(0.0, |(a, b)| b - a);
+        self.faces(id, true, |station, label, src| {
+            let length = if dim == Dim::ForeLength { aft - station } else { station - fore };
+            if length > 0.0 {
+                out.add(length, label, src, 1);
+            }
+        });
+        let PartRef::Internal(p) = part else { return };
+        // A motor mount's end goes flush with the tube's end before anything else.
+        if let (true, Some((a, b))) = (matches!(p.kind, InternalKind::InnerTube { .. }), self.part_span(p.parent)) {
+            let (flush, label) = if dim == Dim::ForeLength { (aft - a, "flush with tube fore") } else { (b - fore, "flush with tube aft") };
+            if flush > 0.0 && matches!(dim, Dim::Length | Dim::ForeLength) {
+                out.add(flush, label, Some(p.parent), 0);
+            }
+        }
+        for o in self.internals_of(p.parent).filter(|o| o.id != id && std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
+            out.add(o.kind.extent(), format!("= {} length", o.display_name().to_lowercase()), Some(o.id), 2);
+        }
+        if matches!(p.kind, InternalKind::InnerTube { .. } | InternalKind::Coupler { .. }) {
+            for n in TUBE_LENGTHS_IN {
+                out.add(n * 0.0254, format!("STOCK {n:.0} in · {:.1}", n * 25.4), None, 3);
+            }
+        }
+    }
+
+    fn snap_child_position(&self, id: PartId, part: PartRef<'_>, out: &mut Out) {
+        let parent = self.parent_of(id).unwrap_or(0);
+        let base = self.part_station(parent).unwrap_or(0.0);
+        let extent = self.part_span(id).map_or(0.0, |(a, b)| b - a);
+        self.faces(id, true, |station, label, src| {
+            out.add(station - base, label.clone(), src, 1);
+            out.add(station - base - extent, label, src, 1);
+        });
+        if let (PartRef::Internal(p), Some(tube)) = (part, self.part(parent)) {
+            if matches!(p.kind, InternalKind::InnerTube { .. }) {
+                out.add(0.0, "flush with tube fore", Some(parent), 0);
+                out.add(tube.kind.length() - extent, "flush with tube aft", Some(parent), 0);
+            }
+        }
+    }
+
+    fn snap_axial_diameter(&self, id: PartId, out: &mut Out) {
+        let i = self.index_of(id).unwrap_or(0);
+        let before = i.checked_sub(1).and_then(|j| self.parts().get(j));
+        let after = self.parts().get(i + 1);
+        for (n, d) in [before.map(|b| (b, b.kind.aft_diameter())), after.map(|a| (a, a.kind.fore_diameter()))].into_iter().flatten() {
+            if d > 0.0 {
+                out.add(d, format!("Ø{} · {}", mm(d), n.display_name().to_lowercase()), Some(n.id), 1);
+            }
+        }
+        for o in self.parts().iter().filter(|o| o.id != id) {
+            for d in [o.kind.fore_diameter(), o.kind.aft_diameter()] {
+                if d > 0.0 {
+                    out.add(d, format!("Ø{} · {}", mm(d), o.display_name().to_lowercase()), Some(o.id), 2);
                 }
             }
-            (Dim::Length | Dim::ForeLength | Dim::PackedLength, PartRef::Internal(_) | PartRef::Radial(_)) => {
-                let fore = self.part_station(id).unwrap_or(0.0);
-                let aft = fore + self.part_span(id).map_or(0.0, |(a, b)| b - a);
-                self.faces(id, true, |station, label, src| {
-                    let length = if dim == Dim::ForeLength { aft - station } else { station - fore };
-                    if length > 0.0 {
-                        out.add(length, label, src, 1);
-                    }
-                });
-                // A motor mount's end goes flush with the tube's end before anything else.
-                if let PartRef::Internal(p) = part {
-                    if let (true, Some((a, b))) = (matches!(p.kind, InternalKind::InnerTube { .. }), self.part_span(p.parent)) {
-                        let (flush, label) = if dim == Dim::ForeLength { (aft - a, "flush with tube fore") } else { (b - fore, "flush with tube aft") };
-                        if flush > 0.0 && matches!(dim, Dim::Length | Dim::ForeLength) {
-                            out.add(flush, label, Some(p.parent), 0);
-                        }
-                    }
-                }
-                if let PartRef::Internal(p) = part {
-                    for o in self.internals_of(p.parent).filter(|o| o.id != id && std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
-                        out.add(o.kind.extent(), format!("= {} length", o.display_name().to_lowercase()), Some(o.id), 2);
-                    }
-                    if matches!(p.kind, InternalKind::InnerTube { .. } | InternalKind::Coupler { .. }) {
-                        for n in TUBE_LENGTHS_IN {
-                            out.add(n * 0.0254, format!("STOCK {n:.0} in · {:.1}", n * 25.4), None, 3);
-                        }
-                    }
+        }
+        for (n, d) in TUBE_SIZES {
+            out.add(d, format!("Ø{} · {n}", mm(d)), None, 3);
+        }
+    }
+
+    fn snap_internal_diameter(&self, id: PartId, p: &InternalPart, out: &mut Out) {
+        let mid = p.offset + p.kind.extent() / 2.0;
+        if let Some(bore) = self.inner_diameter_at(p.parent, mid) {
+            out.add(bore, format!("Ø{} · {} bore", mm(bore), self.lower_name(p.parent)), Some(p.parent), 1);
+        }
+        for o in self.internals_of(p.parent).filter(|o| o.id != id) {
+            if let Some(r) = self.resolved(o.id) {
+                if matches!(o.kind, InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } | InternalKind::Bulkhead(_)) {
+                    out.add(r.outer_diameter, format!("Ø{} · {}", mm(r.outer_diameter), self.lower_name(o.id)), Some(o.id), 2);
                 }
             }
-            (Dim::Position, PartRef::Radial(_) | PartRef::Internal(_)) => {
-                let parent = self.parent_of(id).unwrap_or(0);
-                let base = self.part_station(parent).unwrap_or(0.0);
-                let extent = self.part_span(id).map_or(0.0, |(a, b)| b - a);
-                self.faces(id, true, |station, label, src| {
-                    out.add(station - base, label.clone(), src, 1);
-                    out.add(station - base - extent, label, src, 1);
-                });
-                // A motor mount sits flush with either end of its tube before it catches anything else.
-                if let (PartRef::Internal(p), Some(tube)) = (part, self.part(parent)) {
-                    if matches!(p.kind, InternalKind::InnerTube { .. }) {
-                        out.add(0.0, "flush with tube fore", Some(parent), 0);
-                        out.add(tube.kind.length() - extent, "flush with tube aft", Some(parent), 0);
-                    }
-                }
+        }
+        if let InternalKind::InnerTube { thickness, motor_mount: true, .. } = p.kind {
+            for d in MOTOR_DIAMETERS_MM {
+                out.add(d / 1000.0 + 2.0 * thickness, format!("{d:.0} mm MOTOR"), None, 3);
             }
-            (Dim::Diameter | Dim::ForeDiameter, PartRef::Axial(_)) => {
-                let i = self.index_of(id).unwrap_or(0);
-                let before = i.checked_sub(1).and_then(|j| self.parts().get(j));
-                let after = self.parts().get(i + 1);
-                for (n, d) in [before.map(|b| (b, b.kind.aft_diameter())), after.map(|a| (a, a.kind.fore_diameter()))].into_iter().flatten() {
-                    if d > 0.0 {
-                        out.add(d, format!("Ø{} · {}", mm(d), n.display_name().to_lowercase()), Some(n.id), 1);
-                    }
-                }
-                for o in self.parts().iter().filter(|o| o.id != id) {
-                    for d in [o.kind.fore_diameter(), o.kind.aft_diameter()] {
-                        if d > 0.0 {
-                            out.add(d, format!("Ø{} · {}", mm(d), o.display_name().to_lowercase()), Some(o.id), 2);
-                        }
-                    }
-                }
-                for (n, d) in TUBE_SIZES {
-                    out.add(d, format!("Ø{} · {n}", mm(d)), None, 3);
-                }
+        }
+        for (n, d) in TUBE_SIZES {
+            out.add(d, format!("Ø{} · {n}", mm(d)), None, 3);
+        }
+    }
+
+    fn snap_internal_inner_diameter(&self, p: &InternalPart, out: &mut Out) {
+        for o in self.internals_of(p.parent).filter(|o| matches!(o.kind, InternalKind::InnerTube { .. })) {
+            if let InternalKind::InnerTube { outer_diameter, .. } = o.kind {
+                out.add(outer_diameter, format!("Ø{} · {}", mm(outer_diameter), self.lower_name(o.id)), Some(o.id), 1);
             }
-            (Dim::Diameter, PartRef::Internal(p)) => {
-                let mid = p.offset + p.kind.extent() / 2.0;
-                if let Some(bore) = self.inner_diameter_at(p.parent, mid) {
-                    out.add(bore, format!("Ø{} · {} bore", mm(bore), name_of(p.parent)), Some(p.parent), 1);
-                }
-                for o in self.internals_of(p.parent).filter(|o| o.id != id) {
-                    if let Some(r) = self.resolved(o.id) {
-                        if matches!(o.kind, InternalKind::InnerTube { .. } | InternalKind::Coupler { .. } | InternalKind::Bulkhead(_)) {
-                            out.add(r.outer_diameter, format!("Ø{} · {}", mm(r.outer_diameter), name_of(o.id)), Some(o.id), 2);
-                        }
-                    }
-                }
-                if let InternalKind::InnerTube { thickness, motor_mount: true, .. } = p.kind {
-                    for d in MOTOR_DIAMETERS_MM {
-                        out.add(d / 1000.0 + 2.0 * thickness, format!("{d:.0} mm MOTOR"), None, 3);
-                    }
-                }
-                for (n, d) in TUBE_SIZES {
-                    out.add(d, format!("Ø{} · {n}", mm(d)), None, 3);
-                }
-            }
-            (Dim::InnerDiameter, PartRef::Internal(p)) => {
-                for o in self.internals_of(p.parent).filter(|o| matches!(o.kind, InternalKind::InnerTube { .. })) {
-                    if let InternalKind::InnerTube { outer_diameter, .. } = o.kind {
-                        out.add(outer_diameter, format!("Ø{} · {}", mm(outer_diameter), name_of(o.id)), Some(o.id), 1);
-                    }
-                }
-            }
-            (Dim::Thickness, PartRef::Radial(r)) => {
+        }
+    }
+
+    fn snap_internal_thickness(&self, id: PartId, p: &InternalPart, out: &mut Out) {
+        for o in self.internals_of(p.parent).filter(|o| o.id != id && std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
+            out.add(o.kind.extent(), format!("= {} thickness", self.lower_name(o.id)), Some(o.id), 2);
+        }
+        for t in [3.0, 6.0, 9.0, 12.0] {
+            out.add(t / 1000.0, format!("STOCK {t:.0} mm PLY"), None, 3);
+        }
+    }
+
+    fn snap_wall(&self, id: PartId, out: &mut Out) {
+        for o in self.parts().iter().filter(|o| o.id != id && o.thickness > 0.0) {
+            out.add(o.thickness, format!("= {} wall", o.display_name().to_lowercase()), Some(o.id), 2);
+        }
+    }
+
+    fn snap_radial_dim(&self, id: PartId, dim: Dim, r: &RadialPart, out: &mut Out) {
+        match dim {
+            Dim::Thickness => {
                 for o in self.radials().iter().filter(|o| o.id != id) {
                     if let Some(t) = o.kind.thickness() {
-                        out.add(t, format!("= {} thickness", name_of(o.id)), Some(o.id), 2);
+                        out.add(t, format!("= {} thickness", self.lower_name(o.id)), Some(o.id), 2);
                     }
                 }
                 if r.kind.is_fin() {
@@ -192,23 +235,10 @@ impl Rocket {
                     }
                 }
             }
-            (Dim::Thickness, PartRef::Internal(p)) => {
-                for o in self.internals_of(p.parent).filter(|o| o.id != id && std::mem::discriminant(&o.kind) == std::mem::discriminant(&p.kind)) {
-                    out.add(o.kind.extent(), format!("= {} thickness", name_of(o.id)), Some(o.id), 2);
-                }
-                for t in [3.0, 6.0, 9.0, 12.0] {
-                    out.add(t / 1000.0, format!("STOCK {t:.0} mm PLY"), None, 3);
-                }
-            }
-            (Dim::Wall, _) => {
-                for o in self.parts().iter().filter(|o| o.id != id && o.thickness > 0.0) {
-                    out.add(o.thickness, format!("= {} wall", o.display_name().to_lowercase()), Some(o.id), 2);
-                }
-            }
-            (Dim::Angle, PartRef::Radial(r)) => {
+            Dim::Angle => {
                 for o in self.radials().iter().filter(|o| o.id != id && o.parent == r.parent) {
                     for a in o.angles() {
-                        out.add(a, format!("{} · {}", deg(a), name_of(o.id)), Some(o.id), 1);
+                        out.add(a, format!("{} · {}", deg(a), self.lower_name(o.id)), Some(o.id), 1);
                     }
                 }
                 for k in 0..r.count.max(1) {
@@ -217,87 +247,79 @@ impl Rocket {
                 }
                 out.add(0.0, "0° TOP", None, 2);
             }
-            (Dim::Gap, PartRef::Radial(_)) => {
-                out.add(0.0, "TOUCHING", None, 1);
-            }
-            (Dim::Cant, PartRef::Radial(_)) => {
-                out.add(0.0, "0° CANT", None, 1);
-            }
-            (Dim::Span, PartRef::Radial(_)) => {
+            Dim::Gap => out.add(0.0, "TOUCHING", None, 1),
+            Dim::Cant => out.add(0.0, "0° CANT", None, 1),
+            Dim::Span => {
+                let reference = self.reference_diameter().unwrap_or(0.0);
                 for o in self.radials().iter().filter(|o| o.id != id) {
                     if let Some(s) = o.kind.fin_span() {
-                        out.add(s, format!("= {} height", name_of(o.id)), Some(o.id), 2);
+                        out.add(s, format!("= {} height", self.lower_name(o.id)), Some(o.id), 2);
                     }
                 }
                 for n in [1.0, 1.5, 2.0] {
                     out.add(n * reference, format!("{n} CAL"), None, 4);
                 }
             }
-            (Dim::RootChord, PartRef::Radial(r)) => {
+            Dim::RootChord => {
                 if let Some(len) = self.part(r.parent).map(|p| p.kind.length()) {
                     out.add(len - r.offset, "tube aft".to_string(), Some(r.parent), 1);
                 }
                 for o in self.radials().iter().filter(|o| o.id != id && o.kind.is_fin()) {
-                    out.add(o.kind.extent(), format!("= {} root", name_of(o.id)), Some(o.id), 2);
+                    out.add(o.kind.extent(), format!("= {} root", self.lower_name(o.id)), Some(o.id), 2);
                 }
             }
-            (Dim::TipChord, PartRef::Radial(r)) => {
+            Dim::TipChord => {
                 out.add(0.0, "POINTED TIP", None, 1);
                 if let RadialKind::FinSet { root_chord, .. } = r.kind {
                     out.add(root_chord, "= root chord", None, 2);
                 }
             }
-            (Dim::Sweep, PartRef::Radial(r)) => {
+            Dim::Sweep => {
                 out.add(0.0, "NO SWEEP", None, 1);
                 if let RadialKind::FinSet { root_chord, tip_chord, .. } = r.kind {
                     out.add(root_chord - tip_chord, "STRAIGHT TRAILING EDGE", None, 2);
                 }
             }
-            (Dim::Shape, PartRef::Axial(p)) => match p.kind {
-                PartKind::NoseCone { shape: NoseShape::Haack(_), .. } => {
-                    out.add(0.0, "C 0 · LD-HAACK (VON KÁRMÁN)", None, 3);
-                    out.add(1.0 / 3.0, "C 1/3 · LV-HAACK", None, 3);
-                    out.add(2.0 / 3.0, "C 2/3 · TANGENT-LIKE", None, 3);
-                }
-                PartKind::NoseCone { shape: NoseShape::PowerSeries(_), .. } => {
-                    out.add(0.5, "n 1/2 · PARABOLA", None, 3);
-                    out.add(0.75, "n 3/4", None, 3);
-                    out.add(1.0 / 3.0, "n 1/3", None, 3);
-                }
-                _ => {}
-            },
-            (Dim::ShoulderDiameter | Dim::ForeShoulderDiameter, PartRef::Axial(_)) => {
-                // A shoulder slides into the tube beside it: its outer diameter catches that tube's inner diameter.
-                let aft = dim == Dim::ShoulderDiameter;
-                let i = self.index_of(id).unwrap_or(0);
-                let neighbour = if aft { self.parts().get(i + 1) } else { i.checked_sub(1).and_then(|j| self.parts().get(j)) };
-                if let Some(n) = neighbour {
-                    let d = n.inner_diameter_at(if aft { 0.0 } else { n.kind.length() });
-                    if d > 0.0 {
-                        out.add(d, format!("Ø{} · {} inner", mm(d), n.display_name().to_lowercase()), Some(n.id), 1);
-                    }
-                }
+            _ => {}
+        }
+    }
+
+    fn snap_axial_shape(&self, p: &Part, out: &mut Out) {
+        match p.kind {
+            PartKind::NoseCone { shape: NoseShape::Haack(_), .. } => {
+                out.add(0.0, "C 0 · LD-HAACK (VON KÁRMÁN)", None, 3);
+                out.add(1.0 / 3.0, "C 1/3 · LV-HAACK", None, 3);
+                out.add(2.0 / 3.0, "C 2/3 · TANGENT-LIKE", None, 3);
             }
-            (Dim::ShoulderLength | Dim::ForeShoulderLength, PartRef::Axial(_)) => {
-                let aft = dim == Dim::ShoulderLength;
-                let i = self.index_of(id).unwrap_or(0);
-                let neighbour = if aft { self.parts().get(i + 1) } else { i.checked_sub(1).and_then(|j| self.parts().get(j)) };
-                let own = self.shoulder_diameter(id, aft).unwrap_or(0.0);
-                if own > 0.0 {
-                    out.add(own, "1 CAL", None, 4);
-                }
-                if let Some(n) = neighbour {
-                    out.add(n.kind.length(), format!("= {} length", n.display_name().to_lowercase()), Some(n.id), 2);
-                }
-            }
-            (Dim::Overhang, PartRef::Internal(_)) => {
-                out.add(0.0, "flush with mount aft", None, 1);
+            PartKind::NoseCone { shape: NoseShape::PowerSeries(_), .. } => {
+                out.add(0.5, "n 1/2 · PARABOLA", None, 3);
+                out.add(0.75, "n 3/4", None, 3);
+                out.add(1.0 / 3.0, "n 1/3", None, 3);
             }
             _ => {}
         }
-        let mut list = out.list;
-        list.sort_by(|a, b| a.priority.cmp(&b.priority).then(a.value.total_cmp(&b.value)));
-        list
+    }
+
+    fn snap_shoulder(&self, id: PartId, dim: Dim, out: &mut Out) {
+        let aft = matches!(dim, Dim::ShoulderDiameter | Dim::ShoulderLength);
+        let i = self.index_of(id).unwrap_or(0);
+        let neighbour = if aft { self.parts().get(i + 1) } else { i.checked_sub(1).and_then(|j| self.parts().get(j)) };
+        if matches!(dim, Dim::ShoulderDiameter | Dim::ForeShoulderDiameter) {
+            if let Some(n) = neighbour {
+                let d = n.inner_diameter_at(if aft { 0.0 } else { n.kind.length() });
+                if d > 0.0 {
+                    out.add(d, format!("Ø{} · {} inner", mm(d), n.display_name().to_lowercase()), Some(n.id), 1);
+                }
+            }
+        } else {
+            let own = self.shoulder_diameter(id, aft).unwrap_or(0.0);
+            if own > 0.0 {
+                out.add(own, "1 CAL", None, 4);
+            }
+            if let Some(n) = neighbour {
+                out.add(n.kind.length(), format!("= {} length", n.display_name().to_lowercase()), Some(n.id), 2);
+            }
+        }
     }
 
     /// Every face of every other part that can be aligned to: `(station, label, part)`. With `inside_only` the axial parts'

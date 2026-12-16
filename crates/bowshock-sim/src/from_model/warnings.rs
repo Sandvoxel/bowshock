@@ -400,49 +400,35 @@ pub fn warnings(rocket: &Rocket, motors: &MotorDb, balance: &Balance) -> Vec<War
     warnings_with(rocket, motors, balance, &Limits::default())
 }
 
-/// [`warnings`] with some checks switched off and the thresholds of `limits`.
-pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limits: &Limits) -> Vec<Warning> {
-    let mut out = Vec::new();
-    if rocket.parts().is_empty() {
-        out.push(Warning::new(Level::Err, "Rocket has no parts", None));
-        return out;
+fn stability_warning(rocket: &Rocket, balance: &Balance) -> Option<Warning> {
+    if balance.reference_diameter <= 0.0 {
+        return None;
     }
+    let m = balance.margin_cal;
+    let bands = rocket.stability_bands();
+    let (min, max) = (bands.stable, bands.over);
+    let fins = rocket.radials().iter().find(|r| matches!(r.kind, RadialKind::FinSet { .. })).map(|r| r.id);
+    let w = if m < bands.marginal {
+        Warning::new(Level::Err, format!("Unstable · {} cal (min {min:.1})", signed(m, 2)), fins).at_if(fins, Target::Dim(model::Dim::Span))
+    } else if m < bands.stable {
+        Warning::new(Level::Warn, format!("Marginal · {m:.2} cal (min {min:.1})"), fins).at_if(fins, Target::Dim(model::Dim::Span))
+    } else if m > bands.over {
+        Warning::new(Level::Warn, format!("Over-stable · {m:.1} cal (max {max:.1})"), None).at(Target::StabilityLimits)
+    } else {
+        Warning::new(Level::Ok, format!("Stable · {m:.2} cal (min {min:.1})"), None)
+    };
+    Some(w.of(Check::Stability))
+}
 
-    // Stability, against the document's thresholds. An unstable or marginal rocket points at the first fin set's span, the
-    // quickest way to move the CP back.
-    if limits.on(Check::Stability) && balance.reference_diameter > 0.0 {
-        let m = balance.margin_cal;
-        let bands = rocket.stability_bands();
-        let (min, max) = (bands.stable, bands.over);
-        let fins = rocket.radials().iter().find(|r| matches!(r.kind, RadialKind::FinSet { .. })).map(|r| r.id);
-        out.push(
-            if m < bands.marginal {
-                Warning::new(Level::Err, format!("Unstable · {} cal (min {min:.1})", signed(m, 2)), fins).at_if(fins, Target::Dim(model::Dim::Span))
-            } else if m < bands.stable {
-                Warning::new(Level::Warn, format!("Marginal · {m:.2} cal (min {min:.1})"), fins).at_if(fins, Target::Dim(model::Dim::Span))
-            } else if m > bands.over {
-                Warning::new(Level::Warn, format!("Over-stable · {m:.1} cal (max {max:.1})"), None).at(Target::StabilityLimits)
-            } else {
-                Warning::new(Level::Ok, format!("Stable · {m:.2} cal (min {min:.1})"), None)
-            }
-            .of(Check::Stability),
-        );
-    }
-    // Barrowman (1967) gives a tube no normal force of its own, so the blunt front face's lift is missing and the CP
-    // comes out further aft than it is: the margin is optimistic.
-    if limits.on(Check::NoNose) && !matches!(rocket.parts().first().map(|p| &p.kind), Some(model::PartKind::NoseCone { .. })) {
-        out.push(Warning::new(Level::Warn, "No nose cone · blunt front, margin optimistic", None).of(Check::NoNose));
-    }
-
-    // Motors.
-    let (config, mounts, stages) = (rocket.active_configuration(), rocket.motor_mounts(), rocket.stages());
+fn motor_warnings(rocket: &Rocket, motors: &MotorDb, mounts: &[MotorMount], stages: &[model::Stage], limits: &Limits, out: &mut Vec<Warning>) {
+    let config = rocket.active_configuration();
     if limits.on(Check::NoMotorMount) && mounts.is_empty() {
         out.push(Warning::new(Level::Warn, "No motor mount in the airframe", None).of(Check::NoMotorMount));
     }
     if config.motors.iter().all(|s| s.motor.is_none()) {
         out.push(Warning::new(Level::Warn, "No motor in the current configuration", None));
     } else {
-        for stage in &stages {
+        for stage in stages {
             let loaded: Vec<&MotorMount> = stage
                 .mounts
                 .iter()
@@ -488,7 +474,6 @@ pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limit
     if limits.on(Check::MotorClash) {
         out.extend(motor_clash_warnings(rocket, motors));
     }
-    // A cluster's tubes must all fit inside the airframe's bore where they stand.
     for mount in mounts.iter().filter(|m| m.cluster.is_some() && limits.on(Check::MotorFit)) {
         let bore = rocket.inner_diameter_at(mount.parent, rocket.internal(mount.id).map_or(0.0, |p| p.offset + 0.5 * mount.length)).unwrap_or(0.0);
         let across = 2.0 * mount.reach();
@@ -505,44 +490,42 @@ pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limit
             );
         }
     }
+}
 
-    if limits.on(Check::CouplerDepth) {
-        out.extend(coupler_warnings(rocket, limits));
-    }
-
-    // Staging.
-    for (_, issue) in rocket.stage_issues().into_iter().filter(|_| limits.on(Check::NoJoint)) {
+fn staging_warnings(rocket: &Rocket, out: &mut Vec<Warning>) {
+    for (_, issue) in rocket.stage_issues() {
         let StageIssue::NoJoint { tube, station } = issue;
         let name = rocket.part(tube).map_or_else(|| "tube".to_string(), |p| p.display_name());
         out.push(Warning::new(Level::Err, format!("No joint aft of the upper motor: split {name} at {}", mm(station)), Some(tube)).of(Check::NoJoint));
     }
+}
 
-    // Recovery.
+fn recovery_warnings(rocket: &Rocket, mounts: &[MotorMount], stages: &[model::Stage], limits: &Limits, out: &mut Vec<Warning>) {
+    let config = rocket.active_configuration();
     let pod_internals = rocket.pods().filter_map(|pod| pod.kind.pod_body()).flat_map(|b| b.internals());
     let devices: Vec<&model::InternalPart> =
         rocket.internals().iter().chain(pod_internals).filter(|p| matches!(p.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. })).collect();
     if devices.is_empty() && limits.on(Check::NoRecovery) {
         out.push(Warning::new(Level::Warn, "No recovery device", None).of(Check::NoRecovery));
     }
-    for p in devices.into_iter().filter(|_| limits.on(Check::EjectionCharge)) {
-        if rocket.active_deployment(p.id).map(|d| d.event) != Some(DeployEvent::Ejection) {
-            continue;
-        }
-        // The stage's ejection charge is its core motor's; with no core motor, the first pod motor's.
-        let ejects = stage_of_any(rocket, p.id).and_then(|s| stages.iter().find(|st| st.index == s)).is_some_and(|st| {
-            st.mounts.iter().filter_map(|id| config.slot(*id)).any(|slot| slot.motor.is_some() && !slot.is_plugged())
-                || loaded_slots(rocket, config, &mounts, st).first().is_some_and(|(m, _, delay)| m.pod.is_some() && delay.is_some())
-        });
-        if !ejects {
-            out.push(
-                Warning::new(Level::Warn, format!("{} deploys on ejection but its stage has no ejection charge", p.display_name()), Some(p.id))
-                    .of(Check::EjectionCharge)
-                    .at(Target::Deployment),
-            );
+    if limits.on(Check::EjectionCharge) {
+        for p in devices {
+            if rocket.active_deployment(p.id).map(|d| d.event) != Some(DeployEvent::Ejection) {
+                continue;
+            }
+            let ejects = stage_of_any(rocket, p.id).and_then(|s| stages.iter().find(|st| st.index == s)).is_some_and(|st| {
+                st.mounts.iter().filter_map(|id| config.slot(*id)).any(|slot| slot.motor.is_some() && !slot.is_plugged())
+                    || loaded_slots(rocket, config, mounts, st).first().is_some_and(|(m, _, delay)| m.pod.is_some() && delay.is_some())
+            });
+            if !ejects {
+                out.push(
+                    Warning::new(Level::Warn, format!("{} deploys on ejection but its stage has no ejection charge", p.display_name()), Some(p.id))
+                        .of(Check::EjectionCharge)
+                        .at(Target::Deployment),
+                );
+            }
         }
     }
-
-    // An open bay end takes the charge's gas into the electronics.
     if limits.on(Check::BayOpenEnd) {
         for open in rocket.open_bay_ends_at_charges() {
             let name = |id| rocket.internal(id).map_or_else(|| "Avionics bay".to_string(), |p| p.display_name());
@@ -558,16 +541,16 @@ pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limit
             );
         }
     }
-
-    // How the airframe comes apart (see `Rocket::recovery_plan`).
-    for issue in rocket.recovery_issues().into_iter().filter(|_| limits.on(Check::RecoveryPlan)) {
-        let warning = Warning::new(Level::Warn, issue.describe(rocket), Some(issue.part())).of(Check::RecoveryPlan);
-        // A device that cannot come out or opens the wrong joint is fixed in its own deployment rows; a loose piece has no one field.
-        out.push(if matches!(issue, model::RecoveryIssue::FreeFall { .. }) { warning } else { warning.at(Target::Deployment) });
+    if limits.on(Check::RecoveryPlan) {
+        for issue in rocket.recovery_issues() {
+            let warning = Warning::new(Level::Warn, issue.describe(rocket), Some(issue.part())).of(Check::RecoveryPlan);
+            out.push(if matches!(issue, model::RecoveryIssue::FreeFall { .. }) { warning } else { warning.at(Target::Deployment) });
+        }
     }
+}
 
-    // Through-the-wall fin tabs.
-    for id in rocket.ids().into_iter().filter(|_| limits.on(Check::FinTab)) {
+fn fin_tab_warnings(rocket: &Rocket, out: &mut Vec<Warning>) {
+    for id in rocket.ids() {
         let Some(fin) = rocket.radial(id).filter(|r| r.tab.is_some()) else {
             continue;
         };
@@ -575,222 +558,45 @@ pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limit
             out.push(Warning::new(Level::Warn, format!("{} · {}", fin.display_name(), issue.message()), Some(id)).of(Check::FinTab).at(Target::Tab));
         }
     }
+}
 
-    // Thrust to weight.
-    if let Some(twr) = limits.on(Check::ThrustToWeight).then(|| thrust_to_weight(rocket, motors)).flatten() {
-        if twr < limits.min_thrust_to_weight {
-            let min = limits.min_thrust_to_weight;
-            out.push(Warning::new(Level::Warn, format!("Thrust/weight · {twr:.1} (min {min:.1})"), None).of(Check::ThrustToWeight));
-        }
+fn thrust_to_weight_warning(rocket: &Rocket, motors: &MotorDb, limits: &Limits) -> Option<Warning> {
+    let twr = thrust_to_weight(rocket, motors)?;
+    let min = limits.min_thrust_to_weight;
+    (twr < min).then(|| Warning::new(Level::Warn, format!("Thrust/weight · {twr:.1} (min {min:.1})"), None).of(Check::ThrustToWeight))
+}
+
+/// [`warnings`] with some checks switched off and the thresholds of `limits`.
+pub fn warnings_with(rocket: &Rocket, motors: &MotorDb, balance: &Balance, limits: &Limits) -> Vec<Warning> {
+    let mut out = Vec::new();
+    if rocket.parts().is_empty() {
+        out.push(Warning::new(Level::Err, "Rocket has no parts", None));
+        return out;
+    }
+    if limits.on(Check::Stability) {
+        out.extend(stability_warning(rocket, balance));
+    }
+    if limits.on(Check::NoNose) && !matches!(rocket.parts().first().map(|p| &p.kind), Some(model::PartKind::NoseCone { .. })) {
+        out.push(Warning::new(Level::Warn, "No nose cone · blunt front, margin optimistic", None).of(Check::NoNose));
+    }
+    let (mounts, stages) = (rocket.motor_mounts(), rocket.stages());
+    motor_warnings(rocket, motors, &mounts, &stages, limits, &mut out);
+    if limits.on(Check::CouplerDepth) {
+        out.extend(coupler_warnings(rocket, limits));
+    }
+    if limits.on(Check::NoJoint) {
+        staging_warnings(rocket, &mut out);
+    }
+    recovery_warnings(rocket, &mounts, &stages, limits, &mut out);
+    if limits.on(Check::FinTab) {
+        fin_tab_warnings(rocket, &mut out);
+    }
+    if limits.on(Check::ThrustToWeight) {
+        out.extend(thrust_to_weight_warning(rocket, motors, limits));
     }
     out
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use bowshock_model::{InternalKind, NoseShape, PartKind};
-
-    fn couplers(length: f64, at: f64) -> Vec<String> {
-        let mut r = Rocket::default();
-        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
-        let upper = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        r.insert(2, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let id = r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length, bay: None }).unwrap();
-        r.move_internal(id, upper, at).unwrap();
-        coupler_warnings(&r, &Limits::default()).into_iter().map(|w| w.message).collect()
-    }
-
-    #[test]
-    fn a_coupler_must_go_one_diameter_into_each_tube_it_joins() {
-        // 0.2 m straddling the joint: 100 mm into each Ø100 tube, fine.
-        assert!(couplers(0.2, 0.4).is_empty());
-        // 0.1 m straddling: 50 mm into each, short on both sides.
-        assert_eq!(couplers(0.1, 0.45).len(), 2);
-        // 0.2 m with only 40 mm in the upper tube: short there, fine in the lower one.
-        let w = couplers(0.2, 0.46);
-        assert_eq!(w.len(), 1, "{w:?}");
-        assert!(w[0].starts_with("Coupler short · 40.0 mm into body tube"), "{w:?}");
-    }
-
-    #[test]
-    fn a_switch_band_the_coupler_runs_through_is_not_judged() {
-        // Upper tube, a 25 mm switch band, lower tube (all Ø100); a 0.325 m coupler centred on the band: 150 mm into each tube.
-        let mut r = Rocket::default();
-        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
-        r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let band = r.insert(2, PartKind::BodyTube { length: 0.025, diameter: 0.1 }).unwrap();
-        r.insert(3, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let id = r.attach_internal(band, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.325, bay: None }).unwrap();
-        r.move_internal(id, band, -0.15).unwrap();
-        assert!(
-            coupler_warnings(&r, &Limits::default()).is_empty(),
-            "{:?}",
-            coupler_warnings(&r, &Limits::default()).iter().map(|w| &w.message).collect::<Vec<_>>()
-        );
-        // Only 50 mm into the upper tube: that side is still short.
-        r.move_internal(id, band, -0.05).unwrap();
-        let w: Vec<String> = coupler_warnings(&r, &Limits::default()).into_iter().map(|w| w.message).collect();
-        assert_eq!(w.len(), 1, "{w:?}");
-        assert!(w[0].contains("50.0 mm"), "{w:?}");
-    }
-
-    /// The limits switch a check off and move its threshold: a coupler 50 mm deep in a Ø100 tube is short by default, fine when the
-    /// minimum depth is half a diameter and not raised at all when the check is off.
-    #[test]
-    fn limits_switch_a_check_off_and_move_its_threshold() {
-        let mut r = Rocket::default();
-        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
-        let upper = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        r.insert(2, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let id = r.attach_internal(upper, 0.4, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.1, bay: None }).unwrap();
-        r.move_internal(id, upper, 0.45).unwrap();
-        assert_eq!(coupler_warnings(&r, &Limits::default()).len(), 2);
-        let half = Limits { coupler_depth: 0.4, ..Limits::default() };
-        assert!(coupler_warnings(&r, &half).is_empty(), "50 mm is 0.5 diameters");
-        let tight = Limits { coupler_depth: 1.5, ..Limits::default() };
-        let w = coupler_warnings(&r, &tight);
-        assert!(w[0].message.contains("1.50 diameters") && w[0].message.contains("min 150.0"), "{w:?}");
-        let balance = Balance { mass: 1.0, length: 1.0, reference_diameter: 0.1, cg: 0.5, cp: 0.6, margin_cal: 1.0, cn_alpha: 2.0, motor_mass: 0.0 };
-        let db = MotorDb::default();
-        let has = |limits: &Limits, text: &str| warnings_with(&r, &db, &balance, limits).iter().any(|w| w.message.contains(text));
-        assert!(has(&Limits::default(), "Coupler short") && has(&Limits::default(), "No recovery device"));
-        let off = Limits { off: vec![Check::CouplerDepth, Check::NoRecovery], ..Limits::default() };
-        assert!(!has(&off, "Coupler short") && !has(&off, "No recovery device"));
-        assert!(has(&off, "No motor in the current configuration"), "a check without a switch is always raised");
-        assert!(warnings_with(&r, &db, &balance, &off).iter().all(|w| w.check.is_none_or(|c| off.on(c))));
-    }
-
-    /// A Ø100 rocket: nose, upper tube, a 25 mm switch band with a bay coupler through it (its fore end open or closed), lower tube; a
-    /// charge in the upper tube firing the joint at the band. Returns the rocket, the bay and the charge.
-    fn bay_with_a_charge(fore_open: bool) -> (Rocket, PartId, PartId) {
-        let mut r = Rocket::default();
-        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
-        let upper = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let band = r.insert(2, PartKind::BodyTube { length: 0.025, diameter: 0.1 }).unwrap();
-        r.insert(3, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let mut bay = model::Bay::default_for(0.096);
-        bay.fore.closed = !fore_open;
-        let kind = InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.325, bay: Some(Box::new(bay)) };
-        let id = r.attach_internal(band, 0.0, kind).unwrap();
-        r.move_internal(id, band, -0.15).unwrap();
-        let setup = model::ChargeSetup { joint: Some(band), ..Default::default() };
-        let charge = r.attach_internal(upper, 0.3, InternalKind::EjectionCharge { setup }).unwrap();
-        (r, id, charge)
-    }
-
-    #[test]
-    fn an_open_bay_end_facing_an_ejection_charge_is_a_warning() {
-        let balance = Balance { mass: 1.0, length: 1.0, reference_diameter: 0.1, cg: 0.5, cp: 0.6, margin_cal: 1.0, cn_alpha: 2.0, motor_mass: 0.0 };
-        let db = MotorDb::default();
-        let open = |r: &Rocket, limits: &Limits| -> Vec<Warning> {
-            warnings_with(r, &db, &balance, limits).into_iter().filter(|w| w.check == Some(Check::BayOpenEnd)).collect()
-        };
-        let (r, bay, charge) = bay_with_a_charge(true);
-        let found = open(&r, &Limits::default());
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!((found[0].level, found[0].part), (Level::Warn, Some(bay)));
-        let (bay_name, charge_name) = (r.internal(bay).unwrap().display_name(), r.internal(charge).unwrap().display_name());
-        assert_eq!(found[0].message, format!("{bay_name} has an open fore end facing {charge_name}: ejection gas would go into the bay"));
-        // The check can be switched off; a closed end is fine.
-        assert!(open(&r, &Limits { off: vec![Check::BayOpenEnd], ..Limits::default() }).is_empty());
-        assert!(open(&bay_with_a_charge(false).0, &Limits::default()).is_empty());
-    }
-
-    /// A Ø100 rocket (nose 0.3 m, a 0.6 m tube, so the tube's aft end is at 0.9 m) with a Ø32 mount, 0.1 m long, flush with the aft end and
-    /// an H128W in it: the 194 mm motor sticks about 94 mm out of the front of the tube, tip at about 0.706 m. Returns the rocket, the mount
-    /// and the tube.
-    fn mount_with_motor(db: &MotorDb) -> (Rocket, PartId, PartId) {
-        let mut r = Rocket::default();
-        r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
-        let tube = r.insert(1, PartKind::BodyTube { length: 0.6, diameter: 0.1 }).unwrap();
-        let mount = r
-            .attach_internal(tube, 0.5, InternalKind::InnerTube { outer_diameter: 0.032, thickness: 0.001, length: 0.1, motor_mount: true, overhang: 0.0 })
-            .unwrap();
-        let config = r.active_config_id();
-        r.set_motor(config, mount, Some(super::super::motor_ref(db.find("H128W").unwrap()))).unwrap();
-        (r, mount, tube)
-    }
-
-    fn clashes(r: &Rocket, db: &MotorDb) -> Vec<Warning> {
-        motor_clash_warnings(r, db)
-    }
-
-    #[test]
-    fn a_motor_sticking_into_a_bulkhead_is_an_error_naming_both_parts() {
-        let db = MotorDb::bundled();
-        let (mut r, mount, tube) = mount_with_motor(&db);
-        // Nothing but empty tube ahead of the mount, up to the nose: no clash.
-        assert!(clashes(&r, &db).is_empty(), "{:?}", clashes(&r, &db));
-        // A solid 6.35 mm bulkhead at station 0.72 m: the tip (0.706 m) is about 20 mm past its aft face.
-        let disc = r.attach_internal(tube, 0.42, InternalKind::Bulkhead(model::Bulkhead::default().with_hole(model::Hole::Solid))).unwrap();
-        let found = clashes(&r, &db);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert_eq!((found[0].level, found[0].part, found[0].check), (Level::Err, Some(mount), Some(Check::MotorClash)));
-        assert!(found[0].message.starts_with("Motor mount: H128W reaches ") && found[0].message.ends_with(" into the bulkhead"), "{found:?}");
-        // A ring whose hole clears the motor lets it through.
-        r.set_internal_kind(disc, InternalKind::Bulkhead(model::Bulkhead::default().with_hole(model::Hole::Custom(0.04)))).then_some(()).unwrap();
-        assert!(clashes(&r, &db).is_empty(), "{:?}", clashes(&r, &db));
-        // A ring whose hole is narrower than the motor does not.
-        r.set_internal_kind(disc, InternalKind::Bulkhead(model::Bulkhead::default().with_hole(model::Hole::Custom(0.02)))).then_some(()).unwrap();
-        assert_eq!(clashes(&r, &db).len(), 1);
-    }
-
-    #[test]
-    fn soft_recovery_gear_is_not_solid_but_mass_is() {
-        let db = MotorDb::bundled();
-        let (mut r, _, tube) = mount_with_motor(&db);
-        let cord = InternalKind::ShockCord { length: 2.0, packed_length: 0.15 };
-        r.attach_internal(tube, 0.4, cord).unwrap();
-        assert!(clashes(&r, &db).is_empty());
-        let ballast = InternalKind::MassComponent { mass: 0.2, length: 0.05, diameter: None, role: model::MassRole::Ballast };
-        r.attach_internal(tube, 0.4, ballast).unwrap();
-        let found = clashes(&r, &db);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].message.ends_with(" into the ballast"), "{found:?}");
-    }
-
-    #[test]
-    fn a_motor_running_into_another_mounts_tube_is_flagged_and_one_through_a_wide_tube_is_not() {
-        let db = MotorDb::bundled();
-        let (mut r, _, tube) = mount_with_motor(&db);
-        // A Ø20 tube from 0.7 m to 0.8 m: narrower than the motor, so its wall is in the motor's way.
-        let narrow = InternalKind::InnerTube { outer_diameter: 0.02, thickness: 0.001, length: 0.1, motor_mount: true, overhang: 0.0 };
-        let other = r.attach_internal(tube, 0.4, narrow).unwrap();
-        let found = clashes(&r, &db);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].message.ends_with(" into the motor mount"), "{found:?}");
-        // The same tube wide enough to take the motor does not stop it.
-        let wide = InternalKind::InnerTube { outer_diameter: 0.04, thickness: 0.001, length: 0.1, motor_mount: true, overhang: 0.0 };
-        assert!(r.set_internal_kind(other, wide));
-        assert!(clashes(&r, &db).is_empty(), "{:?}", clashes(&r, &db));
-    }
-
-    #[test]
-    fn a_motor_reaching_into_the_nose_is_flagged_and_the_check_can_be_switched_off() {
-        let db = MotorDb::bundled();
-        let (mut r, mount, tube) = mount_with_motor(&db);
-        // A 0.1 m nose and the mount at the top of the tube: the motor's tip (about 6 mm from the tip of the nose) is in the cone, narrower than it.
-        let nose = r.parts()[0].id;
-        r.set_dim(nose, model::Dim::Length, 0.1).unwrap();
-        r.move_internal(mount, tube, 0.0).unwrap();
-        let found = clashes(&r, &db);
-        assert!(found.iter().any(|w| w.message.ends_with(" into the nose cone") && w.level == Level::Err), "{found:?}");
-        let balance = Balance { mass: 1.0, length: 1.0, reference_diameter: 0.1, cg: 0.5, cp: 0.6, margin_cal: 1.0, cn_alpha: 2.0, motor_mass: 0.0 };
-        let has = |limits: &Limits| warnings_with(&r, &db, &balance, limits).iter().any(|w| w.check == Some(Check::MotorClash));
-        assert!(has(&Limits::default()));
-        assert!(!has(&Limits { off: vec![Check::MotorClash], ..Limits::default() }));
-    }
-
-    #[test]
-    fn a_coupler_inside_a_nose_shoulder_is_not_judged_for_depth() {
-        let mut r = Rocket::default();
-        let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.3, diameter: 0.1, tip_radius: 0.0 }).unwrap();
-        let tube = r.insert(1, PartKind::BodyTube { length: 0.5, diameter: 0.1 }).unwrap();
-        let id = r.attach_internal(tube, 0.0, InternalKind::Coupler { outer_diameter: Some(0.09), thickness: 0.0016, length: 0.08, bay: None }).unwrap();
-        r.move_internal(id, tube, -0.05).unwrap();
-        assert_eq!(coupler_warnings(&r, &Limits::default()).len(), 2, "short on both sides without a shoulder");
-        r.set_dim(nose, model::Dim::ShoulderLength, 0.04).unwrap();
-        assert!(coupler_warnings(&r, &Limits::default()).is_empty());
-    }
-}
+#[path = "warnings_tests.rs"]
+mod tests;

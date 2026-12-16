@@ -8,10 +8,10 @@ mod rigid;
 pub(super) use rigid::{body_mass, eval_body_6dof, BodyInertia};
 
 use super::branch::push;
-use super::run::{pointing, tilt};
+use super::run::{clamp_to_boundary, interpolate_touchdown, pointing, rel_air_speed, rk4_step, tilt, update_gust};
 use super::{
-    clearance, steady, touchdown, Branch, BranchKind, BranchSummary, Chute, Ctx, Deploy, Descent, Diag, Event, EventKind, Fidelity, FlightModel, Launch, Mode,
-    OpeningShock, Raw, SimInput, Slope, State, Trajectory, Tweaks, HANGING_CD,
+    clearance, steady, Branch, BranchKind, BranchSummary, Chute, Ctx, Deploy, Descent, Diag, Event, EventKind, Fidelity, FlightModel, Launch, Mode,
+    OpeningShock, Raw, SimInput, State, Trajectory, Tweaks, HANGING_CD,
 };
 use crate::aero::Aero;
 use crate::attitude::{dot, Quat, Vec3};
@@ -190,316 +190,387 @@ pub(super) fn canopy_label(parent: &SimInput, open: impl DoubleEndedIterator<Ite
     open.rev().find(|&i| parent.recovery[i].cd_area > 0.0).map_or_else(|| "Tumble".to_string(), |i| parent.recovery[i].name.clone())
 }
 
-/// Flies the body of `start` to the ground with `fidelity`, then the bodies it let go on the way.
-pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], start: BodyStart, fidelity: Fidelity, out: &mut Vec<Branch>) {
-    let Some(desc) = parent.descent.as_ref() else { return };
-    let ctx = Ctx::build(parent, launch, tw, aeros, start.sched.clone());
-    let axis = ctx.axis;
-    let (mut t, mut pos, mut vel, mut att, mut spin, mut gust) = (start.t, start.pos, start.vel, start.att, start.spin, start.gust);
-    let mut rng = Rng::new(launch.seed ^ 0xA5A5_5A5A_1234_5678 ^ ((start.sections[0] as u64 + 7) << 20) ^ (t.to_bits() >> 12));
-    let intensity = launch.turbulence.intensity();
-    let tau_gust = 1.5;
+/// Mutable state for a detached airframe body flown to the ground by [`fly_body`].
+struct BodyFlight<'a> {
+    ctx: Ctx<'a>,
+    desc: &'a Descent,
+    fidelity: Fidelity,
+    rigid_model: bool,
+    start_t: f64,
+    t: f64,
+    pos: Vec3,
+    vel: Vec3,
+    att: Quat,
+    spin: Vec3,
+    gust: [f64; 3],
+    rng: Rng,
+    intensity: f64,
+    sections: Vec<usize>,
+    floor: usize,
+    body: Body,
+    deployed: Vec<bool>,
+    deploy_at: Vec<Option<f64>>,
+    step_times: Vec<f64>,
+    chutes: Vec<Chute>,
+    chute_device: Vec<usize>,
+    label: Option<String>,
+    rates: Vec<(String, f64)>,
+    apogee: Option<f64>,
+    children: Vec<BodyStart>,
+    raws: Vec<Raw>,
+    events: Vec<Event>,
+    event_idx: Vec<usize>,
+    opening_shocks: Vec<OpeningShock>,
+    last_event_t: f64,
+    landed: bool,
+    ground_hit: f64,
+    ground_xy: [f64; 2],
+    descent_rate: f64,
+    final_raw: Option<Raw>,
+}
 
-    let mut sections = start.sections.clone();
-    // The stages below the body's own are none of its business.
-    let floor = desc.floor(&sections);
-    let mut body = Body::of(desc, &sections, true, floor);
-    let mut deployed = start.deployed.clone();
-    let mut deploy_at = start.deploy_at.clone();
-    let mut step_times = start.step_times.clone();
-    let mut chutes: Vec<Chute> = start.chutes.iter().map(|(_, c)| *c).collect();
-    let mut chute_device: Vec<usize> = start.chutes.iter().map(|(i, _)| *i).collect();
-    let mut label = start.label.clone();
-    let mut rates: Vec<(String, f64)> = Vec::new();
-    let mut apogee = start.apogee;
-    let mut children: Vec<BodyStart> = Vec::new();
-    let rigid_model = parent.model == FlightModel::RigidBody;
-    let mut raws: Vec<Raw> = Vec::new();
-    let mut events: Vec<Event> = Vec::new();
-    let mut event_idx: Vec<usize> = Vec::new();
-    let mut opening_shocks: Vec<OpeningShock> = Vec::new();
-    push(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Separation, altitude: pos[2], stage: None });
-    // The canopies that opened at the release (the one this body hangs from, which let it go).
-    for (i, c) in &start.chutes {
-        if c.t_deploy >= t - 1e-9 {
-            push(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Deploy(parent.recovery[*i].name.clone()), altitude: pos[2], stage: None });
-            if c.cd_area > 0.0 {
-                let air = ctx.atm.at_agl(pos[2].max(0.0));
-                let mean = ctx.wind_at(pos[2].max(0.0));
-                let rel_speed = ((vel[0] - mean[0]).powi(2) + (vel[1] - mean[1]).powi(2) + vel[2].powi(2)).sqrt();
-                opening_shocks.push(OpeningShock::knacke(
-                    parent.recovery[*i].name.clone(),
-                    t,
-                    pos[2],
-                    rel_speed,
-                    air.density,
-                    c.cd_area,
-                    c.t_inflate,
-                    body_mass(&ctx, t, Some(&body)),
-                ));
+impl<'a> BodyFlight<'a> {
+    fn new(parent: &'a SimInput, desc: &'a Descent, launch: &'a Launch, tw: Tweaks<'a>, aeros: &'a [Aero], start: BodyStart, fidelity: Fidelity) -> Self {
+        let ctx = Ctx::build(parent, launch, tw, aeros, start.sched);
+        let (t, pos, vel) = (start.t, start.pos, start.vel);
+        let sections = start.sections;
+        let floor = desc.floor(&sections);
+        let body = Body::of(desc, &sections, true, floor);
+        let mut fl = Self {
+            ctx,
+            desc,
+            fidelity,
+            rigid_model: parent.model == FlightModel::RigidBody,
+            start_t: t,
+            t,
+            pos,
+            vel,
+            att: start.att,
+            spin: start.spin,
+            gust: start.gust,
+            rng: Rng::new(launch.seed ^ 0xA5A5_5A5A_1234_5678 ^ ((sections[0] as u64 + 7) << 20) ^ (t.to_bits() >> 12)),
+            intensity: launch.turbulence.intensity(),
+            sections,
+            floor,
+            body,
+            deployed: start.deployed,
+            deploy_at: start.deploy_at,
+            step_times: start.step_times,
+            chutes: start.chutes.iter().map(|(_, c)| *c).collect(),
+            chute_device: start.chutes.iter().map(|(i, _)| *i).collect(),
+            label: start.label,
+            rates: Vec::new(),
+            apogee: start.apogee,
+            children: Vec::new(),
+            raws: Vec::new(),
+            events: Vec::new(),
+            event_idx: Vec::new(),
+            opening_shocks: Vec::new(),
+            last_event_t: t,
+            landed: false,
+            ground_hit: 0.0,
+            ground_xy: [0.0; 2],
+            descent_rate: 0.0,
+            final_raw: None,
+        };
+        push(&mut fl.events, &mut fl.event_idx, &fl.raws, Event { t, kind: EventKind::Separation, altitude: pos[2], stage: None });
+        // Record canopies that opened at the moment of release (the one this body hangs from).
+        for (i, c) in &start.chutes {
+            if c.t_deploy >= t - 1e-9 {
+                push(
+                    &mut fl.events,
+                    &mut fl.event_idx,
+                    &fl.raws,
+                    Event { t, kind: EventKind::Deploy(parent.recovery[*i].name.clone()), altitude: pos[2], stage: None },
+                );
+                if c.cd_area > 0.0 {
+                    let air = fl.ctx.atm.at_agl(pos[2].max(0.0));
+                    let rel_speed = rel_air_speed(&fl.ctx, pos, vel);
+                    fl.opening_shocks.push(OpeningShock::knacke(
+                        parent.recovery[*i].name.clone(),
+                        t,
+                        pos[2],
+                        rel_speed,
+                        air.density,
+                        c.cd_area,
+                        c.t_inflate,
+                        body_mass(&fl.ctx, t, Some(&fl.body)),
+                    ));
+                }
             }
         }
+        fl
     }
-    let mut last_event_t = t;
-    let (mut landed, mut ground_hit, mut ground_xy, mut descent_rate) = (false, 0.0, [0.0; 2], 0.0);
-    let mut final_raw: Option<Raw> = None;
-    let mine = |i: usize, sections: &[usize]| sections.contains(&desc.hang(i));
-    let eval = |t: f64, st: &State, gust: [f64; 3], chutes: &[Chute], body: &Body, sections: &[usize]| -> Diag {
-        let base = ctx.eval(t, st, gust, 0, Mode::Point, chutes, Some(body));
-        if rigid_model {
-            let inertia = BodyInertia::for_sections(&ctx, desc, sections, body, base.mass, ctx.mass_props(t, 0));
-            let mean = ctx.wind_at(st.pos[2].max(0.0));
-            let rel = [st.vel[0] - (mean[0] + gust[0]), st.vel[1] - (mean[1] + gust[1]), st.vel[2] - gust[2]];
-            eval_body_6dof(base, st, rel, inertia, chutes.iter().any(|c| c.cd_area > 0.0))
+
+    fn mine(&self, device: usize) -> bool {
+        self.sections.contains(&self.desc.hang(device))
+    }
+
+    fn state(&self) -> State {
+        State { pos: self.pos, vel: self.vel, q: self.att, w: self.spin }
+    }
+
+    fn eval(&self, t: f64, st: &State) -> Diag {
+        let base = self.ctx.eval(t, st, self.gust, 0, Mode::Point, &self.chutes, Some(&self.body));
+        if self.rigid_model {
+            let inertia = BodyInertia::for_sections(&self.ctx, self.desc, &self.sections, &self.body, base.mass, self.ctx.mass_props(t, 0));
+            let mean = self.ctx.wind_at(st.pos[2].max(0.0));
+            let rel = [st.vel[0] - (mean[0] + self.gust[0]), st.vel[1] - (mean[1] + self.gust[1]), st.vel[2] - self.gust[2]];
+            eval_body_6dof(base, st, rel, inertia, self.chutes.iter().any(|c| c.cd_area > 0.0))
         } else {
             base
         }
-    };
+    }
 
-    while t < parent.max_time {
-        let d0 = eval(t, &State { pos, vel, q: att, w: spin }, gust, &chutes, &body, &sections);
-        raws.push(Raw { t, pos, vel, nsep: 0, d: d0 });
-        // Step: the descent rules of the primary track.
-        let fine = t - last_event_t < 0.05;
-        let pending = parent.recovery.iter().enumerate().filter(|&(i, _)| !deployed[i] && deploy_at[i].is_none() && mine(i, &sections)).map(|(_, d)| &d.deploy);
+    fn step_size(&self, d0: &Diag) -> f64 {
+        let parent = self.ctx.input;
+        let fine = self.t - self.last_event_t < 0.05;
+        let pending =
+            parent.recovery.iter().enumerate().filter(|&(i, _)| !self.deployed[i] && self.deploy_at[i].is_none() && self.mine(i)).map(|(_, d)| &d.deploy);
         let mut dt = if fine {
             parent.dt.max(0.005)
         } else if let Some(step) = {
-            let (above, rise) = clearance(parent, pos, vel);
-            steady(fidelity, Mode::Point, t, pos[2], above, vel[2], rise, apogee.is_some(), &d0, &chutes, pending)
+            let (above, rise) = clearance(parent, self.pos, self.vel);
+            steady(self.fidelity, Mode::Point, self.t, self.pos[2], above, self.vel[2], rise, self.apogee.is_some(), d0, &self.chutes, pending)
         } {
             parent.dt.max(step)
-        } else if chutes.iter().any(|c| c.inflating_at(t)) {
+        } else if self.chutes.iter().any(|c| c.inflating_at(self.t)) {
             parent.dt.max(0.005)
-        } else if !chutes.is_empty() {
+        } else if !self.chutes.is_empty() {
             parent.dt.max(0.02)
         } else {
             parent.dt.max(0.01)
         };
-        if rigid_model && d0.stiff > 0.0 {
-            let cap = if fidelity == Fidelity::Full { 0.3 } else { 0.8 };
+        if self.rigid_model && d0.stiff > 0.0 {
+            let cap = if self.fidelity == Fidelity::Full { 0.3 } else { 0.8 };
             dt = dt.min((cap / d0.stiff).max(1e-4));
         }
-        let mut boundary = f64::INFINITY;
-        for (i, at) in deploy_at.iter().enumerate() {
-            if let Some(bt) = at.filter(|_| !deployed[i] && mine(i, &sections)) {
-                if bt > t + 1e-9 && bt < boundary {
-                    boundary = bt;
-                }
-            }
-        }
-        for bt in step_times.iter().copied() {
-            if bt > t + 1e-9 && bt < boundary {
-                boundary = bt;
-            }
-        }
-        if boundary - t < dt {
-            dt = boundary - t;
-        } else if boundary - t < 1.5 * dt {
-            dt = 0.5 * (boundary - t);
-        }
-        dt = dt.max(1e-9);
+        let deploy_bounds = self.deploy_at.iter().enumerate().filter_map(|(i, at)| at.filter(|_| !self.deployed[i] && self.mine(i)));
+        clamp_to_boundary(self.t, dt, deploy_bounds.chain(self.step_times.iter().copied()))
+    }
 
-        let mean = ctx.wind_at(pos[2].max(0.0));
-        let gust_sigma = intensity * mean[0].hypot(mean[1]);
-        if gust_sigma > 0.0 {
-            let a = (-dt / tau_gust).exp();
-            let b = gust_sigma * (1.0 - a * a).sqrt();
-            for (i, gi) in gust.iter_mut().enumerate() {
-                let scale = if i == 2 { 0.5 } else { 1.0 };
-                *gi = *gi * a + b * scale * rng.normal();
-            }
-        }
-
-        let s0 = State { pos, vel, q: att, w: spin };
-        let k1 = Slope::of(&s0, &d0);
-        let s2 = s0.advanced(&k1, 0.5 * dt);
-        let k2 = Slope::of(&s2, &eval(t + 0.5 * dt, &s2, gust, &chutes, &body, &sections));
-        let s3 = s0.advanced(&k2, 0.5 * dt);
-        let k3 = Slope::of(&s3, &eval(t + 0.5 * dt, &s3, gust, &chutes, &body, &sections));
-        let s4 = s0.advanced(&k3, dt);
-        let k4 = Slope::of(&s4, &eval(t + dt, &s4, gust, &chutes, &body, &sections));
-        let next = s0.advanced(&Slope::rk4([&k1, &k2, &k3, &k4]), dt);
-        let (t0, pos0, vel0) = (t, pos, vel);
-        t += dt;
-        (pos, vel, att, spin) = (next.pos, next.vel, next.q, next.w);
-
-        // The body's own apogee, when it is released before the rocket's.
-        if apogee.is_none() && vel[2] <= 0.0 {
-            let ta = if vel0[2] > 0.0 { t0 + vel0[2] / (vel0[2] - vel[2]) * dt } else { t };
-            apogee = Some(ta);
+    fn check_recovery_triggers(&mut self, t0: f64, vel0: Vec3, dt: f64) {
+        let parent = self.ctx.input;
+        if self.apogee.is_none() && self.vel[2] <= 0.0 {
+            let ta = if vel0[2] > 0.0 { t0 + vel0[2] / (vel0[2] - self.vel[2]) * dt } else { self.t };
+            self.apogee = Some(ta);
             for (i, d) in parent.recovery.iter().enumerate() {
-                if d.deploy == Deploy::Apogee && !deployed[i] && deploy_at[i].is_none() && mine(i, &sections) {
-                    deploy_at[i] = Some(ta + d.delay);
-                    if ta + d.delay > t {
-                        step_times.push(ta + d.delay);
+                if d.deploy == Deploy::Apogee && !self.deployed[i] && self.deploy_at[i].is_none() && self.mine(i) {
+                    self.deploy_at[i] = Some(ta + d.delay);
+                    if ta + d.delay > self.t {
+                        self.step_times.push(ta + d.delay);
                     }
                 }
             }
         }
-        let air_speed = {
-            let wind = ctx.wind_at(pos[2].max(0.0));
-            ((vel[0] - wind[0]).powi(2) + (vel[1] - wind[1]).powi(2) + vel[2].powi(2)).sqrt()
-        };
-        let lean = tilt(pointing(false, axis, rigid_model, att, vel));
+        let air_speed = rel_air_speed(&self.ctx, self.pos, self.vel);
+        let lean = tilt(pointing(false, self.ctx.axis, self.rigid_model, self.att, self.vel));
         for (i, d) in parent.recovery.iter().enumerate() {
-            if deployed[i] || deploy_at[i].is_some() || !mine(i, &sections) {
+            if self.deployed[i] || self.deploy_at[i].is_some() || !self.mine(i) {
                 continue;
             }
             let met = match d.deploy {
-                Deploy::Altitude(h) => apogee.is_some() && pos[2] <= h,
-                Deploy::SpeedBelow(limit) => apogee.is_some() && air_speed < limit,
+                Deploy::Altitude(h) => self.apogee.is_some() && self.pos[2] <= h,
+                Deploy::SpeedBelow(limit) => self.apogee.is_some() && air_speed < limit,
                 Deploy::TiltAbove(limit) => lean > limit,
                 _ => false,
             };
             if met {
-                deploy_at[i] = Some(t + d.delay);
+                self.deploy_at[i] = Some(self.t + d.delay);
                 if d.delay > 1e-9 {
-                    step_times.push(t + d.delay);
+                    self.step_times.push(self.t + d.delay);
                 }
             }
         }
+    }
+
+    /// Opens due canopies on this body, splits any newly opened joints, and records opening shocks.
+    fn deploy_due_devices(&mut self) {
+        let parent = self.ctx.input;
         let mut opened = false;
         let mut fresh_chutes: Vec<(usize, Chute, f64)> = Vec::new();
         for (i, d) in parent.recovery.iter().enumerate() {
-            let Some(at) = deploy_at[i] else { continue };
-            if deployed[i] || !mine(i, &sections) || t < at - 1e-9 {
+            let Some(at) = self.deploy_at[i] else { continue };
+            if self.deployed[i] || !self.mine(i) || self.t < at - 1e-9 {
                 continue;
             }
-            deployed[i] = true;
+            self.deployed[i] = true;
             opened = true;
-            let any_canopy = chutes.iter().any(|c| c.cd_area > 0.0);
-            let wind = ctx.wind_at(pos[2].max(0.0));
-            let rel_speed = ((vel[0] - wind[0]).powi(2) + (vel[1] - wind[1]).powi(2) + vel[2].powi(2)).sqrt();
-            let chute = Chute::new(d.cd_area, t, rel_speed, d.deploy.drogue_class());
-            chutes.push(chute);
-            chute_device.push(i);
+            let any_canopy = self.chutes.iter().any(|c| c.cd_area > 0.0);
+            let rel_speed = rel_air_speed(&self.ctx, self.pos, self.vel);
+            let chute = Chute::new(d.cd_area, self.t, rel_speed, d.deploy.drogue_class());
+            self.chutes.push(chute);
+            self.chute_device.push(i);
             if d.cd_area > 0.0 {
                 fresh_chutes.push((i, chute, rel_speed));
             }
             if d.cd_area > 0.0 || !any_canopy {
-                if let Some(l) = label.take() {
-                    rates.push((l, vel[2].abs()));
+                if let Some(l) = self.label.take() {
+                    self.rates.push((l, self.vel[2].abs()));
                 }
-                label = Some(phase_label(d, any_canopy));
+                self.label = Some(phase_label(d, any_canopy));
             }
-            last_event_t = t;
-            push(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Deploy(d.name.clone()), altitude: pos[2], stage: None });
+            self.last_event_t = self.t;
+            push(
+                &mut self.events,
+                &mut self.event_idx,
+                &self.raws,
+                Event { t: self.t, kind: EventKind::Deploy(d.name.clone()), altitude: self.pos[2], stage: None },
+            );
         }
         if opened {
-            // A joint of the body may have opened: the heaviest piece goes on, the others are let go.
-            let groups: Vec<Group> = desc.groups(&deployed, floor).into_iter().filter(|g| sections.contains(&g.sections[0])).collect();
-            if groups.len() > 1 {
-                let keep = groups
-                    .iter()
-                    .max_by(|a, b| desc.dry_mass(&a.sections).total_cmp(&desc.dry_mass(&b.sections)))
-                    .map(|g| g.sections.clone())
-                    .unwrap_or_default();
-                for g in groups.iter().filter(|g| g.sections != keep) {
-                    children.push(BodyStart {
-                        t,
-                        pos,
-                        vel,
-                        att,
-                        spin,
-                        gust,
-                        sched: start.sched.clone(),
-                        sections: g.sections.clone(),
-                        chutes: chutes.iter().zip(&chute_device).filter(|(_, &i)| g.sections.contains(&desc.hang(i))).map(|(c, &i)| (i, *c)).collect(),
-                        deployed: deployed.clone(),
-                        deploy_at: deploy_at.clone(),
-                        step_times: step_times.clone(),
-                        apogee,
-                        label: None,
-                    });
-                    if let Some(c) = children.last_mut() {
-                        c.label = Some(canopy_label(parent, c.chutes.iter().map(|(i, _)| *i)));
-                    }
-                }
-                sections = keep;
-                body = Body::of(desc, &sections, true, floor);
-                let keep_chutes: Vec<(Chute, usize)> =
-                    chutes.iter().zip(&chute_device).filter(|(_, &i)| sections.contains(&desc.hang(i))).map(|(c, &i)| (*c, i)).collect();
-                chutes = keep_chutes.iter().map(|(c, _)| *c).collect();
-                chute_device = keep_chutes.iter().map(|(_, i)| *i).collect();
-                // What it is doing now: under its latest canopy, or tumbling.
-                if let Some(l) = label.take() {
-                    rates.push((l, vel[2].abs()));
-                }
-                label = Some(canopy_label(parent, chute_device.iter().copied()));
-            }
+            self.split_on_open_joints();
         }
         if !fresh_chutes.is_empty() {
-            let air = ctx.atm.at_agl(pos[2].max(0.0));
-            let mass = body_mass(&ctx, t, Some(&body));
+            let air = self.ctx.atm.at_agl(self.pos[2].max(0.0));
+            let mass = body_mass(&self.ctx, self.t, Some(&self.body));
             for (i, c, rel_speed) in fresh_chutes {
-                if sections.contains(&desc.hang(i)) {
-                    opening_shocks.push(OpeningShock::knacke(parent.recovery[i].name.clone(), t, pos[2], rel_speed, air.density, c.cd_area, c.t_inflate, mass));
+                if self.mine(i) {
+                    self.opening_shocks.push(OpeningShock::knacke(
+                        parent.recovery[i].name.clone(),
+                        self.t,
+                        self.pos[2],
+                        rel_speed,
+                        air.density,
+                        c.cd_area,
+                        c.t_inflate,
+                        mass,
+                    ));
                 }
             }
         }
+    }
 
-        if let Some(f) = touchdown(parent, pos0, pos) {
-            let tl = t0 + f * dt;
-            let (mut lp, mut lv) = ([0.0; 3], [0.0; 3]);
-            for i in 0..3 {
-                lp[i] = pos0[i] + f * (pos[i] - pos0[i]);
-                lv[i] = vel0[i] + f * (vel[i] - vel0[i]);
-            }
-            lp[2] = parent.ground(lp[0], lp[1]);
-            t = tl;
-            (pos, vel) = (lp, lv);
-            ground_hit = dot(lv, lv).sqrt();
-            descent_rate = (-lv[2]).max(0.0);
-            ground_xy = [lp[0], lp[1]];
-            if let Some(l) = label.take() {
-                rates.push((l, ground_hit));
-            }
-            landed = true;
-            let d = eval(t, &State { pos, vel, q: att, w: spin }, gust, &chutes, &body, &sections);
-            final_raw = Some(Raw { t, pos, vel, nsep: 0, d: Diag { thrust: 0.0, ..d } });
-            push(&mut events, &mut event_idx, &raws, Event { t, kind: EventKind::Landing, altitude: lp[2], stage: None });
+    fn split_on_open_joints(&mut self) {
+        let parent = self.ctx.input;
+        let groups: Vec<Group> = self.desc.groups(&self.deployed, self.floor).into_iter().filter(|g| self.sections.contains(&g.sections[0])).collect();
+        if groups.len() <= 1 {
+            return;
+        }
+        let keep = groups
+            .iter()
+            .max_by(|a, b| self.desc.dry_mass(&a.sections).total_cmp(&self.desc.dry_mass(&b.sections)))
+            .map(|g| g.sections.clone())
+            .unwrap_or_default();
+        for g in groups.iter().filter(|g| g.sections != keep) {
+            let theirs: Vec<(usize, Chute)> =
+                self.chutes.iter().zip(&self.chute_device).filter(|(_, &i)| g.sections.contains(&self.desc.hang(i))).map(|(c, &i)| (i, *c)).collect();
+            let label = Some(canopy_label(parent, theirs.iter().map(|(i, _)| *i)));
+            self.children.push(BodyStart {
+                t: self.t,
+                pos: self.pos,
+                vel: self.vel,
+                att: self.att,
+                spin: self.spin,
+                gust: self.gust,
+                sched: self.ctx.sched.clone(),
+                sections: g.sections.clone(),
+                chutes: theirs,
+                deployed: self.deployed.clone(),
+                deploy_at: self.deploy_at.clone(),
+                step_times: self.step_times.clone(),
+                apogee: self.apogee,
+                label,
+            });
+        }
+        self.sections = keep;
+        self.body = Body::of(self.desc, &self.sections, true, self.floor);
+        let keep_chutes: Vec<(Chute, usize)> = self.chutes.iter().zip(&self.chute_device).filter(|(_, &i)| self.mine(i)).map(|(c, &i)| (*c, i)).collect();
+        self.chutes = keep_chutes.iter().map(|(c, _)| *c).collect();
+        self.chute_device = keep_chutes.iter().map(|(_, i)| *i).collect();
+        if let Some(l) = self.label.take() {
+            self.rates.push((l, self.vel[2].abs()));
+        }
+        self.label = Some(canopy_label(parent, self.chute_device.iter().copied()));
+    }
+
+    fn check_touchdown(&mut self, t0: f64, pos0: Vec3, vel0: Vec3, dt: f64) -> bool {
+        let Some((tl, lp, lv)) = interpolate_touchdown(self.ctx.input, t0, dt, pos0, self.pos, vel0, self.vel) else {
+            return false;
+        };
+        self.t = tl;
+        (self.pos, self.vel) = (lp, lv);
+        self.ground_hit = dot(lv, lv).sqrt();
+        self.descent_rate = (-lv[2]).max(0.0);
+        self.ground_xy = [lp[0], lp[1]];
+        if let Some(l) = self.label.take() {
+            self.rates.push((l, self.ground_hit));
+        }
+        self.landed = true;
+        let d = self.eval(self.t, &self.state());
+        self.final_raw = Some(Raw { t: self.t, pos: self.pos, vel: self.vel, nsep: 0, d: Diag { thrust: 0.0, ..d } });
+        push(&mut self.events, &mut self.event_idx, &self.raws, Event { t: self.t, kind: EventKind::Landing, altitude: lp[2], stage: None });
+        true
+    }
+
+    fn finalize(mut self) -> (Branch, Vec<BodyStart>) {
+        if let Some(r) = self.final_raw.take() {
+            self.raws.push(r);
+        } else if !self.landed {
+            let d = self.eval(self.t, &self.state());
+            self.raws.push(Raw { t: self.t, pos: self.pos, vel: self.vel, nsep: 0, d });
+            self.ground_xy = [self.pos[0], self.pos[1]];
+            self.ground_hit = dot(self.vel, self.vel).sqrt();
+            self.descent_rate = (-self.vel[2]).max(0.0);
+        }
+        let parent = self.ctx.input;
+        let bearing = self.ground_xy[0].atan2(self.ground_xy[1]).to_degrees().rem_euclid(360.0);
+        let peak_opening_shock = self.opening_shocks.iter().map(|s| s.peak_force).fold(0.0, f64::max);
+        let summary = BranchSummary {
+            max_velocity: self.raws.iter().map(|r| dot(r.vel, r.vel).sqrt()).fold(0.0, f64::max),
+            descent_rates: self.rates,
+            descent_rate: self.descent_rate,
+            ground_hit_velocity: self.ground_hit,
+            landing_mass: self.raws.last().map_or(0.0, |r| r.d.mass),
+            flight_time: self.raws.last().map_or(self.t, |r| r.t),
+            landing: (self.ground_xy[0].hypot(self.ground_xy[1]), bearing),
+            landing_position: self.ground_xy,
+            opening_shocks: self.opening_shocks,
+            peak_opening_shock,
+        };
+        let samples = match self.fidelity {
+            Fidelity::Full => super::record::samples(&self.raws, &self.event_idx, self.ctx.aeros, self.ctx.launch.site_altitude),
+            Fidelity::Summary => Vec::new(),
+        };
+        let canopies = self.chute_device.iter().filter(|&&i| parent.recovery[i].cd_area > 0.0).map(|&i| parent.recovery[i].name.clone()).collect();
+        let branch = Branch {
+            kind: BranchKind::Body,
+            name: self.desc.name(&self.sections, &parent.recovery),
+            canopies,
+            stage: 0,
+            start: self.start_t,
+            trajectory: Trajectory { samples, events: self.events },
+            summary,
+        };
+        (branch, self.children)
+    }
+}
+
+/// Flies the body of `start` to the ground with `fidelity`, then the bodies it let go on the way.
+pub(super) fn fly_body(parent: &SimInput, launch: &Launch, tw: Tweaks, aeros: &[Aero], start: BodyStart, fidelity: Fidelity, out: &mut Vec<Branch>) {
+    let Some(desc) = parent.descent.as_ref() else { return };
+    let mut fl = BodyFlight::new(parent, desc, launch, tw, aeros, start, fidelity);
+    while fl.t < parent.max_time {
+        let s0 = fl.state();
+        let d0 = fl.eval(fl.t, &s0);
+        fl.raws.push(Raw { t: fl.t, pos: fl.pos, vel: fl.vel, nsep: 0, d: d0 });
+
+        let dt = fl.step_size(&d0);
+        let mean = fl.ctx.wind_at(fl.pos[2].max(0.0));
+        update_gust(&mut fl.gust, mean, fl.intensity, dt, &mut fl.rng);
+        let next = rk4_step(fl.t, dt, s0, &d0, |ts, s| fl.eval(ts, s));
+        let (t0, pos0, vel0) = (fl.t, fl.pos, fl.vel);
+        fl.t += dt;
+        (fl.pos, fl.vel, fl.att, fl.spin) = (next.pos, next.vel, next.q, next.w);
+
+        fl.check_recovery_triggers(t0, vel0, dt);
+        fl.deploy_due_devices();
+        if fl.check_touchdown(t0, pos0, vel0, dt) {
             break;
         }
     }
-    if let Some(r) = final_raw {
-        raws.push(r);
-    } else if !landed {
-        let d = eval(t, &State { pos, vel, q: att, w: spin }, gust, &chutes, &body, &sections);
-        raws.push(Raw { t, pos, vel, nsep: 0, d });
-        ground_xy = [pos[0], pos[1]];
-        ground_hit = dot(vel, vel).sqrt();
-        descent_rate = (-vel[2]).max(0.0);
-    }
-
-    let bearing = ground_xy[0].atan2(ground_xy[1]).to_degrees().rem_euclid(360.0);
-    let peak_opening_shock = opening_shocks.iter().map(|s| s.peak_force).fold(0.0, f64::max);
-    let summary = BranchSummary {
-        max_velocity: raws.iter().map(|r| dot(r.vel, r.vel).sqrt()).fold(0.0, f64::max),
-        descent_rates: rates,
-        descent_rate,
-        ground_hit_velocity: ground_hit,
-        landing_mass: raws.last().map_or(0.0, |r| r.d.mass),
-        flight_time: raws.last().map_or(t, |r| r.t),
-        landing: (ground_xy[0].hypot(ground_xy[1]), bearing),
-        landing_position: ground_xy,
-        opening_shocks,
-        peak_opening_shock,
-    };
-    let samples = match fidelity {
-        Fidelity::Full => super::record::samples(&raws, &event_idx, aeros, launch.site_altitude),
-        Fidelity::Summary => Vec::new(),
-    };
-    let canopies = chute_device.iter().filter(|&&i| parent.recovery[i].cd_area > 0.0).map(|&i| parent.recovery[i].name.clone()).collect();
-    out.push(Branch {
-        kind: BranchKind::Body,
-        name: desc.name(&sections, &parent.recovery),
-        canopies,
-        stage: 0,
-        start: start.t,
-        trajectory: Trajectory { samples, events },
-        summary,
-    });
+    let (branch, children) = fl.finalize();
+    out.push(branch);
     for c in children {
         fly_body(parent, launch, tw, aeros, c, fidelity, out);
     }

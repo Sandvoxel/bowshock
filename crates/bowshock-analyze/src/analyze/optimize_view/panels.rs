@@ -8,13 +8,13 @@ use super::picks::{
     eligible_dims, nose_cone_of, nose_shape_label, part_choices, stock_choices, stock_label, DimChoice, FlightChoice, ImpulseFilter, PartChoice,
 };
 use super::results::{pareto_legend, pareto_plot, table};
-use super::{same_value, y_axis, ChartMode, End, GoalKind, Limit, Msg, SearchMode, State};
-use crate::analyze::optimize::{Goal, ParetoAxis, Stage, ROBUST_DRAWS, ROBUST_QUANTILE};
+use super::{same_value, y_axis, ChartMode, End, Evaluation, GoalKind, Limit, Msg, Run, SearchMode, State, VarRow};
+use crate::analyze::optimize::{Goal, Metrics, ParetoAxis, Stage, ROBUST_DRAWS, ROBUST_QUANTILE};
 use crate::analyze::readout::{Row as ReadoutRow, Section, Tag};
 use crate::analyze::Message;
 use bowshock_app_core::refs::{dim_name, dim_quantity};
 use bowshock_app_core::Ctx;
-use bowshock_model::NoseShape;
+use bowshock_model::{NoseShape, Rocket};
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{CONTROL_H, SPACE_1, SPACE_2, SPACE_3, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui;
@@ -35,24 +35,35 @@ impl State {
         let rocket = ctx.doc.rocket();
         let units = &ctx.units;
         let head = |s: &'a str| -> Element<'a, Message> { container(ui::label(s)).padding([SPACE_2, 0.0]).boxed() };
-        let opt = Message::Optimize;
+        let pad = |e: Element<'a, Message>| -> Element<'a, Message> { container(e).padding([0.0, SPACE_3]).width(Fill).boxed() };
+        column![
+            pad(column![head("GOAL"), self.left_goal_section(units)].spacing(SPACE_1).boxed()),
+            rule(),
+            pad(column![head("MOTOR"), self.left_motor_section(ctx)].spacing(SPACE_1).boxed()),
+            rule(),
+            pad(self.left_variables_section(rocket, units)),
+            rule(),
+            pad(column![head("CONSTRAINTS"), self.left_limits_section(units)].spacing(SPACE_1).boxed()),
+            rule(),
+            pad(column![head("FLIGHT"), self.left_flight_section(rocket, units)].spacing(SPACE_2).boxed()),
+        ]
+        .spacing(SPACE_2)
+        .width(Fill)
+        .boxed()
+    }
 
+    fn left_goal_section<'a>(&'a self, units: &'a UnitSystem) -> Element<'a, Message> {
+        let opt = Message::Optimize;
         let goals = select(GoalKind::ALL.to_vec(), Some(self.goal), move |g| Message::Optimize(Msg::Goal(g)));
-        let mut goal_rows: Vec<Element<'a, Message>> = vec![goals];
+        let mut rows: Vec<Element<'a, Message>> = vec![goals];
         if let Some((label, q)) = self.goal.target() {
             let value = if self.goal == GoalKind::TargetApogee { self.target_apogee } else { self.target_margin };
-            goal_rows.push(unit_input(label, value, q, units).label_width(96.0).on_commit(move |x| Message::Optimize(Msg::Target(x))).into());
+            rows.push(unit_input(label, value, q, units).label_width(96.0).on_commit(move |x| Message::Optimize(Msg::Target(x))).into());
         }
         let dense = Dense { height: 22.0, pad: 8.0, size: TEXT_LABEL };
-        goal_rows.push(segmented_dense(
-            &[(SearchMode::Best, "Best design"), (SearchMode::TradeOff, "Trade-off")],
-            self.mode,
-            |m| opt(Msg::Mode(m)),
-            dense,
-            true,
-        ));
+        rows.push(segmented_dense(&[(SearchMode::Best, "Best design"), (SearchMode::TradeOff, "Trade-off")], self.mode, |m| opt(Msg::Mode(m)), dense, true));
         if self.mode == SearchMode::TradeOff {
-            goal_rows.push(segmented_dense(
+            rows.push(segmented_dense(
                 &[(ParetoAxis::Mass, "vs Mass"), (ParetoAxis::Drift, "vs Drift")],
                 self.trade_axis,
                 |a| opt(Msg::TradeAxis(a)),
@@ -61,11 +72,11 @@ impl State {
             ));
         }
         let robust_toggle: Element<'a, Message> = checkbox("Robust", self.robust, move |on| opt(Msg::Robust(on)));
-        goal_rows.push(container(robust_toggle).height(CONTROL_H).center_y(CONTROL_H).boxed());
+        rows.push(container(robust_toggle).height(CONTROL_H).center_y(CONTROL_H).boxed());
         if self.robust {
             let draws: [(usize, &str); 3] = [(ROBUST_DRAWS[0], "8"), (ROBUST_DRAWS[1], "16"), (ROBUST_DRAWS[2], "32")];
-            goal_rows.push(segmented_dense(&draws, self.robust_draws, |n| opt(Msg::Draws(n)), dense, true));
-            goal_rows.push(
+            rows.push(segmented_dense(&draws, self.robust_draws, |n| opt(Msg::Draws(n)), dense, true));
+            rows.push(
                 text(format!(
                     "Scores each design over {} dispersed flights (wind, launch angle, thrust, mass, drag): a design counts by what {:.0} % of them reach.",
                     self.robust_draws,
@@ -76,9 +87,11 @@ impl State {
                 .boxed(),
             );
         }
+        column(rows).spacing(SPACE_1).boxed()
+    }
 
-        let motor_info = self.motor_candidates(ctx);
-        let motor_pill = match &motor_info {
+    fn left_motor_section<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
+        let motor_pill = match self.motor_candidates(ctx) {
             Some((_, mount, choices)) => {
                 let mm = (mount.inner_diameter * 1000.0).round();
                 format!("{mm:.0} mm · {}", choices.len())
@@ -93,11 +106,11 @@ impl State {
             .style(theme::check)
             .on_toggle(|on| Message::Optimize(Msg::OptimizeMotor(on)))
             .boxed();
-        let mut motor_rows: Vec<Element<'a, Message>> =
+        let mut rows: Vec<Element<'a, Message>> =
             vec![row![motor_toggle, Space::new().width(Fill), stock_pill(motor_pill, self.optimize_motor)].spacing(SPACE_1).align_y(iced::Center).boxed()];
         if self.optimize_motor {
             let bands: [(ImpulseFilter, &str); 5] = ImpulseFilter::ALL.map(|f| (f, f.label()));
-            motor_rows.push(segmented_dense(
+            rows.push(segmented_dense(
                 &bands,
                 self.impulse_filter,
                 |f| Message::Optimize(Msg::ImpulseFilter(f)),
@@ -105,107 +118,21 @@ impl State {
                 true,
             ));
         }
+        column(rows).spacing(SPACE_2).boxed()
+    }
 
+    fn left_variables_section<'a>(&'a self, rocket: &'a Rocket, units: &'a UnitSystem) -> Element<'a, Message> {
         let parts = part_choices(rocket);
         let mut variables: Vec<Element<'a, Message>> = Vec::new();
         if nose_cone_of(rocket).is_some() {
-            let count = self.nose_shapes.iter().filter(|&&on| on).count();
-            let total = NoseShape::LIST.len();
-            let pill = if count == total { format!("{total} shapes") } else { format!("{count} / {total} shapes") };
-            let toggle: Element<'a, Message> = checkbox_widget(self.optimize_nose_shape)
-                .size(12)
-                .spacing(0)
-                .style(theme::check)
-                .on_toggle(|on| Message::Optimize(Msg::OptimizeNoseShape(on)))
-                .boxed();
-            let label = text("Nose cone · Shape")
-                .size(TEXT_BODY)
-                .wrapping(Wrapping::None)
-                .ellipsis(Ellipsis::End)
-                .width(Fill)
-                .style(if self.optimize_nose_shape { theme::ink } else { theme::muted });
-            let header = row![toggle, label.boxed(), stock_pill(pill, self.optimize_nose_shape)].spacing(SPACE_1).align_y(iced::Center);
-            let mut card_rows: Vec<Element<'a, Message>> = vec![header.boxed()];
-            if self.optimize_nose_shape {
-                for base in (0..NoseShape::LIST.len()).step_by(2) {
-                    let item = |idx: usize| -> Element<'a, Message> {
-                        container(
-                            checkbox_widget(self.nose_shapes[idx])
-                                .label(NoseShape::LIST[idx].name())
-                                .size(12)
-                                .text_size(TEXT_LABEL)
-                                .spacing(SPACE_1)
-                                .style(theme::check)
-                                .on_toggle(move |on| Message::Optimize(Msg::ToggleNoseShape(idx, on))),
-                        )
-                        .width(Fill)
-                        .boxed()
-                    };
-                    let right = if base + 1 < NoseShape::LIST.len() { item(base + 1) } else { Space::new().width(Fill).boxed() };
-                    card_rows.push(row![item(base), right].spacing(SPACE_1).align_y(iced::Center).boxed());
-                }
-            }
-            let enabled = self.optimize_nose_shape;
-            variables.push(container(column(card_rows).spacing(SPACE_1)).padding(SPACE_2).width(Fill).style(var_card(enabled)).boxed());
+            variables.push(self.nose_shape_card());
         }
         for (i, v) in self.variables.iter().enumerate() {
-            let taken_other = |p, d| self.variables.iter().enumerate().any(|(j, o)| j != i && (o.part, o.dim) == (p, d));
-            let row_parts: Vec<PartChoice> =
-                parts.iter().filter(|c| c.id == v.part || eligible_dims(rocket, c.id).into_iter().any(|d| !taken_other(c.id, d))).cloned().collect();
-            let part = row_parts.iter().find(|c| c.id == v.part).cloned();
-            let dims: Vec<DimChoice> = eligible_dims(rocket, v.part)
-                .into_iter()
-                .filter(|&d| d == v.dim || !taken_other(v.part, d))
-                .map(|d| DimChoice { dim: d, label: dim_name(rocket, v.part, d) })
-                .collect();
-            let dim = dims.iter().find(|c| c.dim == v.dim).cloned();
-            let q = dim_quantity(v.dim);
-            let title = format!("{} · {}", part.as_ref().map_or("Part", |p| p.label.as_str()), dim_name(rocket, v.part, v.dim));
-            let toggle: Element<'a, Message> =
-                checkbox_widget(v.enabled).size(12).spacing(0).style(theme::check).on_toggle(move |on| Message::Optimize(Msg::ToggleVariable(i, on))).boxed();
-            let label = text(title).size(TEXT_BODY).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill).style(if v.enabled {
-                theme::ink
-            } else {
-                theme::muted
-            });
-            let mut header_items: Vec<Element<'a, Message>> = vec![toggle, label.boxed()];
-            if self.common_sizes {
-                let n = stock_choices(rocket, v.part, v.dim, v.min, v.max).len();
-                if n > 0 {
-                    let pill = if n == 1 { "1 stock size".to_string() } else { format!("{n} stock sizes") };
-                    header_items.push(stock_pill(pill, v.enabled));
-                }
-            }
-            header_items.push(Element::from(icon_button(Mark::Close, "Remove variable").small().on_press(opt(Msg::RemoveVariable(i)))));
-            let header = row(header_items).spacing(SPACE_1).align_y(iced::Center);
-
-            let mut card_rows: Vec<Element<'a, Message>> = vec![header.boxed()];
-            if v.enabled {
-                card_rows.push(
-                    row![
-                        select(row_parts, part, move |c: PartChoice| Message::Optimize(Msg::Part(i, c.id))),
-                        select(dims, dim, move |c: DimChoice| Message::Optimize(Msg::Dimension(i, c.dim))),
-                    ]
-                    .spacing(SPACE_1)
-                    .boxed(),
-                );
-                let bound_col = |caption: &'a str, val: f64, msg: fn(usize, f64) -> Msg| {
-                    column![
-                        text(caption).size(TEXT_LABEL).style(theme::faint),
-                        unit_input("", val, q, units).label_width(0.0).on_commit(move |x| Message::Optimize(msg(i, x))),
-                    ]
-                    .spacing(2)
-                    .width(Fill)
-                };
-                card_rows.push(row![bound_col("Min", v.min, Msg::Min), bound_col("Max", v.max, Msg::Max)].spacing(SPACE_2).boxed());
-            }
-            let enabled = v.enabled;
-            variables.push(container(column(card_rows).spacing(SPACE_1)).padding(SPACE_2).width(Fill).style(var_card(enabled)).boxed());
+            variables.push(self.variable_card(i, v, rocket, &parts, units));
         }
-
         let mut add = push("Add", Weight::Secondary).small().icon(Mark::Plus);
         add = if self.variables.len() < crate::analyze::optimize::MAX_VARIABLES {
-            add.on_press(opt(Msg::AddVariable))
+            add.on_press(Message::Optimize(Msg::AddVariable))
         } else {
             add.disabled("At most 12 variables")
         };
@@ -222,7 +149,100 @@ impl State {
                 .spacing(SPACE_1),
         )
         .padding([SPACE_2, 0.0]);
+        column![vars_head, column(variables).spacing(SPACE_2)].spacing(SPACE_1).boxed()
+    }
 
+    fn nose_shape_card<'a>(&'a self) -> Element<'a, Message> {
+        let count = self.nose_shapes.iter().filter(|&&on| on).count();
+        let total = NoseShape::LIST.len();
+        let pill = if count == total { format!("{total} shapes") } else { format!("{count} / {total} shapes") };
+        let toggle: Element<'a, Message> = checkbox_widget(self.optimize_nose_shape)
+            .size(12)
+            .spacing(0)
+            .style(theme::check)
+            .on_toggle(|on| Message::Optimize(Msg::OptimizeNoseShape(on)))
+            .boxed();
+        let label = text("Nose cone · Shape").size(TEXT_BODY).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill).style(if self.optimize_nose_shape {
+            theme::ink
+        } else {
+            theme::muted
+        });
+        let header = row![toggle, label.boxed(), stock_pill(pill, self.optimize_nose_shape)].spacing(SPACE_1).align_y(iced::Center);
+        let mut card_rows: Vec<Element<'a, Message>> = vec![header.boxed()];
+        if self.optimize_nose_shape {
+            for base in (0..NoseShape::LIST.len()).step_by(2) {
+                let item = |idx: usize| -> Element<'a, Message> {
+                    container(
+                        checkbox_widget(self.nose_shapes[idx])
+                            .label(NoseShape::LIST[idx].name())
+                            .size(12)
+                            .text_size(TEXT_LABEL)
+                            .spacing(SPACE_1)
+                            .style(theme::check)
+                            .on_toggle(move |on| Message::Optimize(Msg::ToggleNoseShape(idx, on))),
+                    )
+                    .width(Fill)
+                    .boxed()
+                };
+                let right = if base + 1 < NoseShape::LIST.len() { item(base + 1) } else { Space::new().width(Fill).boxed() };
+                card_rows.push(row![item(base), right].spacing(SPACE_1).align_y(iced::Center).boxed());
+            }
+        }
+        container(column(card_rows).spacing(SPACE_1)).padding(SPACE_2).width(Fill).style(var_card(self.optimize_nose_shape)).boxed()
+    }
+
+    fn variable_card<'a>(&'a self, i: usize, v: &'a VarRow, rocket: &'a Rocket, parts: &[PartChoice], units: &'a UnitSystem) -> Element<'a, Message> {
+        let taken_other = |p, d| self.variables.iter().enumerate().any(|(j, o)| j != i && (o.part, o.dim) == (p, d));
+        let row_parts: Vec<PartChoice> =
+            parts.iter().filter(|c| c.id == v.part || eligible_dims(rocket, c.id).into_iter().any(|d| !taken_other(c.id, d))).cloned().collect();
+        let part = row_parts.iter().find(|c| c.id == v.part).cloned();
+        let dims: Vec<DimChoice> = eligible_dims(rocket, v.part)
+            .into_iter()
+            .filter(|&d| d == v.dim || !taken_other(v.part, d))
+            .map(|d| DimChoice { dim: d, label: dim_name(rocket, v.part, d) })
+            .collect();
+        let dim = dims.iter().find(|c| c.dim == v.dim).cloned();
+        let q = dim_quantity(v.dim);
+        let title = format!("{} · {}", part.as_ref().map_or("Part", |p| p.label.as_str()), dim_name(rocket, v.part, v.dim));
+        let toggle: Element<'a, Message> =
+            checkbox_widget(v.enabled).size(12).spacing(0).style(theme::check).on_toggle(move |on| Message::Optimize(Msg::ToggleVariable(i, on))).boxed();
+        let label =
+            text(title).size(TEXT_BODY).wrapping(Wrapping::None).ellipsis(Ellipsis::End).width(Fill).style(if v.enabled { theme::ink } else { theme::muted });
+        let mut header_items: Vec<Element<'a, Message>> = vec![toggle, label.boxed()];
+        if self.common_sizes {
+            let n = stock_choices(rocket, v.part, v.dim, v.min, v.max).len();
+            if n > 0 {
+                let pill = if n == 1 { "1 stock size".to_string() } else { format!("{n} stock sizes") };
+                header_items.push(stock_pill(pill, v.enabled));
+            }
+        }
+        header_items.push(Element::from(icon_button(Mark::Close, "Remove variable").small().on_press(Message::Optimize(Msg::RemoveVariable(i)))));
+        let header = row(header_items).spacing(SPACE_1).align_y(iced::Center);
+
+        let mut card_rows: Vec<Element<'a, Message>> = vec![header.boxed()];
+        if v.enabled {
+            card_rows.push(
+                row![
+                    select(row_parts, part, move |c: PartChoice| Message::Optimize(Msg::Part(i, c.id))),
+                    select(dims, dim, move |c: DimChoice| Message::Optimize(Msg::Dimension(i, c.dim))),
+                ]
+                .spacing(SPACE_1)
+                .boxed(),
+            );
+            let bound_col = |caption: &'a str, val: f64, msg: fn(usize, f64) -> Msg| {
+                column![
+                    text(caption).size(TEXT_LABEL).style(theme::faint),
+                    unit_input("", val, q, units).label_width(0.0).on_commit(move |x| Message::Optimize(msg(i, x))),
+                ]
+                .spacing(2)
+                .width(Fill)
+            };
+            card_rows.push(row![bound_col("Min", v.min, Msg::Min), bound_col("Max", v.max, Msg::Max)].spacing(SPACE_2).boxed());
+        }
+        container(column(card_rows).spacing(SPACE_1)).padding(SPACE_2).width(Fill).style(var_card(v.enabled)).boxed()
+    }
+
+    fn left_limits_section<'a>(&'a self, units: &'a UnitSystem) -> Element<'a, Message> {
         let mut limits: Vec<Element<'a, Message>> = Vec::new();
         for l in Limit::ALL {
             let (on, value) = self.limits[l as usize];
@@ -235,7 +255,10 @@ impl State {
                 toggle.boxed()
             });
         }
+        column(limits).spacing(SPACE_1).boxed()
+    }
 
+    fn left_flight_section<'a>(&'a self, rocket: &'a Rocket, units: &'a UnitSystem) -> Element<'a, Message> {
         let flights: Vec<FlightChoice> = rocket.flights().iter().map(|f| FlightChoice { id: f.id, name: f.name.clone() }).collect();
         let chosen = flights.iter().find(|f| Some(f.id) == self.flight).cloned();
         let flight = select(flights, chosen, move |c: FlightChoice| Message::Optimize(Msg::Flight(c.id)));
@@ -243,25 +266,11 @@ impl State {
             .label_width(LABEL_W + 14.0)
             .on_commit(|x| Message::Optimize(Msg::Evaluations(x.round().max(0.0) as usize)));
 
-        let mut flight_rows: Vec<Element<'a, Message>> = vec![flight, evaluations.into()];
+        let mut rows: Vec<Element<'a, Message>> = vec![flight, evaluations.into()];
         if self.robust {
-            flight_rows.push(text(format!("× {} flights each", self.robust_draws)).size(TEXT_LABEL).style(theme::faint).boxed());
+            rows.push(text(format!("× {} flights each", self.robust_draws)).size(TEXT_LABEL).style(theme::faint).boxed());
         }
-        let pad = |e: Element<'a, Message>| -> Element<'a, Message> { container(e).padding([0.0, SPACE_3]).width(Fill).boxed() };
-        column![
-            pad(column![head("GOAL"), column(goal_rows).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
-            rule(),
-            pad(column![head("MOTOR"), column(motor_rows).spacing(SPACE_2)].spacing(SPACE_1).boxed()),
-            rule(),
-            pad(column![vars_head, column(variables).spacing(SPACE_2)].spacing(SPACE_1).boxed()),
-            rule(),
-            pad(column![head("CONSTRAINTS"), column(limits).spacing(SPACE_1)].spacing(SPACE_1).boxed()),
-            rule(),
-            pad(column![head("FLIGHT"), column(flight_rows).spacing(SPACE_2)].spacing(SPACE_2).boxed()),
-        ]
-        .spacing(SPACE_2)
-        .width(Fill)
-        .boxed()
+        column(rows).spacing(SPACE_2).boxed()
     }
 
     /// Pinned Run and Cancel controls below the scrolling setup.
@@ -296,31 +305,7 @@ impl State {
                 self.blocker().map_or_else(|| "Choose variables, constraints and a goal, then Run.".to_string(), |why| format!("Cannot run yet: {why}."));
             return container(text(message).size(TEXT_BODY).style(theme::muted)).center(Fill).boxed();
         };
-        let elapsed = if run.running() { run.started.elapsed().as_secs_f64() } else { run.elapsed };
-        let status = match &run.end {
-            None if run.cancelling => format!("CANCELLING… · {} / {} · {elapsed:.0} s", run.rows.len(), run.budget),
-            None => {
-                let stage = match run.stage() {
-                    Some(Stage::Evolve) => "EVOLVE (NSGA-II)",
-                    Some(Stage::Polish) => "POLISH (CMA-ES)",
-                    Some(Stage::Sweep) => "SWEEP (LHS)",
-                    Some(Stage::Screen) => match (run.has_motor(), run.has_nose_shape()) {
-                        (true, false) => "MOTORS",
-                        (false, true) => "NOSE SHAPES",
-                        _ => "SCREEN",
-                    },
-                    Some(Stage::Baseline) => "BASELINE",
-                    None => "STARTING",
-                };
-                let robust = run.robust.map_or_else(String::new, |r| format!(" · ROBUST ×{}", r.draws));
-                format!("{stage}{robust} · {} / {} · {} feasible · {elapsed:.0} s", run.rows.len(), run.budget, run.feasible_count())
-            }
-            Some(End::Done { .. }) if run.rows.is_empty() => "DONE · No candidates evaluated".into(),
-            Some(End::Done { .. }) if run.best().is_none() => format!("DONE · No feasible design · {} evaluated · {elapsed:.1} s", run.rows.len()),
-            Some(End::Done { reason }) => format!("DONE · {reason} · {} / {} feasible · {elapsed:.1} s", run.feasible_count(), run.rows.len()),
-            Some(End::Cancelled) => format!("CANCELLED · {} evaluated · {elapsed:.1} s", run.rows.len()),
-            Some(End::Failed(e)) => format!("FAILED · {e}"),
-        };
+        let status = run_status(run);
         let mut left: Vec<Element<'a, Message>> =
             vec![text(status).font(MONO).size(TEXT_LABEL).wrapping(Wrapping::None).ellipsis(Ellipsis::End).style(theme::faint).boxed()];
         if run.running() {
@@ -386,8 +371,27 @@ impl State {
         let chosen = run.selected_row();
         let is_best = run.is_best_selected();
         let baseline_row = run.baseline();
-        let baseline = baseline_row.and_then(|b| b.metrics);
 
+        let mut sections = vec![self.readout_summary(run, ctx, &pareto, chosen, is_best, baseline_row)];
+        if let Some(c) = chosen {
+            sections.push(readout_variables(run, c, is_best, units));
+            if let Some(m) = c.metrics {
+                sections.push(readout_performance(run, c, m, baseline_row, units));
+                sections.push(readout_constraints(run, &m, units));
+            }
+        }
+        sections
+    }
+
+    fn readout_summary(
+        &self,
+        run: &Run,
+        ctx: &Ctx,
+        pareto: &[usize],
+        chosen: Option<&Evaluation>,
+        is_best: bool,
+        baseline_row: Option<&Evaluation>,
+    ) -> Section {
         let mut summary = vec![
             plain("Baseline document", run.document_title.clone(), ""),
             plain("Baseline flight", run.flight_name.clone(), ""),
@@ -434,106 +438,11 @@ impl State {
             if let Some((_, shape)) = c.nose_shape {
                 tag_parts.push(nose_shape_label(shape));
             }
-            let summary_val = format!("{} ({})", tag_parts.join(" · "), c.stage.tag());
-            let mut r = plain(label, summary_val, "");
+            let mut r = plain(label, format!("{} ({})", tag_parts.join(" · "), c.stage.tag()), "");
             r.tag = Some(Tag::Chip(sev, badge.to_string()));
             summary.push(r);
         }
-        let mut sections = vec![Section::new("optimize", "Summary", "", summary)];
-
-        if let Some(c) = chosen {
-            let diff_title = match (run.has_motor() || run.has_nose_shape(), is_best) {
-                (true, true) => "Best design · start → best",
-                (true, false) => "Selected · start → selected",
-                (false, true) => "Variables · start → best",
-                (false, false) => "Variables · start → selected",
-            };
-            let mut vars = Vec::new();
-            if let Some(m) = &c.motor {
-                let base_motor = run.base_motor.as_deref().unwrap_or("None");
-                let mut r = plain("Motor", m.designation.clone(), "");
-                r.share = Some(format!("{base_motor} →"));
-                vars.push(r);
-            }
-            if let Some((_, shape)) = c.nose_shape {
-                let base_shape = run.base_nose_shape.map(nose_shape_label).unwrap_or_else(|| "—".to_string());
-                let mut r = plain("Nose cone · Shape", nose_shape_label(shape), "");
-                r.share = Some(format!("{base_shape} →"));
-                vars.push(r);
-            }
-            for (i, (((name, q), &base), &value)) in run.names.iter().zip(&run.base).zip(&c.values).enumerate() {
-                let (sel_val, unit) = ui::readout(value, *q, units);
-                let (base_val, _) = ui::readout(base, *q, units);
-                let stock = stock_label(&run.stock_sizes[i], run.variables[i].field.dim, value);
-                let unit = match stock {
-                    Some(s) if unit.is_empty() => format!("({s})"),
-                    Some(s) => format!("{unit} ({s})"),
-                    None => unit.to_string(),
-                };
-                let mut r = plain(name.clone(), sel_val, unit);
-                r.share = Some(format!("{base_val} →"));
-                vars.push(r);
-            }
-            sections.push(Section::new("optimize", diff_title, "", vars));
-            if let Some(m) = c.metrics {
-                // A robust run holds each metric at its limit's 90 % side (the constraints below read those) and the goal at its own,
-                // which performance shows.
-                let (shown, base) = match run.robust {
-                    Some(_) => (run.goal.with_metric(m, c.goal), baseline_row.and_then(|b| b.metrics.map(|bm| run.goal.with_metric(bm, b.goal)))),
-                    None => (m, baseline),
-                };
-                let mut perf = Vec::new();
-                perf.push(metric_row("Apogee", shown.apogee, base.map(|b| b.apogee), Quantity::Altitude, units, true));
-                perf.push(metric_row("Static margin", shown.margin, base.map(|b| b.margin), Quantity::Calibers, units, true));
-                if let Some(fm) = shown.flutter_margin {
-                    perf.push(flutter_row(fm, base.and_then(|b| b.flutter_margin)));
-                }
-                perf.push(metric_row("Rail-exit speed", shown.rail_exit, base.map(|b| b.rail_exit), Quantity::Velocity, units, true));
-                perf.push(metric_row("Landing drift", shown.landing_distance, base.map(|b| b.landing_distance), Quantity::Altitude, units, false));
-                perf.push(metric_row("Liftoff mass", shown.mass, base.map(|b| b.mass), Quantity::Mass, units, false));
-                if matches!(run.goal, Goal::MaxVelocity | Goal::MinVelocity) {
-                    let higher = matches!(run.goal, Goal::MaxVelocity);
-                    perf.push(metric_row("Max speed", shown.max_velocity, base.map(|b| b.max_velocity), Quantity::Velocity, units, higher));
-                }
-                if let Some((_, tq)) = run.goal_kind.target() {
-                    let target = match run.goal {
-                        Goal::TargetApogee(t) | Goal::TargetMargin(t) => t,
-                        _ => 0.0,
-                    };
-                    let (value, unit) = ui::readout(target, tq, units);
-                    perf.push(plain("Target", value, unit));
-                }
-                // A robust run's chips still compare with the baseline; the title has room for one note.
-                let title = match (run.robust.is_some(), baseline.is_some()) {
-                    (true, _) => "Performance · 90 % of flights",
-                    (false, true) => "Performance · vs run baseline",
-                    (false, false) => "Performance",
-                };
-                sections.push(Section::new("optimize", title, "", perf));
-
-                let mut cons = Vec::new();
-                for l in Limit::ALL {
-                    let limit = match l {
-                        Limit::MinMargin => run.constraints.min_margin,
-                        Limit::MaxMargin => run.constraints.max_margin,
-                        Limit::MinRailExit => run.constraints.min_rail_exit,
-                        Limit::MaxMach => run.constraints.max_mach,
-                        Limit::MinFlutter => run.constraints.min_flutter_margin,
-                        Limit::MaxApogee => run.constraints.max_apogee,
-                    };
-                    let (Some(limit), Some(measured)) = (limit, l.measured(&m)) else { continue };
-                    let (value, unit) = ui::readout(measured, l.quantity(), units);
-                    let mut r = plain(l.name(), value, unit);
-                    r.tag = Some(Tag::Chip(if l.holds(measured, limit) { Severity::Ok } else { Severity::Err }, ui::with_unit(limit, l.quantity(), units)));
-                    cons.push(r);
-                }
-                if cons.is_empty() {
-                    cons.push(plain("None set", "", ""));
-                }
-                sections.push(Section::new("optimize", "Constraints", "", cons));
-            }
-        }
-        sections
+        Section::new("optimize", "Summary", "", summary)
     }
 
     /// Pinned Apply bar at the bottom of the right panel.
@@ -554,6 +463,130 @@ impl State {
         }
         container(row(items).spacing(SPACE_2).align_y(alignment::Vertical::Center)).padding([SPACE_2, SPACE_3]).width(Fill).boxed()
     }
+}
+
+fn run_status(run: &Run) -> String {
+    let elapsed = if run.running() { run.started.elapsed().as_secs_f64() } else { run.elapsed };
+    match &run.end {
+        None if run.cancelling => format!("CANCELLING… · {} / {} · {elapsed:.0} s", run.rows.len(), run.budget),
+        None => {
+            let stage = match run.stage() {
+                Some(Stage::Evolve) => "EVOLVE (NSGA-II)",
+                Some(Stage::Polish) => "POLISH (CMA-ES)",
+                Some(Stage::Sweep) => "SWEEP (LHS)",
+                Some(Stage::Screen) => match (run.has_motor(), run.has_nose_shape()) {
+                    (true, false) => "MOTORS",
+                    (false, true) => "NOSE SHAPES",
+                    _ => "SCREEN",
+                },
+                Some(Stage::Baseline) => "BASELINE",
+                None => "STARTING",
+            };
+            let robust = run.robust.map_or_else(String::new, |r| format!(" · ROBUST ×{}", r.draws));
+            format!("{stage}{robust} · {} / {} · {} feasible · {elapsed:.0} s", run.rows.len(), run.budget, run.feasible_count())
+        }
+        Some(End::Done { .. }) if run.rows.is_empty() => "DONE · No candidates evaluated".into(),
+        Some(End::Done { .. }) if run.best().is_none() => format!("DONE · No feasible design · {} evaluated · {elapsed:.1} s", run.rows.len()),
+        Some(End::Done { reason }) => format!("DONE · {reason} · {} / {} feasible · {elapsed:.1} s", run.feasible_count(), run.rows.len()),
+        Some(End::Cancelled) => format!("CANCELLED · {} evaluated · {elapsed:.1} s", run.rows.len()),
+        Some(End::Failed(e)) => format!("FAILED · {e}"),
+    }
+}
+
+fn readout_variables(run: &Run, chosen: &Evaluation, is_best: bool, units: UnitSystem) -> Section {
+    let diff_title = match (run.has_motor() || run.has_nose_shape(), is_best) {
+        (true, true) => "Best design · start → best",
+        (true, false) => "Selected · start → selected",
+        (false, true) => "Variables · start → best",
+        (false, false) => "Variables · start → selected",
+    };
+    let mut vars = Vec::new();
+    if let Some(m) = &chosen.motor {
+        let base_motor = run.base_motor.as_deref().unwrap_or("None");
+        let mut r = plain("Motor", m.designation.clone(), "");
+        r.share = Some(format!("{base_motor} →"));
+        vars.push(r);
+    }
+    if let Some((_, shape)) = chosen.nose_shape {
+        let base_shape = run.base_nose_shape.map(nose_shape_label).unwrap_or_else(|| "—".to_string());
+        let mut r = plain("Nose cone · Shape", nose_shape_label(shape), "");
+        r.share = Some(format!("{base_shape} →"));
+        vars.push(r);
+    }
+    for (i, (((name, q), &base), &value)) in run.names.iter().zip(&run.base).zip(&chosen.values).enumerate() {
+        let (sel_val, unit) = ui::readout(value, *q, units);
+        let (base_val, _) = ui::readout(base, *q, units);
+        let stock = stock_label(&run.stock_sizes[i], run.variables[i].field.dim, value);
+        let unit = match stock {
+            Some(s) if unit.is_empty() => format!("({s})"),
+            Some(s) => format!("{unit} ({s})"),
+            None => unit.to_string(),
+        };
+        let mut r = plain(name.clone(), sel_val, unit);
+        r.share = Some(format!("{base_val} →"));
+        vars.push(r);
+    }
+    Section::new("optimize", diff_title, "", vars)
+}
+
+fn readout_performance(run: &Run, chosen: &Evaluation, metrics: Metrics, baseline_row: Option<&Evaluation>, units: UnitSystem) -> Section {
+    let baseline = baseline_row.and_then(|b| b.metrics);
+    // A robust run holds each metric at its limit's 90 % side (the constraints below read those) and the goal at its own.
+    let (shown, base) = match run.robust {
+        Some(_) => (run.goal.with_metric(metrics, chosen.goal), baseline_row.and_then(|b| b.metrics.map(|bm| run.goal.with_metric(bm, b.goal)))),
+        None => (metrics, baseline),
+    };
+    let mut perf = vec![
+        metric_row("Apogee", shown.apogee, base.map(|b| b.apogee), Quantity::Altitude, units, true),
+        metric_row("Static margin", shown.margin, base.map(|b| b.margin), Quantity::Calibers, units, true),
+    ];
+    if let Some(fm) = shown.flutter_margin {
+        perf.push(flutter_row(fm, base.and_then(|b| b.flutter_margin)));
+    }
+    perf.push(metric_row("Rail-exit speed", shown.rail_exit, base.map(|b| b.rail_exit), Quantity::Velocity, units, true));
+    perf.push(metric_row("Landing drift", shown.landing_distance, base.map(|b| b.landing_distance), Quantity::Altitude, units, false));
+    perf.push(metric_row("Liftoff mass", shown.mass, base.map(|b| b.mass), Quantity::Mass, units, false));
+    if matches!(run.goal, Goal::MaxVelocity | Goal::MinVelocity) {
+        let higher = matches!(run.goal, Goal::MaxVelocity);
+        perf.push(metric_row("Max speed", shown.max_velocity, base.map(|b| b.max_velocity), Quantity::Velocity, units, higher));
+    }
+    if let Some((_, tq)) = run.goal_kind.target() {
+        let target = match run.goal {
+            Goal::TargetApogee(t) | Goal::TargetMargin(t) => t,
+            _ => 0.0,
+        };
+        let (value, unit) = ui::readout(target, tq, units);
+        perf.push(plain("Target", value, unit));
+    }
+    let title = match (run.robust.is_some(), baseline.is_some()) {
+        (true, _) => "Performance · 90 % of flights",
+        (false, true) => "Performance · vs run baseline",
+        (false, false) => "Performance",
+    };
+    Section::new("optimize", title, "", perf)
+}
+
+fn readout_constraints(run: &Run, metrics: &Metrics, units: UnitSystem) -> Section {
+    let mut cons = Vec::new();
+    for l in Limit::ALL {
+        let limit = match l {
+            Limit::MinMargin => run.constraints.min_margin,
+            Limit::MaxMargin => run.constraints.max_margin,
+            Limit::MinRailExit => run.constraints.min_rail_exit,
+            Limit::MaxMach => run.constraints.max_mach,
+            Limit::MinFlutter => run.constraints.min_flutter_margin,
+            Limit::MaxApogee => run.constraints.max_apogee,
+        };
+        let (Some(limit), Some(measured)) = (limit, l.measured(metrics)) else { continue };
+        let (value, unit) = ui::readout(measured, l.quantity(), units);
+        let mut r = plain(l.name(), value, unit);
+        r.tag = Some(Tag::Chip(if l.holds(measured, limit) { Severity::Ok } else { Severity::Err }, ui::with_unit(limit, l.quantity(), units)));
+        cons.push(r);
+    }
+    if cons.is_empty() {
+        cons.push(plain("None set", "", ""));
+    }
+    Section::new("optimize", "Constraints", "", cons)
 }
 
 fn metric_row(label: &str, val: f64, base: Option<f64>, q: Quantity, units: UnitSystem, higher_is_better: bool) -> ReadoutRow {

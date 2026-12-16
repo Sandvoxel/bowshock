@@ -28,7 +28,71 @@ impl State {
             self.flight_menu = None;
         }
         match message {
-            // A flight that cannot fly says why in the centre (and in the run toast away from this screen), once.
+            Message::Run
+            | Message::RunAll
+            | Message::Done(_)
+            | Message::Band(_)
+            | Message::Click(_)
+            | Message::Modifiers(_)
+            | Message::SelectAll
+            | Message::Tick(_)
+            | Message::RestoreComparison
+            | Message::AddFlight
+            | Message::DuplicateFlight
+            | Message::BindConfiguration(_)
+            | Message::RemoveFlight
+            | Message::PerConfiguration
+            | Message::FlightMenu(_)
+            | Message::StartRename(_)
+            | Message::RenameInput(_)
+            | Message::CancelRename
+            | Message::CommitRename => self.update_flight_list(message, ctx),
+            Message::SiteMenu(_)
+            | Message::SiteQuery(_)
+            | Message::PickSite(_)
+            | Message::SaveSiteOpen(_)
+            | Message::SaveSiteName(_)
+            | Message::SaveSiteCancel
+            | Message::SaveSiteCommit
+            | Message::SiteUpdate(_)
+            | Message::SiteRename(_)
+            | Message::SiteRenameInput(_)
+            | Message::SiteRenameCancel
+            | Message::SiteRenameCommit
+            | Message::SiteDelete(_) => self.update_sites(message, ctx),
+            Message::Edit(_)
+            | Message::WindTable(_)
+            | Message::WindLevel(_)
+            | Message::CoordInput(_, _)
+            | Message::CoordCommit
+            | Message::ForecastOpen(_)
+            | Message::ForecastTime(_)
+            | Message::ForecastTemperature(_)
+            | Message::ForecastFetch
+            | Message::ForecastDone(_, _)
+            | Message::SiteFromTerrain => self.update_conditions(message, ctx),
+            Message::Plot(_)
+            | Message::Layout(_)
+            | Message::PickerQuery(_)
+            | Message::ClosePicker
+            | Message::KeepPicker
+            | Message::Dropped(_)
+            | Message::PickX
+            | Message::ApplyView(_)
+            | Message::StartSaveView
+            | Message::ViewName(_)
+            | Message::CancelSaveView
+            | Message::CommitSaveView
+            | Message::DeleteView(_)
+            | Message::Seek(_)
+            | Message::SeekBranch(_, _) => self.update_plot_layout(message, ctx),
+            message => self.update_view(message, ctx),
+        }
+    }
+
+    /// Flight list selection, CRUD, renaming, and simulation run lifecycle.
+    fn update_flight_list(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
             Message::Run => {
                 let ids = self.edit_ids();
                 let task = self.launch_all(ids, ctx);
@@ -94,54 +158,6 @@ impl State {
                 }
             }
             Message::PerConfiguration => return self.per_configuration(ctx),
-            // Dispersion is Analyze's: the ground track links there.
-            Message::OpenDispersion => {
-                return Task::batch([
-                    Task::done(Action::Request(Request::Mode(AppMode::Analyze))),
-                    Task::done(Action::Request(Request::ShowAnalysis(bowshock_app_core::aero::Analysis::Dispersion))),
-                ]);
-            }
-            Message::OpenDelay => {
-                let Some(mount) = bowshock_app_core::flight::first_mount_of(ctx.doc.rocket()) else { return Task::none() };
-                return Task::batch([
-                    Task::done(Action::Request(Request::ChromeSelectIssue(Some(mount.id), None))),
-                    Task::done(Action::Request(Request::InspectorRevealMotor)),
-                ]);
-            }
-            Message::GoBuild => return Task::done(Action::Request(Request::Mode(AppMode::Build))),
-            Message::Edit(edit) => {
-                // One undo step per field and selection: scrubbing the wind is one step, changing the motor afterwards another.
-                // With several flights selected the edit sets the field on every one of them.
-                let ids = self.edit_ids();
-                let (label, key) = match ids.as_slice() {
-                    [id] if edit.named() => (edit.title(), format!("flight:{id}:{}", edit.label())),
-                    [id] => ("Edit flight".to_string(), format!("flight:{id}:{}", edit.label())),
-                    _ => {
-                        let joined: Vec<String> = ids.iter().map(ToString::to_string).collect();
-                        (format!("Set {} on {} flights", edit.label(), ids.len()), format!("flights:{}:{}", joined.join(","), edit.label()))
-                    }
-                };
-                self.edit(edit, &ids);
-                self.commit(ctx, &label, Some(&key));
-            }
-            Message::Plot(PlotMessage::Panel(panel, action, chip)) => return self.panel_action(panel, action, chip, ctx),
-            Message::Plot(PlotMessage::Hover(x)) => self.plot_hover(x),
-            Message::Plot(m) => self.plot.update(m),
-            Message::Replay(m) => self.update_replay(m, ctx),
-            Message::Layout(edit) => self.edit_layout(edit, ctx),
-            Message::PickerQuery(query) => {
-                if let Some(picker) = &mut self.picker {
-                    picker.query = query;
-                }
-            }
-            Message::ClosePicker => self.picker = None,
-            Message::KeepPicker => {}
-            Message::Dropped(on) => {
-                self.dropped = on;
-                self.rebuild();
-            }
-            Message::WindTable(open) => self.wind_open = open,
-            Message::Fold(key) => self.folded.toggle(key),
             Message::FlightMenu(id) => {
                 // A right-click on a flight outside the selection acts on that flight alone, as in a file list.
                 if let Some(id) = id.filter(|id| !self.edit_ids().contains(id)) {
@@ -150,6 +166,37 @@ impl State {
                 }
                 self.flight_menu = id;
             }
+            Message::StartRename(id) => {
+                if let Some(flight) = self.flight(id) {
+                    self.renaming = Some((id, flight.name.clone()));
+                    self.select_only(id);
+                    self.rebuild();
+                    return iced::widget::operation::focus(left::RENAME_ID).chain(iced::widget::operation::text_input::select_all(left::RENAME_ID));
+                }
+            }
+            Message::RenameInput(text) => {
+                if let Some((_, buffer)) = &mut self.renaming {
+                    *buffer = text;
+                }
+            }
+            Message::CancelRename => self.renaming = None,
+            Message::CommitRename => {
+                if let Some((id, name)) = self.renaming.take() {
+                    let name = name.trim().to_string();
+                    if let Some(flight) = self.flights.iter_mut().find(|f| f.id == id).filter(|f| !name.is_empty() && f.name != name) {
+                        flight.name = name;
+                        self.commit(ctx, "Rename flight", None);
+                    }
+                }
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// Launch-site picker, saving, updating, renaming and deletion.
+    fn update_sites(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
             Message::SiteMenu(open) => {
                 self.site_menu = open.then(String::new);
                 self.site_rename = None;
@@ -178,7 +225,7 @@ impl State {
                 }
             }
             Message::SaveSiteOpen(place) => {
-                // A site the rocket carries is saved under its own name at once; only a refusal (the name is taken) asks again.
+                // A site the rocket carries is saved under its own name at once; only a refusal asks again.
                 let named = !place.name.is_empty();
                 self.site_save = Some(SaveSite { name: place.name.clone(), place, error: None });
                 if named {
@@ -197,7 +244,6 @@ impl State {
                 let Some(save) = self.site_save.take() else { return Task::none() };
                 let site =
                     bowshock_app_core::user_sites::UserSite { name: save.name.clone(), ..bowshock_app_core::user_sites::UserSite::from_copy(&save.place) };
-                // A name that is one of the user's replaces that site's place.
                 match ctx.user_sites.save(site) {
                     Ok(()) => {
                         let saved = ctx.user_sites.find(&save.name).and_then(|i| ctx.user_sites.sites().get(i));
@@ -246,6 +292,29 @@ impl State {
                 self.site_rename = None;
                 self.site_notice = ctx.user_sites.remove(i).err().map(|e| e.to_string());
             }
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// Flight spec edits, wind table, coordinates, and weather forecasts.
+    fn update_conditions(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
+            Message::Edit(edit) => {
+                // One undo step per field and selection; with several flights selected the edit applies to all of them.
+                let ids = self.edit_ids();
+                let (label, key) = match ids.as_slice() {
+                    [id] if edit.named() => (edit.title(), format!("flight:{id}:{}", edit.label())),
+                    [id] => ("Edit flight".to_string(), format!("flight:{id}:{}", edit.label())),
+                    _ => {
+                        let joined: Vec<String> = ids.iter().map(ToString::to_string).collect();
+                        (format!("Set {} on {} flights", edit.label(), ids.len()), format!("flights:{}:{}", joined.join(","), edit.label()))
+                    }
+                };
+                self.edit(edit, &ids);
+                self.commit(ctx, &label, Some(&key));
+            }
+            Message::WindTable(open) => self.wind_open = open,
             Message::WindLevel(i) => self.wind_level = i,
             Message::CoordInput(lon, text) => {
                 self.coord_editing = Some((lon, self.primary()));
@@ -261,7 +330,6 @@ impl State {
                     }
                 }
             }
-            Message::Ignore => {}
             Message::ForecastOpen(open) => {
                 self.forecast = open.then(|| ForecastRow { time: forecast::next_local_hour(), temperature: true, pending: None, error: None });
             }
@@ -277,36 +345,35 @@ impl State {
             }
             Message::ForecastFetch => return self.fetch_forecast(),
             Message::ForecastDone(serial, result) => self.finish_forecast(serial, result, ctx),
-            Message::Ground(GroundMessage::Region(region)) => self.imagery.set_map_region(region),
-            Message::Backdrop(backdrop) => self.backdrop = backdrop,
-            Message::Terrain(site, key, outcome) => self.terrains.arrived(site, key, outcome),
-            Message::TerrainBuilt(site, terrain) => self.terrains.built(site, terrain),
             Message::SiteFromTerrain => {
                 let base = self.selected_flight().spec.location.and_then(|s| self.terrains.of(s)).map(|t| t.base());
                 if let Some(base) = base {
                     return self.update(Message::Edit(Edit::SiteAltitude(base.round())), ctx);
                 }
             }
-            Message::Imagery(serial, key, outcome) => self.imagery.arrived(serial, key, outcome),
-            Message::Ground(GroundMessage::Hover(t)) => self.set_cursor_time(t, None),
-            Message::View(view) => {
-                if view != CentreView::ThreeD {
-                    self.replay.pause();
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// Plot interaction, layout/picker edits, saved views, and timeline cursor seeking.
+    fn update_plot_layout(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
+            Message::Plot(PlotMessage::Panel(panel, action, chip)) => return self.panel_action(panel, action, chip, ctx),
+            Message::Plot(PlotMessage::Hover(x)) => self.plot_hover(x),
+            Message::Plot(m) => self.plot.update(m),
+            Message::Layout(edit) => self.edit_layout(edit, ctx),
+            Message::PickerQuery(query) => {
+                if let Some(picker) = &mut self.picker {
+                    picker.query = query;
                 }
-                self.view = view;
-                self.sync_replay(ctx);
             }
-            Message::FlightsOpen(open) => self.flights_open = open,
-            Message::CompactFlights(flights) => {
-                self.compact_summary = !flights;
-                if flights {
-                    self.flights_open = true;
-                } else {
-                    self.summary_open = true;
-                }
+            Message::ClosePicker => self.picker = None,
+            Message::KeepPicker => {}
+            Message::Dropped(on) => {
+                self.dropped = on;
+                self.rebuild();
             }
-            Message::SummaryOpen(open) => self.summary_open = open,
-            Message::Section(m) => self.results.update(m),
             Message::PickX => {
                 self.picker = Some(Picker { panel: 0, mode: Mode::X, at: Point::new(8.0, 8.0), query: String::new() });
                 return iced::widget::operation::focus(picker::SEARCH_ID);
@@ -347,6 +414,34 @@ impl State {
                     self.commit_views(views, "Delete plot view", ctx);
                 }
             }
+            Message::Seek(t) => self.seek_cursor(t, None, ctx),
+            Message::SeekBranch(t, branch) => self.seek_cursor(t, Some(branch), ctx),
+            _ => {}
+        }
+        Task::none()
+    }
+
+    /// Screen navigation, ground track / terrain / imagery, 3D replay, and panel chrome.
+    fn update_view(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
+        match message {
+            Message::OpenDispersion => {
+                return Task::batch([
+                    Task::done(Action::Request(Request::Mode(AppMode::Analyze))),
+                    Task::done(Action::Request(Request::ShowAnalysis(bowshock_app_core::aero::Analysis::Dispersion))),
+                ]);
+            }
+            Message::OpenDelay => {
+                let Some(mount) = bowshock_app_core::flight::first_mount_of(ctx.doc.rocket()) else { return Task::none() };
+                return Task::batch([
+                    Task::done(Action::Request(Request::ChromeSelectIssue(Some(mount.id), None))),
+                    Task::done(Action::Request(Request::InspectorRevealMotor)),
+                ]);
+            }
+            Message::GoBuild => return Task::done(Action::Request(Request::Mode(AppMode::Build))),
+            Message::Replay(m) => self.update_replay(m, ctx),
+            Message::Fold(key) => self.folded.toggle(key),
+            Message::Ground(GroundMessage::Region(region)) => self.imagery.set_map_region(region),
+            Message::Ground(GroundMessage::Hover(t)) => self.set_cursor_time(t, None),
             Message::Ground(GroundMessage::Select(i)) => {
                 // The landing of a dropped stage selects the flight it was dropped from.
                 let flight = self.shown.ground.tracks.get(i).and_then(|t| t.dropped.as_ref()).map_or(i, |d| d.of);
@@ -355,31 +450,30 @@ impl State {
                     self.rebuild();
                 }
             }
-            Message::Seek(t) => self.seek_cursor(t, None, ctx),
-            Message::SeekBranch(t, branch) => self.seek_cursor(t, Some(branch), ctx),
-            Message::StartRename(id) => {
-                if let Some(flight) = self.flight(id) {
-                    self.renaming = Some((id, flight.name.clone()));
-                    self.select_only(id);
-                    self.rebuild();
-                    return iced::widget::operation::focus(left::RENAME_ID).chain(iced::widget::operation::text_input::select_all(left::RENAME_ID));
+            Message::Backdrop(backdrop) => self.backdrop = backdrop,
+            Message::Terrain(site, key, outcome) => self.terrains.arrived(site, key, outcome),
+            Message::TerrainBuilt(site, terrain) => self.terrains.built(site, terrain),
+            Message::Imagery(serial, key, outcome) => self.imagery.arrived(serial, key, outcome),
+            Message::View(view) => {
+                if view != CentreView::ThreeD {
+                    self.replay.pause();
+                }
+                self.view = view;
+                self.sync_replay(ctx);
+            }
+            Message::FlightsOpen(open) => self.flights_open = open,
+            Message::CompactFlights(flights) => {
+                self.compact_summary = !flights;
+                if flights {
+                    self.flights_open = true;
+                } else {
+                    self.summary_open = true;
                 }
             }
-            Message::RenameInput(text) => {
-                if let Some((_, buffer)) = &mut self.renaming {
-                    *buffer = text;
-                }
-            }
-            Message::CancelRename => self.renaming = None,
-            Message::CommitRename => {
-                if let Some((id, name)) = self.renaming.take() {
-                    let name = name.trim().to_string();
-                    if let Some(flight) = self.flights.iter_mut().find(|f| f.id == id).filter(|f| !name.is_empty() && f.name != name) {
-                        flight.name = name;
-                        self.commit(ctx, "Rename flight", None);
-                    }
-                }
-            }
+            Message::SummaryOpen(open) => self.summary_open = open,
+            Message::Section(m) => self.results.update(m),
+            Message::Ignore => {}
+            _ => {}
         }
         Task::none()
     }

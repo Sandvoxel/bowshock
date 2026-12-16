@@ -1,4 +1,5 @@
 use super::*;
+use crate::widgets::plot::RightAxis;
 
 /// A coordinate on a pixel centre, so 1 px lines are crisp at scale 1.
 pub(super) fn crisp(v: f32) -> f32 {
@@ -205,150 +206,162 @@ impl PlotView<'_> {
         lit: &[usize],
         names: bool,
     ) {
-        let (w0, w1) = layout.window;
-        let bottom = plot.y + plot.height;
-        let right = plot.x + plot.width;
-        let ymap = |y: f64| bottom - ((y - ylo) / (yhi - ylo)) as f32 * plot.height;
-        let pt = |x: f64, y: f64| Point::new(layout.px(x), ymap(y));
-        let center = Alignment::Center;
+        let cx = PanelCtx { t, layout, plot, ylo, yhi };
+        self.draw_y_grid(f, &cx);
+        self.draw_x_ticks(f, &cx, panel);
+        if ylo < 0.0 && yhi > 0.0 {
+            let y = crisp(cx.ymap(0.0));
+            line(f, Point::new(plot.x, y), Point::new(cx.right(), y), t.line_200, 1.0, LineStyle::Solid);
+        }
+        let bands = self.draw_envelope_bands(f, &cx, panel);
+        if panel.is_stacked() {
+            self.draw_stacked_fills(f, &cx, panel, &bands);
+        }
+        self.draw_event_lines(f, &cx, panel, lit);
+        let hline_labels = draw_hlines(f, &cx, panel, names);
+        self.draw_series_lines(f, &cx, panel);
+        if let (Some(axis), Some(rrange)) = (&panel.right, rrange) {
+            self.draw_right_axis(f, &cx, axis, rrange);
+        }
+        self.draw_direct_labels(f, &cx, panel, hline_labels, names);
+    }
 
-        // Grid and tick labels.
+    fn draw_y_grid(&self, f: &mut Frame, cx: &PanelCtx) {
         match self.group.y_ticks {
             YTicks::Nice => {
-                let y_target = ((plot.height / 30.0) as usize).clamp(2, 8);
-                let ydec = decimals_for(nice_step(yhi - ylo, y_target));
-                for v in nice_ticks(ylo, yhi, y_target) {
-                    let y = crisp(ymap(v));
-                    line(f, Point::new(plot.x, y), Point::new(right, y), t.line_100, 1.0, LineStyle::Solid);
-                    put(f, &fmt_fixed(v, ydec), Point::new(plot.x - 6.0, y), t.ink_faint, FONT_TICK, Alignment::Right, alignment::Vertical::Center, MONO);
+                let y_target = ((cx.plot.height / 30.0) as usize).clamp(2, 8);
+                let ydec = decimals_for(nice_step(cx.yhi - cx.ylo, y_target));
+                for v in nice_ticks(cx.ylo, cx.yhi, y_target) {
+                    let y = crisp(cx.ymap(v));
+                    line(f, Point::new(cx.plot.x, y), Point::new(cx.right(), y), cx.t.line_100, 1.0, LineStyle::Solid);
+                    put(f, &fmt_fixed(v, ydec), Point::new(cx.plot.x - 6.0, y), cx.t.ink_faint, FONT_TICK, Alignment::Right, alignment::Vertical::Center, MONO);
                 }
             }
             YTicks::Even(n) => {
-                let (ticks, ydec) = even_ticks(ylo, yhi, n);
+                let (ticks, ydec) = even_ticks(cx.ylo, cx.yhi, n);
                 for v in ticks {
-                    let y = crisp(ymap(v));
-                    line(f, Point::new(plot.x, y), Point::new(right, y), t.line_100, 1.0, LineStyle::Solid);
+                    let y = crisp(cx.ymap(v));
+                    line(f, Point::new(cx.plot.x, y), Point::new(cx.right(), y), cx.t.line_100, 1.0, LineStyle::Solid);
                     // Left-aligned in the gutter, nudged inside the panel at the very top and bottom.
-                    let at = y.clamp(plot.y + 6.0, bottom - 6.0);
-                    put(f, &fmt_fixed(v, ydec), Point::new(6.0, at), t.ink_faint, FONT_TICK, Alignment::Left, alignment::Vertical::Center, MONO);
+                    let at = y.clamp(cx.plot.y + 6.0, cx.bottom() - 6.0);
+                    put(f, &fmt_fixed(v, ydec), Point::new(6.0, at), cx.t.ink_faint, FONT_TICK, Alignment::Left, alignment::Vertical::Center, MONO);
                 }
             }
         }
-        let x_target = ((plot.width / 80.0) as usize).clamp(2, 12);
+    }
+
+    fn draw_x_ticks(&self, f: &mut Frame, cx: &PanelCtx, panel: &Panel) {
+        let (w0, w1) = cx.layout.window;
+        let x_target = ((cx.plot.width / 80.0) as usize).clamp(2, 12);
         let xdec = decimals_for(nice_step(w1 - w0, x_target));
         let shared_last = !self.opts.shared_x || self.group.panels.last().is_some_and(|p| std::ptr::eq(p, panel));
         for v in nice_ticks(w0, w1, x_target) {
-            let x = crisp(layout.px(v));
-            line(f, Point::new(x, bottom), Point::new(x, bottom + 3.0), t.line_200, 1.0, LineStyle::Solid);
+            let x = crisp(cx.layout.px(v));
+            line(f, Point::new(x, cx.bottom()), Point::new(x, cx.bottom() + 3.0), cx.t.line_200, 1.0, LineStyle::Solid);
             if shared_last {
-                put(f, &fmt_fixed(v, xdec), Point::new(x, bottom + 4.0), t.ink_faint, FONT_TICK, center, alignment::Vertical::Top, MONO);
+                put(f, &fmt_fixed(v, xdec), Point::new(x, cx.bottom() + 4.0), cx.t.ink_faint, FONT_TICK, Alignment::Center, alignment::Vertical::Top, MONO);
             }
         }
-        if ylo < 0.0 && yhi > 0.0 {
-            let y = crisp(ymap(0.0));
-            line(f, Point::new(plot.x, y), Point::new(right, y), t.line_200, 1.0, LineStyle::Solid);
-        }
+    }
 
-        // Shaded x ranges: `before` runs from the axis start to its value, `beyond` from its value to the end. Labels sit at the
-        // bottom-left of the band, `beyond`'s in the first panel and `before`'s in the last so they never meet.
+    /// Shaded x ranges: `before` runs from the axis start to its value, `beyond` from its value to the end.
+    fn draw_envelope_bands(&self, f: &mut Frame, cx: &PanelCtx, panel: &Panel) -> Vec<EnvelopeBand> {
+        let (w0, w1) = cx.layout.window;
         let is_first = self.group.panels.first().is_some_and(|p| std::ptr::eq(p, panel));
         let is_last = self.group.panels.last().is_some_and(|p| std::ptr::eq(p, panel));
-        let mut bands: Vec<(f32, f32, f32, &String, bool)> = Vec::new();
+        let mut bands: Vec<(EnvelopeBand, &str, bool)> = Vec::new();
         if let Some((to, label)) = &self.group.before {
             if *to > w0 {
-                let xb = layout.px(to.min(w1)).min(right);
-                bands.push((plot.x, xb, xb, label, is_last));
+                let xb = cx.layout.px(to.min(w1)).min(cx.right());
+                bands.push((EnvelopeBand { x0: cx.plot.x, x1: xb, edge: xb }, label, is_last));
             }
         }
         if let Some((from, label)) = &self.group.beyond {
             if *from < w1 {
-                let xa = layout.px(from.max(w0)).max(plot.x);
-                bands.push((xa, right, xa, label, is_first));
+                let xa = cx.layout.px(from.max(w0)).max(cx.plot.x);
+                bands.push((EnvelopeBand { x0: xa, x1: cx.right(), edge: xa }, label, is_first));
             }
         }
-        for &(x0, x1, _, label, labelled) in &bands {
-            let band = if t.bg_200.r > 0.5 { 0.07 } else { 0.16 };
-            f.fill_rectangle(Point::new(x0, plot.y), Size::new((x1 - x0).max(0.0), plot.height), Color { a: band, ..t.ink_muted });
+        for &(b, label, labelled) in &bands {
+            let alpha = if cx.t.bg_200.r > 0.5 { 0.07 } else { 0.16 };
+            f.fill_rectangle(Point::new(b.x0, cx.plot.y), Size::new((b.x1 - b.x0).max(0.0), cx.plot.height), Color { a: alpha, ..cx.t.ink_muted });
             // The label sits on a backing at the band's top, so a curve crossing it cannot hide it.
             if labelled && !label.is_empty() {
                 let upper = label.to_uppercase();
-                let text = ellipsize_mono(&upper, (x1 - x0 - 12.0).max(0.0), FONT_SMALL);
+                let text = ellipsize_mono(&upper, (b.x1 - b.x0 - 12.0).max(0.0), FONT_SMALL);
                 if !text.is_empty() {
                     let w = mono_width(text.chars().count(), FONT_SMALL) + 8.0;
-                    f.fill_rectangle(Point::new(x0 + 2.0, plot.y + 2.0), Size::new(w, 14.0), t.bg_200);
-                    put(f, &text, Point::new(x0 + 6.0, plot.y + 9.0), t.ink_muted, FONT_SMALL, Alignment::Left, alignment::Vertical::Center, MONO);
+                    f.fill_rectangle(Point::new(b.x0 + 2.0, cx.plot.y + 2.0), Size::new(w, 14.0), cx.t.bg_200);
+                    put(f, &text, Point::new(b.x0 + 6.0, cx.plot.y + 9.0), cx.t.ink_muted, FONT_SMALL, Alignment::Left, alignment::Vertical::Center, MONO);
                 }
             }
         }
+        bands.into_iter().map(|(b, ..)| b).collect()
+    }
 
-        // Stacked area fills, bottom layer first, each edged so neighbours stay separate.
-        if panel.is_stacked() {
-            let xs = panel.stack_xs(w0, w1);
-            for (i, run) in panel.stack_layers(&xs) {
-                let s = &panel.series[i];
-                // On the light surface the fills are pastel (about 90 % over white), as the kit draws them.
-                let pastel = if t.bg_200.r > 0.5 { 0.9 } else { 1.0 };
-                let alpha = s.fill.map_or(1.0, |fill| fill.alpha) * pastel;
-                if run.len() < 2 {
-                    continue;
-                }
-                let shape = Path::new(|b| {
-                    b.move_to(pt(run[0].0, run[0].2));
-                    for &(x, _, hi) in &run[1..] {
-                        b.line_to(pt(x, hi));
-                    }
-                    for &(x, lo, _) in run.iter().rev() {
-                        b.line_to(pt(x, lo));
-                    }
-                    b.close();
-                });
-                f.fill(&shape, Color { a: alpha, ..s.color.resolve(t) });
-                let edge = Path::new(|b| {
-                    for (k, &(x, _, hi)) in run.iter().enumerate() {
-                        if k == 0 {
-                            b.move_to(pt(x, hi));
-                        } else {
-                            b.line_to(pt(x, hi));
-                        }
-                    }
-                });
-                f.stroke(&edge, Stroke::default().with_color(t.bg_200).with_width(1.0));
+    /// Stacked area fills, bottom layer first, each edged so neighbours stay separate, then band fade overlays.
+    fn draw_stacked_fills(&self, f: &mut Frame, cx: &PanelCtx, panel: &Panel, bands: &[EnvelopeBand]) {
+        let (w0, w1) = cx.layout.window;
+        let xs = panel.stack_xs(w0, w1);
+        for (i, run) in panel.stack_layers(&xs) {
+            let s = &panel.series[i];
+            // On the light surface the fills are pastel (about 90 % over white), as the kit draws them.
+            let pastel = if cx.t.bg_200.r > 0.5 { 0.9 } else { 1.0 };
+            let alpha = s.fill.map_or(1.0, |fill| fill.alpha) * pastel;
+            if run.len() < 2 {
+                continue;
             }
+            let shape = Path::new(|b| {
+                b.move_to(cx.pt(run[0].0, run[0].2));
+                for &(x, _, hi) in &run[1..] {
+                    b.line_to(cx.pt(x, hi));
+                }
+                for &(x, lo, _) in run.iter().rev() {
+                    b.line_to(cx.pt(x, lo));
+                }
+                b.close();
+            });
+            f.fill(&shape, Color { a: alpha, ..s.color.resolve(cx.t) });
+            let edge = Path::new(|b| {
+                for (k, &(x, _, hi)) in run.iter().enumerate() {
+                    if k == 0 {
+                        b.move_to(cx.pt(x, hi));
+                    } else {
+                        b.line_to(cx.pt(x, hi));
+                    }
+                }
+            });
+            f.stroke(&edge, Stroke::default().with_color(cx.t.bg_200).with_width(1.0));
         }
-
         // The bands over stacked fills (which would hide a band drawn under them): the fills fade there.
-        if panel.is_stacked() {
-            for &(x0, x1, edge, _, _) in &bands {
-                f.fill_rectangle(Point::new(x0, plot.y), Size::new((x1 - x0).max(0.0), plot.height), Color { a: 0.28, ..t.bg_200 });
-                line(f, Point::new(crisp(edge), plot.y), Point::new(crisp(edge), bottom), t.ink_faint, 1.0, LineStyle::Dotted);
-            }
+        for b in bands {
+            f.fill_rectangle(Point::new(b.x0, cx.plot.y), Size::new((b.x1 - b.x0).max(0.0), cx.plot.height), Color { a: 0.28, ..cx.t.bg_200 });
+            line(f, Point::new(crisp(b.edge), cx.plot.y), Point::new(crisp(b.edge), cx.bottom()), cx.t.ink_faint, 1.0, LineStyle::Dotted);
         }
+    }
 
+    fn draw_event_lines(&self, f: &mut Frame, cx: &PanelCtx, panel: &Panel, lit: &[usize]) {
+        let (w0, w1) = cx.layout.window;
         // Event lines in each event's colour and stroke (the hot ones solid and heavier); the first panel's reach up to the tags.
-        let top = if layout.tags_h > 0.0 && self.group.panels.first().is_some_and(|p| std::ptr::eq(p, panel)) { plot.y - layout.tags_h - 1.0 } else { plot.y };
+        let top = if cx.layout.tags_h > 0.0 && self.group.panels.first().is_some_and(|p| std::ptr::eq(p, panel)) {
+            cx.plot.y - cx.layout.tags_h - 1.0
+        } else {
+            cx.plot.y
+        };
         for (i, e) in self.group.events.iter().enumerate().filter(|(_, e)| e.x >= w0 && e.x <= w1) {
-            let x = crisp(layout.px(e.x));
-            let color = e.role.color().resolve(t);
+            let x = crisp(cx.layout.px(e.x));
+            let color = e.role.color().resolve(cx.t);
             if lit.contains(&i) {
-                line(f, Point::new(x, top), Point::new(x, bottom), color, 2.0, LineStyle::Solid);
+                line(f, Point::new(x, top), Point::new(x, cx.bottom()), color, 2.0, LineStyle::Solid);
             } else {
-                line(f, Point::new(x, top), Point::new(x, bottom), Color { a: 0.9, ..color }, 1.0, e.role.style());
+                line(f, Point::new(x, top), Point::new(x, cx.bottom()), Color { a: 0.9, ..color }, 1.0, e.role.style());
             }
         }
+    }
 
-        // Reference lines (labels are spread alongside right-aligned inside labels below).
-        let mut hline_labels: Vec<(f32, String, Color)> = Vec::new();
-        for l in &panel.hlines {
-            let color = l.color.resolve(t);
-            let y = crisp(ymap(l.y));
-            line(f, Point::new(plot.x, y), Point::new(right, y), color, 1.0, l.style);
-            if names && !l.label.is_empty() {
-                hline_labels.push((y - 3.0, l.label.to_uppercase(), color));
-            }
-        }
-
-        // Lines.
-        let columns = plot.width as usize;
+    fn draw_series_lines(&self, f: &mut Frame, cx: &PanelCtx, panel: &Panel) {
+        let (w0, w1) = cx.layout.window;
+        let columns = cx.plot.width as usize;
         for s in panel.series.iter().filter(|s| s.fill.is_none()) {
             let pts = decimate(window_points(&s.points, w0, w1), w0, w1, columns);
             if pts.len() < 2 {
@@ -357,65 +370,71 @@ impl PlotView<'_> {
             let path = Path::new(|b| {
                 for (k, p) in pts.iter().enumerate() {
                     if k == 0 {
-                        b.move_to(pt(p.0, p.1));
+                        b.move_to(cx.pt(p.0, p.1));
                     } else {
-                        b.line_to(pt(p.0, p.1));
+                        b.line_to(cx.pt(p.0, p.1));
                     }
                 }
             });
-            f.stroke(&path, stroke(s.color.resolve(t), 1.5, s.style));
+            f.stroke(&path, stroke(s.color.resolve(cx.t), 1.5, s.style));
         }
+    }
 
-        // The right axis: its lines against its own y, tick labels and vertical axis label in the right gutter.
-        if let (Some(axis), Some((rlo, rhi))) = (&panel.right, rrange) {
-            let rmap = |y: f64| bottom - ((y - rlo) / (rhi - rlo)) as f32 * plot.height;
-            for s in &axis.series {
-                let pts = decimate(window_points(&s.points, w0, w1), w0, w1, columns);
-                if pts.len() < 2 {
-                    continue;
-                }
-                let path = Path::new(|b| {
-                    for (k, p) in pts.iter().enumerate() {
-                        let at = Point::new(layout.px(p.0), rmap(p.1));
-                        if k == 0 {
-                            b.move_to(at);
-                        } else {
-                            b.line_to(at);
-                        }
+    /// The right axis: its lines against its own y, tick labels and vertical axis label in the right gutter.
+    fn draw_right_axis(&self, f: &mut Frame, cx: &PanelCtx, axis: &RightAxis, (rlo, rhi): (f64, f64)) {
+        let (w0, w1) = cx.layout.window;
+        let columns = cx.plot.width as usize;
+        let rmap = |y: f64| cx.bottom() - ((y - rlo) / (rhi - rlo)) as f32 * cx.plot.height;
+        for s in &axis.series {
+            let pts = decimate(window_points(&s.points, w0, w1), w0, w1, columns);
+            if pts.len() < 2 {
+                continue;
+            }
+            let path = Path::new(|b| {
+                for (k, p) in pts.iter().enumerate() {
+                    let at = Point::new(cx.layout.px(p.0), rmap(p.1));
+                    if k == 0 {
+                        b.move_to(at);
+                    } else {
+                        b.line_to(at);
                     }
-                });
-                f.stroke(&path, stroke(s.color.resolve(t), 1.5, s.style));
-            }
-            let y_target = ((plot.height / 30.0) as usize).clamp(2, 8);
-            let rdec = decimals_for(nice_step(rhi - rlo, y_target));
-            for v in nice_ticks(rlo, rhi, y_target) {
-                let y = crisp(rmap(v));
-                put(
-                    f,
-                    &fmt_fixed(v, rdec),
-                    Point::new(right + RIGHT_GUTTER - 4.0, y),
-                    t.ink_faint,
-                    FONT_TICK,
-                    Alignment::Right,
-                    alignment::Vertical::Center,
-                    MONO,
-                );
-            }
-            let name = if axis.unit.is_empty() { axis.title.to_uppercase() } else { format!("{} ({})", axis.title.to_uppercase(), axis.unit) };
-            let r_room = (plot.width * 0.5 + RIGHT_GUTTER - 10.0).max(0.0);
+                }
+            });
+            f.stroke(&path, stroke(s.color.resolve(cx.t), 1.5, s.style));
+        }
+        let y_target = ((cx.plot.height / 30.0) as usize).clamp(2, 8);
+        let rdec = decimals_for(nice_step(rhi - rlo, y_target));
+        for v in nice_ticks(rlo, rhi, y_target) {
+            let y = crisp(rmap(v));
             put(
                 f,
-                &ellipsize_mono(&name, r_room, FONT_SMALL),
-                Point::new(right + RIGHT_GUTTER - 4.0, plot.y - 4.0),
-                t.ink_muted,
-                FONT_SMALL,
+                &fmt_fixed(v, rdec),
+                Point::new(cx.right() + RIGHT_GUTTER - 4.0, y),
+                cx.t.ink_faint,
+                FONT_TICK,
                 Alignment::Right,
-                alignment::Vertical::Bottom,
+                alignment::Vertical::Center,
                 MONO,
             );
         }
+        let name = if axis.unit.is_empty() { axis.title.to_uppercase() } else { format!("{} ({})", axis.title.to_uppercase(), axis.unit) };
+        let r_room = (cx.plot.width * 0.5 + RIGHT_GUTTER - 10.0).max(0.0);
+        put(
+            f,
+            &ellipsize_mono(&name, r_room, FONT_SMALL),
+            Point::new(cx.right() + RIGHT_GUTTER - 4.0, cx.plot.y - 4.0),
+            cx.t.ink_muted,
+            FONT_SMALL,
+            Alignment::Right,
+            alignment::Vertical::Bottom,
+            MONO,
+        );
+    }
 
-        // Direct labels: margin labels (de-overlapped), inside + hline labels (spread together), and end labels.
+    /// Direct labels: margin labels (de-overlapped), inside + hline labels (spread together), and end labels.
+    fn draw_direct_labels(&self, f: &mut Frame, cx: &PanelCtx, panel: &Panel, hline_labels: Vec<(f32, String, Color)>, names: bool) {
+        let (w0, w1) = cx.layout.window;
+        let (right, bottom) = (cx.right(), cx.bottom());
         let mut margin: Vec<(f32, String, Color)> = Vec::new();
         let mut inside: Vec<(f32, String, Color)> = hline_labels;
         let mut end_candidates: Vec<(f32, f32, String)> = Vec::new();
@@ -432,19 +451,19 @@ impl PlotView<'_> {
             let Some(y_end) = y_end else { continue };
             let text = s.label_text.clone().unwrap_or_else(|| s.name.clone());
             match at {
-                LabelAt::Margin => margin.push((ymap(y_end), text, s.color.resolve(t))),
-                LabelAt::End => end_candidates.push((layout.px(x_end), ymap(y_end), text)),
+                LabelAt::Margin => margin.push((cx.ymap(y_end), text, s.color.resolve(cx.t))),
+                LabelAt::End => end_candidates.push((cx.layout.px(x_end), cx.ymap(y_end), text)),
                 LabelAt::Inside => {
-                    let x_label = (w1 - (w1 - w0) * 40.0 / f64::from(plot.width)).max(w0);
+                    let x_label = (w1 - (w1 - w0) * 40.0 / f64::from(cx.plot.width)).max(w0);
                     let y = s.value_at(x_label.min(x_end)).unwrap_or(y_end);
-                    inside.push((ymap(y) - 5.0, text, t.ink_muted));
+                    inside.push((cx.ymap(y) - 5.0, text, cx.t.ink_muted));
                 }
             }
         }
         // Right-aligned hline and inside labels stack instead of printing over each other, and reserve space from end labels.
         let mut ends: Vec<Rectangle> = Vec::new();
         let mut ys: Vec<f32> = inside.iter().map(|l| l.0).collect();
-        let order = spread(&mut ys, INSIDE_LABEL_GAP, plot.y + INSIDE_LABEL_GAP, bottom);
+        let order = spread(&mut ys, INSIDE_LABEL_GAP, cx.plot.y + INSIDE_LABEL_GAP, bottom);
         for (&k, y) in order.iter().zip(&ys) {
             let (_, ref text, color) = inside[k];
             put(f, text, Point::new(right - 6.0, *y), color, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
@@ -453,19 +472,28 @@ impl PlotView<'_> {
         }
         for (px, py, text) in end_candidates {
             let w = mono_width(text.chars().count(), FONT_SMALL);
-            let (x, ax) = if px + 6.0 + w <= right { (px + 6.0, Alignment::Left) } else { ((px - 6.0).max(plot.x + w + 2.0), Alignment::Right) };
-            let y0 = if py - 12.0 < plot.y + 22.0 { (py + 12.0).min(bottom - 4.0) } else { py - 8.0 };
-            let (y, rect) = place_end_label(&ends, x, ax, w, y0, plot.y + 8.0, bottom - 8.0);
+            let (x, ax) = if px + 6.0 + w <= right { (px + 6.0, Alignment::Left) } else { ((px - 6.0).max(cx.plot.x + w + 2.0), Alignment::Right) };
+            let y0 = if py - 12.0 < cx.plot.y + 22.0 { (py + 12.0).min(bottom - 4.0) } else { py - 8.0 };
+            let (y, rect) = place_end_label(&ends, x, ax, w, y0, cx.plot.y + 8.0, bottom - 8.0);
             ends.push(rect);
-            put(f, &text, Point::new(x, y), t.ink_muted, FONT_SMALL, ax, alignment::Vertical::Center, MONO);
+            put(f, &text, Point::new(x, y), cx.t.ink_muted, FONT_SMALL, ax, alignment::Vertical::Center, MONO);
         }
         let mut ys: Vec<f32> = margin.iter().map(|l| l.0).collect();
-        let order = spread(&mut ys, MARGIN_LABEL_GAP, plot.y + 4.0, bottom - 4.0);
+        let order = spread(&mut ys, MARGIN_LABEL_GAP, cx.plot.y + 4.0, bottom - 4.0);
         let room = self.group.right_margin + PAD_R - 18.0 - 2.0;
         for (&k, y) in order.iter().zip(&ys) {
             let (_, name, color) = &margin[k];
             f.fill_rectangle(Point::new(right + 6.0, y - 4.0), Size::new(8.0, 8.0), *color);
-            put(f, &ellipsize(name, room, FONT_TICK), Point::new(right + 18.0, *y), t.ink_muted, FONT_TICK, Alignment::Left, alignment::Vertical::Center, SANS);
+            put(
+                f,
+                &ellipsize(name, room, FONT_TICK),
+                Point::new(right + 18.0, *y),
+                cx.t.ink_muted,
+                FONT_TICK,
+                Alignment::Left,
+                alignment::Vertical::Center,
+                SANS,
+            );
         }
     }
 
@@ -592,6 +620,52 @@ impl PlotView<'_> {
             }
         }
     }
+}
+
+struct PanelCtx<'a> {
+    t: &'a Tokens,
+    layout: &'a Layout,
+    plot: Rectangle,
+    ylo: f64,
+    yhi: f64,
+}
+
+impl PanelCtx<'_> {
+    fn bottom(&self) -> f32 {
+        self.plot.y + self.plot.height
+    }
+
+    fn right(&self) -> f32 {
+        self.plot.x + self.plot.width
+    }
+
+    fn ymap(&self, y: f64) -> f32 {
+        self.bottom() - ((y - self.ylo) / (self.yhi - self.ylo)) as f32 * self.plot.height
+    }
+
+    fn pt(&self, x: f64, y: f64) -> Point {
+        Point::new(self.layout.px(x), self.ymap(y))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct EnvelopeBand {
+    x0: f32,
+    x1: f32,
+    edge: f32,
+}
+
+fn draw_hlines(f: &mut Frame, cx: &PanelCtx, panel: &Panel, names: bool) -> Vec<(f32, String, Color)> {
+    let mut labels = Vec::new();
+    for l in &panel.hlines {
+        let color = l.color.resolve(cx.t);
+        let y = crisp(cx.ymap(l.y));
+        line(f, Point::new(cx.plot.x, y), Point::new(cx.right(), y), color, 1.0, l.style);
+        if names && !l.label.is_empty() {
+            labels.push((y - 3.0, l.label.to_uppercase(), color));
+        }
+    }
+    labels
 }
 
 /// Finds the nearest non-overlapping vertical slot for an end label against `occupied` boxes.

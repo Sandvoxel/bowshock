@@ -1,11 +1,13 @@
 //! The viewport's drawn overlays and HUD panels: [`Markers`] is the canvas of CG/CP markers, margin bracket, stage seams and exploded
 //! leaders; [`hints_bar`] is the bottom-centre key-hint panel.
 
-use std::f32::consts::TAU;
+mod draw;
+#[cfg(test)]
+mod tests;
 
 use bowshock_model::{ParkedId, PartId, Rocket, StabilityBands, Stage};
 use glam::Vec3;
-use iced::widget::canvas::{self, Action, Event, Frame, Geometry, LineDash, Path, Stroke, Text};
+use iced::widget::canvas::{self, Action, Event, Frame, Geometry};
 use iced::widget::{container, responsive, row, text, Space};
 use iced::{alignment, keyboard, mouse, Element, Fill, Point, Rectangle, Renderer, Size, Theme, Vector, Widget};
 
@@ -15,9 +17,8 @@ use bowshock_app_core::render::mesh::{Mesh, ParkedBox};
 use bowshock_app_core::Selection;
 use bowshock_ui::theme::{self, MONO};
 use bowshock_ui::tokens::{Tokens, SPACE_1, SPACE_3, SPACE_4, TEXT_LABEL};
-use bowshock_ui::ui::bare;
 use bowshock_ui::units::{with_unit, Quantity, UnitSystem};
-use bowshock_ui::widgets::marks::{self, cg_glyph, cp_glyph};
+use bowshock_ui::widgets::marks;
 use bowshock_ui::widgets::tip::Tip;
 
 /// Radius of the CG and CP glyphs.
@@ -380,15 +381,13 @@ impl Markers<'_> {
         rows_of(self.rocket, &self.camera, size, self.stages.len() > 1)
     }
 
-    /// How much of the CG and CP markers shows: they are meaningless looking down the axis (everything stacks at the centre), so
-    /// they fade out as the view turns axial, and in the exploded view (the parts leave the stations they stand for) as it opens.
+    /// How much of the CG and CP markers shows: they fade out as the view turns axial or as the exploded view opens.
     fn fade(&self) -> f32 {
         let axial = self.camera.back().z.abs();
         (1.0 - ((axial - AXIAL_FADE_FROM) / (AXIAL_FADE_TO - AXIAL_FADE_FROM)).clamp(0.0, 1.0)) * (1.0 - self.explode).clamp(0.0, 1.0)
     }
 
-    /// The right edge of the stage brackets, a staged rocket's glyph column never slides left of: in a tilted view the tail can
-    /// sit well to one side of the nose, and the glyphs would run into the brackets.
+    /// The right edge of the stage brackets, a staged rocket's glyph column never slides left of.
     fn glyph_floor(&self, size: Size) -> f32 {
         if self.stages.len() > 1 && self.explode < 0.01 {
             let right = self.stages.iter().flat_map(|s| [s.fore_station, s.aft_station]).map(|z| self.axis(z as f32, size).x).fold(f32::MIN, f32::max);
@@ -430,33 +429,6 @@ pub(super) fn margin_color(t: &Tokens, bands: bowshock_model::StabilityBands, ma
     } else {
         t.err
     }
-}
-
-fn label(frame: &mut Frame, content: String, at: Point, color: iced::Color, align: alignment::Horizontal, valign: alignment::Vertical) {
-    frame.fill_text(Text { content, position: at, color, size: TEXT_LABEL.into(), font: MONO, align_x: align.into(), align_y: valign, ..Text::default() });
-}
-
-/// The arrow beside a glyph pinned to the viewport's edge, pointing along unit `dir` to where the marker really is.
-fn pointer(frame: &mut Frame, c: Point, dir: Vector, color: iced::Color) {
-    let perp = Vector::new(-dir.y, dir.x);
-    let (tip, base) = (c + dir * (GLYPH_R + ARROW), c + dir * (GLYPH_R + 2.0));
-    let head = Path::new(|b| {
-        b.move_to(tip);
-        b.line_to(base + perp * 3.5);
-        b.line_to(base - perp * 3.5);
-        b.close();
-    });
-    frame.fill(&head, color);
-}
-
-fn diamond(c: Point, half: f32) -> Path {
-    Path::new(|b| {
-        b.move_to(Point::new(c.x, c.y - half));
-        b.line_to(Point::new(c.x + half, c.y));
-        b.line_to(Point::new(c.x, c.y + half));
-        b.line_to(Point::new(c.x - half, c.y));
-        b.close();
-    })
 }
 
 impl canvas::Program<Message> for Markers<'_> {
@@ -555,8 +527,7 @@ impl canvas::Program<Message> for Markers<'_> {
             return vec![frame.into_geometry()];
         }
         if self.hit {
-            // The top layer draws only the hover tips, above everything else. The cursor is the app's (window coordinates), as
-            // the manipulation overlay reads it.
+            // The top layer draws only the hover tips, above everything else.
             let local = Rectangle::with_size(size);
             let at = self.cursor.map(|c| Point::new(c.x - bounds.x, c.y - bounds.y)).filter(|c| self.interactive && local.contains(*c));
             if let Some(at) = at {
@@ -564,183 +535,7 @@ impl canvas::Program<Message> for Markers<'_> {
             }
             return vec![frame.into_geometry()];
         }
-        let dotted =
-            |color: iced::Color| Stroke { line_dash: LineDash { segments: &[2.0, 3.0], offset: 0 }, ..Stroke::default().with_color(color).with_width(1.0) };
-        let dashed =
-            |color: iced::Color| Stroke { line_dash: LineDash { segments: &[5.0, 3.0], offset: 0 }, ..Stroke::default().with_color(color).with_width(1.0) };
-        let (stage_row, _) = self.rows(size);
-        let body = self.body_px(size);
-
-        // Exploded view: dashed leaders from each internal part back to its station.
-        if self.explode > 0.01 {
-            for l in &self.mesh.leaders {
-                let a = self.camera.project(l.origin + Vec3::new(0.0, 0.0, l.offset.z * self.explode), size);
-                let b = self.camera.project(l.origin + l.offset * self.explode + self.camera.right() * l.radius, size);
-                frame.stroke(&Path::line(a, b), dotted(t.ink_faint.scale_alpha(self.explode)));
-            }
-        }
-
-        // Separation seams, diamonds and stage brackets.
-        for seam in self.seams() {
-            let selected = self.selection == Selection::Separation(seam.stage);
-            let color = if seam.issue { t.warn } else { t.accent };
-            let r = self.radius_at(seam.station);
-            let back = self.camera.back();
-            let ring: Vec<(Point, bool)> = (0..=48)
-                .map(|i| {
-                    let a = TAU * i as f32 / 48.0;
-                    let (s, c) = a.sin_cos();
-                    (self.camera.project(Vec3::new(r * c, r * s, seam.station), size), Vec3::new(c, s, 0.0).dot(back) > -0.02)
-                })
-                .collect();
-            let arc = Path::new(|b| {
-                let mut pen = false;
-                for &(p, visible) in &ring {
-                    match (visible, pen) {
-                        (true, false) => {
-                            b.move_to(p);
-                            pen = true;
-                        }
-                        (true, true) => b.line_to(p),
-                        (false, _) => pen = false,
-                    }
-                }
-            });
-            frame.stroke(&arc, if seam.issue { dashed(color) } else { Stroke::default().with_color(color).with_width(1.0) });
-            let c = self.axis(seam.station, size);
-            let tag_color = if selected || seam.issue { color } else { t.ink_muted };
-            let station = bare(f64::from(seam.station), Quantity::Length, self.units);
-            let words = if seam.issue { format!("NO JOINT · {station}") } else { format!("SEPARATION · {station}") };
-            // To the left of the body on a plate of the ground, so the text stays clear of the stage brackets and balance marks.
-            let w = words.chars().count() as f32 * TEXT_LABEL * 0.62 + 8.0;
-            let at = Point::new(c.x - body - 14.0, c.y);
-            frame.fill_rectangle(Point::new(at.x - w, at.y - TEXT_LABEL / 2.0 - 3.0), Size::new(w + 4.0, TEXT_LABEL + 6.0), t.bg_000.scale_alpha(0.82));
-            label(&mut frame, words, at, tag_color, alignment::Horizontal::Right, alignment::Vertical::Center);
-            if !seam.issue {
-                if self.dragging == Some(seam.stage) {
-                    // Every joint the separation can move to, as a hollow diamond.
-                    for joint in self.rocket.separation_joints(seam.stage) {
-                        let at = self.axis(joint.station as f32, size);
-                        frame.fill(&diamond(at, DIAMOND * 0.8), t.bg_000);
-                        frame.stroke(&diamond(at, DIAMOND * 0.8), Stroke::default().with_color(t.accent).with_width(1.0));
-                    }
-                }
-                let d = diamond(c, DIAMOND);
-                frame.fill(&d, if selected { t.accent } else { t.bg_000 });
-                frame.stroke(&d, Stroke::default().with_color(t.accent).with_width(1.5));
-            }
-        }
-        if self.stages.len() > 1 && self.explode < 0.01 {
-            let named: Vec<(f32, f32, String)> = self
-                .stages
-                .iter()
-                .map(|s| {
-                    let motors: Vec<&str> = self.motors.iter().filter(|(i, _)| *i == s.index).map(|(_, m)| m.as_str()).collect();
-                    let mut name = format!("STAGE {}", s.index);
-                    if s.index == self.stages.len() {
-                        name.push_str(" · SUSTAINER");
-                    }
-                    if !motors.is_empty() {
-                        name.push_str(&format!(" · {}", motors.join(" + ")));
-                    }
-                    (s.fore_station as f32, s.aft_station as f32, name)
-                })
-                .collect();
-            // Beside the rocket while the view shows its length (each stage's span must hold its label); turned towards the axis the
-            // spans shrink, so the strip is pinned to the right edge at a fixed size, nose end at the top.
-            let label_w = |name: &str| name.chars().count() as f32 * TEXT_LABEL * 0.62 + STAGE_PAD;
-            let label_h = TEXT_LABEL + 2.0 * STAGE_PAD;
-            let spans: Vec<(f32, f32)> = named.iter().map(|(fore, aft, _)| (self.axis(*fore, size).y, self.axis(*aft, size).y)).collect();
-            let tracked = named.iter().zip(&spans).all(|(_, (y0, y1))| y1 - y0 >= label_h);
-            // The line stands right of the rightmost end of the rocket: in a tilted view the tail can sit well to one side of the
-            // nose, and a line hung from the nose would run through the body.
-            let right = self.stages.iter().flat_map(|s| [s.fore_station, s.aft_station]).map(|z| self.axis(z as f32, size).x).fold(f32::MIN, f32::max);
-            let widest = named.iter().map(|(_, _, name)| label_w(name)).fold(0.0, f32::max);
-            let (spans, x) = if tracked {
-                (spans, right + stage_row)
-            } else {
-                let total = label_h * named.len() as f32;
-                let mut y = (size.height - total) / 2.0;
-                let mut order: Vec<usize> = (0..named.len()).collect();
-                order.sort_by(|a, b| named[*a].0.total_cmp(&named[*b].0));
-                let mut fixed = vec![(0.0, 0.0); named.len()];
-                for i in order {
-                    fixed[i] = (y, y + label_h);
-                    y += label_h;
-                }
-                (fixed, size.width - STAGE_STRIP_EDGE - widest)
-            };
-            if !tracked {
-                // The pinned strip can lie over the rocket: a plate of the ground keeps it readable.
-                let (top, bottom) = spans.iter().fold((f32::MAX, f32::MIN), |(l, r), (y0, y1)| (l.min(*y0), r.max(*y1)));
-                frame.fill_rectangle(Point::new(x - 9.0, top - 6.0), Size::new(widest + 22.0, bottom - top + 12.0), t.bg_000.scale_alpha(0.82));
-            }
-            for ((_, _, name), (y0, y1)) in named.into_iter().zip(spans) {
-                let bracket = Path::new(|b| {
-                    b.move_to(Point::new(x - 5.0, y0 + 1.0));
-                    b.line_to(Point::new(x, y0 + 1.0));
-                    b.line_to(Point::new(x, y1 - 1.0));
-                    b.line_to(Point::new(x - 5.0, y1 - 1.0));
-                });
-                frame.stroke(&bracket, Stroke::default().with_color(t.ink_faint).with_width(1.0));
-                label(&mut frame, name, Point::new(x + 7.0, (y0 + y1) / 2.0), t.ink_muted, alignment::Horizontal::Left, alignment::Vertical::Center);
-            }
-        }
-
-        // CG and CP: a glyph each right of the body on a thin stem, and the margin bracket between them. No numbers: they come up
-        // on hover (`hover_tip`). A glyph whose station is out of the viewport is pinned to its edge with an arrow towards it.
-        let fade = self.fade();
-        if let Some((cg, cp, margin)) = self.balance.filter(|_| fade > 0.02) {
-            let g = self.glyphs(size, cg, cp);
-            if let Some((gcg, gcp)) = self.ghost {
-                for (z, now, color, cp) in [(gcg, cg, t.cg, false), (gcp, cp, t.cp, true)] {
-                    if (z - now).abs() < 1e-9 {
-                        continue;
-                    }
-                    let (from, to) = (self.axis(z as f32, size), self.axis(now as f32, size));
-                    let faint = color.scale_alpha(0.45 * fade);
-                    let (_, glyph_row) = self.rows(size);
-                    let floor = self.glyph_floor(size);
-                    let g0 = pin(size, Point::new((from.x + glyph_row).max(floor), from.y)).shown;
-                    let g1 = pin(size, Point::new((to.x + glyph_row).max(floor), to.y)).shown;
-                    let r = self.radius_px(z as f32, size).max(body * 0.2);
-                    let thin = Stroke::default().with_color(faint).with_width(1.0);
-                    frame.stroke(&Path::line(Point::new(from.x + r, from.y), Point::new(g0.x - GLYPH_R, g0.y)), thin);
-                    // From where it was to where it would be.
-                    let lead = GLYPH_R.copysign(g1.y - g0.y);
-                    frame.stroke(&Path::line(Point::new(g0.x, g0.y + lead), Point::new(g1.x, g1.y - lead)), thin);
-                    if cp {
-                        cp_glyph(&mut frame, g0, faint, t.bg_000.scale_alpha(fade));
-                    } else {
-                        cg_glyph(&mut frame, g0, faint, t.bg_000.scale_alpha(fade));
-                    }
-                }
-            }
-            for (z, mark, color, is_cp) in [(cg as f32, g.cg, t.cg.scale_alpha(fade), false), (cp as f32, g.cp, t.cp.scale_alpha(fade), true)] {
-                // The stem from the body to the glyph, and a glyph.
-                if !mark.pinned() {
-                    let from = Point::new(self.axis(z, size).x + self.radius_px(z, size).max(body * 0.2), mark.at.y);
-                    frame.stroke(&Path::line(from, Point::new(mark.shown.x - GLYPH_R, mark.shown.y)), dotted(color.scale_alpha(0.7)));
-                }
-                if is_cp {
-                    cp_glyph(&mut frame, mark.shown, color, t.bg_000.scale_alpha(fade));
-                } else {
-                    cg_glyph(&mut frame, mark.shown, color, t.bg_000.scale_alpha(fade));
-                }
-                if let Some(dir) = mark.towards() {
-                    pointer(&mut frame, mark.shown, dir, color);
-                }
-            }
-            let color = margin_color(t, self.rocket.stability_bands(), margin).scale_alpha(fade);
-            let x = g.bracket_x;
-            let bracket = Path::new(|p| {
-                p.move_to(Point::new(x - 5.0, g.cg.shown.y));
-                p.line_to(Point::new(x, g.cg.shown.y));
-                p.line_to(Point::new(x, g.cp.shown.y));
-                p.line_to(Point::new(x - 5.0, g.cp.shown.y));
-            });
-            frame.stroke(&bracket, Stroke::default().with_color(color).with_width(1.5));
-        }
+        self.draw_overlay(&mut frame, t, size);
         vec![frame.into_geometry()]
     }
 }
@@ -763,8 +558,7 @@ pub fn hints<'a, M: 'a>(pairs: &[(&'static str, &'static str)]) -> Element<'a, M
 /// Width the scale bar takes at the bottom right, px (see `sheet`).
 const SCALE_W: f32 = 120.0;
 
-/// The pairs of `pairs` that fit in `room` px: the first always, then each next while the bar stays within `room`. The widths are
-/// estimates from the glyph counts (keycap `TEXT_LABEL - 1` mono, words `TEXT_LABEL + 1` sans), the paddings and the gaps.
+/// The pairs of `pairs` that fit in `room` px: the first always, then each next while the bar stays within `room`.
 fn fit_hints(pairs: &[(&'static str, &'static str)], room: f32) -> usize {
     let pair = |(key, what): &(&str, &str)| {
         let cap = if key.is_empty() { 0.0 } else { key.chars().count() as f32 * (TEXT_LABEL - 1.0) * 0.6 + 10.0 + SPACE_1 };
@@ -799,50 +593,4 @@ pub fn hints_bar<'a, M: 'a>(pairs: Vec<(&'static str, &'static str)>) -> Element
         container(row(items).align_y(alignment::Vertical::Bottom)).width(Fill).height(Fill).padding(SPACE_4).align_y(alignment::Vertical::Bottom).boxed()
     })
     .boxed()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const SIZE: Size = Size { width: 400.0, height: 300.0 };
-
-    #[test]
-    fn a_marker_inside_the_viewport_stays_where_it_is() {
-        let p = pin(SIZE, Point::new(200.0, 150.0));
-        assert_eq!(p.shown, p.at);
-        assert!(!p.pinned() && p.towards().is_none());
-    }
-
-    #[test]
-    fn a_marker_out_of_the_viewport_is_pinned_to_its_edge_with_an_arrow_towards_it() {
-        // Far above (an unstable rocket's CP is metres up the page) and far to the right.
-        let above = pin(SIZE, Point::new(200.0, -900.0));
-        assert_eq!((above.shown.x, above.shown.y), (200.0, PIN_TOP));
-        let dir = above.towards().expect("pinned");
-        assert!(dir.y < -0.99 && dir.x.abs() < 0.01, "points up: {dir:?}");
-        let corner = pin(SIZE, Point::new(5000.0, 5000.0));
-        assert_eq!((corner.shown.x, corner.shown.y), (SIZE.width - PIN_EDGE, SIZE.height - PIN_EDGE));
-        assert!(corner.towards().is_some_and(|d| d.x > 0.0 && d.y > 0.0));
-    }
-
-    #[test]
-    fn a_tiny_viewport_never_inverts_the_pin_area() {
-        let p = pin(Size::new(10.0, 10.0), Point::new(-50.0, -50.0));
-        assert!(p.shown.x.is_finite() && p.shown.y.is_finite());
-    }
-
-    #[test]
-    fn a_station_off_the_rocket_is_outside() {
-        assert!(outside(-0.646, 1.142) && outside(1.2, 1.142));
-        assert!(!outside(0.0, 1.142) && !outside(0.7, 1.142) && !outside(1.142, 1.142));
-    }
-
-    #[test]
-    fn the_cursor_picks_the_glyph_before_the_bracket() {
-        let g = glyphs(&Camera::default(), SIZE, 0.0, 0.0, 40.0, f32::MIN);
-        assert_eq!(hovered(&g, g.cg.shown), Some(Hovered::Cg));
-        assert_eq!(hovered(&g, Point::new(g.bracket_x, g.cg.shown.y)), Some(Hovered::Margin));
-        assert_eq!(hovered(&g, Point::new(0.0, 0.0)), None);
-    }
 }

@@ -1,3 +1,5 @@
+//! Recovery plan construction: opened joints, cut airframe sections, shock-cord tethers, and deployment state timeline.
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{outline_area, DeviceKind, OpenedJoint, RecoveryBody, RecoveryDevice, RecoveryIssue, RecoveryJoint, RecoveryPlan, RecoverySection, RecoveryState};
@@ -134,14 +136,10 @@ impl Rocket {
         let joints = self.recovery_joints();
         let bays = self.avionics_bays();
         let found = self.devices_found();
-        let choices = &self.recovery;
-
-        // Which joint each device opens.
         let opens: Vec<(Option<usize>, bool)> = found.iter().map(|d| self.device_open_index(d.part, &joints, &bays)).collect();
         let separations: Vec<(usize, DeployEvent)> =
-            choices.separations.iter().filter_map(|(&aft, &e)| self.valid_joint_index(&joints, aft).map(|k| (k, e))).collect();
+            self.recovery.separations.iter().filter_map(|(&aft, &e)| self.valid_joint_index(&joints, aft).map(|k| (k, e))).collect();
 
-        // The joints that open, with who opens them and when first.
         let mut cuts: BTreeMap<usize, (Vec<usize>, Option<DeployEvent>)> = BTreeMap::new();
         for (i, (k, _)) in opens.iter().enumerate() {
             if let Some(k) = *k {
@@ -153,13 +151,32 @@ impl Rocket {
         }
         let cut_list: Vec<usize> = cuts.keys().copied().collect();
 
-        // Sections: the airframe cut after part k at every opened joint and stage separation (joint k lies between parts k and k+1).
         let stations = self.stations();
-        let stages = self.stages();
-        let stage_at = |i: usize| {
-            let mid = (stations[i] + stations[i + 1]) / 2.0;
-            stages.iter().find(|s| mid >= s.fore_station - TOL && mid < s.aft_station + TOL).or(stages.first()).map_or(1, |s| s.index)
-        };
+        let ranges = self.section_ranges(&cut_list, &joints);
+        let section_of = |i: usize| ranges.iter().position(|&(a, b)| i >= a && i <= b).unwrap_or(0);
+        let sections = self.build_sections(&ranges, &stations, &section_of);
+        let cords = self.assign_shock_cords(&joints, &bays, &cuts, &cut_list, &section_of);
+        let devices = self.build_devices(&found, &opens, &joints, &section_of);
+        let opened = self.build_opened_joints(&found, &joints, &cuts, &cut_list, &cords, &section_of);
+
+        let mut plan = RecoveryPlan { devices, joints: opened, sections, states: Vec::new() };
+        plan.states = self.recovery_states(&plan, &opens, &separations, &cut_list);
+        plan
+    }
+
+    /// Index of the core airframe part owning `id` (axial, radial, internal, or pod member).
+    fn core_index(&self, id: PartId) -> Option<usize> {
+        self.index_of(id)
+            .or_else(|| self.radial(id).and_then(|r| self.index_of(r.parent)))
+            .or_else(|| self.internal(id).and_then(|p| self.index_of(p.parent)))
+            .or_else(|| self.pod_of(id).and_then(|r| self.index_of(r.parent)))
+    }
+
+    /// Inclusive part-index ranges cut at every opened joint and stage separation.
+    fn section_ranges(&self, cut_list: &[usize], joints: &[RecoveryJoint]) -> Vec<(usize, usize)> {
+        if self.parts.is_empty() {
+            return Vec::new();
+        }
         let bounds: BTreeSet<usize> = cut_list.iter().copied().chain((0..joints.len()).filter(|&k| joints[k].stage_separation)).collect();
         let mut ranges: Vec<(usize, usize)> = Vec::new();
         let mut start = 0;
@@ -168,32 +185,32 @@ impl Rocket {
             start = k + 1;
         }
         ranges.push((start, self.parts.len().saturating_sub(1)));
-        let ranges = if self.parts.is_empty() { Vec::new() } else { ranges };
-        let section_of_index = |i: usize| ranges.iter().position(|&(a, b)| i >= a && i <= b).unwrap_or(0);
-        let core_index = |id: PartId| -> Option<usize> {
-            self.index_of(id)
-                .or_else(|| self.radial(id).and_then(|r| self.index_of(r.parent)))
-                .or_else(|| self.internal(id).and_then(|p| self.index_of(p.parent)))
-                .or_else(|| self.pod_of(id).and_then(|r| self.index_of(r.parent)))
+        ranges
+    }
+
+    fn build_sections(&self, ranges: &[(usize, usize)], stations: &[f64], section_of: &impl Fn(usize) -> usize) -> Vec<RecoverySection> {
+        let stages = self.stages();
+        let stage_at = |i: usize| {
+            let mid = (stations[i] + stations[i + 1]) / 2.0;
+            stages.iter().find(|s| mid >= s.fore_station - TOL && mid < s.aft_station + TOL).or(stages.first()).map_or(1, |s| s.index)
         };
         let mut masses: Vec<Vec<MassProps>> = vec![Vec::new(); ranges.len()];
         for (id, m) in self.component_masses() {
-            if let Some(i) = core_index(id) {
-                masses[section_of_index(i)].push(m);
+            if let Some(i) = self.core_index(id) {
+                masses[section_of(i)].push(m);
             }
         }
         if let Some(b) = self.active_configuration().ballast {
             if !ranges.is_empty() {
                 let i = (0..self.parts.len()).rev().find(|&i| stations[i] <= b.station + TOL).unwrap_or(0);
-                masses[section_of_index(i)].push(MassProps::point(b.mass, b.station));
+                masses[section_of(i)].push(MassProps::point(b.mass, b.station));
             }
         }
-        // What each section holds besides its airframe and how far it reaches: a coupler comes down with its part, shoulders and all.
         let mut contents: Vec<Vec<PartId>> = vec![Vec::new(); ranges.len()];
         let mut extents: Vec<(f64, f64)> = ranges.iter().map(|&(a, b)| (stations[a], stations[b + 1])).collect();
         for id in self.ids() {
-            let Some(i) = core_index(id) else { continue };
-            let s = section_of_index(i);
+            let Some(i) = self.core_index(id) else { continue };
+            let s = section_of(i);
             if self.index_of(id).is_none() {
                 contents[s].push(id);
             }
@@ -201,7 +218,7 @@ impl Rocket {
                 extents[s] = (extents[s].0.min(fore), extents[s].1.max(aft));
             }
         }
-        let sections: Vec<RecoverySection> = ranges
+        ranges
             .iter()
             .zip(contents)
             .enumerate()
@@ -212,8 +229,7 @@ impl Rocket {
                 let (mut max_d, mut profile) = (0.0f64, 0.0);
                 for p in parts {
                     max_d = max_d.max(p.kind.fore_diameter()).max(p.kind.aft_diameter());
-                    let pts = p.kind.profile();
-                    profile += outline_area(&pts);
+                    profile += outline_area(&p.kind.profile());
                 }
                 let ids: Vec<PartId> = parts.iter().map(|p| p.id).collect();
                 let fin_area = self.radials.iter().filter(|r| ids.contains(&r.parent)).filter_map(|r| r.kind.fin_area().map(|a| a * f64::from(r.count))).sum();
@@ -235,29 +251,47 @@ impl Rocket {
                     fin_area,
                 }
             })
-            .collect();
+            .collect()
+    }
 
-        // Each shock cord ties the opened joint at the bay end of its tube, else the nearest opened joint bounding its section.
+    /// Assigns each shock cord to the opened joint at the bay end of its tube, else the nearest bounding opened joint.
+    fn assign_shock_cords(
+        &self,
+        joints: &[RecoveryJoint],
+        bays: &[bool],
+        cuts: &BTreeMap<usize, (Vec<usize>, Option<DeployEvent>)>,
+        cut_list: &[usize],
+        section_of: &impl Fn(usize) -> usize,
+    ) -> BTreeMap<usize, Vec<PartId>> {
         let mut cords: BTreeMap<usize, Vec<PartId>> = BTreeMap::new();
         for p in self.internals.iter().filter(|p| matches!(p.kind, InternalKind::ShockCord { .. })) {
             let (Some(i), Some((a, b))) = (self.index_of(p.parent), self.part_span(p.id)) else { continue };
-            let s = section_of_index(i);
+            let s = section_of(i);
             let mid = (a + b) / 2.0;
             let nearest = |x: &usize, y: &usize| (joints[*x].station - mid).abs().total_cmp(&(joints[*y].station - mid).abs());
             let ends = [i.checked_sub(1), (i + 1 < self.parts.len()).then_some(i)];
             let at_bay = ends.into_iter().flatten().filter(|&k| cuts.contains_key(&k) && bays[if k < i { k } else { k + 1 }]).min_by(nearest);
-            let bounding = cut_list.iter().copied().filter(|&k| section_of_index(k) == s || section_of_index(k + 1) == s);
+            let bounding = cut_list.iter().copied().filter(|&k| section_of(k) == s || section_of(k + 1) == s);
             if let Some(k) = at_bay.or_else(|| bounding.min_by(nearest)) {
                 cords.entry(k).or_default().push(p.id);
             }
         }
+        cords
+    }
 
-        let devices: Vec<RecoveryDevice> = found
+    fn build_devices(
+        &self,
+        found: &[Found<'_>],
+        opens: &[(Option<usize>, bool)],
+        joints: &[RecoveryJoint],
+        section_of: &impl Fn(usize) -> usize,
+    ) -> Vec<RecoveryDevice> {
+        found
             .iter()
-            .zip(&opens)
+            .zip(opens)
             .map(|(d, &(k, chosen))| {
-                let own = section_of_index(self.index_of(d.part.parent).unwrap_or(0));
-                let override_section = choices.hangs_from.get(&d.part.id).and_then(|&a| self.index_of(a)).map(section_of_index);
+                let own = section_of(self.index_of(d.part.parent).unwrap_or(0));
+                let override_section = self.recovery.hangs_from.get(&d.part.id).and_then(|&a| self.index_of(a)).map(section_of);
                 let cda = match d.part.kind {
                     InternalKind::Parachute { diameter, cd, .. } => cd * std::f64::consts::FRAC_PI_4 * diameter * diameter,
                     InternalKind::Streamer { length, width, cd, .. } => cd * length * width,
@@ -276,16 +310,26 @@ impl Rocket {
                     hang_chosen: override_section.is_some(),
                 }
             })
-            .collect();
+            .collect()
+    }
 
-        let opened: Vec<OpenedJoint> = cut_list
+    fn build_opened_joints(
+        &self,
+        found: &[Found<'_>],
+        joints: &[RecoveryJoint],
+        cuts: &BTreeMap<usize, (Vec<usize>, Option<DeployEvent>)>,
+        cut_list: &[usize],
+        cords: &BTreeMap<usize, Vec<PartId>>,
+        section_of: &impl Fn(usize) -> usize,
+    ) -> Vec<OpenedJoint> {
+        cut_list
             .iter()
             .map(|&k| {
                 let (by, sep) = &cuts[&k];
                 let triggers = by.iter().map(|&d| found[d].deploy).chain(sep.map(|e| Deployment { event: e, delay: 0.0 }));
                 let trigger = triggers.min_by(|&a, &b| cmp_deploy(a, b)).unwrap_or_default();
                 let cord_ids = cords.get(&k).cloned().unwrap_or_default();
-                let stored = choices.tethered.get(&joints[k].between.1).copied();
+                let stored = self.recovery.tethered.get(&joints[k].between.1).copied();
                 OpenedJoint {
                     joint: joints[k],
                     opened_by: by.iter().map(|&d| found[d].part.id).collect(),
@@ -294,15 +338,11 @@ impl Rocket {
                     tethered: stored.unwrap_or(!cord_ids.is_empty()),
                     tether_chosen: stored.is_some(),
                     cords: cord_ids,
-                    fore_section: section_of_index(k),
-                    aft_section: section_of_index(k + 1),
+                    fore_section: section_of(k),
+                    aft_section: section_of(k + 1),
                 }
             })
-            .collect();
-
-        let mut plan = RecoveryPlan { devices, joints: opened, sections, states: Vec::new() };
-        plan.states = self.recovery_states(&plan, &opens, &separations, &cut_list);
-        plan
+            .collect()
     }
 
     /// Every stage whole, then the state after each distinct trigger.
