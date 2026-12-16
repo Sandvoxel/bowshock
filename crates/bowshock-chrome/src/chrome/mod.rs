@@ -5,7 +5,7 @@ pub mod config_picker;
 mod menu_bar;
 mod run_toast;
 pub mod status_strip;
-mod top_bar;
+pub mod top_bar;
 mod window_controls;
 
 use bowshock_model::{ConfigId, PartId};
@@ -24,7 +24,7 @@ use bowshock_ui::widgets::tip::Tip;
 pub use menu_bar::overlay as menu_overlay;
 pub use run_toast::run_toast;
 pub use status_strip::status_strip;
-pub use top_bar::{top_bar, MIN_WIDTH};
+pub use top_bar::{top_bar, MIN_WIDTH, PREFS_ID, RUN_ID};
 pub use window_controls::{window_frame, OWN_TITLE_BAR, WINDOW_CONTROLS_W};
 
 /// Id of the rename field, so it can take focus when it appears.

@@ -12,7 +12,7 @@ use super::Message;
 use crate::{assembly, drag};
 use bowshock_app_core::{Action, Ctx, Request};
 use bowshock_ui::theme::{self, MONO};
-use bowshock_ui::tokens::{BIN_W, PART_ROW_H, RAIL_W, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
+use bowshock_ui::tokens::{PART_ROW_H, SPACE_1, SPACE_2, TEXT_BODY, TEXT_LABEL};
 use bowshock_ui::ui::label;
 use bowshock_ui::widgets::button::{button as kit_button, Weight};
 use bowshock_ui::widgets::dashed;
@@ -140,6 +140,31 @@ pub fn library_empty_text() -> String {
 pub fn body_height(sections: usize, tiles: usize) -> f32 {
     let heads = sections as f32 * HEAD_H;
     (heads + tiles as f32 * PART_ROW_H).min(heads + TILES_SHOWN * PART_ROW_H)
+}
+
+/// An invisible layer that publishes the bounds it is laid out in (window coordinates) when they change, so the cursor against
+/// them decides what a drop does ([`drag::Drags::refresh_over`]).
+struct Probe<M>(fn(iced::Rectangle) -> M);
+
+impl<M> iced::widget::canvas::Program<M> for Probe<M> {
+    type State = Option<iced::Rectangle>;
+
+    fn update(&self, last: &mut Self::State, _event: &iced::Event, bounds: iced::Rectangle, _cursor: mouse::Cursor) -> Option<iced::widget::canvas::Action<M>> {
+        if *last != Some(bounds) {
+            *last = Some(bounds);
+            return Some(iced::widget::canvas::Action::publish((self.0)(bounds)));
+        }
+        None
+    }
+
+    fn draw(&self, _: &Self::State, _: &iced::Renderer, _: &Theme, _: iced::Rectangle, _: mouse::Cursor) -> Vec<iced::widget::canvas::Geometry> {
+        Vec::new()
+    }
+}
+
+/// The probe layer that emits `msg(bounds)` whenever its laid-out bounds change, filling whatever it is stacked over.
+pub fn probe<'a, M: 'a>(msg: fn(iced::Rectangle) -> M) -> Element<'a, M> {
+    iced::widget::canvas(Probe(msg)).width(Fill).height(Fill).boxed()
 }
 
 /// One section of the shelf: a heading over tiles.
@@ -506,7 +531,8 @@ impl State {
         if open {
             column_ = column_.push(self.body(ctx));
         }
-        mouse_area(column_).on_enter(Message::ShelfEnter).on_exit(Message::ShelfExit).boxed()
+        let area = mouse_area(column_).on_enter(Message::ShelfEnter).on_exit(Message::ShelfExit);
+        stack![area, probe(Message::ShelfBounds)].boxed()
     }
 
     /// The sections of the open shelf (a bounded body that scrolls past about three tiles), or one faint line while nothing is saved.
@@ -544,7 +570,7 @@ impl State {
         let rows = menu_rows(menu.side, assembly::used(ctx.doc.rocket(), &menu.id), update, add);
         let height = rows.iter().map(MenuRow::height).sum::<f32>() + 2.0;
         let at = menu.at;
-        let right = (RAIL_W + BIN_W).max(at.x);
+        let right = ctx.drag.bin_bounds.map_or(MENU_EDGE, |b| b.x + b.width);
         Some(
             responsive(move |window: Size| {
                 let card = container(column(rows.iter().map(menu_entry)).padding([1.0, 0.0])).width(MENU_W).style(theme::overlay);

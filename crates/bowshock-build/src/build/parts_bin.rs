@@ -165,6 +165,10 @@ pub enum Message {
     ShelfEnter,
     /// The cursor left the shelf.
     ShelfExit,
+    /// Where the parts bin was laid out (window coordinates).
+    BinBounds(iced::Rectangle),
+    /// Where the saved shelf was laid out (window coordinates).
+    ShelfBounds(iced::Rectangle),
 }
 
 /// A pressed row that has not yet become a click or a drag.
@@ -346,6 +350,8 @@ impl State {
                 | Message::BinExit
                 | Message::ShelfEnter
                 | Message::ShelfExit
+                | Message::BinBounds(_)
+                | Message::ShelfBounds(_)
                 | Message::RowHover(_)
                 | Message::TileEnter(_)
                 | Message::TileLeave(_)
@@ -380,19 +386,44 @@ impl State {
             Message::RowHover(row) => self.row_hover = row,
             Message::BinEnter => {
                 self.hovered = true;
-                ctx.drag.over_bin = true;
+                // The laid-out bounds win over hover messages, which can arrive in any order; they decide once recorded.
+                if ctx.drag.bin_bounds.is_none() {
+                    ctx.drag.over_bin = true;
+                } else {
+                    ctx.drag.refresh_over(ctx.cursor);
+                }
             }
             Message::BinExit => {
                 self.hovered = false;
-                ctx.drag.over_bin = false;
-                ctx.drag.over_shelf = false;
+                if ctx.drag.bin_bounds.is_none() {
+                    ctx.drag.over_bin = false;
+                    ctx.drag.over_shelf = false;
+                } else {
+                    ctx.drag.refresh_over(ctx.cursor);
+                }
             }
             Message::ShelfEnter => {
-                ctx.drag.over_shelf = true;
-                ctx.drag.over_bin = true;
+                if ctx.drag.bin_bounds.is_none() {
+                    ctx.drag.over_shelf = true;
+                    ctx.drag.over_bin = true;
+                } else {
+                    ctx.drag.refresh_over(ctx.cursor);
+                }
             }
             Message::ShelfExit => {
-                ctx.drag.over_shelf = false;
+                if ctx.drag.bin_bounds.is_none() {
+                    ctx.drag.over_shelf = false;
+                } else {
+                    ctx.drag.refresh_over(ctx.cursor);
+                }
+            }
+            Message::BinBounds(bounds) => {
+                ctx.drag.bin_bounds = Some(bounds);
+                ctx.drag.refresh_over(ctx.cursor);
+            }
+            Message::ShelfBounds(bounds) => {
+                ctx.drag.shelf_bounds = Some(bounds);
+                ctx.drag.refresh_over(ctx.cursor);
             }
             Message::TilePress(id) => self.shelf.press(ctx, id),
             Message::TileMenu(id) => self.shelf.open_menu(ctx, shelf::Side::Rocket, id),
@@ -685,7 +716,8 @@ impl State {
         if (ctx.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() {
             area = area.on_press(Message::BinPress);
         }
-        area.boxed()
+        // Always a stack, so the bin's hover state survives the strip coming and going.
+        stack![area, shelf::probe(Message::BinBounds)].boxed()
     }
 
     /// The cue for a part carried over the bin: `Drop to save` over the shelf, else `Drop to delete`, with whether it deletes. `None`

@@ -40,6 +40,10 @@ const UPDATE_W: f32 = 110.0;
 /// The window's minimum width, px: the bar, window controls included, fits at its tightest with a short title. Not wider: a window tiled
 /// to half of a laptop-sized screen is about this wide.
 pub const MIN_WIDTH: f32 = 1120.0;
+/// Stable widget id for the Run button.
+pub const RUN_ID: &str = "top-bar-run";
+/// Stable widget id for the Preferences button.
+pub const PREFS_ID: &str = "top-bar-prefs";
 
 /// How the bar fits a window `width` px wide: the mode switch stays on the centre line while both sides fit beside it; then
 /// the faint file name goes, then the wordmark, and last the title field narrows.
@@ -268,6 +272,7 @@ fn run_control<'a>(ctx: &'a Ctx, short: bool) -> Element<'a, Message> {
             .on_press(Message::Request(Request::Run))
             .into()
     };
+    let run = container(run).id(iced::widget::Id::new(RUN_ID)).boxed();
     if !super::run_menu_wanted(ctx) {
         return run;
     }
@@ -332,9 +337,9 @@ fn prefs_button<'a>() -> Element<'a, Message> {
     let body = with_word(glyph.boxed(), "Prefs");
     let button = iced::widget::button(body).padding(0).style(theme::ghost).on_press(Message::Request(Request::PrefsShow));
     let tip = if cfg!(target_os = "macos") { "Preferences  ⌘," } else { "Preferences  Ctrl+," };
-    iced::widget::tooltip(button, container(text(tip).size(TEXT_LABEL + 1.0)).padding([SPACE_1, SPACE_2]).style(theme::tooltip))
-        .position(iced::widget::tooltip::Position::Bottom)
-        .boxed()
+    let tipped = iced::widget::tooltip(button, container(text(tip).size(TEXT_LABEL + 1.0)).padding([SPACE_1, SPACE_2]).style(theme::tooltip))
+        .position(iced::widget::tooltip::Position::Bottom);
+    container(tipped).id(iced::widget::Id::new(PREFS_ID)).boxed()
 }
 
 /// Three horizontal lines, each with a knob on it, in the button's text colour.

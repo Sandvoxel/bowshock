@@ -154,7 +154,7 @@ fn parts_stores_blocks_chrome_until_escape() {
     let _ = app.update(Message::Mode(crate::app::Mode::Parts));
     let _ = app.update(Message::Parts(Parts::OpenStores));
     assert!(app.parts.modal_open());
-    let find_run = |ui: &mut iced_test::Simulator<'_, Message>| ui.find("Run flights").or_else(|_| ui.find("Run"));
+    let find_run = |ui: &mut iced_test::Simulator<'_, Message>| ui.find(iced::widget::Id::new(bowshock_chrome::chrome::top_bar::RUN_ID));
     {
         let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());
         assert!(ui.find("Stores and catalog").unwrap().visible_bounds().is_some());

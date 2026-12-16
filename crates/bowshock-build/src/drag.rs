@@ -76,6 +76,10 @@ pub struct Drags {
     pub over_bin: bool,
     /// The cursor is over the saved shelf at the foot of the bin (inside the bin): a carried part released there is saved (grouped).
     pub over_shelf: bool,
+    /// Where the parts bin was last laid out (window coordinates), published by the bin's probe.
+    pub bin_bounds: Option<iced::Rectangle>,
+    /// Where the saved shelf was last laid out (window coordinates), published by the shelf's probe.
+    pub shelf_bounds: Option<iced::Rectangle>,
 }
 
 impl Default for Drags {
@@ -96,6 +100,8 @@ impl Default for Drags {
             preview: None,
             over_bin: false,
             over_shelf: false,
+            bin_bounds: None,
+            shelf_bounds: None,
         }
     }
 }
@@ -103,7 +109,23 @@ impl Default for Drags {
 impl Drags {
     /// Drops everything in hand after a document was loaded (see [`Ctx::loaded`]); the placement settings stay.
     pub fn reload(&mut self) {
-        *self = Drags { symmetry: self.symmetry, angle_snap: self.angle_snap, over_bin: self.over_bin, over_shelf: self.over_shelf, ..Drags::default() };
+        *self = Drags {
+            symmetry: self.symmetry,
+            angle_snap: self.angle_snap,
+            over_bin: self.over_bin,
+            over_shelf: self.over_shelf,
+            bin_bounds: self.bin_bounds,
+            shelf_bounds: self.shelf_bounds,
+            ..Drags::default()
+        };
+    }
+
+    /// Decides `over_bin` and `over_shelf` from the cursor against the laid-out bin and shelf bounds (before they are recorded, the bin's hover messages decide).
+    /// The shelf is inside the bin. Called on every cursor move and before a release, so the cue and the action agree.
+    pub fn refresh_over(&mut self, cursor: Option<iced::Point>) {
+        let (Some(bin), Some(at)) = (self.bin_bounds, cursor) else { return };
+        self.over_bin = bin.contains(at);
+        self.over_shelf = self.over_bin && self.shelf_bounds.is_some_and(|s| s.contains(at));
     }
 
     /// Whether a part is out of the rocket in a drag in progress: the carries above, which the rest of the app previews and

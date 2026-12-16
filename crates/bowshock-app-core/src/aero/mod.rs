@@ -273,18 +273,24 @@ pub fn jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(Vec<Conf
     // The configuration's name says which one failed only when there are several to tell apart.
     let several = configs.len() > 1;
     let names: Vec<_> = configs.iter().map(|&(_, id)| rocket.configuration_name(id).unwrap_or_default()).collect();
+    let mut scratch: Option<Rocket> = None;
     for ((number, id), name) in configs.into_iter().zip(&names) {
-        let mut copy = rocket.clone();
-        copy.select_configuration(id);
+        let view: &Rocket = if id == active {
+            rocket
+        } else {
+            let copy = scratch.get_or_insert_with(|| rocket.clone());
+            copy.select_configuration(id);
+            copy
+        };
         let name = if names.iter().filter(|n| *n == name).count() > 1 { format!("{name} · Config {number}") } else { name.clone() };
-        let built = from_model::vehicle(&copy, motors, phase).and_then(|vehicle| {
-            let cg = |with_motor| from_model::balance(&copy, motors, phase, BALANCE_MACH, 0.0, with_motor).map(|b| b.cg);
+        let built = from_model::vehicle(view, motors, phase).and_then(|vehicle| {
+            let cg = |with_motor| from_model::balance(view, motors, phase, BALANCE_MACH, 0.0, with_motor).map(|b| b.cg);
             Ok((vehicle, cg(true)?, cg(false)?))
         });
         match built {
             Ok((vehicle, cg_liftoff, cg_burnout)) => {
-                let stocks = crate::flutter::stocks(&copy, &vehicle);
-                let input = from_model::sim_input(&copy, motors, phase, Launch::default()).ok();
+                let stocks = crate::flutter::stocks(view, &vehicle);
+                let input = from_model::sim_input(view, motors, phase, Launch::default()).ok();
                 out.push(ConfigJob { id, name, vehicle, cg_liftoff, cg_burnout, stocks, input });
             }
             Err(e) => {
@@ -324,7 +330,7 @@ pub fn flight_jobs(rocket: &Rocket, motors: &MotorDb, phase: Phase) -> Result<(V
     for (number, flight) in flights {
         let name = if names.iter().filter(|&&n| n == flight.name).count() > 1 { format!("{} · Flight {number}", flight.name) } else { flight.name.clone() };
         let spec = crate::flight::Spec::of(flight);
-        match crate::flight::prepare_rocket_for(rocket.clone(), motors, &spec, phase) {
+        match crate::flight::prepare_rocket_for(rocket, motors, &spec, phase) {
             Ok((input, _)) => {
                 let vehicle = input.vehicle.clone();
                 out.push(ConfigJob { id: flight.id, name, vehicle, cg_liftoff: 0.0, cg_burnout: 0.0, stocks: Vec::new(), input: Some(input) });

@@ -194,9 +194,9 @@ pub fn first_mount_of(rocket: &Rocket) -> Option<MotorMount> {
 }
 
 /// Builds the simulation input for `spec` from the document and returns it with the ejection delay it flies. The document is
-/// cloned, never touched: the flight's motor and delay are swapped into the clone.
+/// never touched: it is cloned only when the flight overrides its configuration, motor, or delay.
 pub fn prepare(ctx: &Ctx, spec: &Spec) -> Result<(SimInput, f64), String> {
-    prepare_rocket(ctx.doc.rocket().clone(), ctx.physics.motors(), spec)
+    prepare_rocket_for(ctx.doc.rocket(), ctx.physics.motors(), spec, Phase::Full)
 }
 
 /// What `rocket` carries in its file (see [`Rocket::carried`]) as it should be saved now: the copy of every motor it names (from
@@ -220,26 +220,29 @@ pub fn carried_for_save(rocket: &Rocket, db: &bowshock_motors::MotorDb) -> Carri
 /// The simulation input of `spec` flown by `rocket` with `motors`, and the ejection
 /// delay it flies. What [`prepare`] builds on and what a worker thread without a [`Ctx`] calls.
 pub fn prepare_rocket(rocket: Rocket, motors: &bowshock_motors::MotorDb, spec: &Spec) -> Result<(SimInput, f64), String> {
-    prepare_rocket_for(rocket, motors, spec, Phase::Full)
+    prepare_rocket_for(&rocket, motors, spec, Phase::Full)
 }
 
 /// [`prepare_rocket`] for a specific simulation [`Phase`] (used by Analyze's per-flight Dispersion).
-pub(crate) fn prepare_rocket_for(mut rocket: Rocket, motors: &bowshock_motors::MotorDb, spec: &Spec, phase: Phase) -> Result<(SimInput, f64), String> {
-    let mount = first_mount_of(&rocket);
+pub(crate) fn prepare_rocket_for(rocket: &Rocket, motors: &bowshock_motors::MotorDb, spec: &Spec, phase: Phase) -> Result<(SimInput, f64), String> {
+    let mount = first_mount_of(rocket);
+    let mut rocket = std::borrow::Cow::Borrowed(rocket);
     match &spec.motor {
         MotorChoice::Active => {}
         MotorChoice::Config(id) => {
-            if !rocket.select_configuration(*id) {
+            if rocket.active_config_id() != *id && !rocket.to_mut().select_configuration(*id) {
                 return Err("that configuration no longer exists".to_string());
             }
         }
         MotorChoice::Motor(motor) => {
             let mount = mount.as_ref().ok_or("the rocket has no motor mount")?;
-            rocket.set_motor(rocket.active_config_id(), mount.id, Some(motor.clone())).map_err(|e| e.to_string())?;
+            let active = rocket.active_config_id();
+            rocket.to_mut().set_motor(active, mount.id, Some(motor.clone())).map_err(|e| e.to_string())?;
         }
     }
     if let (Some(delay), Some(mount)) = (spec.delay, mount.as_ref()) {
-        rocket.set_motor_delay(rocket.active_config_id(), mount.id, delay).map_err(|e| e.to_string())?;
+        let active = rocket.active_config_id();
+        rocket.to_mut().set_motor_delay(active, mount.id, delay).map_err(|e| e.to_string())?;
     }
     let delay = mount.and_then(|m| rocket.active_configuration().slot(m.id).map(|s| s.delay)).unwrap_or(0.0);
     let input = from_model::sim_input(&rocket, motors, phase, launch_of(spec)).map_err(|e| format!("Cannot fly: {e}"))?;
