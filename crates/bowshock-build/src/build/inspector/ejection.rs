@@ -303,22 +303,6 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
         .then(|| rocket.charges_at(aft).into_iter().find(|&c| c != id && rocket.charge_setup(c).is_some_and(|s| s.role == ChargeRole::Primary)))
         .flatten();
     let rules = primary.and_then(|c| rocket.charge_setup(c)).unwrap_or(setup);
-    match primary {
-        Some(c) => rows.push(ui::muted(format!("Pins and sizing follow {}", name(rocket, c)), TEXT_LABEL)),
-        None => rows.extend(pin_rows(p, id, setup)),
-    }
-
-    // What it comes to.
-    let d = e.compartment.inner_diameter;
-    rows.push(text_row(
-        "Volume",
-        format!(
-            "{} · Ø{} × {}",
-            volume_text(e.volume, system),
-            units::with_unit(d, Quantity::Length, system),
-            units::with_unit(e.compartment.free_length, Quantity::Length, system)
-        ),
-    ));
     let recommended = match setup.role {
         ChargeRole::Primary => format!("{} at {}", grams(e.recommended, system), units::with_unit_scaled(e.sized_pressure, Quantity::Pressure, system, 1)),
         ChargeRole::Backup => format!("{} (backup rule)", grams(e.recommended, system)),
@@ -350,8 +334,25 @@ pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
         rows.push(text_row("To break them", format!("{} for ×{:.1} margin", grams(e.mass_for_pins(e.pins), system), e.sized_margin.max(MIN_MARGIN))));
     }
 
-    rows.extend(vent_inline(p, e.compartment.part, e.joint.between.1, e.fit, e.leak_area));
+    // Shear pins, fit, and sizing — with the flight's pin check right beside them.
+    match primary {
+        Some(c) => rows.push(ui::muted(format!("Pins and sizing follow {}", name(rocket, c)), TEXT_LABEL)),
+        None => rows.extend(pin_rows(p, id, setup)),
+    }
     rows.extend(flight_rows(p, &e));
+
+    // Compartment volume and vent holes.
+    let d = e.compartment.inner_diameter;
+    rows.push(text_row(
+        "Volume",
+        format!(
+            "{} · Ø{} × {}",
+            volume_text(e.volume, system),
+            units::with_unit(d, Quantity::Length, system),
+            units::with_unit(e.compartment.free_length, Quantity::Length, system)
+        ),
+    ));
+    rows.extend(vent_inline(p, e.compartment.part, e.joint.between.1, e.fit, e.leak_area));
     rows.push(ui::muted(rules.packing.note(), TEXT_LABEL));
     rows
 }
