@@ -67,7 +67,21 @@ pub(super) fn park_internal(ctx: &mut BuildCtx<'_>, drag: &InternalDrag) -> bool
     let kind = items::fitted(&drag.kind, host.inner_diameter_at(host.kind.length() / 2.0));
     let at = drop_spot(ctx, 0);
     let name = drag.name.to_string();
-    let parked = ctx.doc.drag_update(|r| r.park_new_internal(kind, &host, at));
+    let parked = ctx.doc.drag_update(|r| {
+        let id = r.park_new_internal(kind, &host, at)?;
+        if drag.name == "Drogue" {
+            let mut section = r.take_parked(id)?;
+            let mut scratch = section.def.to_rocket();
+            if let Some(pid) = scratch.internals().first().map(|p| p.id) {
+                scratch.set_name(pid, Some("Drogue".into()));
+            }
+            if let Ok(def) = AssemblyDef::from_rocket(section.def.identity.clone(), section.def.version, "Drogue", &scratch) {
+                section.def = def;
+            }
+            r.park_again(section, at);
+        }
+        Some(id)
+    });
     finish_park(ctx, parked.is_some(), &name)
 }
 

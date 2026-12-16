@@ -305,11 +305,8 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option
             let summary =
                 format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
             let checks = &ctx.effective_checks();
-            let tone = if (checks.on(Id::LandingSpeed) && s.ground_hit_velocity > checks.landing_speed()) || (checks.on(Id::OutsideField) && !in_field) {
-                Tone::Warn
-            } else {
-                Tone::Faint
-            };
+            let tone =
+                if checks.lands_hard(s.ground_hit_velocity, s.landing_mass) || (checks.on(Id::OutsideField) && !in_field) { Tone::Warn } else { Tone::Faint };
             Section::new(BRANCH_IDS[i.min(BRANCH_IDS.len() - 1)], b.name.as_str(), summary, move || {
                 let landing_t = s.flight_time;
                 let vel = |v: f64, decimals: usize| units::num_scaled(v, Quantity::Velocity, sys, decimals);
@@ -321,7 +318,18 @@ pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option
                 let checks = ctx.effective_checks();
                 let badge_ctx = BadgeCtx::of(&checks, ctx, open, field_radius);
                 let site = CheckSite::Branch(i);
-                rows.extend(descent_rows(None, &s.descent_rates, Some(s.descent_rate), s.ground_hit_velocity, deploy, landing_t, stale, site, badge_ctx));
+                rows.extend(descent_rows(
+                    None,
+                    &s.descent_rates,
+                    Some(s.descent_rate),
+                    s.ground_hit_velocity,
+                    s.landing_mass,
+                    deploy,
+                    landing_t,
+                    stale,
+                    site,
+                    badge_ctx,
+                ));
                 rows.extend(opening_shock_rows(branch_opening_shock_rows_data(s, sys), stale));
                 rows.push(line("Flight time", None, format!("{landing_t:.1}"), "s", stale, Some(landing_t)));
                 let lands = checks.on(Id::OutsideField).then(|| {

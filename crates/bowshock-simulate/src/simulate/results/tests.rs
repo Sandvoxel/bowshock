@@ -1,4 +1,5 @@
 use crate::simulate::flight::Run;
+use crate::simulate::CheckSite;
 use bowshock_app_core::checks::{Checks, Id};
 use bowshock_app_core::uncertainty::{Band, Interval};
 use bowshock_ui::tokens::SPACE_3;
@@ -13,6 +14,7 @@ use super::bodies::{
     branch_opening_shock_rows_data, format_branch_peak_shock, format_summary_peak_shock, opening_shock_label, peak_branch_opening_shock_row,
     summary_opening_shock_rows_data,
 };
+use super::rows::BadgeCtx;
 use super::run_with;
 use super::sections::{descent_rows, Spin, SpinResonance};
 use super::strip::{fit_cells, key_cells};
@@ -42,7 +44,9 @@ fn each_canopy_row_carries_the_range_of_its_own_rate() {
     let sys = units::UnitSystem::MM_G_S;
     let mut run = run_with(0);
     let two = [("Drogue".to_string(), 25.0), ("Main".to_string(), 5.3)];
-    let rows = |run: &Run| descent_rows(Some(run), &two, None, 5.3, None, 100.0, sys, false, &Checks::default()).len();
+    let checks = Checks::default();
+    let badge = BadgeCtx::plain(&checks, sys);
+    let rows = |run: &Run| descent_rows(Some(run), &two, None, 5.3, 0.0, None, 100.0, false, CheckSite::Summary, badge).len();
     // No study: a row for the drogue, one for the main and the ground hit.
     assert_eq!(rows(&run), 3);
     run.band_running = true;
@@ -55,7 +59,7 @@ fn each_canopy_row_carries_the_range_of_its_own_rate() {
     // A study of another recovery (another device at that position): no line, not a wrong one.
     assert!(descent_band_line(&run, 1, "Drogue", sys, false).is_none() && descent_band_line(&run, 2, "Main", sys, false).is_none());
     // A dropped stage's rows have none.
-    assert_eq!(descent_rows(None, &two, None, 5.3, None, 100.0, sys, false, &Checks::default()).len(), 3);
+    assert_eq!(descent_rows(None, &two, None, 5.3, 0.0, None, 100.0, false, CheckSite::Summary, badge).len(), 3);
 }
 
 #[test]
@@ -106,14 +110,16 @@ fn the_spin_reads_in_rev_per_s_and_rpm_with_its_sense_and_the_resonance_it_meets
 #[test]
 fn a_body_with_one_descent_phase_at_its_ground_hit_speed_has_one_row_for_both() {
     let rates = [("Parachute".to_string(), 5.3)];
+    let checks = Checks::default();
+    let badge = BadgeCtx::plain(&checks, units::UnitSystem::default());
     // Descent and ground hit are one number: one row; a drogue then main, or a different hit, keep the ground hit apart.
-    assert_eq!(descent_rows(None, &rates, None, 5.3, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
-    assert_eq!(descent_rows(None, &rates, None, 9.0, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
+    assert_eq!(descent_rows(None, &rates, None, 5.3, 0.0, None, 100.0, false, CheckSite::Summary, badge).len(), 1);
+    assert_eq!(descent_rows(None, &rates, None, 9.0, 0.0, None, 100.0, false, CheckSite::Summary, badge).len(), 2);
     let two = [("Drogue".to_string(), 25.0), ("Main".to_string(), 5.3)];
-    assert_eq!(descent_rows(None, &two, None, 5.3, None, 100.0, units::UnitSystem::default(), false, &Checks::default()).len(), 3);
+    assert_eq!(descent_rows(None, &two, None, 5.3, 0.0, None, 100.0, false, CheckSite::Summary, badge).len(), 3);
     // Nothing to descend under: the ground hit alone, or with the fallback rate of a tumbling stage.
-    assert_eq!(descent_rows(None, &[], None, 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 1);
-    assert_eq!(descent_rows(None, &[], Some(20.0), 22.0, None, 9.0, units::UnitSystem::default(), false, &Checks::default()).len(), 2);
+    assert_eq!(descent_rows(None, &[], None, 22.0, 0.0, None, 9.0, false, CheckSite::Summary, badge).len(), 1);
+    assert_eq!(descent_rows(None, &[], Some(20.0), 22.0, 0.0, None, 9.0, false, CheckSite::Summary, badge).len(), 2);
 }
 
 /// A two-stage run: the sustainer lands softly, the booster tumbles in at 37 m/s.

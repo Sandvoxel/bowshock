@@ -127,6 +127,9 @@ pub fn add(ctx: &mut BuildCtx<'_>, system: System, station: f64, index: usize) {
             let mut joint = items::NoseJoint::Elsewhere;
             if let Some(id) = ctx.doc.edit(&label, |r| {
                 r.attach_internal(parent, offset, kind).ok().inspect(|&id| {
+                    if name == "Drogue" {
+                        r.set_name(id, Some("Drogue".into()));
+                    }
                     drag::number_new(r, id);
                     if name == items::COUPLER_NAME {
                         joint = items::fit_coupler_to_nose(r, id);

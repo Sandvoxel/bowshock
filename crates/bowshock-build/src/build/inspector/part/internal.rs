@@ -95,10 +95,12 @@ pub(super) fn internal<'a>(p: &Params<'a>, part: &InternalPart) -> Vec<Element<'
     rows
 }
 
-/// Required canopy diameter for the active landing-speed limit (`D * v / v_max` from the flight, else dry-mass sea-level estimate).
+/// Required canopy diameter for the active landing speed and energy limits (`D * v / v_target` from the flight, else dry-mass sea-level estimate).
 fn chute_size_hint(p: &Params<'_>, part: &InternalPart, diameter: f64, cd: f64) -> Option<String> {
     let checks = p.form.ctx.effective_checks();
-    if !checks.on(bowshock_app_core::checks::Id::LandingSpeed) || cd <= 0.0 {
+    let speed_on = checks.on(Id::LandingSpeed);
+    let energy_on = checks.on(Id::LandingEnergy);
+    if (!speed_on && !energy_on) || cd <= 0.0 {
         return None;
     }
     let name = part.display_name();
@@ -107,21 +109,24 @@ fn chute_size_hint(p: &Params<'_>, part: &InternalPart, diameter: f64, cd: f64) 
     if name.to_ascii_lowercase().contains("drogue") || found.is_some_and(|(i, _)| i + 1 < rates.len()) {
         return None;
     }
-    let v_max = checks.landing_speed();
-    if v_max <= 0.0 {
+    let mass = p.rocket.dry_mass().mass;
+    let v_max = if speed_on { checks.landing_speed() } else { f64::INFINITY };
+    let v_energy = if energy_on && mass > 0.0 { (2.0 * checks.value(Id::LandingEnergy) / mass).sqrt() } else { f64::INFINITY };
+    let v_target = v_max.min(v_energy);
+    if !v_target.is_finite() || v_target <= 0.0 {
         return None;
     }
     let needed = if let Some((_, (_, rate))) = found.filter(|(_, (_, r))| *r > 0.0 && diameter > 0.0) {
-        diameter * (*rate / v_max)
+        diameter * (*rate / v_target)
     } else {
-        let mass = p.rocket.dry_mass().mass;
         if mass <= 0.0 {
             return None;
         }
-        (8.0 * mass * 9.80665 / (std::f64::consts::PI * 1.225 * cd * v_max * v_max)).sqrt()
+        (8.0 * mass * 9.80665 / (std::f64::consts::PI * 1.225 * cd * v_target * v_target)).sqrt()
     };
     let u = p.form.ctx.units;
-    Some(format!("Needs \u{2265} {} for \u{2264} {}", ui::with_unit(needed, Quantity::Length, u), ui::with_unit(v_max, Quantity::Velocity, u)))
+    let cap = if v_energy < v_max { " (energy cap)" } else { "" };
+    Some(format!("Needs \u{2265} {} for \u{2264} {}{cap}", ui::with_unit(needed, Quantity::Length, u), ui::with_unit(v_target, Quantity::Velocity, u)))
 }
 
 /// A parachute's or streamer's trigger, altitude and delay in the active configuration, under a `PER CONFIG` head (the part's

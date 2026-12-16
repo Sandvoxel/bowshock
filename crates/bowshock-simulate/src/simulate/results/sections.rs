@@ -124,17 +124,15 @@ pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open
     let s = &run.result.summary;
     let sys = ctx.units;
     let checks = ctx.effective_checks();
-    let tone = if (checks.on(Id::LandingSpeed) && s.ground_hit_velocity > checks.landing_speed()) || (checks.on(Id::OutsideField) && !run.in_field()) {
-        Tone::Warn
-    } else {
-        Tone::Faint
-    };
+    let tone =
+        if checks.lands_hard(s.ground_hit_velocity, s.landing_mass) || (checks.on(Id::OutsideField) && !run.in_field()) { Tone::Warn } else { Tone::Faint };
     let summary =
         format!("{} · {}", units::with_unit_scaled(s.ground_hit_velocity, Quantity::Velocity, sys, 1), format::landing(s.landing.0, s.landing.1, sys));
     Section::new("recovery", "Recovery", summary, move || {
         let t = &run.times;
         let badge_ctx = BadgeCtx::of(&checks, ctx, open, field_radius);
-        let mut rows = descent_rows(Some(run), &s.descent_rates, None, s.ground_hit_velocity, t.deploy, t.landing, stale, CheckSite::Summary, badge_ctx);
+        let mut rows =
+            descent_rows(Some(run), &s.descent_rates, None, s.ground_hit_velocity, s.landing_mass, t.deploy, t.landing, stale, CheckSite::Summary, badge_ctx);
         let shocks = summary_opening_shock_rows_data(s, sys);
         if !shocks.is_empty() {
             rows.extend(opening_shock_rows(shocks, stale));
@@ -156,7 +154,7 @@ pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open
             let (lat, lon) = landing_coordinates(at, s.landing_position);
             rows.push(line("Landing at", None, format!("{lat:.5}°, {lon:.5}°").replace('-', "−"), "", stale, Some(t.landing)));
         }
-        if run.result.summary.descent_rates.len() > 1 || !run.result.branches.is_empty() {
+        if !run.result.branches.is_empty() {
             rows.extend(bodies_table(run, ctx, stale, open));
         }
         if !stale {
@@ -174,6 +172,7 @@ pub(super) fn descent_rows<'a>(
     rates: &'a [(String, f64)],
     fallback: Option<f64>,
     hit: f64,
+    landing_mass: f64,
     deploy: Option<f64>,
     landing: f64,
     stale: bool,
@@ -183,16 +182,27 @@ pub(super) fn descent_rows<'a>(
     let sys = badge.units;
     let checks = badge.checks;
     let vel = |v: f64| units::num_scaled(v, Quantity::Velocity, sys, 1);
-    let hard = checks.on(Id::LandingSpeed) && hit > checks.landing_speed();
+    let energy = 0.5 * landing_mass * hit * hit;
+    let over_speed = checks.on(Id::LandingSpeed) && hit > checks.landing_speed();
+    let over_energy = checks.on(Id::LandingEnergy) && energy > checks.value(Id::LandingEnergy);
     let hit_chip = || {
-        checks.on(Id::LandingSpeed).then(|| {
-            check_badge(
-                if hard { Severity::Warn } else { Severity::Ok },
-                format!("{} {}", if hard { ">" } else { "<" }, vel(checks.landing_speed()).0),
+        if !over_speed && over_energy {
+            Some(check_badge(
+                Severity::Warn,
+                format!("> {:.0} J", checks.value(Id::LandingEnergy)),
+                OpenCheck::new(site, CheckTarget::Check(Id::LandingEnergy)),
+                badge,
+            ))
+        } else if checks.on(Id::LandingSpeed) {
+            Some(check_badge(
+                if over_speed { Severity::Warn } else { Severity::Ok },
+                format!("{} {}", if over_speed { ">" } else { "<" }, vel(checks.landing_speed()).0),
                 OpenCheck::new(site, CheckTarget::Check(Id::LandingSpeed)),
                 badge,
-            )
-        })
+            ))
+        } else {
+            None
+        }
     };
     let merged = rates.len() == 1 && (rates[0].1 - hit).abs() < 0.05;
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
