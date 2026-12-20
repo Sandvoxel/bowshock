@@ -112,8 +112,24 @@ impl Rocket {
         let order = if fore_half { [fore, aft] } else { [aft, fore] };
         // The end of the tube on an avionics bay's side first: joint `k` lies between parts `k` and `k + 1`.
         let at_bay = |k: &usize| bays[if *k < p { *k } else { *k + 1 }];
-        let usable = |k: &usize| joints[*k].eligible() && !joints[*k].coupled;
+        let usable = |k: &usize| (joints[*k].eligible() && !joints[*k].coupled) || self.exits_at_staging(device, joints, *k);
         order.into_iter().flatten().filter(at_bay).chain(order.into_iter().flatten()).find(usable)
+    }
+
+    /// Whether `device` comes out of the fore end of its own tube once the stage ahead separates at joint `k`: nothing solid (a
+    /// bulkhead without a hole) stands between it and that end. Staging opens the joint, so it is no recovery cut.
+    fn exits_at_staging(&self, device: &InternalPart, joints: &[RecoveryJoint], k: usize) -> bool {
+        let j = &joints[k];
+        if !j.stage_separation || j.in_assembly || j.between.1 != device.parent {
+            return false;
+        }
+        let Some((fore, _)) = self.part_span(device.id) else { return false };
+        !self.internals.iter().any(|b| {
+            b.parent == device.parent
+                && self.bulkhead(b.id).is_some()
+                && !self.is_ring(b.id)
+                && self.part_span(b.id).is_some_and(|(a, z)| z > j.station + TOL && a < fore - TOL)
+        })
     }
 
     /// The joint (index into `joints`) device `part` opens, and whether the user chose it (a chosen joint that no longer fits is
@@ -143,8 +159,9 @@ impl Rocket {
             self.recovery.separations.iter().filter_map(|(&aft, &e)| self.valid_joint_index(&joints, aft).map(|k| (k, e))).collect();
 
         let mut cuts: BTreeMap<usize, (Vec<usize>, Option<DeployEvent>)> = BTreeMap::new();
+        // A stage separation is opened by staging, not by the device that comes out of it: no cut, no cord ties the stages.
         for (i, (k, _)) in opens.iter().enumerate() {
-            if let Some(k) = *k {
+            if let Some(k) = k.filter(|&k| !joints[k].stage_separation) {
                 cuts.entry(k).or_default().0.push(i);
             }
         }
@@ -434,7 +451,11 @@ impl Rocket {
                 None if !d.opens_chosen => out.push(RecoveryIssue::NoJoint { device: d.id }),
                 Some(j) => {
                     let own = plan.section_of(d.parent);
-                    let at_end = plan.joint_by_aft(j.between.1).is_some_and(|o| own == Some(o.fore_section) || own == Some(o.aft_section));
+                    let at_end = if j.stage_separation {
+                        own.is_some() && own == plan.section_of(j.between.1)
+                    } else {
+                        plan.joint_by_aft(j.between.1).is_some_and(|o| own == Some(o.fore_section) || own == Some(o.aft_section))
+                    };
                     if !at_end {
                         out.push(RecoveryIssue::NotAtJoint { device: d.id, joint: j.between });
                     }
