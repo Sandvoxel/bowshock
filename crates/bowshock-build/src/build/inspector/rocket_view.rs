@@ -99,7 +99,7 @@ fn publisher_rows<'a>(rocket: &Rocket, state: &'a State) -> Vec<Element<'a, Mess
 
 /// The note, and the fix, of a stage with no joint between its two motors (nothing for a healthy rocket).
 fn joint_notes<'a>(rocket: &Rocket, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let mut out: Vec<Element<'a, Message>> = Vec::new();
     for stage in ctx.physics.stages() {
         if let Some(StageIssue::NoJoint { tube, station }) = stage.issue {
@@ -142,7 +142,7 @@ fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Me
         let optimum = ctx.physics.flight().and_then(|f| f.optimum_delay);
         let fix = w.part.zip(optimum).filter(|_| w.check == Some(bowshock_sim::from_model::Check::EjectionDelay));
         if let Some((mount, fix)) = fix.and_then(|(m, o)| bowshock_app_core::health::delay_fix(rocket, ctx.physics.motors(), o, m).map(|f| (m, f))) {
-            let words = ui::with_unit(fix.delay, Quantity::Time, ctx.units);
+            let words = ui::with_unit(fix.delay, Quantity::Time, ctx.settings.units);
             let verb = if fix.shipped.is_some() { "Apply" } else { "Use" };
             rows.push(
                 button(format!("{verb} {words}"), Weight::Ghost)
@@ -178,7 +178,7 @@ fn health_rows<'a>(rocket: &Rocket, ctx: &'a Ctx) -> (String, Vec<Element<'a, Me
         rows.push(ui::label("OVERRIDDEN FOR THIS ROCKET"));
         for id in &overridden {
             let id = *id;
-            let words = override_words(rocket, id, ctx.units);
+            let words = override_words(rocket, id, ctx.settings.units);
             let line = iced::widget::row![
                 column![text(id.label()).size(TEXT_BODY).style(theme::ink), text(words).size(TEXT_LABEL).style(theme::muted)].spacing(2).width(Fill),
                 Element::from(button("Restore", Weight::Ghost).small().tooltip("Follow your settings again").on_press(Message::RestoreCheck(id))),
@@ -221,7 +221,7 @@ fn recovery_rows<'a>(rocket: &Rocket) -> (String, Tone, Vec<Element<'a, Message>
 pub fn view<'a>(ctx: &'a Ctx, state: &'a State) -> (String, Vec<Element<'a, Message>>) {
     let rocket = ctx.doc.rocket();
     let form = Form { ctx, limit: None, first: None };
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let title = if rocket.name.is_empty() { "Rocket".to_string() } else { rocket.name.clone() };
 
     let name = labeled("Name", name_field("Untitled rocket", &rocket.name, Message::RocketName));

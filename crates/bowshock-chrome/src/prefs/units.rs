@@ -60,11 +60,15 @@ fn sample<'a>(units: UnitSystem) -> Element<'a, Message> {
 
 /// The unit set select, with a sample of how values read in it.
 pub fn unit_set(ctx: &Ctx) -> Element<'_, Message> {
-    let select = container(units_select(ctx.units)).width(220);
-    group("UNIT SET", card(vec![setting("Unit set", Some("Choose a preset or set each quantity separately."), select.boxed()), sample(ctx.units)]), None)
+    let select = container(units_select(ctx.settings.units)).width(220);
+    group(
+        "UNIT SET",
+        card(vec![setting("Unit set", Some("Choose a preset or set each quantity separately."), select.boxed()), sample(ctx.settings.units)]),
+        None,
+    )
 }
 
 /// One unit selector per quantity.
 pub fn per_quantity(ctx: &Ctx) -> Element<'_, Message> {
-    group("PER QUANTITY", unit_rows(ctx.units), Some("Areas and roughness follow length; angles are degrees, time is seconds."))
+    group("PER QUANTITY", unit_rows(ctx.settings.units), Some("Areas and roughness follow length; angles are degrees, time is seconds."))
 }

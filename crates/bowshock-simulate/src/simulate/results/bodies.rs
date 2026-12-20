@@ -24,7 +24,7 @@ use super::sections::{descent_rows, landing_coordinates};
 pub fn ejection_rows<'a>(run: &'a Run, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     use bowshock_model::{HIGH_ALTITUDE, MIN_MARGIN};
     use bowshock_sim::joint_load::LoadCause;
-    let sys = ctx.units;
+    let sys = ctx.settings.units;
     let rocket = ctx.doc.rocket();
     let plan = rocket.recovery_plan();
     let mut out = Vec::new();
@@ -213,7 +213,7 @@ pub fn opening_shock_rows<'a>(rows: Vec<OpeningShockRow>, stale: bool) -> Vec<El
 /// The recovery table: a row per body (the flight's own, then each dropped stage and released body) with its landing speed against
 /// the safe one and the energy limit, descent rate per phase, canopies, and where and when it lands. Rows seek the landing.
 pub fn bodies_table<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<OpenCheck>) -> Vec<Element<'a, Message>> {
-    let sys = ctx.units;
+    let sys = ctx.settings.units;
     let checks = ctx.effective_checks();
     let badge_ctx = BadgeCtx::of(&checks, ctx, open, 0.0);
     let s = &run.result.summary;
@@ -276,7 +276,7 @@ const BRANCH_IDS: [&str; 8] = ["branch1", "branch2", "branch3", "branch4", "bran
 /// One section per dropped stage: separation, fastest speed, descent (canopy rate, or vertical speed with no device), ground hit with
 /// the safe-speed chip, landing time and place with the in-field chip. Every number seeks its moment.
 pub fn branch_sections<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<OpenCheck>, field_radius: f64) -> Vec<Section<'a, Message>> {
-    let sys = ctx.units;
+    let sys = ctx.settings.units;
     run.result
         .branches
         .iter()

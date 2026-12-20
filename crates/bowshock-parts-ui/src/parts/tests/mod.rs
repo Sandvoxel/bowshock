@@ -9,7 +9,7 @@ use bowshock_parts::Choice;
 fn example() -> (Ctx, State) {
     let mut ctx = Ctx::new();
     ctx.doc.replace(bowshock_app_core::examples::load("hpr_l1_cert"), None);
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     let mut state = State::new();
     let boot = Boot { active: Active::bundled(), inventory: Ok(Inventory::default()), settings: Ok(Settings::default()) };
     let _ = state.update(Message::Booted(Some(boot)), &mut ctx);

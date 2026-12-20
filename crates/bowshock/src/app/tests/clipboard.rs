@@ -37,7 +37,7 @@ fn cmd_key(c: &str, captured: bool) -> Message {
 fn copy_and_paste_axial_part_with_fins_and_internals_in_hand_then_undo() {
     clipboard::clear_test_clipboard();
     let (mut app, _, can, _, _) = rig();
-    assert!(!app.ctx.click_to_place, "default mode is drag-and-drop");
+    assert!(!app.ctx.settings.click_to_place, "default mode is drag-and-drop");
     let before = app.ctx.doc.rocket().clone();
 
     app.ctx.select_one(Some(can));

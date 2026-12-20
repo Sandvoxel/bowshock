@@ -30,7 +30,7 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
     let flight = state.selected_flight();
     let spec = &flight.spec;
     let shared = Shared::of(&flights);
-    let system = &ctx.units;
+    let system = &ctx.settings.units;
     // A field shows the value the flights share; when they differ it is mixed (and the selected flight's value stands behind it).
     let field = |label: &'a str, shown: Option<f64>, fallback: f64, quantity: Quantity, make: fn(f64) -> Edit| -> Element<'a, Message> {
         unit_input(label, shown.unwrap_or(fallback), quantity, system)
@@ -93,7 +93,8 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
     site.push(field("Site altitude", shared.site_altitude, spec.site_altitude, Quantity::Altitude, Edit::SiteAltitude));
     // The terrain's height at the pad, offered (never applied by itself) once the site's terrain is in and it differs.
     if let Some(base) = state.terrain_for(ctx, spec).0.map(|t| t.base()).filter(|b| (b - spec.site_altitude).abs() >= 0.5) {
-        let height = format!("{} {}", units::num_scaled(base, Quantity::Altitude, ctx.units, 0).0, Quantity::Altitude.unit_for(ctx.units).symbol);
+        let height =
+            format!("{} {}", units::num_scaled(base, Quantity::Altitude, ctx.settings.units, 0).0, Quantity::Altitude.unit_for(ctx.settings.units).symbol);
         let tip = format!("Set the site altitude to the terrain's height at the pad, {height}");
         let button: Element<'a, Message> = push("From terrain", Weight::Ghost).tooltip(tip).on_press(Message::SiteFromTerrain).into();
         let value = text(height).font(MONO).size(TEXT_LABEL).style(theme::faint);

@@ -242,7 +242,7 @@ impl Picker {
     pub(super) fn rebuild_curve(&mut self, ctx: &Ctx) {
         let motors = &ctx.physics.motors().motors;
         let shown = self.shown();
-        let force = Quantity::Force.unit_for(ctx.units);
+        let force = Quantity::Force.unit_for(ctx.settings.units);
         let mut panel = Panel::new("THRUST", force.symbol).zero_based();
         for (i, &m) in shown.iter().enumerate() {
             let motor = &motors[m];

@@ -81,7 +81,7 @@ fn a_query_finds_a_setting_on_another_page_and_draws_it_in_place() {
     assert_eq!(state.section(), PrefsSection::Appearance, "searching does not change the page");
     // The result is the page's own control: its message is the page's message.
     state.update(Message::CheckOn(Id::Flutter, false), &mut ctx);
-    assert!(!ctx.checks.on(Id::Flutter));
+    assert!(!ctx.settings.checks.on(Id::Flutter));
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn the_this_rocket_controls_edit_the_open_rocket_and_not_the_settings() {
     state.update(Message::Open(PrefsSection::Checks), &mut ctx);
     state.update(Message::RocketCheck(Id::Flutter, Stance::Off), &mut ctx);
     state.update(Message::RocketCheckValue(Id::RailExit, Some(25.0)), &mut ctx);
-    assert!(ctx.checks.all_default(), "the settings are untouched");
+    assert!(ctx.settings.checks.all_default(), "the settings are untouched");
     assert!(!ctx.effective_checks().on(Id::Flutter) && ctx.effective_checks().rail_exit() == 25.0);
     assert!(ctx.doc.is_dirty() && ctx.doc.undo_label() == Some("Override check"));
     assert!(state.view(&ctx).is_some(), "the page draws with overrides, with and without a rocket");

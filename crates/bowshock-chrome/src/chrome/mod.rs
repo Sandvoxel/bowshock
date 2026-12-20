@@ -179,8 +179,8 @@ impl State {
             Message::NextMassUnit => {
                 let family = bowshock_ui::units::Family::Mass;
                 let units = family.quantity().units();
-                let next = (family.quantity().unit_index(ctx.units.unit(family)) + 1) % units.len();
-                ctx.set_units(ctx.units.with(family, units[next].symbol));
+                let next = (family.quantity().unit_index(ctx.settings.units.unit(family)) + 1) % units.len();
+                ctx.set_units(ctx.settings.units.with(family, units[next].symbol));
             }
             Message::ToggleRunMenu => self.menu = if self.menu == Menu::Run { Menu::Closed } else { Menu::Run },
             Message::RunSelected => {
@@ -339,7 +339,9 @@ impl State {
             };
             let current = id == active;
             let ballast: Element<'a, Message> = match config.ballast {
-                Some(b) => text(format!("+{}", ui::with_unit(b.mass, Quantity::Mass, ctx.units))).font(MONO).size(MENU_HINT).style(theme::faint).boxed(),
+                Some(b) => {
+                    text(format!("+{}", ui::with_unit(b.mass, Quantity::Mass, ctx.settings.units))).font(MONO).size(MENU_HINT).style(theme::faint).boxed()
+                }
                 None => Space::new().boxed(),
             };
             let name = text(name).size(MENU_SIZE).width(Fill).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End);
@@ -493,7 +495,7 @@ fn issues_list<'a>(ctx: &'a Ctx) -> Element<'a, Message> {
         if let Some(part) = issue.part {
             let fix = issue.check.filter(|c| *c == bowshock_sim::from_model::Check::EjectionDelay).and(optimum);
             if let Some(fix) = fix.and_then(|o| bowshock_app_core::health::delay_fix(rocket, ctx.physics.motors(), o, part)) {
-                let words = ui::with_unit(fix.delay, Quantity::Time, ctx.units);
+                let words = ui::with_unit(fix.delay, Quantity::Time, ctx.settings.units);
                 let verb = if fix.shipped.is_some() { "Apply" } else { "Use" };
                 let apply: Element<'_, Message> = bowshock_ui::widgets::button::button(format!("{verb} {words}"), bowshock_ui::widgets::button::Weight::Ghost)
                     .tooltip("Set the best ejection delay this motor can give")

@@ -38,7 +38,7 @@ pub enum Message {
 
 /// Carries out a message of the overlay.
 pub fn update(ctx: &mut Ctx, scale: &mut Option<ScaleDialog>, message: Message) -> iced::Task<AppMessage> {
-    let unit = Quantity::Length.unit_for(ctx.units);
+    let unit = Quantity::Length.unit_for(ctx.settings.units);
     let length = ctx.doc.rocket().length();
     match message {
         Message::OpenWhole => {
@@ -104,7 +104,7 @@ fn focus_factor() -> iced::Task<AppMessage> {
 /// The overlay: a dimmed backdrop that takes every click and a centred card; `None` while it is closed.
 pub fn view<'a>(ctx: &'a Ctx, scale: &'a Option<ScaleDialog>) -> Option<Element<'a, AppMessage>> {
     let dialog = scale.as_ref()?;
-    let unit = Quantity::Length.unit_for(ctx.units);
+    let unit = Quantity::Length.unit_for(ctx.settings.units);
     let wrap = AppMessage::Scale;
     let nothing = || AppMessage::Chrome(bowshock_chrome::chrome::Message::Nothing);
     let blurb = text(if dialog.parts.is_none() {

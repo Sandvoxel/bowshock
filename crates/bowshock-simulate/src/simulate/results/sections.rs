@@ -21,7 +21,7 @@ use super::rows::{badge, check_badge, headline, landing_badge, line, BadgeCtx};
 /// 01 APOGEE: the headline, when it happens and the delay the motor's optimum asks for.
 pub(super) fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
     let s = &run.result.summary;
-    let sys = ctx.units;
+    let sys = ctx.settings.units;
     let off = run.delay - s.optimum_delay;
     let checks = ctx.effective_checks();
     let tolerance = checks.delay_tolerance();
@@ -59,7 +59,7 @@ pub(super) fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Sec
 /// 02 ASCENT: the fastest it flew, the rail exit and the stability off the rail, and the spin of a rocket with canted fins.
 pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<OpenCheck>) -> Section<'a, Message> {
     let s = &run.result.summary;
-    let sys = ctx.units;
+    let sys = ctx.settings.units;
     let checks = ctx.effective_checks();
     let stable = !checks.on(Id::OffRail) || s.stability_off_rail_cal >= checks.value(Id::OffRail);
     let rail_ok = !checks.on(Id::RailExit) || s.rail_exit_velocity >= checks.rail_exit();
@@ -122,7 +122,7 @@ pub(super) fn ascent_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: 
 /// 03 RECOVERY: how it came down (one row where the descent rate is the ground hit), where it lands and the bodies' table.
 pub(super) fn recovery_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, open: Option<OpenCheck>, field_radius: f64) -> Section<'a, Message> {
     let s = &run.result.summary;
-    let sys = ctx.units;
+    let sys = ctx.settings.units;
     let checks = ctx.effective_checks();
     let tone =
         if checks.lands_hard(s.ground_hit_velocity, s.landing_mass) || (checks.on(Id::OutsideField) && !run.in_field()) { Tone::Warn } else { Tone::Faint };

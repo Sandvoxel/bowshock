@@ -144,7 +144,7 @@ fn an_ork_with_stored_thrust_curves_flies_them_without_a_lookup() {
         assert_eq!(ctx.physics.motor_origin(index), super::super::physics::MotorOrigin::File);
     }
     assert!(super::super::motor_fetch::missing(rocket, db).is_empty());
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     assert!(!ctx.physics.warnings().iter().any(|w| w.message.contains("not in the motor database")), "{:?}", ctx.physics.warnings());
     assert!(ctx.import_notes.iter().any(|n| n == "3 motors use thrust curves stored in the file (Q33N, Q32N, Q34N)"), "{:?}", ctx.import_notes);
     let mut fetch_wanted = true;

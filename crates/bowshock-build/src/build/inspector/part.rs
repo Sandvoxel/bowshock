@@ -92,7 +92,7 @@ pub fn view<'a>(p: &Params<'a>) -> Vec<Element<'a, Message>> {
             Vec::new()
         }
     };
-    let units = p.form.ctx.units;
+    let units = p.form.ctx.settings.units;
     let checks = health::checks(p.rocket, p.id, p.flight.as_deref(), p.form.ctx);
 
     let mut sections = vec![
@@ -196,7 +196,7 @@ fn flutter_rows<'a>(p: &Params<'a>, radial: &RadialPart, check: Option<&health::
 
 /// The one line a closed Geometry section shows: the part's main dimensions.
 fn geometry_summary(p: &Params<'_>) -> String {
-    let units = p.form.ctx.units;
+    let units = p.form.ctx.settings.units;
     let l = |v: f64| ui::bare(v, Quantity::Length, units);
     let dia = "\u{00D8}";
     match p.rocket.kind_of(p.id) {
@@ -230,7 +230,7 @@ fn geometry_summary(p: &Params<'_>) -> String {
 
 /// The one line a closed Position section shows: where the part is.
 fn position_summary(p: &Params<'_>) -> String {
-    format!("Station {}", ui::with_unit(p.rocket.part_station(p.id).unwrap_or(0.0), Quantity::Length, p.form.ctx.units))
+    format!("Station {}", ui::with_unit(p.rocket.part_station(p.id).unwrap_or(0.0), Quantity::Length, p.form.ctx.settings.units))
 }
 
 /// The parent's name and length, the part's extent and its offset from the parent's fore face.
@@ -315,7 +315,7 @@ fn link_button<'a>(label: String, message: Message) -> Element<'a, Message> {
 fn mass<'a>(p: &Params<'a>, checks: &[health::Check]) -> Vec<Element<'a, Message>> {
     let f = &p.form;
     let rocket = p.rocket;
-    let units = p.form.ctx.units;
+    let units = p.form.ctx.settings.units;
     let props = rocket.component_mass(p.id);
     let (mass_override, cg_override, is_mass_component) = match rocket.kind_of(p.id) {
         Some(PartRef::Axial(part)) => (part.mass_override, part.cg_override, false),

@@ -354,7 +354,7 @@ impl State {
             stages: ctx.physics.stages(),
             phase: ctx.physics.phase(),
             motors: ctx.physics.motors(),
-            units: ctx.units,
+            units: ctx.settings.units,
             compare: ctx.compare_configs,
         });
         let shown = ctx.shown();
@@ -377,7 +377,7 @@ impl State {
             scene,
             rocket: ctx.core.doc.rocket(),
             framing: self.framing,
-            units: ctx.units,
+            units: ctx.settings.units,
             selection: ctx.selection,
             parts: ctx.selected_parts(),
             flash: ctx.flash_levels().map(|(id, level, _)| (id, level)),
@@ -453,7 +453,7 @@ fn rail_of(ctx: &Ctx, kind: &bowshock_model::RadialKind, landing: Option<f64>) -
         return (None, Vec::new());
     }
     let Some(site) = rail::Site::of(ctx.doc.rocket(), ctx.shown().now.map(|b| b.cg), None) else { return (None, Vec::new()) };
-    (landing.map(|at| rail::Tip::new(&site, at + kind.extent() / 2.0, ctx.units)), site.aims())
+    (landing.map(|at| rail::Tip::new(&site, at + kind.extent() / 2.0, ctx.settings.units)), site.aims())
 }
 
 /// A carried part is over the lanes with its fore edge at `start`: sets where it would land.

@@ -33,5 +33,5 @@ pub fn view<'a>(ctx: &'a Ctx, id: ParkedId) -> Option<(String, String, Vec<Eleme
     .padding([0.0, SPACE_3])
     .boxed();
     let sections = vec![section(1, "Parked section", false, info), actions];
-    Some((parked.name().to_string(), ui::bare(parked.station, Quantity::Length, ctx.units), sections))
+    Some((parked.name().to_string(), ui::bare(parked.station, Quantity::Length, ctx.settings.units), sections))
 }

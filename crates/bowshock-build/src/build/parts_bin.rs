@@ -377,7 +377,7 @@ impl State {
             Message::FocusSearch => return iced::widget::operation::focus(SEARCH_ID),
             Message::SizeToRocket(on) => self.size_to_rocket = on,
             Message::ToggleShelf => self.shelf_open = !self.shelf_open,
-            Message::RowPress(_) | Message::BinPress if (ctx.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() => {
+            Message::RowPress(_) | Message::BinPress if (ctx.settings.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() => {
                 // Click to place: a click on the bin with a part in hand puts it back (a part from the bin) or deletes it (one
                 // picked up off the rocket). The row is not pressed.
                 drag::end_carry(ctx, drag::Gesture::Press, drag::Over::Bin);
@@ -449,7 +449,7 @@ impl State {
             Message::Released => {
                 self.shelf.released(ctx);
                 // A part in hand (click to place) keeps its row marked while it is carried.
-                if !((ctx.click_to_place || ctx.drag.click_held) && ctx.drag.active()) {
+                if !((ctx.settings.click_to_place || ctx.drag.click_held) && ctx.drag.active()) {
                     self.dragging = None;
                 }
                 if let Some(press) = self.press.take() {
@@ -457,7 +457,7 @@ impl State {
                         return Task::none();
                     };
                     // Click to place: a click on a row that can be carried picks the part up, as a drag out of the row does.
-                    if ctx.click_to_place && matches!(item, Item::Axial(..) | Item::Radial(..) | Item::Internal(..)) {
+                    if ctx.settings.click_to_place && matches!(item, Item::Axial(..) | Item::Radial(..) | Item::Internal(..)) {
                         if !ctx.drag.active() {
                             self.start_drag(press.row, ctx);
                         }
@@ -529,12 +529,12 @@ impl State {
             Item::Axial(name, kind) => {
                 let kind = sized(kind, self.sizing(ctx.core));
                 let sil = if *name == items::BAY_NAME { rows::bay_outline() } else { rows::Sil::fill(rows::axial_outline(&kind)) };
-                (size_label(&kind, ctx.units), sil, None)
+                (size_label(&kind, ctx.settings.units), sil, None)
             }
-            Item::Radial(_, kind) => (radial_size_label(kind, ctx.units), rows::Sil::fill(rows::radial_outline(kind)), None),
+            Item::Radial(_, kind) => (radial_size_label(kind, ctx.settings.units), rows::Sil::fill(rows::radial_outline(kind)), None),
             Item::Internal(_, kind) => {
                 let inner = items::host_for(rocket, ctx.selection, items::zone_of(kind)).and_then(|h| items::host_inner(rocket, h));
-                (internal_size(kind, inner, ctx.units), rows::internal_outline(kind), None)
+                (internal_size(kind, inner, ctx.settings.units), rows::internal_outline(kind), None)
             }
             Item::Preset(i) => {
                 let entry = &self.presets[*i];
@@ -609,7 +609,7 @@ impl State {
         let mut tip = Tip::new(if on { "New parts take the rocket's Ø" } else { "New parts keep their own Ø" })
             .body("A part let go between two others still takes their diameter, so it can differ from this one.");
         if let Some(d) = ctx.doc.rocket().reference_diameter() {
-            tip = tip.row("Rocket Ø", format!("{} {}", len(d, ctx.units), len_unit(ctx.units)));
+            tip = tip.row("Rocket Ø", format!("{} {}", len(d, ctx.settings.units), len_unit(ctx.settings.units)));
         }
         tip.over(toggle.boxed(), iced::widget::tooltip::Position::Bottom)
     }
@@ -713,7 +713,7 @@ impl State {
         let content = container(row![rail, body]).height(Fill).style(theme::panel);
         let mut area = mouse_area(content).on_enter(Message::BinEnter).on_exit(Message::BinExit);
         // Click to place: with a part in hand, a press on the bin (that no row or button took) puts it back or deletes it.
-        if (ctx.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() {
+        if (ctx.settings.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() {
             area = area.on_press(Message::BinPress);
         }
         // Always a stack, so the bin's hover state survives the strip coming and going.

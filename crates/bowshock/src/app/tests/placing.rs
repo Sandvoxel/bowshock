@@ -123,7 +123,7 @@ fn a_part_is_held_where_it_was_pressed() {
 #[test]
 fn with_drag_and_drop_the_release_places_the_part_and_a_press_does_nothing() {
     let (mut app, _) = app();
-    assert!(!app.ctx.click_to_place, "drag and drop is the default");
+    assert!(!app.ctx.settings.click_to_place, "drag and drop is the default");
     tube_row(&mut app);
     vp(&mut app, Vp::SnapNode(Some(3)));
     vp(&mut app, Vp::PlaceHere);

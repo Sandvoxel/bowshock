@@ -23,7 +23,7 @@ const CELL_W: f32 = 68.0;
 /// The comparison table, a row per flight beside its colour square: the reference's row has the numbers, the others their
 /// difference from it. A `!` after a landing marks one outside the field radius.
 pub(super) fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
-    let sys = ctx.units;
+    let sys = ctx.settings.units;
     let flights = state.comparison_flights();
     let reference = state.reference_flight();
     let ref_run = reference.and_then(|f| f.run.as_ref());

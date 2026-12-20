@@ -58,12 +58,12 @@ pub fn state_json(ctx: &Ctx, app_context: Option<&AppContext>) -> String {
         "balance": balance,
         "warnings": warnings,
         "settings": {
-            "units": ctx.units.label(),
-            "dark": ctx.dark,
-            "satellite_imagery": ctx.satellite_imagery,
-            "terrain": ctx.terrain,
-            "click_to_place": ctx.click_to_place,
-            "check_updates": ctx.check_updates,
+            "units": ctx.settings.units.label(),
+            "dark": ctx.settings.dark,
+            "satellite_imagery": ctx.settings.satellite_imagery,
+            "terrain": ctx.settings.terrain,
+            "click_to_place": ctx.settings.click_to_place,
+            "check_updates": ctx.settings.check_updates,
         },
     });
     let raw = serde_json::to_string_pretty(&val).unwrap_or_else(|_| "{}".to_string());

@@ -91,7 +91,7 @@ pub(in crate::simulate) fn key_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Elem
         return Space::new().height(0).boxed();
     };
     let stale = state.result_status(ctx, flight) != ResultStatus::Ready;
-    let cells = key_cells(run, ctx.units, &ctx.effective_checks());
+    let cells = key_cells(run, ctx.settings.units, &ctx.effective_checks());
     strip(
         iced::widget::responsive(move |size| {
             let shown = fit_cells(&cells, size.width, SPACE_3);

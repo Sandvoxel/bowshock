@@ -191,7 +191,7 @@ impl State {
                     ctx.notify("The selection has no cutouts: select fins, a nose, a transition, a bulkhead or a bay");
                 } else {
                     // Letter where the length unit is imperial, A4 elsewhere.
-                    let imperial = bowshock_ui::units::is_imperial(ctx.units);
+                    let imperial = bowshock_ui::units::is_imperial(ctx.settings.units);
                     self.size = if imperial { PageSize::Letter } else { PageSize::A4 };
                     self.shown = only.as_deref().map_or_else(Options::default, |ids| Options::of_selection(ctx.doc.rocket(), ids));
                     self.only = only;

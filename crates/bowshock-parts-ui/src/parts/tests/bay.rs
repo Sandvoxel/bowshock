@@ -13,7 +13,7 @@ fn a_bays_closures_are_sourced_as_bulkheads_and_selecting_one_selects_its_bay() 
         let bore = r.resolved(coupler).expect("resolved").inner_diameter;
         assert!(r.set_bay(coupler, Bay::default_for(bore)));
     });
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     let (plug, cap) = (bay_closure_id(coupler, Face::Fore, false), bay_closure_id(coupler, Face::Fore, true));
     let d = derived(&state, &ctx);
     let rows: Vec<PartId> = d.rows.iter().map(|r| r.part).collect();
@@ -69,7 +69,7 @@ fn with_bay() -> (Ctx, State, PartId) {
         let bore = r.resolved(coupler).expect("resolved").inner_diameter;
         assert!(r.set_bay(coupler, Bay::default_for(bore)));
     });
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     (ctx, state, coupler)
 }
 
@@ -253,7 +253,7 @@ fn the_switch_band_is_a_component_and_selecting_it_in_build_shows_the_bay() {
         let bore = r.resolved(coupler).expect("resolved").inner_diameter;
         assert!(r.set_bay(coupler, Bay::default_for(bore)));
     });
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     let group = bay_group_id(coupler);
     let d = derived(&state, &ctx);
     assert_eq!(d.bays.len(), 1);
@@ -289,7 +289,7 @@ fn a_stepped_bolted_bulkhead_lists_its_cap_and_bolt_after_it_and_selecting_them_
         let disc = Bulkhead::new(0.006).with_hole(Hole::Custom(0.03)).with_stepped(Stepped::On).with_hardware(Hardware::UBolt, Face::Aft);
         id = r.attach_internal(tube, 0.4, InternalKind::Bulkhead(disc)).expect("fits");
     });
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     let (cap, bolt) = (bay_closure_id(id, Face::Aft, true), bay_fitting_id(id, BayFitting::Hardware(Face::Aft)));
     let d = derived(&state, &ctx);
     let rows: Vec<PartId> = d.rows.iter().map(|r| r.part).collect();
@@ -332,7 +332,7 @@ fn a_cup_is_one_made_row_with_its_bolt_after_it_and_is_not_a_flat_part() {
             .expect("fits");
         id = r.attach_internal(tube, 0.3 - 0.006, InternalKind::Bulkhead(Bulkhead::new(0.006).with_hardware(Hardware::Eyebolt, Face::Aft))).expect("fits");
     });
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     let bolt = bay_fitting_id(id, BayFitting::Hardware(Face::Fore));
     let d = derived(&state, &ctx);
     let rows: Vec<PartId> = d.rows.iter().map(|r| r.part).collect();

@@ -32,7 +32,7 @@ pub fn status_strip<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> 
 
 fn strip<'a>(state: &'a State, ctx: &'a Ctx, width: f32) -> Element<'a, Message> {
     let rocket = ctx.doc.rocket();
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let shown = ctx.shown();
     let balance = shown.now.as_ref();
 
@@ -128,7 +128,7 @@ fn feedback_message() -> Message {
 /// What the hover on the stability cell says: the margin, and the CG and CP whose markers the rocket and the lanes already draw,
 /// so their numbers live here and nowhere else on the strip.
 fn stability_tip(ctx: &Ctx, b: &Balance) -> Tip {
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let basis = match ctx.physics.phase() {
         Phase::UpperFrom(k) if k > 1 => format!("{} and above, at liftoff", STAGE_LABELS[(k - 1).min(STAGE_LABELS.len() - 1)]),
         _ => "Whole rocket at liftoff".to_string(),

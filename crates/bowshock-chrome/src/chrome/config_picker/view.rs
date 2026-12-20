@@ -133,8 +133,8 @@ impl Picker {
         let mount = self.mount();
         let limits = format!(
             "Ø{} · up to {} long",
-            ui::bare(mount.inner_diameter, Quantity::Length, ctx.units),
-            ui::with_unit(mount.room(), Quantity::Length, ctx.units)
+            ui::bare(mount.inner_diameter, Quantity::Length, ctx.settings.units),
+            ui::with_unit(mount.room(), Quantity::Length, ctx.settings.units)
         );
         let close: Element<'a, Message> = icon_button(Mark::Close, "Close").shortcut("Esc").on_press(Message::Cancel).into();
         let content = row![

@@ -17,8 +17,8 @@ pub const SYMMETRY_NOTE: &str = "Copies a new fin set gets at start-up. Rail but
 
 /// The placing settings: how a part is put down, and the symmetry and angle snap Build starts with.
 pub fn placing(ctx: &Ctx) -> Element<'_, Message> {
-    let control = segmented(&[(false, "Drag and drop"), (true, "Click to place")], ctx.click_to_place, Message::Placing);
-    let p = ctx.placement;
+    let control = segmented(&[(false, "Drag and drop"), (true, "Click to place")], ctx.settings.click_to_place, Message::Placing);
+    let p = ctx.settings.placement;
     let symmetry = segmented(&Placement::SYMMETRY, p.symmetry, move |symmetry| Message::Placement(Placement { symmetry, ..p }));
     let snap = segmented(&Placement::ANGLE_SNAP, p.angle_snap, move |angle_snap| Message::Placement(Placement { angle_snap, ..p }));
     group(
@@ -37,7 +37,7 @@ pub const START_VIEW_NOTE: &str = "How the Build view opens when Bowshock starts
 
 /// The start view setting: 2D or 3D, and the shell view.
 pub fn start_view(ctx: &Ctx) -> Element<'_, Message> {
-    let start = ctx.start_view;
+    let start = ctx.settings.start_view;
     let projection = segmented(&[(false, "2D"), (true, "3D")], start.three_d, move |three_d| Message::StartView(StartView { three_d, ..start }));
     let shells = [(InsideView::Solid, "Solid"), (InsideView::Cutaway, "Cutaway"), (InsideView::XRay, "X-ray")];
     let shell = segmented(&shells, start.shell, move |shell| Message::StartView(StartView { shell, ..start }));

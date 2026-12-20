@@ -155,7 +155,7 @@ impl State {
         let plots = PlotView::new(group, &self.plot).pinned(self.picker.is_some()).selection_chip(true).readout(Readout::Hovered).event_tags(false);
         let canvas = container(plots.element().map(Message::Plot)).width(Fill).height(Fill);
         parts.push(match &self.picker {
-            Some(picker) => stack![canvas, picker.view(&self.layout, ctx.units)].boxed(),
+            Some(picker) => stack![canvas, picker.view(&self.layout, ctx.settings.units)].boxed(),
             None => canvas.boxed(),
         });
         column(parts).boxed()

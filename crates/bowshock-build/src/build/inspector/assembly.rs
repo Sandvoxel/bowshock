@@ -78,7 +78,7 @@ fn note<'a>(content: String) -> Element<'a, Message> {
 
 /// A mass as the unit system writes it.
 fn mass_text(ctx: &Ctx, kg: f64) -> String {
-    ui::with_unit(kg, Quantity::Mass, ctx.units)
+    ui::with_unit(kg, Quantity::Mass, ctx.settings.units)
 }
 
 /// The sections of the assembly panel of `instance`.
@@ -127,7 +127,7 @@ fn part_row<'a>(rocket: &Rocket, id: PartId) -> Element<'a, Message> {
 /// The sections of a member shown on its own: the note, the way back to the assembly and the read-only facts.
 pub fn member_sections<'a>(ctx: &'a Ctx, id: PartId) -> Vec<Element<'a, Message>> {
     let rocket = ctx.doc.rocket();
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let mut fields: Vec<Element<'a, Message>> = Vec::new();
     if let Some(locked) = assembly::locked_note(rocket, id) {
         fields.push(note(locked));

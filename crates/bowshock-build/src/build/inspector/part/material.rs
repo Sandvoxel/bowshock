@@ -129,7 +129,7 @@ pub(super) fn stiffness_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Ele
         ));
         let core_t = radial.effective(p.copy).kind.thickness().unwrap_or(0.0);
         let (t_eff, g_eff) = radial.flutter_thickness_and_shear(core_t);
-        rows.push(text_row("CLT", format!("{} \u{00B7} {}", bowshock_ui::ui::with_unit(t_eff, Quantity::Length, p.form.ctx.units), gpa(g_eff))));
+        rows.push(text_row("CLT", format!("{} \u{00B7} {}", bowshock_ui::ui::with_unit(t_eff, Quantity::Length, p.form.ctx.settings.units), gpa(g_eff))));
     }
     rows
 }

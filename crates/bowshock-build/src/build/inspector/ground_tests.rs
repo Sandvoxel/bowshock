@@ -107,7 +107,7 @@ impl State {
                 self.sync(ctx.doc.rocket());
             }
             Message::CopySheet => {
-                let sheet = format_test_sheet(ctx.doc.rocket(), ctx.units);
+                let sheet = format_test_sheet(ctx.doc.rocket(), ctx.settings.units);
                 return iced::clipboard::write(sheet).map(|res| Action::Own(Message::SheetCopied(res.map_err(|e| format!("{e:?}")))));
             }
             Message::SheetCopied(Ok(())) => {
@@ -314,7 +314,7 @@ fn groups(ctx: &Ctx) -> Vec<Element<'_, Message>> {
 /// One charge: its name, role, the charge in use against the calculator's, the ladder pills and the aligned log table.
 fn charge_block<'a>(ctx: &'a Ctx, id: PartId) -> Element<'a, Message> {
     let rocket = ctx.doc.rocket();
-    let system = ctx.units;
+    let system = ctx.settings.units;
     let Some(setup) = rocket.charge_setup(id) else { return Space::new().boxed() };
     let edit = move |change: ChargeEdit| Message::Edit(id, change, false);
     let (severity, label) = status(tested(setup));

@@ -264,7 +264,7 @@ fn a_file_flies_the_motor_it_carries_when_the_database_lacks_it() {
     open(&mut BuildCtx::new(&mut ctx, &mut Drags::default()), &path);
     std::fs::remove_file(&path).ok();
     assert_eq!(ctx.doc.rocket().active_configuration().slot(mount).unwrap().motor.as_ref(), Some(&reference));
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     assert!(!ctx.physics.warnings().iter().any(|w| w.message.contains("not in the motor database")), "{:?}", ctx.physics.warnings());
     assert!(super::super::motor_fetch::missing(ctx.doc.rocket(), ctx.physics.motors()).is_empty());
 }

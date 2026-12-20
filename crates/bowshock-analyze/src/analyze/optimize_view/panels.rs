@@ -33,7 +33,7 @@ impl State {
     /// The left panel's controls (below the analyses list).
     pub fn left<'a>(&'a self, ctx: &'a Ctx) -> Element<'a, Message> {
         let rocket = ctx.doc.rocket();
-        let units = &ctx.units;
+        let units = &ctx.settings.units;
         let head = |s: &'a str| -> Element<'a, Message> { container(ui::label(s)).padding([SPACE_2, 0.0]).boxed() };
         let pad = |e: Element<'a, Message>| -> Element<'a, Message> { container(e).padding([0.0, SPACE_3]).width(Fill).boxed() };
         column![
@@ -351,12 +351,12 @@ impl State {
                         .padding([SPACE_1, SPACE_3]);
                 centre_rows.push(rule());
                 centre_rows.push(legend_bar.boxed());
-                container(pareto_plot(run, axis, ctx.units)).width(Fill).height(Length::FillPortion(5)).boxed()
+                container(pareto_plot(run, axis, ctx.settings.units)).width(Fill).height(Length::FillPortion(5)).boxed()
             }
         };
         centre_rows.push(plot);
         centre_rows.push(rule());
-        centre_rows.push(container(table(run, axis, ctx.units)).height(Length::FillPortion(5)).boxed());
+        centre_rows.push(container(table(run, axis, ctx.settings.units)).height(Length::FillPortion(5)).boxed());
         column(centre_rows).height(Fill).boxed()
     }
 
@@ -365,7 +365,7 @@ impl State {
         let Some(run) = &self.run else {
             return vec![Section::new("optimize", "Result", "", vec![plain("No search yet", "", "")])];
         };
-        let units = ctx.units;
+        let units = ctx.settings.units;
         let axis = self.chart.pareto_axis();
         let pareto = run.pareto_indices(axis);
         let chosen = run.selected_row();

@@ -239,7 +239,7 @@ fn field<'a>(
     reset: Option<Message>,
 ) -> Element<'a, Message> {
     let (scrub, commit) = (set.clone(), set);
-    let units = if quantity == Quantity::Mass { units::charge_system(p.form.ctx.units) } else { p.form.ctx.units };
+    let units = if quantity == Quantity::Mass { units::charge_system(p.form.ctx.settings.units) } else { p.form.ctx.settings.units };
     let input = unit_input(label, value, quantity, &units).on_scrub(move |v| scrub(v, true)).on_commit(move |v| commit(v, false));
     match (auto, reset) {
         (true, _) => input.state(State::Auto).into(),
@@ -267,7 +267,7 @@ pub(super) fn grams(kg: f64, system: UnitSystem) -> String {
 pub fn rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
     let rocket: &'a Rocket = p.rocket;
     let Some(setup) = rocket.charge_setup(id) else { return Vec::new() };
-    let system = p.form.ctx.units;
+    let system = p.form.ctx.settings.units;
     let edit = move |change: ChargeEdit| Message::Charge(id, change, false);
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
 
@@ -409,7 +409,7 @@ fn pin_rows<'a>(p: &Params<'a>, id: PartId, setup: &ChargeSetup) -> Vec<Element<
 /// What the flight asks of the pins of the joint: the peak load and when, the pins that hold it at both bounds and whether the
 /// ones the joint has do, and the note for a high joint.
 fn flight_rows<'a>(p: &Params<'a>, e: &bowshock_model::Ejection) -> Vec<Element<'a, Message>> {
-    let system = p.form.ctx.units;
+    let system = p.form.ctx.settings.units;
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     let report = p.flight.as_ref().and_then(|f| f.joints.iter().find(|j| j.aft == e.joint.between.1).copied());
     if let Some(report) = report {
@@ -498,7 +498,7 @@ pub fn hint<'a>(p: &Params<'a>, device: PartId, aft: PartId) -> Vec<Element<'a, 
         return Vec::new();
     }
     let Some(e) = p.rocket.joint_ejection(aft) else { return Vec::new() };
-    let system = p.form.ctx.units;
+    let system = p.form.ctx.settings.units;
     let words = format!(
         "Add an ejection charge: ~{} at {}. Places a charge in the tube at this joint.",
         grams(e.recommended, system),
@@ -511,7 +511,7 @@ pub fn hint<'a>(p: &Params<'a>, device: PartId, aft: PartId) -> Vec<Element<'a, 
 /// apply button. It edits the tube's own vent. Empty when the bay cannot be vented.
 fn vent_inline<'a>(p: &Params<'a>, tube: PartId, aft: PartId, fit: JointFit, leak_area: f64) -> Vec<Element<'a, Message>> {
     let Some(report) = p.rocket.vent_report(tube) else { return Vec::new() };
-    let system = p.form.ctx.units;
+    let system = p.form.ctx.settings.units;
     let edit = move |change: VentEdit| Message::Vent(tube, change, false);
     let mut head: Vec<Element<'a, Message>> = vec![checkbox("Vent holes", report.stored.is_some(), move |on| edit(VentEdit::On(on)))];
     head.push(Space::new().width(Fill).boxed());
@@ -582,7 +582,7 @@ fn suggestion<'a>(line: String, rule: String, tube: PartId, report: bowshock_mod
 /// suggestion for the bay with whether the holes it has vent it. Empty for a part that cannot be vented.
 pub fn vent_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
     let Some(report) = p.rocket.vent_report(id) else { return Vec::new() };
-    let system = p.form.ctx.units;
+    let system = p.form.ctx.settings.units;
     let edit = move |change: VentEdit| Message::Vent(id, change, false);
     let mut rows: Vec<Element<'a, Message>> =
         vec![labeled("Vent holes", checkbox("Holes in this bay", report.stored.is_some(), move |on| edit(VentEdit::On(on))))];

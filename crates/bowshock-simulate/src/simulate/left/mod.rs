@@ -150,7 +150,7 @@ fn flight_row<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Element
         name.push(container(text("REF").font(MONO).size(9)).padding([0.0, 3.0]).style(theme::keycap).boxed());
     }
     let binding = conditions::binding_label(ctx, &flight.spec.motor);
-    let sub = format!("{binding} · {}", key_condition(&flight.spec, ctx.units));
+    let sub = format!("{binding} · {}", key_condition(&flight.spec, ctx.settings.units));
     let left = column![
         row(name).spacing(SPACE_2).align_y(iced::Center),
         text(sub).font(MONO).size(TEXT_LABEL - 1.0).style(theme::faint).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End)

@@ -60,7 +60,10 @@ pub fn updates(ctx: &Ctx) -> Element<'_, Message> {
     let rows = vec![
         setting("Version", None, version.boxed()),
         status_row("Updates", status, action),
-        container(checkbox("Check for updates at start-up", ctx.check_updates, Message::CheckUpdatesAtStart)).padding([SPACE_3, SPACE_3]).width(Fill).boxed(),
+        container(checkbox("Check for updates at start-up", ctx.settings.check_updates, Message::CheckUpdatesAtStart))
+            .padding([SPACE_3, SPACE_3])
+            .width(Fill)
+            .boxed(),
     ];
     group("VERSION", card(rows), Some("Updates are downloaded from the releases page; nothing is installed without you."))
 }

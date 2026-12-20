@@ -45,7 +45,7 @@ impl State {
     }
 
     pub(super) fn imagery_at_site(&self, ctx: &Ctx) -> bool {
-        ctx.satellite_imagery && self.site().is_some_and(|site| self.imagery.is_at(site))
+        ctx.settings.satellite_imagery && self.site().is_some_and(|site| self.imagery.is_at(site))
     }
 
     pub(super) fn site_note(&self) -> Option<&'static str> {
@@ -83,7 +83,7 @@ impl State {
     /// `site`, when flights there fly over its terrain: terrain on, a session that downloads or has a cache, and a site the
     /// elevation tiles cover.
     fn terrain_site(ctx: &Ctx, site: Option<bowshock_model::Location>) -> Option<bowshock_model::Location> {
-        site.filter(|s| ctx.terrain && Self::maps_available(ctx) && terrain::covers(*s))
+        site.filter(|s| ctx.settings.terrain && Self::maps_available(ctx) && terrain::covers(*s))
     }
 
     /// The terrain the 3D replay draws, captured when the flights ran.
@@ -96,7 +96,7 @@ impl State {
     /// Starts fetching, on worker threads a few at a time, the satellite tiles the Map view or 3D replay lacks and the elevation
     /// tiles of every flight's site, and builds the terrain of each site whose tiles are all in. Needs a site with a location.
     pub(super) fn fetch_maps(&mut self, ctx: &Ctx) -> Task<Action<Message>> {
-        let on = ctx.satellite_imagery && Self::maps_available(ctx);
+        let on = ctx.settings.satellite_imagery && Self::maps_available(ctx);
         self.imagery.set_site(self.site().filter(|_| on));
         // Until the map reports the region it shows, the region its first frame shows in a typical centre pane.
         let map = (self.view == CentreView::Map)

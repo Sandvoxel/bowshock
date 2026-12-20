@@ -309,7 +309,7 @@ fn performance<'a>(p: &Picker, ctx: &Ctx, motor: usize, bands: StabilityBands) -
     if let Some(reason) = p.problems.get(motor).copied().flatten() {
         return container(text(reason).font(MONO).size(NUM_SIZE).style(theme::faint)).width(W_PERF).boxed();
     }
-    let units = ctx.units;
+    let units = ctx.settings.units;
     match p.quick_of(ctx, motor) {
         None => container(row![spinner(10.0)].align_y(Center)).width(W_PERF).boxed(),
         Some(None) => container(text("—").font(MONO).size(NUM_SIZE).style(theme::faint)).width(W_PERF).boxed(),
@@ -338,7 +338,7 @@ fn subline(p: &Picker, ctx: &Ctx, motor: usize) -> String {
     if let Some((from, to)) = p.adapters.get(motor).copied().flatten() {
         parts.push(format!("{from}→{to} mm adapter"));
     } else if p.size == SizeChoice::Any || p.problems.get(motor).copied().flatten().is_some() {
-        parts.push(format!("{} {}", coarse(m.diameter, Quantity::Length, ctx.units), symbol(Quantity::Length, ctx.units)));
+        parts.push(format!("{} {}", coarse(m.diameter, Quantity::Length, ctx.settings.units), symbol(Quantity::Length, ctx.settings.units)));
     }
     match ctx.physics.motor_origin(motor) {
         MotorOrigin::File => parts.push("your file".to_string()),
@@ -354,7 +354,7 @@ fn subline(p: &Picker, ctx: &Ctx, motor: usize) -> String {
 /// One motor of the list.
 fn motor_row<'a>(p: &'a Picker, ctx: &'a Ctx, motor: usize, shown: &[usize], bands: StabilityBands, cols: Cols) -> Element<'a, Message> {
     let m = &ctx.physics.motors().motors[motor];
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let dim = p.problems.get(motor).copied().flatten().is_some();
     let picked = p.chosen_motor() == Some(motor);
     let name = text(m.designation.clone()).font(MONO).size(NAME_SIZE).style(tone(dim)).wrapping(iced::widget::text::Wrapping::None);
@@ -405,7 +405,7 @@ fn remote_row<'a>(
     cols: Cols,
 ) -> Element<'a, Message> {
     let dim = problem.is_some() || (m.data_files == 0 && known != Some(MotorOrigin::Downloaded));
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let status: Element<'a, Message> = if pending == Some(m.motor_id.as_str()) {
         row![spinner(10.0), text("Downloading").font(MONO).size(NUM_SIZE).style(theme::muted)].spacing(SPACE_2).align_y(Center).boxed()
     } else if let Some(reason) = problem {

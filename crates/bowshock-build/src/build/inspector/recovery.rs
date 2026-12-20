@@ -108,7 +108,7 @@ pub fn joint_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
         (Some(DeployEvent::Altitude(altitude)), "At altitude".to_string()),
     ];
     if let Some(e) = current.filter(|e| !options.iter().any(|(o, _)| *o == Some(*e))) {
-        options.push((Some(e), words::event_word(e, p.form.ctx.units)));
+        options.push((Some(e), words::event_word(e, p.form.ctx.settings.units)));
     }
     let mut rows = vec![head("RECOVERY"), labeled("Aft joint", choose(options, &current, move |e| Message::JointSeparation(next, e)))];
     if let Some(DeployEvent::Altitude(h)) = current {
@@ -116,7 +116,7 @@ pub fn joint_rows<'a>(p: &Params<'a>, id: PartId) -> Vec<Element<'a, Message>> {
     }
     if let Some(open) = plan.joint_by_aft(next).filter(|j| !j.opened_by.is_empty()) {
         let by: Vec<String> = open.opened_by.iter().map(|d| name(rocket, *d)).collect();
-        rows.push(text_row("Opened by", format!("{} · {}", by.join(", "), words::when(open.trigger, p.form.ctx.units))));
+        rows.push(text_row("Opened by", format!("{} · {}", by.join(", "), words::when(open.trigger, p.form.ctx.settings.units))));
     }
     rows
 }

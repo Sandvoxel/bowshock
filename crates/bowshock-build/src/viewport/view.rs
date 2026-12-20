@@ -60,7 +60,7 @@ impl View {
     /// The key hints on show: what a direct edit asked for, else what the drag or selection in progress allows.
     pub fn hints(&self, ctx: BuildRef<'_>) -> Vec<(&'static str, &'static str)> {
         // A part held with no button down is put down by a click: that is all the hint says, whatever started the carry.
-        if (ctx.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() {
+        if (ctx.settings.click_to_place || ctx.drag.click_held) && ctx.drag.in_hand() {
             let mut hints = vec![("", "Click to place · Esc to put back")];
             if ctx.drag.axial.as_ref().is_some_and(|d| d.surface.is_some()) || ctx.drag.radial.is_some() {
                 hints.push(("X", "copies"));
@@ -154,7 +154,7 @@ impl View {
         let snap_step = self.snap_step;
         // While a part is dragged an assembly overlay owns the viewport; otherwise the manipulation overlay does (the exploded
         // view is view-only: the markers layer selects).
-        let click = ctx.click_to_place || ctx.drag.click_held;
+        let click = ctx.settings.click_to_place || ctx.drag.click_held;
         let (overlay, interaction): (Element<'a, Message>, mouse::Interaction) = if let Some(drag) = &ctx.drag.axial {
             (
                 fill(assembly::Overlay {
@@ -164,7 +164,7 @@ impl View {
                     cursor: ctx.cursor,
                     snap_angle: ctx.drag.angle_snap,
                     snap_step,
-                    units: ctx.units,
+                    units: ctx.settings.units,
                     instance: ctx.drag.instance.as_ref(),
                     copy: ctx.drag.copy,
                     click,
@@ -181,7 +181,7 @@ impl View {
                     snap_step,
                     cursor: ctx.cursor,
                     cg: ctx.shown().now.map(|b| b.cg),
-                    units: ctx.units,
+                    units: ctx.settings.units,
                     click,
                     copy: ctx.drag.copy,
                 }),
@@ -207,7 +207,7 @@ impl View {
                     snap_step,
                     inside: self.inside,
                     profile: self.profile,
-                    units: ctx.units,
+                    units: ctx.settings.units,
                     drive_modifiers: ctx.env.drive_modifiers,
                     pod: selected.and_then(|id| pods::PodView::of_part(rocket, id, &camera)),
                     balance: ctx.shown().now.map(|b| markers::BalanceMarks { cg: b.cg, cp: b.cp, staged: ctx.physics.stages().len() > 1 }),
@@ -220,7 +220,7 @@ impl View {
         let phase = ctx.physics.phase();
         let fade_from = dropped_from(ctx.physics.stages(), phase);
         let span = (!self.mesh.is_empty()).then_some((self.mesh.min.z, self.mesh.max.z));
-        let sheet: Element<'_, Message> = fill(sheet::Sheet { camera, span, units: ctx.units });
+        let sheet: Element<'_, Message> = fill(sheet::Sheet { camera, span, units: ctx.settings.units });
         let sheet = empty::over(sheet, ctx);
         let model: Element<'_, Nav> = shader(scene::Scene {
             camera,
@@ -266,7 +266,7 @@ impl View {
                 selection: ctx.selection,
                 inside: self.inside,
                 explode: self.explode,
-                units: ctx.units,
+                units: ctx.settings.units,
                 interactive: !ctx.drag.active(),
                 cursor: ctx.cursor,
                 dragging: match ctx.selection {
@@ -290,7 +290,7 @@ impl View {
             layers = layers.push(cube);
         }
         // Overlays float `space-4` from the viewport edges.
-        stack![layers].push(container(self.toolbar(ctx.units, sides_hidden)).padding(SPACE_4).boxed()).boxed()
+        stack![layers].push(container(self.toolbar(ctx.settings.units, sides_hidden)).padding(SPACE_4).boxed()).boxed()
     }
 }
 

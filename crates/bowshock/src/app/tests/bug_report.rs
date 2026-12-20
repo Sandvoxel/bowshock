@@ -310,8 +310,8 @@ fn modal_captures_app_context_and_respects_include_rocket() {
 
     let ctx_snap = app.bug_report().app_context().expect("app context captured on open");
     assert_eq!(ctx_snap.mode, "Simulate");
-    assert_eq!(ctx_snap.theme, if app.ctx().dark { "dark" } else { "light" });
-    assert_eq!(ctx_snap.units, app.ctx().units.label());
+    assert_eq!(ctx_snap.theme, if app.ctx().settings.dark { "dark" } else { "light" });
+    assert_eq!(ctx_snap.units, app.ctx().settings.units.label());
     assert!(ctx_snap.stages >= 1);
     assert_eq!(ctx_snap.dirty, app.ctx().doc.is_dirty());
 

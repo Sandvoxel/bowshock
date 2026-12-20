@@ -6,7 +6,7 @@ use super::*;
 fn shouldered() -> (Ctx, State) {
     let mut ctx = Ctx::new();
     ctx.doc.replace(Rocket::from_bytes(include_bytes!("../../../../bowshock/scripts/fixtures/print-shoulder.bowshock")).expect("the fixture loads"), None);
-    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, false);
+    ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, false);
     let mut state = State::new();
     let boot = Boot { active: Active::bundled(), inventory: Ok(Inventory::default()), settings: Ok(Settings::default()) };
     let _ = state.update(Message::Booted(Some(boot)), &mut ctx);

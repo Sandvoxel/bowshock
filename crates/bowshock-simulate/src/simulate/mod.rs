@@ -243,13 +243,13 @@ impl State {
             self.compact_summary = compact_summary;
             self.results = results;
             self.folded = folded;
-            self.units = ctx.units;
+            self.units = ctx.settings.units;
             self.rebuild();
             self.refresh_coords();
             return;
         }
-        if self.units != ctx.units {
-            self.units = ctx.units;
+        if self.units != ctx.settings.units {
+            self.units = ctx.settings.units;
             self.rebuild();
         }
         if self.bands != bands {
@@ -489,7 +489,7 @@ impl State {
         if self.result_status(ctx, flight) != ResultStatus::Ready {
             return Vec::new();
         }
-        flight.run.as_ref().map_or_else(Vec::new, |run| run.warnings(&flight.name, &ctx.effective_checks(), ctx.units))
+        flight.run.as_ref().map_or_else(Vec::new, |run| run.warnings(&flight.name, &ctx.effective_checks(), ctx.settings.units))
     }
 
     /// Recomputes what the plots and ground track show.

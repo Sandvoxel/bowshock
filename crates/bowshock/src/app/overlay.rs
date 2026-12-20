@@ -36,7 +36,7 @@ pub struct ScaleDialog {
 impl ScaleDialog {
     /// The overlay for the whole rocket, at factor 1.
     pub fn whole(ctx: &Ctx) -> ScaleDialog {
-        let unit = Quantity::Length.unit_for(ctx.units);
+        let unit = Quantity::Length.unit_for(ctx.settings.units);
         ScaleDialog { parts: None, factor: "1".into(), target: units::format_in(ctx.doc.rocket().length(), unit), target_is_source: false, masses: true }
     }
 

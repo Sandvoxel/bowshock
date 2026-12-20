@@ -143,27 +143,27 @@ impl State {
             return None;
         }
         // The named sets and Custom (`None`), which shows a selector per quantity; a mix already chosen shows them too.
-        let custom = self.custom || ctx.units.preset().is_none();
+        let custom = self.custom || ctx.settings.units.preset().is_none();
         let mut sets: Vec<(Option<UnitSystem>, String, Option<String>)> = UnitSystem::PRESETS.iter().map(|u| (Some(*u), u.label(), None)).collect();
         sets.push((None, "Custom".to_string(), Some("A unit for each quantity".to_string())));
-        let chosen = if custom { None } else { Some(ctx.units) };
+        let chosen = if custom { None } else { Some(ctx.settings.units) };
         let units = segmented_dense_tips(sets, chosen, |s| s.map_or(Message::CustomUnits, Message::Units), Dense { height: 22.0, pad: 6.0, size: 11.5 });
-        let start = ctx.start_view;
+        let start = ctx.settings.start_view;
         let projection = segmented(&[(false, "2D"), (true, "3D")], start.three_d, move |three_d| Message::StartView(StartView { three_d, ..start }));
         let shells = [(InsideView::Solid, "Solid"), (InsideView::Cutaway, "Cutaway"), (InsideView::XRay, "X-ray")];
         let shell = segmented(&shells, start.shell, move |shell| Message::StartView(StartView { shell, ..start }));
         let mut rows = vec![setting("Units", Some("What lengths and masses read in. Files always store SI units."), units)];
         if custom {
-            rows.push(per_quantity(ctx.units));
+            rows.push(per_quantity(ctx.settings.units));
         }
         rows.extend([
-            setting("Theme", None, segmented(&[(true, "Dark"), (false, "Light")], ctx.dark, Message::Theme)),
+            setting("Theme", None, segmented(&[(true, "Dark"), (false, "Light")], ctx.settings.dark, Message::Theme)),
             setting("Build view", Some("How the Build view opens: 2D or 3D."), projection),
             setting("Shell", Some("Solid, cut in half, or see-through."), shell),
             setting(
                 "Check for updates",
                 Some("At start-up, asks GitHub for the latest release and shows UPDATE in the top bar when there is one."),
-                segmented(&[(true, "On"), (false, "Off")], ctx.check_updates, Message::Updates),
+                segmented(&[(true, "On"), (false, "Off")], ctx.settings.check_updates, Message::Updates),
             ),
         ]);
         let basics = card(rows);

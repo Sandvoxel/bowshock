@@ -71,7 +71,7 @@ fn the_welcome_takes_a_custom_unit_mix() {
     use bowshock_ui::units::Family;
     let (mut app, file) = first_start("custom-units", false);
     click_at_minimum_size(&mut app, "Custom");
-    assert_eq!(app.ctx.units, UnitSystem::default(), "choosing Custom changes nothing until a unit is picked");
+    assert_eq!(app.ctx.settings.units, UnitSystem::default(), "choosing Custom changes nothing until a unit is picked");
     click_at_minimum_size(&mut app, "in");
     click_at_minimum_size(&mut app, "kg");
     let mix = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg");
@@ -93,10 +93,10 @@ fn a_welcome_preset_collapses_custom_and_skip_stays_reachable() {
     click_at_minimum_size(&mut app, "Custom");
     click_at_minimum_size(&mut app, "in");
     click_at_minimum_size(&mut app, "mm");
-    assert_eq!(app.ctx.units, UnitSystem::MM_G_S);
+    assert_eq!(app.ctx.settings.units, UnitSystem::MM_G_S);
     assert!(custom_visible(&app), "a quantity edit can match a preset without leaving the Custom view");
     click_at_minimum_size(&mut app, "in · oz · s");
-    assert_eq!(app.ctx.units, UnitSystem::IN_OZ_S);
+    assert_eq!(app.ctx.settings.units, UnitSystem::IN_OZ_S);
     assert!(!custom_visible(&app), "an explicit preset selection closes the per-quantity choices");
 
     click_at_minimum_size(&mut app, "Custom");

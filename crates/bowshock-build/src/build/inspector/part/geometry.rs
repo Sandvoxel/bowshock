@@ -98,7 +98,7 @@ fn axial<'a>(p: &Params<'a>, part: &Part) -> Vec<Element<'a, Message>> {
         let resolved = p.rocket.shoulder_diameter(part.id, aft).unwrap_or(0.0);
         shoulders.push(f.auto_or(diameter, resolved, Quantity::Length, dim(dims.1), s.diameter <= 0.0, Message::ResetAuto(dim(dims.1))));
         shoulders.push(f.num(wall, s.thickness, Quantity::Length, dim(dims.2)));
-        hint.push(format!("{} {}", if aft { "aft" } else { "fore" }, ui::bare(s.length, Quantity::Length, p.form.ctx.units)));
+        hint.push(format!("{} {}", if aft { "aft" } else { "fore" }, ui::bare(s.length, Quantity::Length, p.form.ctx.settings.units)));
     }
     if !shoulders.is_empty() {
         let open = p.state.disclosed.is_open("shoulders");
@@ -115,7 +115,7 @@ fn rail_hint<'a>(p: &Params<'a>, radial: &RadialPart, diameter: f64) -> Option<E
     p.rocket.radials().iter().find(|r| r.id == radial.id)?;
     let cg = p.form.ctx.shown().now.map(|b| b.cg);
     let site = crate::build::rail::Site::of(p.rocket, cg, Some(radial.id))?;
-    let tip = crate::build::rail::Tip::new(&site, p.rocket.radial_station(radial)? + diameter / 2.0, p.form.ctx.units);
+    let tip = crate::build::rail::Tip::new(&site, p.rocket.radial_station(radial)? + diameter / 2.0, p.form.ctx.settings.units);
     Some(text(tip.headline()).size(TEXT_LABEL).style(theme::muted).width(Fill).boxed())
 }
 
@@ -193,7 +193,7 @@ fn radial_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
 /// material.
 fn fillet_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>> {
     let open = p.state.disclosed.is_open("fillet");
-    let hint = if radial.fillet_radius > 0.0 { ui::with_unit(radial.fillet_radius, Quantity::Length, p.form.ctx.units) } else { "none".to_string() };
+    let hint = if radial.fillet_radius > 0.0 { ui::with_unit(radial.fillet_radius, Quantity::Length, p.form.ctx.settings.units) } else { "none".to_string() };
     let options: Vec<(bowshock_model::MaterialId, String)> = materials_of_kind(MaterialKind::Bulk).map(|m| (m.id, material_label(m))).collect();
     let shapes = [(bowshock_model::FilletShape::Curved, "Curved"), (bowshock_model::FilletShape::Straight, "Straight")];
     let fields = vec![
@@ -208,7 +208,7 @@ fn fillet_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
 /// leading edge, and *To motor mount* (meets the mount under the fins, between its centering rings). Closed it shows `off` or `on`.
 fn tab_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Message>> {
     let f = &p.form;
-    let units = f.ctx.units;
+    let units = f.ctx.settings.units;
     let length = |v: f64| ui::with_unit(v, Quantity::Length, units);
     let target = p.rocket.fin_tab_target(p.id);
     let to_mount = || -> Element<'a, Message> {

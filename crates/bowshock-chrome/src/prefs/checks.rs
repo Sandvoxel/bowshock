@@ -41,7 +41,9 @@ fn check_row<'a>(ctx: &'a Ctx, id: Id) -> Element<'a, Message> {
     }
     let threshold: Element<'a, Message> = match id.threshold().filter(|_| !id.locked()) {
         Some(t) => {
-            let field = unit_input(t.label, ctx.checks.value(id), t.quantity, &ctx.units).label_width(0.0).on_commit(move |v| Message::CheckValue(id, v));
+            let field = unit_input(t.label, ctx.settings.checks.value(id), t.quantity, &ctx.settings.units)
+                .label_width(0.0)
+                .on_commit(move |v| Message::CheckValue(id, v));
             let mut line = row![container(field).width(FIELD_W)].spacing(SPACE_1).align_y(Center);
             if !t.suffix.is_empty() {
                 line = line.push(text(t.suffix).size(12.0).style(theme::muted).boxed());
@@ -53,8 +55,8 @@ fn check_row<'a>(ctx: &'a Ctx, id: Id) -> Element<'a, Message> {
     let controls: Element<'a, Message> = if id.locked() {
         text("Always on").size(12.0).style(theme::faint).boxed()
     } else {
-        let on = checkbox("On", ctx.checks.on(id), move |on| Message::CheckOn(id, on));
-        let reset: Element<'a, Message> = if ctx.checks.is_default(id) {
+        let on = checkbox("On", ctx.settings.checks.on(id), move |on| Message::CheckOn(id, on));
+        let reset: Element<'a, Message> = if ctx.settings.checks.is_default(id) {
             Space::new().width(RESET_W).height(1).boxed()
         } else {
             button("Reset", Weight::Ghost).small().tooltip("Back to the default").on_press(Message::CheckReset(id)).width(RESET_W).into()
@@ -94,7 +96,7 @@ fn rocket_row<'a>(ctx: &'a Ctx, id: Id) -> Element<'a, Message> {
         Some(t) => {
             let own = id.threshold_override(rocket);
             let value = ctx.effective_checks().value(id);
-            let field = unit_input(t.label, value, t.quantity, &ctx.units).label_width(0.0).on_commit(move |v| Message::RocketCheckValue(id, Some(v)));
+            let field = unit_input(t.label, value, t.quantity, &ctx.settings.units).label_width(0.0).on_commit(move |v| Message::RocketCheckValue(id, Some(v)));
             let mut line = row![container(field).width(FIELD_W)].spacing(SPACE_1).align_y(Center);
             if !t.suffix.is_empty() {
                 line = line.push(text(t.suffix).size(12.0).style(theme::muted).boxed());
@@ -144,7 +146,7 @@ fn rows<'a>(ctx: &'a Ctx, which: Group, locked: bool) -> Vec<Element<'a, Message
 pub fn view(ctx: &Ctx) -> Element<'_, Message> {
     let reset_all = {
         let b = button("Reset all to default", Weight::Secondary).on_press(Message::CheckResetAll);
-        let b = if ctx.checks.all_default() { b.disabled("Every check is as shipped") } else { b };
+        let b = if ctx.settings.checks.all_default() { b.disabled("Every check is as shipped") } else { b };
         Element::from(b)
     };
     let head = row![text(NOTE).size(12.0).style(theme::muted).width(Fill), reset_all].spacing(SPACE_3).align_y(Center);

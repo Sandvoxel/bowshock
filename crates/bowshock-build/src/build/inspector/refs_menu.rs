@@ -26,7 +26,7 @@ pub fn menu_view(ctx: &Ctx) -> Option<Element<'_, Message>> {
     let name = part.name().to_uppercase();
     let rows: Vec<(FieldRef, String, String)> = refs::values(rocket, menu.part)
         .into_iter()
-        .map(|(reference, label, value)| (reference, label, units::format(value, refs::dim_quantity(reference.dim), &ctx.units).0))
+        .map(|(reference, label, value)| (reference, label, units::format(value, refs::dim_quantity(reference.dim), &ctx.settings.units).0))
         .collect();
     let height = HEAD_H + ROW_H * rows.len() as f32;
     Some(

@@ -25,12 +25,12 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx, detail: &Detail) -> Element<'a, 
         vec![swatch(detail.system), text(detail.label.clone()).font(SANS_SEMIBOLD).size(15).wrapping(text::Wrapping::None).boxed()];
     let mut needs = detail.requirement.clone();
     if let Some(rate) = detail.design_rate {
-        needs.push_str(&format!(" \u{b7} now {}", units::with_unit(rate, Quantity::Velocity, ctx.units)));
+        needs.push_str(&format!(" \u{b7} now {}", units::with_unit(rate, Quantity::Velocity, ctx.settings.units)));
     }
     // The requirement takes what the controls leave: it is the one cell that shortens.
     cells.push(text(needs).font(MONO).size(12.5).style(theme::muted).width(Fill).wrapping(text::Wrapping::None).ellipsis(text::Ellipsis::End).boxed());
     if let Some(p) = &detail.packing {
-        let len = |m: f64| units::with_unit(m, Quantity::Length, ctx.units);
+        let len = |m: f64| units::with_unit(m, Quantity::Length, ctx.settings.units);
         let what = if p.wide > 1e-6 { format!("Too wide by {}", len(p.wide)) } else { format!("Past the end by {}", len(p.past_end)) };
         cells.push(chip(Severity::Warn, what).into());
     }

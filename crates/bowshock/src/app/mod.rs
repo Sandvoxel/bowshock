@@ -187,8 +187,8 @@ impl App {
         app.ctx.settings_file = app.ctx.env.settings_file.clone();
         let settings = settings::Settings::load(app.ctx.settings_file.as_deref());
         app.ctx.apply_settings(settings);
-        app.viewport.start_as(app.ctx.start_view);
-        (app.drag.symmetry, app.drag.angle_snap) = (app.ctx.placement.symmetry, app.ctx.placement.angle_snap);
+        app.viewport.start_as(app.ctx.settings.start_view);
+        (app.drag.symmetry, app.drag.angle_snap) = (app.ctx.settings.placement.symmetry, app.ctx.settings.placement.angle_snap);
         // A first launch welcomes only on a plain start: one that opens a file or the example leaves it for the next.
         let welcome = match app.ctx.env.welcome {
             env::Welcome::Forced => true,
@@ -243,7 +243,7 @@ impl App {
         let mut app = App::launch(example, animate);
         let fetch = motor_fetch::start(&mut app.ctx, &mut app.fetch_wanted);
         // The welcome asks first: its answer starts the check (see `route`).
-        let updates = if app.ctx.check_updates && app.ctx.env.update_url.is_some() && !app.welcome.is_open() {
+        let updates = if app.ctx.settings.check_updates && app.ctx.env.update_url.is_some() && !app.welcome.is_open() {
             Task::done(Message::Prefs(prefs::Message::CheckUpdates))
         } else {
             Task::none()
@@ -373,7 +373,7 @@ impl App {
     fn after_update(&mut self) {
         let ctx = &mut self.ctx;
         let live = ctx.doc.editing_live();
-        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.units, live);
+        ctx.physics.sync(ctx.doc.rocket(), ctx.doc.revision(), ctx.settings.units, live);
         let reloaded = self.seen_load_ticket != ctx.load_ticket;
         self.seen_load_ticket = ctx.load_ticket;
         if reloaded {
@@ -419,7 +419,7 @@ impl App {
 
     /// The theme for the window.
     pub fn theme(&self) -> Theme {
-        if self.ctx.dark {
+        if self.ctx.settings.dark {
             theme::dark()
         } else {
             theme::light()

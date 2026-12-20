@@ -165,7 +165,9 @@ impl App {
             }
             Message::Prefs(m) => {
                 // The window takes the screen: a part in hand goes back first, and also when placement mode flips mid-gesture.
-                if matches!(m, prefs::Message::Show | prefs::Message::Open(_)) || matches!(m, prefs::Message::Placing(click) if click != ctx.click_to_place) {
+                if matches!(m, prefs::Message::Show | prefs::Message::Open(_))
+                    || matches!(m, prefs::Message::Placing(click) if click != ctx.settings.click_to_place)
+                {
                     drag::cancel(&mut BuildCtx::new(ctx, carry));
                 }
                 if let prefs::Message::Placement(p) = m {
@@ -180,7 +182,7 @@ impl App {
                 }
                 let task = self.welcome.update(m, ctx).map(lift(Message::Welcome));
                 // The update check waits for the welcome's answer.
-                if start && ctx.check_updates && ctx.env.update_url.is_some() {
+                if start && ctx.settings.check_updates && ctx.env.update_url.is_some() {
                     return Ok(Task::batch([task, Task::done(Message::Prefs(prefs::Message::CheckUpdates))]));
                 }
                 return Ok(task);

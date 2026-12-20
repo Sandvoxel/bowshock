@@ -28,14 +28,14 @@ const TILE_PAD: f32 = 2.0;
 
 /// The theme setting.
 pub fn theme(ctx: &Ctx) -> Element<'_, Message> {
-    let tiles = row![tile(true, ctx.dark), tile(false, ctx.dark)].spacing(SPACE_3);
+    let tiles = row![tile(true, ctx.settings.dark), tile(false, ctx.settings.dark)].spacing(SPACE_3);
     group("THEME", tiles.boxed(), None)
 }
 
 /// The satellite imagery and terrain settings.
 pub fn maps(ctx: &Ctx) -> Element<'_, Message> {
-    let imagery = segmented(&[(true, "On"), (false, "Off")], ctx.satellite_imagery, Message::Imagery);
-    let terrain = segmented(&[(true, "On"), (false, "Off")], ctx.terrain, Message::Terrain);
+    let imagery = segmented(&[(true, "On"), (false, "Off")], ctx.settings.satellite_imagery, Message::Imagery);
+    let terrain = segmented(&[(true, "On"), (false, "Off")], ctx.settings.terrain, Message::Terrain);
     group("MAPS", card(vec![setting("Satellite imagery", Some(IMAGERY_NOTE), imagery), setting("Terrain", Some(TERRAIN_NOTE), terrain)]), None)
 }
 

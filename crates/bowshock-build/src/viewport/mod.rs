@@ -220,10 +220,10 @@ impl View {
             cursor: None,
             snap_angle: ctx.drag.angle_snap,
             snap_step: self.snap_step,
-            units: ctx.units,
+            units: ctx.settings.units,
             instance: ctx.drag.instance.as_ref(),
             copy: ctx.drag.copy,
-            click: ctx.click_to_place || ctx.drag.click_held,
+            click: ctx.settings.click_to_place || ctx.drag.click_held,
         };
         let (snap, pod_snap, surface) = overlay.resolve(at, self.size);
         if let Some(drag) = ctx.drag.axial.as_mut() {

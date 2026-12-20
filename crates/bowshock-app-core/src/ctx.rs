@@ -11,7 +11,6 @@ use crate::physics::Physics;
 use crate::recent::Recent;
 use crate::{env, library, live, refs, selection_set, symmetry, user_sites};
 use bowshock_ui::tokens::{self, Tokens};
-use bowshock_ui::units::UnitSystem;
 
 /// How long a status message stays up.
 const NOTICE_TIME: Duration = Duration::from_secs(3);
@@ -66,21 +65,10 @@ pub struct Ctx {
     pub in_hand: bool,
     /// Balance, warnings and motor queries for the document, kept current by the app after every message.
     pub physics: Physics,
-    /// The display unit system (top bar).
-    pub units: UnitSystem,
-    /// Preferences > Appearance > Satellite imagery: the Simulate map and 3D replay show the site's satellite imagery. Kept in the
-    /// user's settings.
-    pub satellite_imagery: bool,
-    /// Preferences > Appearance > Terrain: Simulate flights land on the site's terrain and the 3D replay draws it. Kept in the
-    /// user's settings.
-    pub terrain: bool,
-    /// Preferences > About > Check for updates at start-up. Kept in the user's settings.
-    pub check_updates: bool,
+    /// The user's settings (units, theme, Preferences): read them here, change them through the `set_*` methods, which keep them.
+    pub settings: crate::settings::Settings,
     /// What the last check for a newer release found (Preferences > About, the top bar's notice).
     pub update: crate::update::UpdateStatus,
-    /// Preferences > Checks: which warnings and verdicts are on and their thresholds. Kept in the user's settings; every change goes
-    /// through [`Ctx::set_checks`] so the health list follows.
-    pub checks: crate::checks::Checks,
     /// Where the user's settings (the unit set) are written; `None` keeps them for the session only.
     pub settings_file: Option<PathBuf>,
     /// The process environment as read at start-up (see [`env`]).
@@ -91,8 +79,6 @@ pub struct Ctx {
     pub window_maximized: bool,
     /// The mode on show.
     pub mode: Mode,
-    /// Dark theme (else light).
-    pub dark: bool,
     /// "Compare all in lanes": the lanes draw every configuration's motor and CG.
     pub compare_configs: bool,
     /// A transient status message and when it expires.
@@ -130,13 +116,6 @@ pub struct Ctx {
     pub selected_flight: Option<bowshock_model::FlightId>,
     /// The last run's worker ownership and toast report (see [`crate::run_report`]).
     pub run: Option<crate::run_report::RunReport>,
-    /// Parts are placed by clicking (Preferences > Editor > Placing parts): a carried part stays in hand when the button is
-    /// released and is put down by the next click. Kept in the user's settings.
-    pub click_to_place: bool,
-    /// How the Build view starts (Preferences > Editor > Build view). Kept in the user's settings.
-    pub start_view: crate::settings::StartView,
-    /// The symmetry count and angle snap Build starts with (Preferences > Editor).
-    pub placement: crate::settings::Placement,
     /// The first part placed on an empty rocket, offered its starting size (see `bowshock_build::build::inspector::start_size`).
     pub start_size: Option<PartId>,
     /// The assemblies library on this computer (see [`library`]).
@@ -172,18 +151,13 @@ impl Ctx {
             selection: Selection::None,
             in_hand: false,
             physics: Physics::from_env(&env),
-            units: UnitSystem::default(),
-            satellite_imagery: true,
-            terrain: true,
-            check_updates: true,
+            settings: crate::settings::Settings::default(),
             update: crate::update::UpdateStatus::default(),
-            checks: crate::checks::Checks::default(),
             settings_file: env.settings_file.clone(),
             env,
             cursor: None,
             window_maximized: false,
             mode: Mode::Build,
-            dark: true,
             compare_configs: false,
             notice: None,
             notice_revision: None,
@@ -202,9 +176,6 @@ impl Ctx {
             preview: live::Preview::default(),
             selected_flight: None,
             run: None,
-            click_to_place: false,
-            start_view: crate::settings::StartView::default(),
-            placement: crate::settings::Placement::default(),
             start_size: None,
             library,
             user_sites,
@@ -215,7 +186,7 @@ impl Ctx {
 
     /// The design tokens of the current theme.
     pub fn tokens(&self) -> &'static Tokens {
-        if self.dark {
+        if self.settings.dark {
             &tokens::DARK
         } else {
             &tokens::LIGHT

@@ -84,7 +84,7 @@ fn place_as(ctx: &mut BuildCtx<'_>, index: usize, kind: PartKind, bay: bool) -> 
     let name = if bay { items::BAY_NAME } else { kind.name() };
     let placed = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| insert_part(r, index, &kind, None, bay));
     if let Some(matched) = &placed {
-        if let Some(message) = matched_notice(&kind, matched, ctx.units) {
+        if let Some(message) = matched_notice(&kind, matched, ctx.settings.units) {
             ctx.notify(message);
         }
         ctx.camera_fit = true;
@@ -97,7 +97,7 @@ pub fn place_in_pod(ctx: &mut BuildCtx<'_>, pod: PartId, index: usize, kind: Par
     let name = kind.name();
     let placed = ctx.doc.edit(&format!("Add {}", name.to_lowercase()), |r| insert_in_pod(r, pod, index, &kind, None));
     if let Some(matched) = &placed {
-        if let Some(message) = matched_notice(&kind, matched, ctx.units) {
+        if let Some(message) = matched_notice(&kind, matched, ctx.settings.units) {
             ctx.notify(message);
         }
         ctx.camera_fit = true;

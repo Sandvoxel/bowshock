@@ -249,7 +249,7 @@ fn a_low_flight_gets_the_friction_fit_recommendation_and_a_high_load_still_gets_
     let mut fx = Fx::new();
     let id = add_charge(&mut fx);
     let tube = fx.rocket().parts()[1].id;
-    let system = fx.app.ctx().units;
+    let system = fx.app.ctx().settings.units;
     let flight = bowshock_app_core::health::fly(fx.rocket(), fx.app.ctx().physics.motors()).expect("the example flies");
     let report = flight.joints.iter().find(|j| j.aft == tube).expect("the nose joint opens in the flight");
     let e = fx.rocket().charge(id).unwrap();

@@ -206,7 +206,7 @@ pub fn view<'a>(ctx: &'a Ctx, n: usize) -> Option<(String, String, Vec<Element<'
     for joint in rocket.separation_joints(n) {
         options.push((
             Some(joint.between.1),
-            format!("{} · {} | {}", ui::with_unit(joint.station, Quantity::Length, ctx.units), name(joint.between.0), name(joint.between.1)),
+            format!("{} · {} | {}", ui::with_unit(joint.station, Quantity::Length, ctx.settings.units), name(joint.between.0), name(joint.between.1)),
         ));
     }
     let selected = separation.chosen.then_some(separation.joint_between.1);
@@ -264,7 +264,7 @@ pub fn view<'a>(ctx: &'a Ctx, n: usize) -> Option<(String, String, Vec<Element<'
         block(3, &format!("Stage {} ignition", n + 1), true, true, ignition_rows),
         block(4, &format!("Sequence · {name}"), false, true, list),
     ];
-    Some((title(n, total), ui::bare(separation.station, Quantity::Length, ctx.units), sections))
+    Some((title(n, total), ui::bare(separation.station, Quantity::Length, ctx.settings.units), sections))
 }
 
 /// A two-stage rocket: nose, sustainer tube with an H128W mount, booster tube with an I284W mount; the sustainer lights 1.5 s

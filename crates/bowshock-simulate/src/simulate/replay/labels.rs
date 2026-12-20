@@ -97,8 +97,8 @@ pub(super) fn hud(result: &FlightResult, t: f64, ctx: &Ctx, branch: Option<usize
     // Once down, the rocket lies still: the last sample's descent speed would read as if it were still falling.
     let down = landed.is_some_and(|l| t > l);
     let (speed_si, mach) = if down { (0.0, 0.0) } else { (s.speed, s.mach) };
-    let alt = units::with_unit_scaled(s.altitude, Quantity::Altitude, ctx.units, 0);
-    let speed = units::with_unit_scaled(speed_si, Quantity::Velocity, ctx.units, 0);
+    let alt = units::with_unit_scaled(s.altitude, Quantity::Altitude, ctx.settings.units, 0);
+    let speed = units::with_unit_scaled(speed_si, Quantity::Velocity, ctx.settings.units, 0);
     let breakdown = phases::breakdown(result).into_iter().nth(body.and(branch).map_or(0, |i| i + 1));
     let phase = if down {
         " · Landed".to_string()

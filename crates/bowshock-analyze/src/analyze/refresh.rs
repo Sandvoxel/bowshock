@@ -159,7 +159,7 @@ impl State {
         let flutter_min = ctx.effective_checks().on(Id::Flutter).then(|| ctx.effective_checks().flutter_min());
         let stamp = BuiltKey {
             generation: self.generation,
-            units: ctx.units,
+            units: ctx.settings.units,
             compare_rev: comparison.map(|_| self.compare_rev),
             show_cpcg: self.show_cpcg,
             flutter_min: flutter_min.map(f64::to_bits),
@@ -171,17 +171,17 @@ impl State {
                 Some(Comparison::Method(_)) => self.compare_out.as_ref().and_then(|d| overlay::Overlay::from_output(&d.out, selected, d.out.method.name())),
                 None => None,
             };
-            let built = plots::build(out, ctx.units, self.overlay.as_ref(), active, self.show_cpcg, flutter_min, self.active_hidden());
+            let built = plots::build(out, ctx.settings.units, self.overlay.as_ref(), active, self.show_cpcg, flutter_min, self.active_hidden());
             self.plot.set_full(built.group.x_extent());
             if self.built_for.as_ref().is_none_or(|old| old.generation != stamp.generation || old.units != stamp.units || old.hidden != stamp.hidden) {
                 let hidden_set = self.active_hidden();
                 let visible: Vec<&aero::Run> = out.runs.iter().filter(|r| !hidden_set.contains(&r.id)).collect();
                 let table = if visible.len() == 1 {
-                    out.table(ctx.units, Some(visible[0].id))
+                    out.table(ctx.settings.units, Some(visible[0].id))
                 } else if stamp.hidden.is_empty() {
-                    out.table(ctx.units, None)
+                    out.table(ctx.settings.units, None)
                 } else {
-                    let mut t = out.table(ctx.units, None);
+                    let mut t = out.table(ctx.settings.units, None);
                     t.rows.retain(|row| row.first().is_some_and(|name| visible.iter().any(|r| r.name == *name)));
                     t
                 };
@@ -204,8 +204,8 @@ impl State {
         }
         // The right panel's rows at the crosshair, and the comparison's beside them.
         let hover = self.plot.hover_x().map(|x| scale.to_si(x));
-        let mut readout = readout::readout(out, hover, selected, ctx.units, self.show_cpcg, flutter_min, self.active_hidden());
-        readout.sections.extend(self.overlay.as_ref().and_then(|o| readout::compare_section(out, o, hover, selected, ctx.units)));
+        let mut readout = readout::readout(out, hover, selected, ctx.settings.units, self.show_cpcg, flutter_min, self.active_hidden());
+        readout.sections.extend(self.overlay.as_ref().and_then(|o| readout::compare_section(out, o, hover, selected, ctx.settings.units)));
         // What was open is gone (the comparison ended, another configuration's sections): the first section opens.
         let key = accordion_key(self.analysis);
         let first = readout.sections.first().map(|s| s.id);

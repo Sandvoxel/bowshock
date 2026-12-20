@@ -68,7 +68,7 @@ pub struct Form<'a> {
 impl<'a> Form<'a> {
     pub(super) fn base(&self, label: &'static str, value: f64, quantity: Quantity, field: Field) -> UnitInput<'a, Message> {
         let id = if Some(field) == self.first { Id::from(INSPECTOR_FIRST_FIELD) } else { Id::from(field.key()) };
-        let mut input = unit_input(label, value, quantity, &self.ctx.units)
+        let mut input = unit_input(label, value, quantity, &self.ctx.settings.units)
             .id(id)
             .on_scrub(move |v| Message::Edit(field, v, true))
             .on_commit(move |v| Message::Edit(field, v, false));
@@ -167,7 +167,7 @@ impl<'a> Form<'a> {
         match rocket.formula(r.part, r.dim) {
             Some(formula) => {
                 let quantity = refs::dim_quantity(r.dim);
-                let unit = quantity.unit_for(ctx.units);
+                let unit = quantity.unit_for(ctx.settings.units);
                 let shown = units::formula_text(&formula.expr, quantity, unit, &|p| rocket.formula_name(formula, p)).unwrap_or_default();
                 let tip = container(text(format!("= {}", refs::pretty(rocket, ctx.tokens(), &shown))).font(MONO).size(12).style(theme::ink))
                     .padding([4.0, SPACE_2])
@@ -220,7 +220,7 @@ impl<'a> Form<'a> {
 
     /// A derived value that cannot be typed into (`AUTO`, dashed, no edit).
     pub fn fixed(&self, label: &'static str, value: f64, quantity: Quantity) -> Element<'a, Message> {
-        unit_input(label, value, quantity, &self.ctx.units).state(State::Auto).into()
+        unit_input(label, value, quantity, &self.ctx.settings.units).state(State::Auto).into()
     }
 
     /// A value that follows its parent until typed: `AUTO` while it does, a plain field otherwise. Right-click on an explicit

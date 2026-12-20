@@ -43,7 +43,7 @@ pub fn view<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
 fn single<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
     let flight = state.selected_flight();
     let Some(run) = &flight.run else { return Vec::new() };
-    phase_tables(run, ctx.units, state.result_status(ctx, flight) != ResultStatus::Ready)
+    phase_tables(run, ctx.settings.units, state.result_status(ctx, flight) != ResultStatus::Ready)
 }
 
 /// A table per body of `run`.
@@ -216,7 +216,7 @@ fn compare_cell(metric_value: f64, reference: Option<f64>, decimals: usize, bear
 
 /// The comparison: a row per key number, a column per flight on show (headed in its colour), then the reference's phases.
 fn compare<'a>(state: &'a State, ctx: &'a Ctx) -> Vec<Element<'a, Message>> {
-    let sys = ctx.units;
+    let sys = ctx.settings.units;
     let flights: Vec<_> = state.comparison_flights().into_iter().map(|f| (f, state.result_status(ctx, f))).collect();
     let reference = state.reference_flight();
     let reference_id = reference.map(|f| f.id);

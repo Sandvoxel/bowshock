@@ -291,7 +291,7 @@ fn the_scale_target_blocks_stale_submissions_and_uses_the_corrected_ratio() {
     use iced::keyboard::key::Named;
 
     let (mut app, _) = app();
-    app.ctx.units = UnitSystem::MM_G_S;
+    app.ctx.settings.units = UnitSystem::MM_G_S;
     let before = app.ctx.doc.rocket().clone();
     let revision = app.ctx.doc.revision();
     let _ = app.update(Message::Scale(scale::Message::OpenWhole));
@@ -352,7 +352,7 @@ fn the_scale_target_blocks_stale_submissions_and_uses_the_corrected_ratio() {
         let _ = app.update(message);
     }
     assert!(app.scale.is_none());
-    let expected = Quantity::Length.unit_for(app.ctx.units).to_si(target.parse().unwrap());
+    let expected = Quantity::Length.unit_for(app.ctx.settings.units).to_si(target.parse().unwrap());
     assert!((app.ctx.doc.rocket().length() - expected).abs() < 1e-12, "the result uses the full target ratio, not its four-decimal preview");
     let _ = app.update(Message::Undo);
     assert_eq!(app.ctx.doc.rocket(), &before);
@@ -369,10 +369,10 @@ fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
 
     let mixed = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg");
     let _ = app.update(Message::Prefs(bowshock_chrome::prefs::Message::Units(mixed)));
-    assert_eq!(app.ctx.units.label(), "in · kg · s");
+    assert_eq!(app.ctx.settings.units.label(), "in · kg · s");
     // Lengths read in inches and masses in kilograms through the same set.
-    assert_eq!(ui::with_unit(0.0762, Quantity::Length, app.ctx.units), "3 in");
-    assert_eq!(ui::with_unit(1.284, Quantity::Mass, app.ctx.units), "1.284 kg");
+    assert_eq!(ui::with_unit(0.0762, Quantity::Length, app.ctx.settings.units), "3 in");
+    assert_eq!(ui::with_unit(1.284, Quantity::Mass, app.ctx.settings.units), "1.284 kg");
     // The next launch reads the choice back; the document is untouched (not dirty from a display preference).
     assert_eq!(settings::Settings::load(Some(&file)).units, mixed);
     assert_eq!(app.ctx.doc.rocket(), &rocket_before);
@@ -380,7 +380,7 @@ fn a_chosen_unit_set_is_kept_in_the_settings_file_and_not_in_the_rocket() {
     // A preset replaces it, and so does a project-wide chip choice (cleared when the set changes).
     bowshock_ui::units::set_unit_override(Quantity::Length, &Quantity::Length.units()[4]);
     let _ = app.update(Message::Prefs(bowshock_chrome::prefs::Message::Units(UnitSystem::M_KG_S)));
-    assert_eq!(Quantity::Length.unit_for(app.ctx.units).symbol, "m");
+    assert_eq!(Quantity::Length.unit_for(app.ctx.settings.units).symbol, "m");
     assert_eq!(settings::Settings::load(Some(&file)).units, UnitSystem::M_KG_S);
     let _ = std::fs::remove_file(&file);
 }

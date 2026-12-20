@@ -90,8 +90,8 @@ fn flight_row<'a>(line: &'a RunLine, ctx: &'a Ctx) -> Element<'a, Message> {
         Some(Ok(s)) => {
             let stats = format!(
                 "{} · {} · {:.1} s",
-                units::with_unit(s.apogee, Quantity::Altitude, ctx.units),
-                units::with_unit(s.max_speed, Quantity::Velocity, ctx.units),
+                units::with_unit(s.apogee, Quantity::Altitude, ctx.settings.units),
+                units::with_unit(s.max_speed, Quantity::Velocity, ctx.settings.units),
                 s.flight_time
             );
             row![name, mono(stats).style(theme::muted)].spacing(SPACE_2).align_y(Center).boxed()

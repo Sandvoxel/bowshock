@@ -64,15 +64,15 @@ fn the_checks_page_switches_checks_sets_thresholds_and_resets_them() {
     let _ = app.update(Message::Prefs(Prefs::CheckOn(Id::Flutter, false)));
     let _ = app.update(Message::Prefs(Prefs::CheckValue(Id::RailExit, 22.0)));
     let _ = app.update(Message::Prefs(Prefs::CheckOn(Id::NoMotor, false)));
-    assert!(!app.ctx().checks.on(Id::Flutter) && app.ctx().checks.on(Id::NoMotor), "a locked check stays on");
-    assert_eq!(app.ctx().checks.rail_exit(), 22.0);
+    assert!(!app.ctx().settings.checks.on(Id::Flutter) && app.ctx().settings.checks.on(Id::NoMotor), "a locked check stays on");
+    assert_eq!(app.ctx().settings.checks.rail_exit(), 22.0);
     let kept = Settings::load(Some(&file)).checks;
-    assert_eq!(kept, app.ctx().checks, "every change is kept at once");
+    assert_eq!(kept, app.ctx().settings.checks, "every change is kept at once");
     assert!(!kept.is_default(Id::Flutter) && !kept.is_default(Id::RailExit) && kept.is_default(Id::NoNose));
     let _ = app.update(Message::Prefs(Prefs::CheckReset(Id::Flutter)));
-    assert!(app.ctx().checks.on(Id::Flutter) && app.ctx().checks.rail_exit() == 22.0, "one row back to its default");
+    assert!(app.ctx().settings.checks.on(Id::Flutter) && app.ctx().settings.checks.rail_exit() == 22.0, "one row back to its default");
     let _ = app.update(Message::Prefs(Prefs::CheckResetAll));
-    assert!(app.ctx().checks.all_default() && Settings::load(Some(&file)).checks.all_default());
+    assert!(app.ctx().settings.checks.all_default() && Settings::load(Some(&file)).checks.all_default());
     let _ = std::fs::remove_file(&file);
 }
 
@@ -89,13 +89,13 @@ fn the_stability_link_closes_preferences_and_shows_the_rocket() {
 #[test]
 fn the_theme_is_kept() {
     let (mut app, file) = open_app("theme");
-    assert!(app.ctx().dark);
+    assert!(app.ctx().settings.dark);
     let _ = app.update(Message::Prefs(Prefs::Show));
     let _ = app.update(Message::Prefs(Prefs::Theme(false)));
-    assert!(!app.ctx().dark);
+    assert!(!app.ctx().settings.dark);
     assert!(!Settings::load(Some(&file)).dark, "Light is in the settings file");
     let _ = app.update(Message::Prefs(Prefs::Theme(true)));
-    assert!(app.ctx().dark);
+    assert!(app.ctx().settings.dark);
     assert!(Settings::load(Some(&file)).dark, "Dark is kept too");
     let _ = app.update(Message::Prefs(Prefs::Close));
     let _ = std::fs::remove_file(&file);
@@ -107,7 +107,7 @@ fn the_unit_set_is_kept() {
     let mix = UnitSystem::MM_G_S.with(Family::Length, "in").with(Family::Mass, "kg");
     let _ = app.update(Message::Prefs(Prefs::Show));
     let _ = app.update(Message::Prefs(Prefs::Units(mix)));
-    assert_eq!(app.ctx().units, mix);
+    assert_eq!(app.ctx().settings.units, mix);
     let saved = Settings::load(Some(&file));
     assert_eq!(saved.units, mix);
     assert!(saved.dark, "what was not touched is kept as it was");
@@ -139,14 +139,14 @@ fn the_window_takes_the_screen_until_it_closes() {
 #[test]
 fn placing_parts_is_set_in_the_editor_section_and_kept() {
     let (mut app, file) = open_app("placing");
-    assert!(!app.ctx().click_to_place);
+    assert!(!app.ctx().settings.click_to_place);
     let _ = app.update(Message::Prefs(Prefs::Open(PrefsSection::Editor)));
     assert_eq!(app.prefs().section(), PrefsSection::Editor);
     let _ = app.update(Message::Prefs(Prefs::Placing(true)));
-    assert!(app.ctx().click_to_place);
+    assert!(app.ctx().settings.click_to_place);
     assert!(Settings::load(Some(&file)).click_to_place, "Click to place is in the settings file");
     let _ = app.update(Message::Prefs(Prefs::Placing(false)));
-    assert!(!app.ctx().click_to_place && !Settings::load(Some(&file)).click_to_place);
+    assert!(!app.ctx().settings.click_to_place && !Settings::load(Some(&file)).click_to_place);
     assert_eq!(bowshock_chrome::prefs::editor::PLACING_NOTE, "Click to place keeps a part in hand after you let go; click to put it down, Esc to put it back.");
     let _ = std::fs::remove_file(&file);
 }

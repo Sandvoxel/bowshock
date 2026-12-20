@@ -202,37 +202,15 @@ impl Settings {
 }
 
 impl crate::Ctx {
-    /// The settings as the context holds them now.
-    pub fn settings(&self) -> Settings {
-        Settings {
-            units: self.units,
-            dark: self.dark,
-            click_to_place: self.click_to_place,
-            satellite_imagery: self.satellite_imagery,
-            terrain: self.terrain,
-            checks: self.checks.clone(),
-            check_updates: self.check_updates,
-            start_view: self.start_view,
-            placement: self.placement,
-        }
-    }
-
-    /// Loads `settings` into the context (at start-up).
+    /// Loads `settings` into the context (at start-up): the health list is judged by its checks.
     pub fn apply_settings(&mut self, settings: Settings) {
-        self.units = settings.units;
-        self.dark = settings.dark;
-        self.click_to_place = settings.click_to_place;
-        self.satellite_imagery = settings.satellite_imagery;
-        self.terrain = settings.terrain;
-        self.check_updates = settings.check_updates;
-        self.start_view = settings.start_view;
-        self.placement = settings.placement;
-        self.set_checks_unsaved(settings.checks);
+        self.physics.set_checks(&settings.checks);
+        self.settings = settings;
     }
 
     /// Writes every user setting to the settings file; a failure is a status message, never a stop.
     pub fn save_settings(&mut self) {
-        if let Err(e) = self.settings().save(self.settings_file.as_deref()) {
+        if let Err(e) = self.settings.save(self.settings_file.as_deref()) {
             self.notify(format!("Could not save settings: {e}"));
         }
     }
@@ -240,45 +218,46 @@ impl crate::Ctx {
     /// Switches to the unit set `units` (Preferences) and keeps it.
     pub fn set_units(&mut self, units: UnitSystem) {
         bowshock_ui::units::clear_unit_overrides();
-        self.units = units;
+        self.settings.units = units;
         self.save_settings();
     }
 
     /// Switches between the dark and the light theme (Preferences) and keeps the choice.
     pub fn set_dark(&mut self, dark: bool) {
-        self.dark = dark;
+        self.settings.dark = dark;
         self.save_settings();
     }
 
     /// Switches Preferences > About > Check for updates at start-up and keeps the choice.
     pub fn set_check_updates(&mut self, on: bool) {
-        self.check_updates = on;
+        self.settings.check_updates = on;
         self.save_settings();
     }
 
     /// Switches Preferences > Appearance > Satellite imagery and keeps the choice.
     pub fn set_satellite_imagery(&mut self, on: bool) {
-        self.satellite_imagery = on;
+        self.settings.satellite_imagery = on;
         self.save_settings();
     }
 
     /// Switches Preferences > Appearance > Terrain and keeps the choice.
     pub fn set_terrain(&mut self, on: bool) {
-        self.terrain = on;
+        self.settings.terrain = on;
         self.save_settings();
     }
 
     /// Switches checks on and off and sets their thresholds (Preferences > Checks): the health list is judged afresh, and the choice
     /// is kept.
     pub fn set_checks(&mut self, checks: crate::checks::Checks) {
-        self.set_checks_unsaved(checks);
+        self.physics.set_checks(&checks);
+        self.settings.checks = checks;
         self.save_settings();
     }
 
     /// The checks the open document is judged by: the user's with the document's own overrides applied ([`Checks::with_overrides`]).
-    /// Everything that warns about, colours or fits the document reads these; Preferences edits [`checks`](Self::checks).
+    /// Everything that warns about, colours or fits the document reads these; Preferences edits `settings.checks`.
     pub fn effective_checks(&self) -> crate::checks::Checks {
-        self.checks.with_overrides(self.doc.rocket())
+        self.settings.checks.with_overrides(self.doc.rocket())
     }
 
     /// Changes what the open document overrides for check `id` (one undo step, "Override check"; it dirties the file). `None`
@@ -313,27 +292,22 @@ impl crate::Ctx {
         self.override_check(id, Some(over));
     }
 
-    fn set_checks_unsaved(&mut self, checks: crate::checks::Checks) {
-        self.physics.set_checks(&checks);
-        self.checks = checks;
-    }
-
     /// Chooses how parts are placed (Preferences > Editor): `true` to click to place, `false` to drag and drop. The app puts a part
     /// in hand back before it changes, so one gesture never ends under the other's rules.
     pub fn set_click_to_place(&mut self, click: bool) {
-        self.click_to_place = click;
+        self.settings.click_to_place = click;
         self.save_settings();
     }
 
     /// Chooses how the Build view starts (Preferences > Editor > Build view); the open view keeps its own until the next start.
     pub fn set_start_view(&mut self, start: StartView) {
-        self.start_view = start;
+        self.settings.start_view = start;
         self.save_settings();
     }
 
     /// Chooses the symmetry count and angle snap Build starts with (Preferences > Editor > Placing).
     pub fn set_placement(&mut self, placement: Placement) {
-        self.placement = placement;
+        self.settings.placement = placement;
         self.save_settings();
     }
 }
@@ -461,7 +435,7 @@ mod tests {
         let mut ctx = crate::Ctx::new();
         ctx.settings_file = Some(file.clone());
         ctx.set_click_to_place(true);
-        assert!(Settings::load(Some(&file)).click_to_place && ctx.settings().click_to_place);
+        assert!(Settings::load(Some(&file)).click_to_place && ctx.settings.click_to_place);
         let _ = std::fs::remove_file(&file);
     }
 

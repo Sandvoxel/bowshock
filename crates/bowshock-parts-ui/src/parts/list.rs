@@ -248,7 +248,7 @@ fn print_card<'a>(ctx: &'a Ctx, detail: &Detail) -> Element<'a, Message> {
     };
     // A length with a default: the default shows as automatic and a typed value says how to go back to it.
     let length = |label: &'static str, set: Option<f64>, default: f64, field: PrintField| -> Element<'a, Message> {
-        let input = unit_input(label, set.unwrap_or(default), Quantity::Length, &ctx.units)
+        let input = unit_input(label, set.unwrap_or(default), Quantity::Length, &ctx.settings.units)
             .label_width(CARD_LABEL_W)
             .on_commit(move |v| edit(PrintEdit::Set(field, Some(v))))
             .on_scrub(move |v| edit(PrintEdit::Set(field, Some(v))));
@@ -265,7 +265,7 @@ fn print_card<'a>(ctx: &'a Ctx, detail: &Detail) -> Element<'a, Message> {
         if let Some(v) = set {
             cells.push(
                 container(
-                    unit_input("Size", v, Quantity::Length, &ctx.units)
+                    unit_input("Size", v, Quantity::Length, &ctx.settings.units)
                         .label_width(36.0)
                         .on_commit(move |v| edit(PrintEdit::Set(field, Some(v))))
                         .on_scrub(move |v| edit(PrintEdit::Set(field, Some(v)))),
@@ -384,12 +384,12 @@ pub fn stores_button<'a>(state: &'a State) -> Element<'a, Message> {
 
 /// The two fields of a chute's target descent band.
 fn target_fields<'a>(ctx: &'a Ctx, band: (f64, f64), custom: bool) -> Element<'a, Message> {
-    let low: Element<'a, Message> = unit_input("Target", band.0, Quantity::Velocity, &ctx.units)
+    let low: Element<'a, Message> = unit_input("Target", band.0, Quantity::Velocity, &ctx.settings.units)
         .label_width(46.0)
         .on_commit(|v| Message::Target(Band::Low, v))
         .on_scrub(|v| Message::Target(Band::Low, v))
         .into();
-    let high: Element<'a, Message> = unit_input("to", band.1, Quantity::Velocity, &ctx.units)
+    let high: Element<'a, Message> = unit_input("to", band.1, Quantity::Velocity, &ctx.settings.units)
         .label_width(18.0)
         .id("parts-descent-high")
         .on_commit(|v| Message::Target(Band::High, v))
@@ -553,14 +553,14 @@ pub fn actions<'a>(state: &'a State, ctx: &'a Ctx, d: &Derived) -> Option<Elemen
             let mut facts = vec![r.store.clone(), r.price.map_or_else(|| "owned".to_string(), |p| format!("${p:.2}"))];
             let numbers = candidate.and_then(|p| p.preview.as_ref()).and_then(|p| p.numbers);
             if let (Some(n), Some(now)) = (numbers, d.design) {
-                facts.push(mass_delta(n.mass - now.mass, ctx.units));
+                facts.push(mass_delta(n.mass - now.mass, ctx.settings.units));
                 facts.push(format!("{:.2} cal ({:+.2})", n.margin, n.margin - now.margin));
             } else if let (Some(dm), Some(dc)) = (r.dmass, r.dmargin) {
-                facts.push(mass_delta(dm, ctx.units));
+                facts.push(mass_delta(dm, ctx.settings.units));
                 facts.push(format!("{dc:+.2} cal"));
             }
             if let Some((rate, est)) = r.rate {
-                facts.push(format!("{}{}", if est { "~" } else { "" }, units::with_unit(rate, Quantity::Velocity, ctx.units)));
+                facts.push(format!("{}{}", if est { "~" } else { "" }, units::with_unit(rate, Quantity::Velocity, ctx.settings.units)));
             }
             if let Some(cut) = &r.cut {
                 facts.push(format!("buy {cut}"));

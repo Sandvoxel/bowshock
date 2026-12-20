@@ -69,7 +69,7 @@ pub fn gather(ctx: &Ctx, with_flights: bool) -> Inputs {
         .collect();
     let flights = if with_flights { rocket.flights().iter().map(|def| (def.name.clone(), Spec::of(def))).collect() } else { Vec::new() };
     let motors = Arc::new(if with_flights { motors.clone() } else { MotorDb::default() });
-    Inputs { units: ctx.units, balance, configs, warnings, flights, motors }
+    Inputs { units: ctx.settings.units, balance, configs, warnings, flights, motors }
 }
 
 /// The flights' outcomes, in document order.

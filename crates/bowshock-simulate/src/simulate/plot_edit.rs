@@ -55,7 +55,7 @@ impl State {
                 layout::set_primary(&mut next, i, key);
                 ("Change plot source", Ok(()))
             }
-            LayoutEdit::ToggleSource(i, key, side) => ("Edit plot sources", layout::toggle_source(&mut next, i, key, side, ctx.units)),
+            LayoutEdit::ToggleSource(i, key, side) => ("Edit plot sources", layout::toggle_source(&mut next, i, key, side, ctx.settings.units)),
         };
         self.picker = None;
         if let Err(reason) = outcome {

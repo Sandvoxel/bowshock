@@ -445,7 +445,7 @@ fn shares_of(group: &FlatGroup, part: PartId, label_of: &dyn Fn(PartId) -> Strin
 /// Worked out per document revision (and per change of the inputs).
 pub fn derive(inputs: &Inputs) -> Derived {
     let ctx = inputs.ctx;
-    let u = ctx.units;
+    let u = ctx.settings.units;
     let rocket = ctx.doc.rocket();
     let needs = require::needs(rocket);
     let choices = effective_choices(rocket, &needs);

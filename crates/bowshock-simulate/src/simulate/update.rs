@@ -455,7 +455,7 @@ impl State {
                 if id.overridden(ctx.doc.rocket()) {
                     ctx.set_check_stance(id, if on { bowshock_app_core::checks::Stance::On } else { bowshock_app_core::checks::Stance::Off });
                 } else {
-                    let mut checks = ctx.checks.clone();
+                    let mut checks = ctx.settings.checks.clone();
                     checks.set_on(id, on);
                     ctx.set_checks(checks);
                 }
@@ -468,7 +468,7 @@ impl State {
                 if id.overridden(ctx.doc.rocket()) {
                     ctx.set_check_threshold(id, Some(value));
                 } else {
-                    let mut checks = ctx.checks.clone();
+                    let mut checks = ctx.settings.checks.clone();
                     checks.set_value(id, value);
                     ctx.set_checks(checks);
                 }
@@ -477,7 +477,7 @@ impl State {
                 if id.overridden(ctx.doc.rocket()) {
                     ctx.override_check(id, None);
                 } else {
-                    let mut checks = ctx.checks.clone();
+                    let mut checks = ctx.settings.checks.clone();
                     checks.reset(id);
                     ctx.set_checks(checks);
                 }

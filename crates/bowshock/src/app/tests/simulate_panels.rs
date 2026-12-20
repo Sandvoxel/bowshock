@@ -153,7 +153,7 @@ fn the_x_axis_is_one_undo_step_kept_by_presets_and_follows_the_units() {
     let _ = state.update(Message::Layout(LayoutEdit::Preset(Preset::Forces)), app.ctx_mut());
     assert_eq!((state.layout.x, Preset::of(&state.layout)), (PlotX::Altitude, Preset::Forces));
     // In feet the zoom's full range is in feet too.
-    app.ctx_mut().units = UnitSystem::FT_LB_S;
+    app.ctx_mut().settings.units = UnitSystem::FT_LB_S;
     state.sync(app.ctx(), false);
     assert!((state.plot.full().1 - apogee / 0.3048).abs() < 3.0, "{:?}", state.plot.full());
     let _ = app.update(crate::app::Message::Undo);

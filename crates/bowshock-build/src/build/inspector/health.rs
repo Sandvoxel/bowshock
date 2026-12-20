@@ -36,11 +36,11 @@ pub fn flutter(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
     let margin = group.min_margin();
     let inputs = group.inputs()?;
     let beyond = group.warnings().into_iter().find_map(|w| if let FlutterWarning::BeyondMach(m) = w { Some(m) } else { None });
-    let needed = ui::with_unit(inputs.thickness * (min / margin).powf(2.0 / 3.0), Quantity::Length, ctx.units);
+    let needed = ui::with_unit(inputs.thickness * (min / margin).powf(2.0 / 3.0), Quantity::Length, ctx.settings.units);
     let (severity, text) = if !margin.is_finite() {
         (Severity::Ok, "No flutter".to_string())
     } else if margin < 1.0 {
-        let vf = ui::with_unit(worst.flutter_velocity, Quantity::Velocity, ctx.units);
+        let vf = ui::with_unit(worst.flutter_velocity, Quantity::Velocity, ctx.settings.units);
         (Severity::Err, format!("Flutters at {vf} ({margin:.2}×) · fins too thin or soft: {needed} thick for {min:.2}×"))
     } else if margin < min {
         (Severity::Warn, format!("{margin:.2}× (min {min:.2}) · fins too thin or soft: {needed} thick for {min:.2}×"))
@@ -58,7 +58,7 @@ pub fn descent(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
     let part = rocket.internal(id).filter(|p| matches!(p.kind, InternalKind::Parachute { .. } | InternalKind::Streamer { .. }))?;
     let name = part.display_name();
     let (pos, (_, rate)) = flight.descent_rates.iter().enumerate().find(|(_, (n, _))| *n == name)?;
-    let rate_text = ui::with_unit(*rate, Quantity::Velocity, ctx.units);
+    let rate_text = ui::with_unit(*rate, Quantity::Velocity, ctx.settings.units);
     let is_drogue = pos + 1 < flight.descent_rates.len() || name.to_ascii_lowercase().contains("drogue");
     if is_drogue {
         let (lo, hi) = (12.0, 35.0);
@@ -67,7 +67,7 @@ pub fn descent(rocket: &Rocket, id: PartId, flight: &Flight, ctx: &Ctx) -> Optio
         return Some(Check { severity, text, row: "Descent", target: Some(Target::DeviceSize) });
     }
     let (ok, warn) = (ctx.effective_checks().landing_speed(), ctx.effective_checks().descent_error());
-    let limit = ui::bare(ok, Quantity::Velocity, ctx.units);
+    let limit = ui::bare(ok, Quantity::Velocity, ctx.settings.units);
     let text = format!("{rate_text} (max {limit})");
     let severity = if *rate <= ok {
         Severity::Ok
@@ -90,13 +90,13 @@ pub fn packing(rocket: &Rocket, id: PartId, ctx: &Ctx) -> Option<Check> {
     let bore = rocket.inner_diameter_at(part.parent, part.offset + part.kind.extent() / 2.0)?;
     let past_end = part.offset + part.kind.extent() - parent.kind.length();
     let wide = resolved.outer_diameter - bore;
-    let mm = |v: f64| ui::with_unit(v, Quantity::Length, ctx.units);
+    let mm = |v: f64| ui::with_unit(v, Quantity::Length, ctx.settings.units);
     let (severity, text) = if wide > 1e-6 {
         (Severity::Warn, format!("Too wide · {} over", mm(wide)))
     } else if past_end > 1e-6 {
         (Severity::Warn, format!("Past the end · {} over", mm(past_end)))
     } else {
-        (Severity::Ok, format!("Fits · {} of {}", ui::bare(part.kind.extent(), Quantity::Length, ctx.units), mm(parent.kind.length())))
+        (Severity::Ok, format!("Fits · {} of {}", ui::bare(part.kind.extent(), Quantity::Length, ctx.settings.units), mm(parent.kind.length())))
     };
     Some(Check { severity, text, row: "Packing", target: Some(Target::Dim(bowshock_model::Dim::PackedLength)) })
 }

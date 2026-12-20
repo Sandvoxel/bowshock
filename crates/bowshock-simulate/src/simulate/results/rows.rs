@@ -42,7 +42,7 @@ pub(super) struct BadgeCtx<'a> {
 impl<'a> BadgeCtx<'a> {
     /// Builds context from effective checks and the app context.
     pub(super) fn of(checks: &'a Checks, ctx: &'a Ctx, open: Option<OpenCheck>, field_radius: f64) -> Self {
-        Self { checks, units: ctx.units, open, field_radius, rocket: Some(ctx.doc.rocket()) }
+        Self { checks, units: ctx.settings.units, open, field_radius, rocket: Some(ctx.doc.rocket()) }
     }
 
     /// Plain context without an open popover or rocket overrides (for unit tests).

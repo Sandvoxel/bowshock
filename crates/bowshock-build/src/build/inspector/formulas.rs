@@ -73,7 +73,7 @@ fn commit(ctx: &mut Ctx, target: FieldRef, text: &str, unit: &'static Unit) {
     let result = ctx.doc.edit("Edit formula", |r| r.set_formula(target.part, target.dim, expr));
     if let Err(error) = result {
         let rocket = ctx.doc.rocket();
-        let kept = rocket.dim(target.part, target.dim).map(|v| units::format(v, quantity, &ctx.units).0);
+        let kept = rocket.dim(target.part, target.dim).map(|v| units::format(v, quantity, &ctx.settings.units).0);
         let kept = kept.map(|v| format!(" The last valid value ({v}) is kept.")).unwrap_or_default();
         let message = match error {
             FormulaError::Circular { target, referenced } => format!("Circular: {}{kept}", refs::circular_message(rocket, target, referenced)),

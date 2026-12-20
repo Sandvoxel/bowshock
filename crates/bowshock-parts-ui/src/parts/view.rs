@@ -157,7 +157,7 @@ impl State {
                 None => d.design.map(|n| n.marks(design)),
             },
             design_marks: d.design.map(|n| n.marks(design)),
-            units: ctx.units,
+            units: ctx.settings.units,
         }
         .view()
     }

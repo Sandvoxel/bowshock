@@ -175,7 +175,7 @@ fn with_chip<'a>(content: String, chip: Option<Element<'a, Message>>) -> Element
 
 /// What this rocket does with the motor: the quick flight's numbers, a spinner while it is on its way, or why it cannot fly.
 fn rocket<'a>(p: &Picker, ctx: &Ctx, motor: usize) -> Element<'a, Message> {
-    let units = ctx.units;
+    let units = ctx.settings.units;
     if let Some(problem) = p.problems.get(motor).copied().flatten() {
         return section("THIS ROCKET", vec![text(format!("{problem}: cannot be newly assigned.")).size(TEXT_BODY).style(super::err_text).boxed()]);
     }
@@ -217,10 +217,11 @@ fn delay<'a>(p: &Picker, ctx: &Ctx, choice: Choice) -> Option<Element<'a, Messag
 /// without ballast, so the section only exists when editing.
 fn ballast<'a>(p: &Picker, ctx: &Ctx) -> Option<Element<'a, Message>> {
     let ballast = p.editing.as_ref()?.ballast;
-    let mass = unit_input("Mass", ballast.map_or(0.0, |b| b.mass), Quantity::Mass, &ctx.units).label_width(LABEL_W).on_commit(Message::BallastMass).boxed();
+    let mass =
+        unit_input("Mass", ballast.map_or(0.0, |b| b.mass), Quantity::Mass, &ctx.settings.units).label_width(LABEL_W).on_commit(Message::BallastMass).boxed();
     let mut lines = vec![mass];
     if let Some(b) = ballast {
-        lines.push(unit_input("Station", b.station, Quantity::Length, &ctx.units).label_width(LABEL_W).on_commit(Message::BallastStation).boxed());
+        lines.push(unit_input("Station", b.station, Quantity::Length, &ctx.settings.units).label_width(LABEL_W).on_commit(Message::BallastStation).boxed());
     }
     Some(section("BALLAST", lines))
 }
@@ -246,7 +247,7 @@ fn quick_cell(answer: Option<Option<Quick>>, f: impl Fn(Quick) -> String) -> Str
 /// the units move to the labels and the quick flights' numbers join the table.
 pub fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
     let db = &ctx.physics.motors().motors;
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let several = motors.len() > 1;
     let mut lines: Vec<Spec> = Vec::new();
     let mut add = |name: &'static str, quantity: Option<Quantity>, cell: &dyn Fn(&Motor) -> String| {

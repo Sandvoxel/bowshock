@@ -159,7 +159,7 @@ fn the_issue_lists_apply_sets_the_best_ejection_delay_in_one_undo_step() {
     let fix = bowshock_app_core::health::delay_fix(app.ctx().doc.rocket(), app.ctx().physics.motors(), optimum, mount).expect("14 s is not the best");
     assert!(app.ctx().physics.issues().any(|w| w.part == Some(mount) && w.message.contains("ejection delay")));
     let _ = app.update(Message::Chrome(Chrome::ToggleIssues));
-    let words = bowshock_ui::ui::with_unit(fix.delay, bowshock_ui::units::Quantity::Time, app.ctx().units);
+    let words = bowshock_ui::ui::with_unit(fix.delay, bowshock_ui::units::Quantity::Time, app.ctx().settings.units);
     let label = format!("{} {words}", if fix.shipped.is_some() { "Apply" } else { "Use" });
     let press = {
         let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), iced::Size::new(1120.0, 640.0), app.view());

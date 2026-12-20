@@ -67,9 +67,9 @@ fn inline_check_popover_toggles_edits_and_closes_on_escape_flight_or_mode_switch
     let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(summary_rail))));
     assert_eq!(app.simulate.open_check, Some(summary_rail));
     let _ = app.update(Message::Simulate(Sim::SetCheckValue(Id::RailExit, 20.0)));
-    assert!((app.ctx().checks.value(Id::RailExit) - 20.0).abs() < 1e-9);
+    assert!((app.ctx().settings.checks.value(Id::RailExit) - 20.0).abs() < 1e-9);
     let _ = app.update(Message::Simulate(Sim::ResetCheck(Id::RailExit)));
-    assert!(app.ctx().checks.is_default(Id::RailExit));
+    assert!(app.ctx().settings.checks.is_default(Id::RailExit));
     let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(summary_rail))));
     assert_eq!(app.simulate.open_check, None);
 
@@ -107,7 +107,7 @@ fn inline_check_popover_toggles_edits_and_closes_on_escape_flight_or_mode_switch
     let _ = app.update(Message::Mode(Mode::Simulate));
     let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(summary_rail))));
     let _ = app.update(Message::Simulate(Sim::SetCheckOn(Id::RailExit, false)));
-    assert!(!app.ctx().checks.on(Id::RailExit));
+    assert!(!app.ctx().settings.checks.on(Id::RailExit));
     assert_eq!(app.simulate.open_check, None);
 }
 
@@ -124,7 +124,7 @@ fn inline_check_popover_edits_and_resets_per_rocket_overrides_without_touching_g
     app.ctx.set_check_threshold(Id::RailExit, Some(18.0));
     assert!(Id::RailExit.overridden(app.ctx().doc.rocket()));
     assert!((app.ctx().effective_checks().value(Id::RailExit) - 18.0).abs() < 1e-9);
-    assert!(app.ctx().checks.is_default(Id::RailExit));
+    assert!(app.ctx().settings.checks.is_default(Id::RailExit));
 
     let anchor = OpenCheck::new(CheckSite::Summary, CheckTarget::Check(Id::RailExit));
     let _ = app.update(Message::Simulate(Sim::ToggleCheckPopover(Some(anchor))));
@@ -133,12 +133,12 @@ fn inline_check_popover_edits_and_resets_per_rocket_overrides_without_touching_g
     let _ = app.update(Message::Simulate(Sim::SetCheckValue(Id::RailExit, 22.0)));
     assert!((app.ctx().effective_checks().value(Id::RailExit) - 22.0).abs() < 1e-9);
     assert_eq!(Id::RailExit.threshold_override(app.ctx().doc.rocket()), Some(22.0));
-    assert!(app.ctx().checks.is_default(Id::RailExit));
+    assert!(app.ctx().settings.checks.is_default(Id::RailExit));
 
     // Disabling updates the rocket override stance and closes the popover, leaving global settings on.
     let _ = app.update(Message::Simulate(Sim::SetCheckOn(Id::RailExit, false)));
     assert!(!app.ctx().effective_checks().on(Id::RailExit));
-    assert!(app.ctx().checks.on(Id::RailExit));
+    assert!(app.ctx().settings.checks.on(Id::RailExit));
     assert_eq!(app.simulate.open_check, None);
 
     // Resetting clears the rocket override so effective checks follow global settings again.

@@ -15,7 +15,7 @@ pub(super) fn detail(
     design: Option<&Numbers>,
 ) -> Detail {
     let ctx = inputs.ctx;
-    let u = ctx.units;
+    let u = ctx.settings.units;
     let rocket = ctx.doc.rocket();
     let choice = choices.get(&need.part);
     let method = plan::method_for(&need.kind, choice);

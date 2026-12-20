@@ -240,7 +240,7 @@ fn mach_controls<'a>(state: &'a State, mode: MachEdit) -> Element<'a, Message> {
 
 fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
     let c = &state.cond;
-    let units = &ctx.units;
+    let units = &ctx.settings.units;
     let burnout = row_of("CG for margin", bowshock_ui::widgets::segmented::segmented(&[(false, "Liftoff"), (true, "Burnout")], c.burnout, Message::Burnout));
     // The presets, then the custom roughness: as it is when one is chosen (`Custom (60 µm)`), else `Custom…`, which starts at 60 µm.
     let mut finishes: Vec<FinishItem> = FINISHES.iter().map(|f| FinishItem(*f, f.to_string())).collect();

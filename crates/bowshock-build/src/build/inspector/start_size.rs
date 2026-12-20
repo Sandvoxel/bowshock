@@ -145,7 +145,7 @@ pub fn update(message: Message, ctx: &mut BuildCtx<'_>) {
 /// The card, while it shows, for the top of the inspector.
 pub fn view<'a, M: Clone + 'a>(ctx: &Ctx, wrap: fn(Message) -> M) -> Option<Element<'a, M>> {
     let id = showing(ctx)?;
-    let units = ctx.units;
+    let units = ctx.settings.units;
     let rocket = ctx.doc.rocket();
     let part = rocket.part(id)?;
     let d = diameter(&part.kind);

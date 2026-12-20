@@ -124,7 +124,7 @@ fn chute_size_hint(p: &Params<'_>, part: &InternalPart, diameter: f64, cd: f64) 
         }
         (8.0 * mass * 9.80665 / (std::f64::consts::PI * 1.225 * cd * v_target * v_target)).sqrt()
     };
-    let u = p.form.ctx.units;
+    let u = p.form.ctx.settings.units;
     let cap = if v_energy < v_max { " (energy cap)" } else { "" };
     Some(format!("Needs \u{2265} {} for \u{2264} {}{cap}", ui::with_unit(needed, Quantity::Length, u), ui::with_unit(v_target, Quantity::Velocity, u)))
 }
@@ -287,7 +287,7 @@ fn delay_tip_rows<'a>(p: &Params<'a>, set: f64, shipped: Option<f64>, motor: Opt
     };
     let ctx = p.form.ctx;
     let tip = delay_tip(optimum, set, motor.map(|m| m.delays.as_slice()), &ctx.effective_checks());
-    let seconds = |v: f64| ui::with_unit(v, Quantity::Time, ctx.units);
+    let seconds = |v: f64| ui::with_unit(v, Quantity::Time, ctx.settings.units);
     let (severity, label) = tip.chip.clone();
     let mut cells: Vec<Element<'a, Message>> = vec![text(seconds(tip.optimum)).size(TEXT_BODY).style(theme::ink).boxed()];
     if ctx.effective_checks().on(Id::EjectionDelay) {

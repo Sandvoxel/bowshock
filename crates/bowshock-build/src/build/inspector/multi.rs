@@ -293,7 +293,7 @@ fn header<'a>(ctx: &'a Ctx, ids: &[PartId], menu_open: bool) -> Element<'a, Mess
 
 fn sections<'a>(ctx: &'a Ctx, state: &'a super::State, ids: &[PartId]) -> Vec<Element<'a, Message>> {
     let rocket = ctx.doc.rocket();
-    let units = &ctx.units;
+    let units = &ctx.settings.units;
     let mut out: Vec<Section<'a, Message>> = Vec::new();
 
     let geometry: Vec<Element<'a, Message>> =
@@ -324,7 +324,7 @@ fn sections<'a>(ctx: &'a Ctx, state: &'a super::State, ids: &[PartId]) -> Vec<El
 
     if let Some(row) = mass_row(rocket, ids) {
         let mut mass: Vec<Element<'a, Message>> = Vec::new();
-        let total = ui::with_unit(row.total, Quantity::Mass, ctx.units);
+        let total = ui::with_unit(row.total, Quantity::Mass, ctx.settings.units);
         mass.push(value_row("Total", total, None));
         if row.any_overridden {
             let input = unit_input("Mass each", row.mass.value().unwrap_or(0.0), Quantity::Mass, units)
@@ -338,7 +338,7 @@ fn sections<'a>(ctx: &'a Ctx, state: &'a super::State, ids: &[PartId]) -> Vec<El
         } else {
             mass.push(labeled("Override", ghost_button("Override all…", Message::StartOverride(Field::MassOverride))));
         }
-        let total = ui::with_unit(row.total, Quantity::Mass, ctx.units);
+        let total = ui::with_unit(row.total, Quantity::Mass, ctx.settings.units);
         out.push(Section::new("mass", "Mass", total, move || mass));
     }
     vec![state.accordion.view("multi", Some("geometry"), out, Message::Section)]

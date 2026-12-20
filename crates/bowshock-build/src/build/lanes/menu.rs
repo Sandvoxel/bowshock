@@ -147,7 +147,7 @@ pub fn add(ctx: &mut BuildCtx<'_>, system: System, station: f64, index: usize) {
 
 /// The menu element, positioned at the click and kept inside the pane.
 pub fn view<'a>(open: &Open, ctx: &Ctx) -> Element<'a, Message> {
-    let heading = ui::label(format!("ADD HERE · {}", ui::bare(open.station, bowshock_ui::units::Quantity::Length, ctx.units)));
+    let heading = ui::label(format!("ADD HERE · {}", ui::bare(open.station, bowshock_ui::units::Quantity::Length, ctx.settings.units)));
     let rows = entries(open.system).into_iter().enumerate().map(|(i, entry)| {
         button(text(entry.name()).size(TEXT_LABEL).font(MONO)).width(Fill).padding([3.0, 8.0]).style(theme::ghost).on_press(Message::Add(i)).boxed()
     });

@@ -221,24 +221,24 @@ impl State {
             Message::Terrain(on) => ctx.set_terrain(on),
             Message::Units(units) => ctx.set_units(units),
             Message::CheckOn(id, on) => {
-                let mut checks = ctx.checks.clone();
+                let mut checks = ctx.settings.checks.clone();
                 checks.set_on(id, on);
                 ctx.set_checks(checks);
             }
             Message::CheckValue(id, value) => {
-                let mut checks = ctx.checks.clone();
+                let mut checks = ctx.settings.checks.clone();
                 checks.set_value(id, value);
                 ctx.set_checks(checks);
             }
             Message::CheckReset(id) => {
-                let mut checks = ctx.checks.clone();
+                let mut checks = ctx.settings.checks.clone();
                 checks.reset(id);
                 ctx.set_checks(checks);
             }
             Message::RocketCheck(id, stance) => ctx.set_check_stance(id, stance),
             Message::RocketCheckValue(id, value) => ctx.set_check_threshold(id, value),
             Message::CheckResetAll => {
-                let mut checks = ctx.checks.clone();
+                let mut checks = ctx.settings.checks.clone();
                 checks.reset_all();
                 ctx.set_checks(checks);
             }

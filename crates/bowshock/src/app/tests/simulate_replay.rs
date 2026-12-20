@@ -96,7 +96,7 @@ fn satellite_imagery_follows_the_site_and_the_setting() {
     let _ = state.refresh(app.ctx());
     assert!(state.imagery.ground().is_some());
     // Switched off in Preferences: gone.
-    app.ctx_mut().satellite_imagery = false;
+    app.ctx_mut().settings.satellite_imagery = false;
     let _ = state.refresh(app.ctx());
     assert!(!state.imagery.is_on() && state.imagery.map_tiles().is_empty() && state.imagery.ground().is_none());
 }
@@ -148,7 +148,7 @@ fn flights_land_on_the_sites_terrain_once_it_has_arrived() {
     assert_eq!(state.replay_terrain().map(|t| t.id()), Some(slope.id()));
 
     // Turning terrain off changes future flights, not the ground the replay was flown over.
-    app.ctx_mut().terrain = false;
+    app.ctx_mut().settings.terrain = false;
     let spec = state.flight(id).unwrap().spec.clone();
     assert!(matches!(state.terrain_for(app.ctx(), &spec), (None, false)));
     assert_eq!(state.replay_terrain().map(|t| t.id()), Some(slope.id()));
@@ -166,7 +166,7 @@ fn flights_land_on_the_sites_terrain_once_it_has_arrived() {
 #[test]
 fn stored_tracks_keep_their_site_and_mixed_sites_stay_pad_relative() {
     let mut app = App::with_example();
-    app.ctx_mut().terrain = false;
+    app.ctx_mut().settings.terrain = false;
     app.ctx_mut().env.imagery_cache = Some(std::env::temp_dir().join(format!("bowshock-map-sites-{}", std::process::id())));
     let mut state = state_for(&app);
     let [first, second, ..] = super::simulate_support::ids_of(&state);

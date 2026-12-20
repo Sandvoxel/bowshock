@@ -325,7 +325,7 @@ pub fn finish_axial(ctx: &mut BuildCtx<'_>, drop: bool) {
         return;
     }
     if let Some(matched) = &placed {
-        if let Some(message) = matched_notice(&drag.kind, matched, ctx.units) {
+        if let Some(message) = matched_notice(&drag.kind, matched, ctx.settings.units) {
             ctx.notify(message);
         }
         // A part from the bin frames the rocket; one that was moved leaves the camera where the user put it.
