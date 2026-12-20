@@ -170,6 +170,45 @@ fn two_stage() -> (Rocket, [PartId; 7], [PartId; 3]) {
     (r, [nose, fore, band1, aft, band2, ext, aft2], [drogue, main, booster_main])
 }
 
+/// A booster whose chute sits at the fore end of its tube with nothing closing it comes out where the sustainer's motor was once
+/// the stages part; a solid bulkhead ahead of it shuts that way, a centering ring does not.
+#[test]
+fn a_booster_chute_comes_out_of_the_open_front_left_by_staging() {
+    let mut r = Rocket::default();
+    r.insert(0, PartKind::NoseCone { shape: NoseShape::TangentOgive, length: 0.24, diameter: 0.0574, tip_radius: 0.0 }).unwrap();
+    let sus = r.insert(1, PartKind::BodyTube { length: 0.86, diameter: 0.0574 }).unwrap();
+    let boost = r.insert(2, PartKind::BodyTube { length: 0.635, diameter: 0.0574 }).unwrap();
+    r.attach_internal(sus, 0.15, chute(at(DeployEvent::Ejection))).unwrap();
+    r.attach_internal(sus, 0.28, cord()).unwrap();
+    r.attach_internal(sus, 0.48, mount()).unwrap();
+    let interstage = r.attach_internal(boost, 0.0, InternalKind::Coupler { outer_diameter: None, thickness: 0.002, length: 0.146, bay: None }).unwrap();
+    r.move_internal(interstage, boost, -0.05).unwrap();
+    let booster_chute = r.attach_internal(boost, 0.05, chute(at(DeployEvent::Ejection))).unwrap();
+    r.attach_internal(boost, 0.127, cord()).unwrap();
+    r.attach_internal(boost, 0.254, mount()).unwrap();
+    assert_eq!(r.stages()[0].separation.unwrap().joint_between, (sus, boost));
+
+    let plan = r.recovery_plan();
+    assert_eq!(plan.device(booster_chute).unwrap().opens.map(|j| j.between), Some((sus, boost)));
+    assert!(r.recovery_issues().is_empty(), "{:?}", r.recovery_issues());
+    assert!(plan.joints.iter().all(|j| !j.joint.stage_separation), "staging opens it: no recovery cut, no cord ties the stages");
+    assert!(plan.states.iter().all(|s| s.bodies.len() >= 2), "the stages never come down tied together");
+
+    // A ring keeps the way open; a solid bulkhead between the chute and the open end closes it.
+    let ring = r.attach_internal(boost, 0.02, disc(Some(0.03))).unwrap();
+    assert_eq!(r.recovery_plan().device(booster_chute).unwrap().opens.map(|j| j.between), Some((sus, boost)));
+    r.remove_internal(ring);
+    r.attach_internal(boost, 0.02, disc(None)).unwrap();
+    assert!(r.recovery_plan().device(booster_chute).unwrap().opens.is_none());
+    assert_eq!(r.recovery_issues(), vec![RecoveryIssue::NoJoint { device: booster_chute }]);
+}
+
+/// A 6 mm disc: a centering ring with a hole of `hole` metres, else solid.
+fn disc(hole: Option<f64>) -> InternalKind {
+    let h = hole.map_or(crate::bulkhead::Hole::Solid, crate::bulkhead::Hole::Custom);
+    InternalKind::Bulkhead(crate::bulkhead::Bulkhead::new(0.006).with_hole(h))
+}
+
 #[test]
 fn every_stage_has_its_own_plan() {
     let (mut r, [nose, fore, band1, aft, band2, ext, aft2], [drogue, main, booster_main]) = two_stage();
