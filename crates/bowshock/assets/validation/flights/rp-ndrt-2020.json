@@ -1,0 +1,63 @@
+{
+ "id": "rp-ndrt-2020",
+ "name": "Notre Dame Rocket Team 2020, Cesaroni L1395, 23 Feb 2020, Three Oaks MI",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 24.0157,
+  "diameter": 7.9921,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 23.2283,
+   "fore_diameter": 7.9921,
+   "aft_diameter": 7.9921
+  },
+  {
+   "length": 5.0,
+   "fore_diameter": 7.9921,
+   "aft_diameter": 6.1024
+  },
+  {
+   "length": 81.2598,
+   "fore_diameter": 6.1024,
+   "aft_diameter": 6.1024
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 5.9843,
+  "span": 6.4961,
+  "sweep": 1.4997,
+  "tip_chord": 3.0,
+  "thickness": 0.1575,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 7.4409
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 51.414,
+ "cg_in": 63.8869,
+ "motor": {
+  "designation": "L1395",
+  "manufacturer": "Cesaroni"
+ },
+ "site": {
+  "altitude_ft": 676,
+  "temperature_f": 40,
+  "rod_angle_deg": 0.0,
+  "rod_length_ft": 36.1,
+  "wind_mph": 2.2
+ },
+ "measured": {
+  "apogee_ft": 4330.0,
+  "instrument": "barometric altimeter (assumed; log column Altitude (Ft-AGL))",
+  "data": "pre-ejection maximum of a 5-sample running median of NDRT_2020/ndrt_2020_flight_data.csv column 'Altitude (Ft-AGL)', less the mean of the first three samples (0.56 m); 1319.8 m"
+ },
+ "confidence": "low",
+ "mass_provenance": "design_file",
+ "notes": "Transcribed from RocketPy's example (geometry, mass 20.846 kg without propellant, propellant 2.475 kg from the grain geometry, CG 1.623 m from the nose with propellant). Estimated, not in the source: fin thickness 4 mm rounded (not given); site temperature 40 F (not given); fin sweep from the 13 deg sweep angle; rail 3.353 m. RocketPy's own drag curves are not used.",
+ "source": "https://github.com/RocketPy-Team/RocketPy (MIT), docs/examples/ndrt_2020_flight_sim.ipynb and data/rockets/NDRT_2020/"
+}

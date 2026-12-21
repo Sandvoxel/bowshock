@@ -1,0 +1,54 @@
+{
+ "id": "rp-andromeda-euroc22",
+ "name": "Aristotle Space & Aeronautics Team Andromeda, Cesaroni M2020, EuRoC 2022",
+ "nose": {
+  "shape": "von-karman",
+  "length": 11.811,
+  "diameter": 5.9331,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 86.5984,
+   "fore_diameter": 5.9331,
+   "aft_diameter": 5.9331
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 9.0551,
+  "span": 7.2835,
+  "sweep": 4.7244,
+  "tip_chord": 4.3307,
+  "thickness": 0.1575,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 4.9055
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 55.8277,
+ "cg_in": 48.9645,
+ "motor": {
+  "designation": "M2020",
+  "manufacturer": "Cesaroni"
+ },
+ "site": {
+  "altitude_ft": 525,
+  "temperature_f": 68,
+  "rod_angle_deg": 6.0,
+  "rod_length_ft": 129.3,
+  "wind_mph": 0.0
+ },
+ "measured": {
+  "apogee_ft": 11271.3,
+  "instrument": "barometric altimeter (COTS altimeter, assumed barometric)",
+  "data": "pre-ejection maximum of a 5-sample running median of andromeda/flight_data.csv column 'alt(m)', less the mean of the first three samples (2.64 m); 3435.5 m",
+  "max_velocity_ft_s": 1063.3
+ },
+ "confidence": "low",
+ "mass_provenance": "design_file",
+ "notes": "Transcribed from RocketPy's example (geometry, mass 20.977 kg without propellant, propellant 4.346 kg from the grain geometry, CG 1.244 m from the nose with propellant). Estimated, not in the source: fin thickness 4 mm rounded; site temperature 68 F; wind 0 (RocketPy flew reanalysis wind); motor flown from the catalogue, not the team-measured curve RocketPy used; rocket mass taken to include the motor case (RocketPy motor dry mass 0). RocketPy's own drag curves are not used.",
+ "source": "https://github.com/RocketPy-Team/RocketPy (MIT), docs/examples/andromeda_flight_sim.ipynb and data/rockets/andromeda/"
+}

@@ -1,0 +1,59 @@
+{
+ "id": "rp-bella-lui-2020",
+ "name": "EPFL Bella Lui, AeroTech K828FJ, 22 Feb 2020, Kaltbrunn CH",
+ "nose": {
+  "shape": "tangent-ogive",
+  "length": 9.5276,
+  "diameter": 6.1417,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 93.9213,
+   "fore_diameter": 6.1417,
+   "aft_diameter": 6.1417
+  },
+  {
+   "length": 1.9685,
+   "fore_diameter": 6.1417,
+   "aft_diameter": 5.315
+  }
+ ],
+ "fins": {
+  "count": 3,
+  "root_chord": 11.0236,
+  "span": 7.874,
+  "sweep": 6.1024,
+  "tip_chord": 4.9213,
+  "thickness": 0.1575,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 4.1575
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 41.9998,
+ "cg_in": 62.1312,
+ "motor": {
+  "designation": "K828FJ",
+  "manufacturer": "AeroTech"
+ },
+ "site": {
+  "altitude_ft": 1335,
+  "temperature_f": 46,
+  "rod_angle_deg": 1.0,
+  "rod_length_ft": 13.8,
+  "wind_mph": 2.2
+ },
+ "measured": {
+  "apogee_ft": 1504.6,
+  "instrument": "barometric altimeter (assumed; RocketPy gives the log as filtered altitude and velocity, instrument not named)",
+  "data": "pre-ejection maximum of a 5-sample running median of EPFL_Bella_Lui/bella_lui_flight_data_filtered.csv column 'z (m)', less the mean of the first three samples (0.36 m); 458.6 m",
+  "max_velocity_ft_s": 295.3
+ },
+ "confidence": "low",
+ "mass_provenance": "design_file",
+ "notes": "Transcribed from RocketPy's example (geometry, mass 18.227 kg without propellant, propellant 0.824 kg from the grain geometry, CG 1.578 m from the nose with propellant). Estimated, not in the source: fin thickness 4 mm rounded (not given); site temperature 46 F (not given; February at 407 m); fin sweep = root - tip (RocketPy default, straight trailing edge). RocketPy's own drag curves are not used.",
+ "source": "https://github.com/RocketPy-Team/RocketPy (MIT), docs/examples/bella_lui_flight_sim.ipynb and data/rockets/EPFL_Bella_Lui/"
+}

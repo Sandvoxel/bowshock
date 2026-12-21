@@ -1,0 +1,53 @@
+{
+ "id": "rp-astra-euroc22",
+ "name": "Faraday Rocketry UPV Astra, Cesaroni L1350, EuRoC 2022",
+ "nose": {
+  "shape": "von-karman",
+  "length": 10.6299,
+  "diameter": 3.7008,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 60.5039,
+   "fore_diameter": 3.7008,
+   "aft_diameter": 3.7008
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 7.874,
+  "span": 4.6063,
+  "sweep": 3.2283,
+  "tip_chord": 4.6457,
+  "thickness": 0.1181,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 0.0
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 27.9326,
+ "cg_in": 47.074,
+ "motor": {
+  "designation": "L1350",
+  "manufacturer": "Cesaroni"
+ },
+ "site": {
+  "altitude_ft": 525,
+  "temperature_f": 68,
+  "rod_angle_deg": 6.0,
+  "rod_length_ft": 129.3,
+  "wind_mph": 0.0
+ },
+ "measured": {
+  "apogee_ft": 10592.8,
+  "instrument": "GPS (log has latitude and longitude, about 1 Hz; geometric, pad-zeroed by subtracting the first fix)",
+  "data": "pre-ejection maximum of a 5-sample running median of astra/flight_data.csv column 'alt', less the mean of the first three samples (16.07 m); 3228.7 m"
+ },
+ "confidence": "low",
+ "mass_provenance": "design_file",
+ "notes": "Transcribed from RocketPy's example (geometry, mass 10.646 kg without propellant, propellant 2.024 kg from the grain geometry, CG 1.196 m from the nose with propellant). Estimated, not in the source: fin thickness 3 mm rounded; site temperature 68 F; wind 0; rocket mass taken to include the motor case (RocketPy motor dry mass 0); GPS log at about 1 Hz may miss the peak. RocketPy's own drag curves are not used.",
+ "source": "https://github.com/RocketPy-Team/RocketPy (MIT), docs/examples/astra_flight_sim.ipynb and data/rockets/astra/"
+}

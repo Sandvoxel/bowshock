@@ -1,0 +1,47 @@
+{
+ "kind": "ork",
+ "id": "gh-macie-xl-1",
+ "name": "Macie XL flight 1, AeroTech I284W, MRC Summer 26 campaign",
+ "date": "not stated (campaign MRC Summer 26)",
+ "ork": "gh-macie-xl.ork",
+ "configuration": 3,
+ "motors": [
+  {
+   "designation": "I284W",
+   "manufacturer": "AeroTech",
+   "file": null
+  }
+ ],
+ "site": {
+  "altitude_ft": 12,
+  "temperature_f": 72.4,
+  "pressure_pa": null,
+  "rod_angle_deg": 0.0,
+  "rod_length_ft": 3.3,
+  "wind_mph": 4.5
+ },
+ "site_source": {
+  "altitude_ft": "log: StratoLogger 'Ground Elevation: 12' MSL'",
+  "temperature_f": "log: StratoLogger first sample, an in-bay sensor",
+  "rod_length_ft": "ork simulation maciexl-1-or (1.0 m): not recorded",
+  "wind_mph": "ork simulation (2 m/s): not recorded"
+ },
+ "measured": {
+  "apogee_ft": 2770,
+  "instrument": "barometric (Trullock Grissom filtered altitude; PerfectFlite StratoLogger header 2765 ft)",
+  "data": "Grissom maciexl-1-gr.csv Filtered Altitude max 844.4 m less the 0.44 m pad = 2769 ft; StratoLogger header 2765 ft AGL, its 5-sample median before the drogue 2787 ft",
+  "datum": "AGL (above the pad)",
+  "max_velocity_ft_s": 490.6,
+  "peak_velocity_unscored": "Grissom Speed column: a barometric altimeter's filtered speed, which lags through the boost"
+ },
+ "mass_provenance": "design_file",
+ "confidence": "low",
+ "confidence_reason": "design-file mass; both flights flew 20-41 % above the owner's own OpenRocket simulations, so the as-flown build likely differs from the file",
+ "design_sim": {
+  "apogee_ft": 2311.6,
+  "note": "stored simulation maciexl-1-or"
+ },
+ "notes": "Repository rlhatcher/rocketry-files (MIT), macie/macie-xl.ork and macie/flights/MRC Summer 26/.",
+ "source": "https://github.com/rlhatcher/rocketry-files/tree/main/macie (MIT)",
+ "ork_sha256": "824e4a7b10f64de65aa65bdeaa65262e79879518a7f14eb5f70a6a1bdbf05bdb"
+}

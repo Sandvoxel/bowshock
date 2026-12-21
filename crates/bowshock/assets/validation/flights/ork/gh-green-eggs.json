@@ -1,0 +1,47 @@
+{
+ "kind": "ork",
+ "id": "gh-green-eggs",
+ "name": "Green Eggs (Estes-style kit), Estes C11-5, flown at a 512-532 m site (date not stated)",
+ "date": "not stated",
+ "ork": "gh-green-eggs.ork",
+ "configuration": 0,
+ "motors": [
+  {
+   "designation": "C11",
+   "manufacturer": "Estes",
+   "file": null
+  }
+ ],
+ "site": {
+  "altitude_ft": 1745,
+  "temperature_f": 53.0,
+  "pressure_pa": null,
+  "rod_angle_deg": 0.0,
+  "rod_length_ft": 3.0,
+  "wind_mph": 0.0
+ },
+ "site_source": {
+  "altitude_ft": "log: EasyMini altitude column at the pad, 532 m MSL (after the author's 24.5 m correction)",
+  "temperature_f": "ork simulation (ISA, 284.8 K): not a reading",
+  "rod_length_ft": "ork simulation (0.9144 m)",
+  "wind_mph": "ork simulation (0): not recorded"
+ },
+ "measured": {
+  "apogee_ft": 379.5,
+  "instrument": "barometric (Altus Metrum EasyMini, barometer only)",
+  "data": "115.67 m AGL from the author's corrected log (data/green_eggs_real_flight.csv, ground elevation re-solved, duplicates removed)",
+  "datum": "AGL (above the pad)",
+  "max_velocity_ft_s": 138.9,
+  "peak_velocity_unscored": "the speed is the author's Kalman re-derivation from the barometer, not a measurement"
+ },
+ "mass_provenance": "design_file",
+ "confidence": "medium",
+ "confidence_reason": "design-file mass (166 g with motor), not weighed; small model rocket at Mach 0.13",
+ "design_sim": {
+  "apogee_ft": 332.3,
+  "note": "the .ork's stored OpenRocket simulation: 12.4 % below the measured apogee"
+ },
+ "notes": "Repository boulaetans/numericalrocketry (MIT): data/green_eggs_openrocket_design.ork and data/green_eggs_real_flight.csv; the author's own sim and OpenRocket agree with each other at 101.3 m.",
+ "source": "https://github.com/boulaetans/numericalrocketry (MIT)",
+ "ork_sha256": "dced9aa022b275fef6e8856f6d0f9263ba01042af8014fdba8fa1b97e7dd1e8d"
+}

@@ -1,0 +1,53 @@
+{
+ "id": "rp-genesis-euroc23",
+ "name": "Faraday Rocketry UPV GENESIS, Cesaroni L995, EuRoC 2023",
+ "nose": {
+  "shape": "von-karman",
+  "length": 10.6299,
+  "diameter": 3.7008,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 82.7559,
+   "fore_diameter": 3.7008,
+   "aft_diameter": 3.7008
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 7.874,
+  "span": 4.1339,
+  "sweep": 3.5433,
+  "tip_chord": 4.3307,
+  "thickness": 0.1181,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 1.9685
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 24.2234,
+ "cg_in": 62.293,
+ "motor": {
+  "designation": "L995",
+  "manufacturer": "Cesaroni"
+ },
+ "site": {
+  "altitude_ft": 525,
+  "temperature_f": 68,
+  "rod_angle_deg": 6.0,
+  "rod_length_ft": 129.3,
+  "wind_mph": 0.0
+ },
+ "measured": {
+  "apogee_ft": 9566.2,
+  "instrument": "barometric altimeter (filtered_altitude_AGL, 100 Hz flight computer; assumed barometric)",
+  "data": "pre-ejection maximum of a 5-sample running median of genesis/flight_data_faraday.csv column 'filtered_altitude_AGL', less the mean of the first three samples (0.91 m); 2915.8 m"
+ },
+ "confidence": "low",
+ "mass_provenance": "design_file",
+ "notes": "Transcribed from RocketPy's example (geometry, mass 9.214 kg without propellant, propellant 1.774 kg from the grain geometry, CG 1.582 m from the nose with propellant). Estimated, not in the source: fin thickness 3 mm rounded; site temperature 68 F; wind 0; case mass taken inside the rocket mass. RocketPy's own drag curves are not used.",
+ "source": "https://github.com/RocketPy-Team/RocketPy (MIT), docs/examples/genesis_flight_sim.ipynb and data/rockets/genesis/"
+}

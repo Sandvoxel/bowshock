@@ -1,0 +1,59 @@
+{
+ "id": "rp-valkyrie-2025",
+ "name": "Bisky Team Valkyrie, Cesaroni 1997K650-21A, 2025, Dima (Spain)",
+ "nose": {
+  "shape": "elliptical",
+  "length": 7.874,
+  "diameter": 4.3307,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 64.5669,
+   "fore_diameter": 4.3307,
+   "aft_diameter": 4.3307
+  },
+  {
+   "length": 5.9055,
+   "fore_diameter": 4.3307,
+   "aft_diameter": 2.3622
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 6.6929,
+  "span": 3.0236,
+  "sweep": 3.937,
+  "tip_chord": 5.5118,
+  "thickness": 0.1181,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 5.0394
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 15.9327,
+ "cg_in": 44.3499,
+ "motor": {
+  "designation": "K650",
+  "manufacturer": "Cesaroni",
+  "file": "motors/rp-cti-1997k650-21a.eng"
+ },
+ "site": {
+  "altitude_ft": 1942,
+  "temperature_f": 59,
+  "rod_angle_deg": 3.0,
+  "rod_length_ft": 53.8,
+  "wind_mph": 0.0
+ },
+ "measured": {
+  "apogee_ft": 6753.9,
+  "instrument": "barometric altimeter (assumed; log columns time, altitude)",
+  "data": "pre-ejection maximum of a 5-sample running median of valkyrie/flightInfo_merged.csv column 'altitude', less the mean of the first three samples (0.41 m); 2058.6 m"
+ },
+ "confidence": "low",
+ "mass_provenance": "design_file",
+ "notes": "Transcribed from RocketPy's example (geometry, mass 6.295 kg without propellant, propellant 0.932 kg from the grain geometry, CG 1.126 m from the nose with propellant). Estimated, not in the source: fin thickness 3 mm rounded; site temperature 59 F; wind 0; the fins straddle the tube-to-tailcone joint (flown on the tube radius); motor file is the catalogue 1997K650-21A (the catalogue also has a 1750K650-16A). RocketPy's own drag curves are not used.",
+ "source": "https://github.com/RocketPy-Team/RocketPy (MIT), docs/examples/valkyrie_flight_sim.ipynb and data/rockets/valkyrie/"
+}

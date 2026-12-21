@@ -1,0 +1,59 @@
+{
+ "id": "rp-erebus11-euroc22",
+ "name": "BME Suborbitals EREBUS-11, Cesaroni Pro54 K (team thrust curve), EuRoC 2022",
+ "nose": {
+  "shape": "von-karman",
+  "length": 15.3981,
+  "diameter": 3.6024,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 67.0163,
+   "fore_diameter": 3.6024,
+   "aft_diameter": 3.6024
+  },
+  {
+   "length": 3.1149,
+   "fore_diameter": 3.6024,
+   "aft_diameter": 2.815
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 4.7244,
+  "span": 3.1496,
+  "sweep": 2.7559,
+  "tip_chord": 1.9685,
+  "thickness": 0.1181,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 2.5244
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 15.4229,
+ "cg_in": 51.4345,
+ "motor": {
+  "designation": "K-EREBUS",
+  "manufacturer": "Cesaroni",
+  "file": "motors/rp-erebus11-k.eng"
+ },
+ "site": {
+  "altitude_ft": 525,
+  "temperature_f": 68,
+  "rod_angle_deg": 6.0,
+  "rod_length_ft": 129.3,
+  "wind_mph": 0.0
+ },
+ "measured": {
+  "apogee_ft": 9820.5,
+  "instrument": "barometric altimeter (COTS altimeter, filtered; assumed barometric)",
+  "data": "pre-ejection maximum of a 5-sample running median of erebus11/flight_data_filtered.csv column 'alt', less the mean of the first three samples (7.27 m); 2993.3 m"
+ },
+ "confidence": "low",
+ "mass_provenance": "design_file",
+ "notes": "Transcribed from RocketPy's example (geometry, mass 5.820 kg without propellant, propellant 1.176 kg from the grain geometry, CG 1.306 m from the nose with propellant). Estimated, not in the source: fin thickness 3 mm rounded; site temperature 68 F; wind 0; motor is the team thrust curve (RocketPy thrust_source.csv) with the propellant mass from its grain; case mass taken inside the rocket mass. RocketPy's own drag curves are not used.",
+ "source": "https://github.com/RocketPy-Team/RocketPy (MIT), docs/examples/erebus_flight_sim.ipynb and data/rockets/erebus11/"
+}

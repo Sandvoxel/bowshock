@@ -1,0 +1,54 @@
+{
+ "id": "rp-cavour-euroc23",
+ "name": "PoliTo Rocket Team Cavour, Cesaroni L995, EuRoC 2023",
+ "nose": {
+  "shape": "von-karman",
+  "length": 20.4724,
+  "diameter": 4.0945,
+  "blunt_radius": 0.0
+ },
+ "body": [
+  {
+   "length": 86.7087,
+   "fore_diameter": 4.0945,
+   "aft_diameter": 4.0945
+  }
+ ],
+ "fins": {
+  "count": 4,
+  "root_chord": 7.874,
+  "span": 3.937,
+  "sweep": 5.1181,
+  "tip_chord": 2.7559,
+  "thickness": 0.1181,
+  "section": "rounded",
+  "wedge_fraction": 0.0,
+  "te_to_base": 0.4094
+ },
+ "roughness_in": 0.0,
+ "nozzle_diameter_in": 0.0,
+ "rail_guide": null,
+ "launch_weight_lb": 22.3372,
+ "cg_in": 67.3921,
+ "motor": {
+  "designation": "L995",
+  "manufacturer": "Cesaroni"
+ },
+ "site": {
+  "altitude_ft": 492,
+  "temperature_f": 68,
+  "rod_angle_deg": 6.0,
+  "rod_length_ft": 129.3,
+  "wind_mph": 0.0
+ },
+ "measured": {
+  "apogee_ft": 9132.8,
+  "instrument": "altimeter with GPS columns, 10 Hz (barometric assumed for the altitude)",
+  "data": "pre-ejection maximum of a 5-sample running median of polito/altimeter_cavour.csv column 'altitude[m]', less the mean of the first three samples (1.33 m); 2783.7 m",
+  "max_velocity_ft_s": 1030.2
+ },
+ "confidence": "low",
+ "mass_provenance": "design_file",
+ "notes": "Transcribed from RocketPy's example (geometry, mass 8.219 kg without propellant, propellant 1.913 kg from the grain geometry, CG 1.712 m from the nose with propellant). Estimated, not in the source: fin thickness 3 mm rounded; site temperature 68 F; wind 0; case mass taken inside the rocket mass. RocketPy's own drag curves are not used.",
+ "source": "https://github.com/RocketPy-Team/RocketPy (MIT), docs/examples/cavour_flight_sim.ipynb and data/rockets/polito/"
+}

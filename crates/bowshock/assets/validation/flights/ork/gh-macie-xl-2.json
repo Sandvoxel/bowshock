@@ -1,0 +1,45 @@
+{
+ "kind": "ork",
+ "id": "gh-macie-xl-2",
+ "name": "Macie XL flight 2, Cesaroni 601I350-16A, MRC Summer 26 campaign",
+ "date": "not stated (campaign MRC Summer 26)",
+ "ork": "gh-macie-xl.ork",
+ "configuration": 0,
+ "motors": [
+  {
+   "designation": "601I350-16A",
+   "manufacturer": "Cesaroni",
+   "file": null
+  }
+ ],
+ "site": {
+  "altitude_ft": 37,
+  "temperature_f": 77.4,
+  "pressure_pa": null,
+  "rod_angle_deg": 0.0,
+  "rod_length_ft": 3.3,
+  "wind_mph": 4.5
+ },
+ "site_source": {
+  "altitude_ft": "log: StratoLogger 'Ground Elevation: 37' MSL'",
+  "temperature_f": "log: StratoLogger first sample, an in-bay sensor",
+  "rod_length_ft": "ork simulation maciexl-2-or (1.0 m): not recorded",
+  "wind_mph": "ork simulation (2 m/s): not recorded"
+ },
+ "measured": {
+  "apogee_ft": 3190,
+  "instrument": "barometric (PerfectFlite StratoLogger; header 3208 ft includes the ejection spike)",
+  "data": "StratoLogger maciexl-2-sl.pf2: 5-sample median maximum before the drogue (14.25 s) 3191 ft less the 1.25 ft pad",
+  "datum": "AGL (above the pad)"
+ },
+ "mass_provenance": "design_file",
+ "confidence": "low",
+ "confidence_reason": "design-file mass; flight 41 % above the owner's own OpenRocket simulation",
+ "design_sim": {
+  "apogee_ft": 2269.2,
+  "note": "stored simulation maciexl-2-or"
+ },
+ "notes": "Repository rlhatcher/rocketry-files (MIT).",
+ "source": "https://github.com/rlhatcher/rocketry-files/tree/main/macie (MIT)",
+ "ork_sha256": "824e4a7b10f64de65aa65bdeaa65262e79879518a7f14eb5f70a6a1bdbf05bdb"
+}
