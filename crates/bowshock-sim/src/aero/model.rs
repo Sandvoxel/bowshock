@@ -654,6 +654,24 @@ impl Aero {
         }
     }
 
+    /// The zero-alpha drag of every fin set at `mach` and `re_per_m`, split into its terms on `A_ref`: `[friction, leading edge, trailing edge, wave]`
+    /// (the parts of the `fins` category of [`Aero::components`], before any calibration factor or override). For comparing the build-up part by part.
+    pub fn fin_drag_parts(&self, mach: f64, re_per_m: f64) -> Vec<(String, [f64; 4])> {
+        let m = mach.max(0.0);
+        let skin = SkinMach::new(m, self.perfect_finish);
+        let rough_corr = roughness_correction(m);
+        let nb = self.bodies.len();
+        self.fins
+            .iter()
+            .enumerate()
+            .map(|(i, fin)| {
+                let re_c = (re_per_m.max(0.0) * fin.mac).max(1.0);
+                let cf = self.rough_cf(nb + i, re_c, skin.cf(re_c), rough_corr);
+                (fin.name.clone(), fin.drag_parts(m, cf, self.a_ref))
+            })
+            .collect()
+    }
+
     /// Number of core lifting-surface sets for the axial-force-at-AoA tables ([`axial_force_increment`]).
     fn lifting_sets(&self) -> usize {
         self.fins.iter().filter(|f| f.on_core && !f.degenerate()).count() + self.tube_fins.len()
