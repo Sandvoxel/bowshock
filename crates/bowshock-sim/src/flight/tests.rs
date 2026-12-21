@@ -174,6 +174,27 @@ fn a_vehicle_without_inertia_data_gets_a_rod_and_a_cylinder() {
     });
 }
 
+/// A motor whose case weighs nothing (RocketPy's convention: the case is in the rocket's mass) on a rocket given as a mass and a CG only: at burnout
+/// the stack is the dry lump alone, which keeps its rod, so the rocket coasts on to an apogee instead of tumbling at burnout (it used to report 0 m).
+#[test]
+fn a_motor_with_no_case_mass_on_a_lumped_rocket_keeps_the_rods_inertia_and_flies_on_after_burnout() {
+    let mut v = vehicle();
+    v.stages[0].dry = MassProps { mass: 1.07, cg: 0.62, i_long: 0.0, i_rot: 0.0 };
+    let prop = v.stages[0].motor.as_ref().unwrap().curve.propellant_mass;
+    v.stages[0].motor.as_mut().unwrap().curve.total_mass = prop;
+    with_ctx(v.clone(), |ctx| {
+        let after = ctx.mass_props(100.0, 0);
+        assert!((after.mass - 1.07).abs() < 1e-12);
+        assert!((after.i_long - 1.07 * 1.1 * 1.1 / 12.0).abs() < 1e-9, "{}", after.i_long);
+        assert!((after.i_rot - 0.5 * 1.07 * 0.038 * 0.038).abs() < 1e-12, "{}", after.i_rot);
+        // before ignition the rod is still there, with the full motor's own and parallel-axis terms on top
+        assert!(ctx.mass_props(-5.0, 0).i_long > after.i_long);
+    });
+    let r = crate::simulate(&SimInput::new(v, Launch::default(), Vec::new()));
+    assert!(r.summary.apogee > 100.0 && r.summary.time_to_apogee > 3.0, "{:?}", (r.summary.apogee, r.summary.time_to_apogee));
+    assert!(r.summary.peak_angle_of_attack < 0.2, "{}", r.summary.peak_angle_of_attack);
+}
+
 /// State of the vehicle flying straight up at `v` m/s with body rate `w`.
 fn flying(v: f64, w: Vec3) -> State {
     State { pos: [0.0, 0.0, 100.0], vel: [0.0, 0.0, v], q: from_axis([0.0, 0.0, 1.0]), w }

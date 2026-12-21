@@ -28,13 +28,20 @@ impl Ctx<'_> {
         let (mut thrust, mut burning, mut left) = (0.0, false, 0.0);
         // Propellant flow `mdot` and its moments about the nozzle exit stations: sums of mdot, mdot x, mdot x^2.
         let (mut d0, mut d1, mut d2) = (0.0, 0.0, 0.0);
+        // Dry lumps that carry no inertia of their own (every lump of the flying stack zero) are each a uniform rod over the flying stack and a solid
+        // cylinder of the reference diameter. Deciding this from the total instead let a motor whose case weighs nothing leave a stack of point masses with
+        // almost no pitch inertia at burnout, which tumbled the rocket and ended the flight there (apogee 0).
+        let flying = || self.input.vehicle.stages.iter().skip(nsep);
+        let (no_long, no_rot) = (flying().all(|st| st.dry.i_long <= 0.0), flying().all(|st| st.dry.i_rot <= 0.0));
+        let rod = if no_long { self.stack_length(nsep).max(1e-3).powi(2) / 12.0 } else { 0.0 };
+        let disc = if no_rot { 0.5 * (0.5 * self.input.vehicle.reference_diameter).powi(2) } else { 0.0 };
         for (k, st) in self.input.vehicle.stages.iter().enumerate().skip(nsep) {
             let dm = st.dry.mass * self.tw.mass;
             m += dm;
             mx += dm * st.dry.cg;
             mx2 += dm * st.dry.cg * st.dry.cg;
-            i_long += st.dry.i_long * self.tw.mass;
-            i_rot += st.dry.i_rot * self.tw.mass;
+            i_long += if no_long { dm * rod } else { st.dry.i_long * self.tw.mass };
+            i_rot += if no_rot { dm * disc } else { st.dry.i_rot * self.tw.mass };
             if let Some(mo) = &st.motor {
                 // A motor that has not lit (yet, or ever) is a full dead weight.
                 let tau = self.sched.ignition[k].map_or(-1.0, |ign| t - ign);
@@ -99,8 +106,7 @@ impl Ctx<'_> {
             return Props { mass: 1e-3, cg: 0.0, thrust, burning, i_long: 1e-9, i_rot: 1e-12, jet: 0.0, propellant: left };
         }
         let cg = mx / m;
-        // Parts that carry no inertia data fall back to a uniform rod over the flying stack and a solid cylinder of the reference
-        // diameter, so the rotational dynamics are never singular.
+        // A stack whose only mass is a motor (no dry mass) still gets a rod and a cylinder, so the rotational dynamics are never singular.
         let i_long = {
             let about_cg = i_long + mx2 - m * cg * cg;
             if about_cg > 1e-9 {
