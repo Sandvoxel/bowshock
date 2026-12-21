@@ -274,6 +274,31 @@ fn a_stage_override_with_subcomponents_sets_the_stage_total() {
     close(imp.rocket.dry_mass().mass, 1.5, 1e-9);
 }
 
+/// Without "subcomponents", a stage's override is the stage's own mass (OpenRocket adds it to the parts, at the override CG from the stage's fore end).
+#[test]
+fn a_stage_override_without_subcomponents_adds_the_stages_own_mass_at_its_cg() {
+    let stage = |sub: &str, cg: &str| {
+        format!(
+            "<openrocket><rocket><name>t</name><subcomponents><stage><name>s</name><overridemass>1.5</overridemass><overridesubcomponentsmass>{sub}</overridesubcomponentsmass>{cg}<subcomponents>{NOSE}\
+             <bodytube><name>t</name><material type=\"bulk\" density=\"1850\">g</material><length>0.5</length><radius>auto</radius><thickness>0.002</thickness>\
+             <subcomponents><masscomponent><name>m</name><packedlength>0.05</packedlength><mass>0.3</mass></masscomponent></subcomponents></bodytube></subcomponents></stage></subcomponents></rocket></openrocket>"
+        )
+    };
+    let parts = import(stage("true", "").as_bytes()).unwrap().rocket.dry_mass().mass;
+    close(parts, 1.5, 1e-9);
+    let own = import(stage("false", "<overridecg>0.6</overridecg>").as_bytes()).unwrap();
+    let plain = import(stage("false", "").replace("<overridemass>1.5</overridemass>", "").as_bytes()).unwrap();
+    let (m0, m1) = (plain.rocket.dry_mass(), own.rocket.dry_mass());
+    close(m1.mass, m0.mass + 1.5, 1e-9);
+    // the 1.5 kg sits 0.6 m behind the stage's fore end (the nose tip)
+    close(m1.cg, (m0.mass * m0.cg + 1.5 * 0.6) / (m0.mass + 1.5), 1e-6);
+    assert!(own.warnings.iter().any(|w| w.contains("stage's own mass override")), "{:?}", own.warnings);
+    // without a CG override it goes to the middle of the stage, and says so
+    let mid = import(stage("false", "").as_bytes()).unwrap();
+    close(mid.rocket.dry_mass().mass, m0.mass + 1.5, 1e-9);
+    assert!(mid.warnings.iter().any(|w| w.contains("no CG override")), "{:?}", mid.warnings);
+}
+
 #[test]
 fn a_generic_mass_named_as_avionics_is_the_flight_computer() {
     let mass = |name: &str, kind: &str| {

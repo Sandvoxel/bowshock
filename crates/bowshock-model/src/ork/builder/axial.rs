@@ -6,6 +6,7 @@ use crate::material::MaterialKind;
 use crate::ork::xml::*;
 use crate::ork::{Builder, Parent};
 use crate::rocket::Rocket;
+use crate::internal::{InternalKind, InternalPart, MassRole};
 use crate::PartId;
 
 impl<'w> Builder<'w> {
@@ -205,7 +206,7 @@ impl<'w> Builder<'w> {
         };
         let name = name_of(stage).unwrap_or_else(|| "stage".to_string());
         if text(stage, "overridesubcomponentsmass") != Some("true") {
-            self.warn(format!("{name}: a mass override of the stage itself (without its subcomponents) is not modelled"));
+            self.stage_own_mass(stage, first, &name, total);
             return;
         }
         let ids: Vec<PartId> = (first..self.r.next_id).filter(|&id| !self.r.is_pod(id)).collect();
@@ -224,6 +225,38 @@ impl<'w> Builder<'w> {
         if num(stage, "overridecg").is_some() {
             self.warn(format!("{name}: a CG override of the whole stage is not modelled"));
         }
+    }
+
+    /// A mass override of a `<stage>` without its subcomponents is the stage's own mass (OpenRocket 22.02 on: the stage container weighs nothing of
+    /// its own, so the override is added to its parts, at the override's CG from the stage's fore end). It becomes a mass component of that mass at
+    /// that station, in the body part there; without a CG override, at the middle of the stage (reported). Before, the override was dropped with a
+    /// warning, and a design whose builder entered the rocket's extra weight there flew that much lighter than in OpenRocket.
+    fn stage_own_mass(&mut self, stage: Node, first: PartId, name: &str, mass: f64) {
+        if mass <= 0.0 {
+            return;
+        }
+        let stations = self.r.stations();
+        let mine: Vec<(usize, PartId)> = self.r.parts.iter().enumerate().filter(|(_, p)| p.id >= first).map(|(i, p)| (i, p.id)).collect();
+        let (Some(&(i0, _)), Some(&(i1, _))) = (mine.first(), mine.last()) else {
+            self.warn(format!("{name}: a mass override of the stage itself ({mass:.3} kg) has no body part to sit in and is not modelled"));
+            return;
+        };
+        let (top, bottom) = (stations[i0], stations[i1 + 1]);
+        let at = match num(stage, "overridecg") {
+            Some(cg) => top + cg,
+            None => {
+                self.warn(format!("{name}: the stage's own mass override ({mass:.3} kg) has no CG override; placed at the middle of the stage"));
+                0.5 * (top + bottom)
+            }
+        };
+        let at = at.clamp(top, bottom);
+        let &(i, host) = mine.iter().rev().find(|(i, _)| stations[*i] <= at + 1e-12).unwrap_or(&mine[0]);
+        let id = self.fresh();
+        let kind = InternalKind::MassComponent { mass, length: 0.0, diameter: None, role: MassRole::Generic };
+        let mut part = InternalPart::new(id, kind, host, at - stations[i]);
+        part.name = Some(format!("{name} (stage mass override)"));
+        self.r.internals.push(part);
+        self.warn(format!("{name}: the stage's own mass override ({mass:.3} kg) imported as a mass component at {at:.3} m, as OpenRocket adds it to the stage's parts"));
     }
 
     pub(in crate::ork) fn nose_shape(&mut self, label: &str, shape: &str, param: f64) -> NoseShape {
