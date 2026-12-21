@@ -96,5 +96,25 @@ fn main() {
             }
         }
         std::fs::write(out.join(format!("{id}.spec")), spec).expect("write");
+        // flight inputs as the scorecard flies them (single-stage, single-motor rockets only): the dry stage, the flown thrust curve as a RASP file,
+        // and the launch, for flying the same rocket in another program
+        let stages = &v.stages;
+        let motors: Vec<_> = stages.iter().filter_map(|s| s.motor.as_ref()).collect();
+        if stages.len() == 1 && motors.len() == 1 && motors[0].cluster.len() <= 1 {
+            let (st, m) = (&stages[0], motors[0]);
+            let c = &m.curve;
+            let l = &input.launch;
+            let mut eng = format!("; flown curve of {id} as Bowshock flies it\nBOWSHOCK {:.1} {:.1} 0 {:.5} {:.5} Bowshock\n", c.diameter * 1000.0, c.length * 1000.0, c.propellant_mass, c.total_mass);
+            for &(t, f) in &c.points {
+                let _ = writeln!(eng, "{t:.4} {f:.3}");
+            }
+            eng += ";\n";
+            std::fs::write(out.join(format!("{id}.eng")), eng).expect("write");
+            let sim = format!(
+                "dry_mass {}\ndry_cg {}\nmotor_aft {}\nmotor_diameter {}\nmotor_length {}\nrail_length {}\nangle_from_vertical {}\nsite_altitude {}\nground_temperature {}\nwind_speed {}\n",
+                st.dry.mass, st.dry.cg, m.mount_aft_station, c.diameter, c.length, l.rail_length, l.angle_from_vertical, l.site_altitude, l.ground_temperature, l.wind_speed
+            );
+            std::fs::write(out.join(format!("{id}.sim")), sim).expect("write");
+        }
     }
 }
