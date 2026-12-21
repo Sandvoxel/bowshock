@@ -10,7 +10,7 @@ use flate2::write::DeflateEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
 
-use crate::motor::{common_name, Motor, Offer, ThrustCurveInfo, THRUSTCURVE_ID_PREFIX};
+use crate::motor::{listed_common_name, Motor, Offer, ThrustCurveInfo, THRUSTCURVE_ID_PREFIX};
 
 /// The first eight bytes of every motor file.
 pub const MOTOR_FILE_MAGIC: &[u8; 8] = b"BSMOTORS";
@@ -179,7 +179,7 @@ impl Record {
             }
         };
         Ok(Motor {
-            common_name: common_name(&self.designation),
+            common_name: listed_common_name(&self.designation, thrustcurve.as_ref().map(|i| i.common_name.as_str())),
             id: self.id,
             thrustcurve,
             designation: self.designation,

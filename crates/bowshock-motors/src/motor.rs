@@ -341,6 +341,17 @@ pub(crate) fn common_name(designation: &str) -> String {
     strip_delay(designation).trim_start_matches(|c: char| c.is_ascii_digit()).to_string()
 }
 
+/// Common name of a catalogue motor: [`common_name`] of its designation, or its ThrustCurve.org listing's `listed` where the designation carries no
+/// impulse class. A file named for its case and propellant (Animal Motor Works' `ST-54-1050`, `BB-75-3500`) would otherwise be called `ST` or `BB`,
+/// and a search for the motor's own name (`J450`, `L1080`) would find nothing.
+pub(crate) fn listed_common_name(designation: &str, listed: Option<&str>) -> String {
+    let own = common_name(designation);
+    match listed.map(str::trim) {
+        Some(l) if !own.chars().any(|c| c.is_ascii_digit()) && l.chars().any(|c| c.is_ascii_digit()) => l.to_string(),
+        _ => own,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,5 +467,10 @@ mod tests {
         assert_eq!(common_name("163H133-14A"), "H133");
         assert_eq!(common_name("H128W"), "H128W");
         assert_eq!(common_name("J350W-L"), "J350W");
+        // a case-and-propellant designation takes the listing's name; one with its own class keeps it
+        assert_eq!(listed_common_name("ST-54-1050", Some("J450")), "J450");
+        assert_eq!(listed_common_name("BB-75-3500", Some(" L1080 ")), "L1080");
+        assert_eq!(listed_common_name("ST-54-1050", None), "ST");
+        assert_eq!(listed_common_name("H128W-14A", Some("H128")), "H128W");
     }
 }

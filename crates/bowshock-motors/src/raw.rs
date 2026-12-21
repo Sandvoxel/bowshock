@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::motor::{Motor, Offer, ThrustCurveInfo, THRUSTCURVE_ID_PREFIX};
+use crate::motor::{listed_common_name, Motor, Offer, ThrustCurveInfo, THRUSTCURVE_ID_PREFIX};
 use crate::rasp::parse_eng;
 use crate::store::MotorFile;
 
@@ -120,6 +120,7 @@ fn read_motor(eng: &Path) -> Result<Motor, RawError> {
     let info: ThrustCurveInfo = toml::from_str(&text).map_err(|e| RawError::new(&path, e))?;
     let motor_id = head.id.strip_prefix(THRUSTCURVE_ID_PREFIX).filter(|id| !id.is_empty());
     let motor_id = motor_id.ok_or_else(|| RawError::new(&path, format!("id `{}` is not `tc:` and a ThrustCurve.org motorId", head.id)))?;
+    motor.common_name = listed_common_name(&motor.designation, Some(&info.common_name));
     motor.thrustcurve = Some(ThrustCurveInfo { motor_id: motor_id.to_string(), ..info });
     motor.id = head.id;
     motor.approximated = head.approximated;

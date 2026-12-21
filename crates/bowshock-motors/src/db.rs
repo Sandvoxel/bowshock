@@ -338,6 +338,9 @@ mod tests {
         assert_eq!(db.find("H133-14A").unwrap().manufacturer, "Cesaroni");
         assert_eq!(db.find("B6-4").unwrap().common_name, "B6");
         assert_eq!(db.find("j350w").unwrap().common_name, "J350W");
+        // Animal Motor Works' files are named for the case (`ST-54-1050`): found by the listing's name
+        assert_eq!(db.find("J450").unwrap().designation, "ST-54-1050");
+        assert_eq!(db.find("L1080").unwrap().designation, "BB-75-3500");
         assert!(db.find("Z999").is_none());
     }
 
