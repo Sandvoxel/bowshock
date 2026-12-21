@@ -35,7 +35,12 @@ pub(super) fn find_motor<'a>(db: &'a MotorDb, designation: &str, manufacturer: &
     let want = manufacturer.to_lowercase();
     db.motors
         .iter()
-        .find(|x| x.common_name.to_lowercase().starts_with(&designation.to_lowercase()) && x.manufacturer.to_lowercase().contains(&want))
+        .find(|x| {
+            // the RASP header names the maker by its abbreviation (`AMW`); the listing by its full name (`Animal Motor Works`)
+            let maker = x.manufacturer.to_lowercase().contains(&want)
+                || x.thrustcurve.as_ref().is_some_and(|i| i.manufacturer_name.to_lowercase().contains(&want));
+            x.common_name.to_lowercase().starts_with(&designation.to_lowercase()) && maker
+        })
         .ok_or_else(|| format!("no motor {manufacturer} {designation} in the catalogue"))
 }
 
