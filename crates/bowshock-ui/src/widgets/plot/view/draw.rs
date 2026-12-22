@@ -238,7 +238,7 @@ impl PlotView<'_> {
                 }
             }
             YTicks::Even(n) => {
-                let (ticks, ydec) = even_ticks(cx.ylo, cx.yhi, n);
+                let (ticks, ydec) = even_ticks(cx.ylo, cx.yhi, even_count(n, cx.plot.height));
                 for v in ticks {
                     let y = crisp(cx.ymap(v));
                     line(f, Point::new(cx.plot.x, y), Point::new(cx.right(), y), cx.t.line_100, 1.0, LineStyle::Solid);
@@ -435,15 +435,38 @@ impl PlotView<'_> {
         let order = spread(&mut ys, INSIDE_LABEL_GAP, cx.plot.y + INSIDE_LABEL_GAP, bottom);
         for (&k, y) in order.iter().zip(&ys) {
             let (_, ref text, color) = inside[k];
-            put(f, text, Point::new(right - 6.0, *y), color, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
             let w = mono_width(text.chars().count(), FONT_SMALL);
-            ends.push(Rectangle::new(Point::new(right - 6.0 - w, *y - 12.0), Size::new(w, 12.0)));
+            let rect = Rectangle::new(Point::new(right - 6.0 - w, *y - 12.0), Size::new(w, 12.0));
+            // Fades a curve passing behind the text, without hiding it.
+            f.fill_rectangle(rect.position(), rect.size(), Color { a: 0.75, ..cx.t.bg_200 });
+            put(f, text, Point::new(right - 6.0, *y), color, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
+            ends.push(rect);
         }
+        // The curves as small boxes under a label spanning `[x0, x1]` px, for an end label to keep off.
+        let curves = |x0: f32, x1: f32| -> Vec<Rectangle> {
+            let lines = panel.series.iter().filter(|s| s.fill.is_none());
+            lines
+                .flat_map(|s| {
+                    (0..=8).filter_map(move |i| {
+                        let px = x0 + (x1 - x0) * i as f32 / 8.0;
+                        let x = w0 + f64::from((px - cx.plot.x) / cx.plot.width) * (w1 - w0);
+                        s.value_at(x).map(|v| Rectangle::new(Point::new(px - 1.0, cx.ymap(v) - 1.0), Size::new(2.0, 2.0)))
+                    })
+                })
+                .collect()
+        };
         for (px, py, text) in end_candidates {
             let w = mono_width(text.chars().count(), FONT_SMALL);
             let (x, ax) = if px + 6.0 + w <= right { (px + 6.0, Alignment::Left) } else { ((px - 6.0).max(cx.plot.x + w + 2.0), Alignment::Right) };
             let y0 = if py - 12.0 < cx.plot.y + 22.0 { (py + 12.0).min(bottom - 4.0) } else { py - 8.0 };
-            let (y, rect) = place_end_label(&ends, x, ax, w, y0, cx.plot.y + 8.0, bottom - 8.0);
+            let x0 = if matches!(ax, Alignment::Left) { x } else { x - w };
+            let mut occupied = curves(x0, x0 + w);
+            occupied.extend_from_slice(&ends);
+            let (lo, hi) = (cx.plot.y + 8.0, bottom - 8.0);
+            // With no spot clear of every curve, keeping off the other labels matters more.
+            let (y, rect) = place_end_label(&occupied, x, ax, w, y0, lo, hi)
+                .or_else(|| place_end_label(&ends, x, ax, w, y0, lo, hi))
+                .unwrap_or_else(|| end_label_at(x, ax, w, y0));
             ends.push(rect);
             put(f, &text, Point::new(x, y), cx.t.ink_muted, FONT_SMALL, ax, alignment::Vertical::Center, MONO);
         }
@@ -689,15 +712,17 @@ fn draw_hlines(f: &mut Frame, cx: &PanelCtx, panel: &Panel, names: bool) -> Vec<
     labels
 }
 
-/// Finds the nearest non-overlapping vertical slot for an end label against `occupied` boxes.
-fn place_end_label(occupied: &[Rectangle], x: f32, ax: Alignment, w: f32, y0: f32, lo: f32, hi: f32) -> (f32, Rectangle) {
-    let spot = |y: f32| Rectangle::new(Point::new(if matches!(ax, Alignment::Left) { x } else { x - w }, y - 6.0), Size::new(w, 12.0));
-    let y = [0.0, 14.0, -14.0, 28.0, -28.0, 42.0, -42.0]
+/// An end label centred on `y` and its box.
+fn end_label_at(x: f32, ax: Alignment, w: f32, y: f32) -> (f32, Rectangle) {
+    (y, Rectangle::new(Point::new(if matches!(ax, Alignment::Left) { x } else { x - w }, y - 6.0), Size::new(w, 12.0)))
+}
+
+/// The vertical slot nearest `y0` where an end label overlaps none of the `occupied` boxes, if there is one.
+fn place_end_label(occupied: &[Rectangle], x: f32, ax: Alignment, w: f32, y0: f32, lo: f32, hi: f32) -> Option<(f32, Rectangle)> {
+    [0.0, 14.0, -14.0, 28.0, -28.0, 42.0, -42.0]
         .into_iter()
-        .map(|d| (y0 + d).clamp(lo, hi))
-        .find(|&y| occupied.iter().all(|r| !r.intersects(&spot(y))))
-        .unwrap_or(y0);
-    (y, spot(y))
+        .map(|d| end_label_at(x, ax, w, (y0 + d).clamp(lo, hi)))
+        .find(|(_, spot)| occupied.iter().all(|r| !r.intersects(spot)))
 }
 
 #[cfg(test)]
@@ -709,11 +734,11 @@ mod tests {
         let right = 400.0;
         let w = mono_width("1.0 CAL".chars().count(), FONT_SMALL);
         let hline = Rectangle::new(Point::new(right - 6.0 - w, 100.0 - 12.0), Size::new(w, 12.0));
-        let (y_right, r_right) = place_end_label(&[hline], right - 6.0, Alignment::Right, w, 96.0, 10.0, 200.0);
+        let (y_right, r_right) = place_end_label(&[hline], right - 6.0, Alignment::Right, w, 96.0, 10.0, 200.0).unwrap();
         assert!(!r_right.intersects(&hline));
         assert!((y_right - 110.0).abs() < 1e-3);
         // A left-side end label at the same y is unaffected.
-        let (y_left, _) = place_end_label(&[hline], 20.0, Alignment::Left, w, 96.0, 10.0, 200.0);
+        let (y_left, _) = place_end_label(&[hline], 20.0, Alignment::Left, w, 96.0, 10.0, 200.0).unwrap();
         assert!((y_left - 96.0).abs() < 1e-3);
     }
 }

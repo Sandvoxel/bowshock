@@ -18,6 +18,9 @@ use bowshock_ui::tokens::Tokens;
 use bowshock_ui::ui;
 use bowshock_ui::units::Quantity;
 
+/// Right edge of the ruler's numbers: clear of the 3 px ticks, with room for four digits.
+const NUMBER_RIGHT: f32 = RULER_H - 6.0;
+
 impl Lanes<'_> {
     /// The ruler down the left edge: a mass profile while shading is on, ticks (longer at the numbered ones) with their numbers
     /// hung below them. Stage names are not on it (they cannot be set across a ruler this narrow): hover a separation to read them.
@@ -37,9 +40,9 @@ impl Lanes<'_> {
             f.fill_rectangle(Point::new(x, RULER_H - 1.0 - tick.height), Size::new(1.0, tick.height), t.ink_faint);
             if let Some(label) = &tick.label {
                 // The number hangs below its tick, right-aligned in the ruler column (on the screen: `x` runs down).
-                let number = Rectangle { x: 0.0, y: x + 2.0, width: RULER_H - 4.0, height: LINE_H };
+                let number = Rectangle { x: 0.0, y: x + 2.0, width: NUMBER_RIGHT, height: LINE_H };
                 if x + 2.0 + LINE_H < size.width - CARET_W && !avoid.is_some_and(|a| a.intersects(&number)) {
-                    f.text(label, Point::new(x + 2.0, RULER_H - 4.0), t.ink_muted, TEXT_SMALL, MONO, Alignment::Right, alignment::Vertical::Top);
+                    f.text(label, Point::new(x + 2.0, NUMBER_RIGHT), t.ink_muted, TEXT_SMALL, MONO, Alignment::Right, alignment::Vertical::Top);
                 }
             }
         }

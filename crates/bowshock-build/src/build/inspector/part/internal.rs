@@ -260,7 +260,9 @@ fn drill_rows<'a>(p: &Params<'a>, slot: &MotorSlot, motor: &Motor, tool: &Tool) 
         max,
     ]
     .spacing(SPACE_2)
-    .align_y(iced::Center);
+    .align_y(iced::Center)
+    // At the narrowest Inspector the limit goes under the stepper instead of past the edge.
+    .wrap();
     rows.push(labeled("Drill off", stepper.boxed()));
     rows.push(f.per_config("Fires at", delay, Quantity::Time, Field::EjectionDelay));
     if !on_stop {

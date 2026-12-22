@@ -33,6 +33,12 @@ pub fn nice_ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
     (first..=last).map(|k| k as f64 * step).filter(|v| *v >= lo - eps && *v <= hi + eps).map(|v| if v.abs() < eps { 0.0 } else { v }).collect()
 }
 
+/// The most ticks, up to `n`, whose labels stay apart on an axis `height` px tall (the end labels are nudged inwards).
+pub fn even_count(n: usize, height: f32) -> usize {
+    const PX_PER_INTERVAL: f32 = 19.0;
+    n.min(((height / PX_PER_INTERVAL) as usize).saturating_sub(1)).max(2)
+}
+
 /// The tightest range containing `[lo, hi]` whose ends are multiples of a nice step (1, 2, 2.5 or 5 times a power of ten) with
 /// at most `n + 1` intervals. A larger step wins a tie; a range that crosses 0 has a tick on 0.
 pub fn even_range(lo: f64, hi: f64, n: usize) -> (f64, f64) {

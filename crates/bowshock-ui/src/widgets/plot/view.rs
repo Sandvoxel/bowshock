@@ -18,7 +18,7 @@ mod tooltip;
 use self::chrome::*;
 use self::draw::*;
 use self::tooltip::*;
-use super::ticks::{decimals_for, even_range, even_ticks, fmt_fixed, nice_step, nice_ticks};
+use super::ticks::{decimals_for, even_count, even_range, even_ticks, fmt_fixed, nice_step, nice_ticks};
 #[cfg(test)]
 use super::PanelEditor;
 use super::{window_points, EventMark, LabelAt, LineStyle, Panel, PanelAction, PlotGroup, PlotMessage, PlotState, Readout, Series, Tag, YTicks};
@@ -642,7 +642,7 @@ impl PlotView<'_> {
         let fit = |range: (f64, f64), panel: &Panel, plot: &Rectangle| {
             let (lo, hi) = below_header(range, plot.height, panel.editor.is_some() || !panel.legend.is_empty());
             match self.group.y_ticks {
-                YTicks::Even(n) => even_range(lo, hi, n),
+                YTicks::Even(n) => even_range(lo, hi, even_count(n, plot.height)),
                 YTicks::Nice => (lo, hi),
             }
         };

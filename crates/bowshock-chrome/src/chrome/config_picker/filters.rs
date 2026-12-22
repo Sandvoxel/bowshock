@@ -49,7 +49,7 @@ fn classes<'a>(p: &Picker) -> Element<'a, Message> {
             .on_press(Message::Class(c))
             .boxed()
     });
-    segmented::framed(row(cells).spacing(1), Length::Shrink)
+    segmented::framed(row(cells).spacing(1).width(Fill), Fill)
 }
 
 /// The range the class strip has selected, as its label says it: `G`, `G–I`, or nothing.
