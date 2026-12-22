@@ -27,16 +27,22 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, Renderer> for UnitInput<'a, M> {
 
         let unit = self.unit(m);
         m.unit_w = measure(unit.symbol, 11.0, MONO, Size::INFINITE, Wrapping::None).width + 10.0;
-        m.badge_w = match self.effective_badge() {
-            Some(b) => measure(&b.label(), 10.0, MONO, Size::INFINITE, Wrapping::None).width + 8.0,
-            None => 0.0,
-        };
+        let badge_w = |label: &str| measure(label, 10.0, MONO, Size::INFINITE, Wrapping::None).width + 8.0;
+        let badge = self.effective_badge();
+        m.badge_w = badge.map_or(0.0, |b| badge_w(&b.label()));
+        m.badge_short = false;
 
         let width = match limits.bounds().width {
             w if w.is_finite() => w,
             _ => 304.0,
         };
-        let probe = self.geometry(Rectangle::new(Point::ORIGIN, Size::new(width, CONTROL_H)), m);
+        let mut probe = self.geometry(Rectangle::new(Point::ORIGIN, Size::new(width, CONTROL_H)), m);
+        // A long badge shortens before the label column gives way, so the field stays in line with its neighbours.
+        if badge == Some(Badge::PerConfig) && probe.label.width < self.label_width {
+            m.badge_short = true;
+            m.badge_w = badge_w(PER_CONFIG_SHORT);
+            probe = self.geometry(Rectangle::new(Point::ORIGIN, Size::new(width, CONTROL_H)), m);
+        }
         m.hint_h = match self.hint_text(m) {
             Some((text, _)) => measure(&text, 12.0, SANS, Size::new(probe.field.width, f32::INFINITY), Wrapping::Word).height,
             None => 0.0,
@@ -414,7 +420,8 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, Renderer> for UnitInput<'a, M> {
             let clickable = self.on_badge.is_some() && cursor.position().is_some_and(|p| rect.contains(p));
             outline(renderer, rect, if clickable { t.ink_faint } else { t.line_200 }, clickable.then_some(t.bg_400));
             let ink = if self.state == State::AutoOff { t.ink_faint } else { t.ink_muted };
-            put(renderer, &badge.label(), rect, 10.0, MONO, if clickable { t.ink } else { ink }, Alignment::Center, Wrapping::None, Ellipsis::None, rect);
+            let label = if m.badge_short { PER_CONFIG_SHORT.into() } else { badge.label() };
+            put(renderer, &label, rect, 10.0, MONO, if clickable { t.ink } else { ink }, Alignment::Center, Wrapping::None, Ellipsis::None, rect);
         }
 
         // Unit chip.

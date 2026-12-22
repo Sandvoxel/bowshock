@@ -99,10 +99,19 @@ pub(super) fn link(pen: &mut Pen, at: Point, color: Color) {
     }
 }
 
+/// Centre of the recovery glyph across the ruler column.
+const GLYPH_AT: f32 = RULER_H - 17.0;
+
+/// The room [`recovery_glyph`] takes in the ruler column, on the screen.
+pub(super) fn glyph_bounds(x: f32, tethered: bool) -> Rectangle {
+    let below = if tethered { 13.0 } else { 7.0 };
+    Rectangle { x: GLYPH_AT - 6.0, y: x - 6.0, width: 12.0, height: 6.0 + below }
+}
+
 /// The recovery joint's mark in the ruler column: a small canopy (half disc) with its lines, and a short cord below it when the
 /// pieces stay tied. `x` is the joint's station in pixels (lane space).
 pub(super) fn recovery_glyph(pen: &mut Pen, x: f32, color: Color, tethered: bool) {
-    let c = swap(Point::new(x, RULER_H - 17.0));
+    let c = swap(Point::new(x, GLYPH_AT));
     let canopy = Path::new(|b| {
         b.move_to(Point::new(c.x - 5.0, c.y));
         b.arc(canvas::path::Arc { center: c, radius: 5.0, start_angle: iced::Radians(std::f32::consts::PI), end_angle: iced::Radians(0.0) });

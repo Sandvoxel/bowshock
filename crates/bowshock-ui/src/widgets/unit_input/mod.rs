@@ -28,6 +28,8 @@ type TextRenderer = Renderer;
 
 /// Width of the scrub grip at the field's left edge.
 const GRIP_W: f32 = 16.0;
+/// The short form of the `PER CONFIG` badge.
+const PER_CONFIG_SHORT: &str = "CFG";
 /// Height of a badge.
 const BADGE_H: f32 = 16.0;
 /// The width the digits of the value keep before the label column or a badge gives way (seven mono characters at 12.5 px).
@@ -71,7 +73,7 @@ pub enum Badge<'a> {
     Formula,
     /// `→ N`: this value is referenced by N other fields (the field also gets an `accent` bar on its left edge).
     Refs(usize),
-    /// `PER CONFIG`: stored per motor configuration.
+    /// `PER CONFIG`: stored per motor configuration (`CFG` where the whole badge would squeeze the label column).
     PerConfig,
     /// Any other short tag.
     Text(&'a str),
@@ -167,6 +169,8 @@ struct Memory {
     insert_seen: Option<u64>,
     unit_w: f32,
     badge_w: f32,
+    /// The badge shows its short form.
+    badge_short: bool,
     hint_h: f32,
     /// The field is edited as cells (a formula with references) instead of by the text input.
     chip: bool,
@@ -201,6 +205,7 @@ impl Default for Memory {
             insert_seen: None,
             unit_w: 0.0,
             badge_w: 0.0,
+            badge_short: false,
             hint_h: 0.0,
             chip: false,
             cells: Vec::new(),

@@ -13,17 +13,15 @@ move (700, 300)
 move (702, 302)
 screenshot altitude-hover.png
 
-click (441, 60)
+click (297, 59)
 screenshot altitude-about.png
-click (441, 60)
+click (297, 59)
 
 click "Table"
 screenshot altitude-table.png
 click "Plots"
 
-click #export-menu
-screenshot altitude-export-menu.png
-click "CSV"
+click "Export CSV"
 screenshot altitude-exported.png
 
 # A polished finish is not roughness-limited, so the Reynolds number shows: Cd rises with altitude.

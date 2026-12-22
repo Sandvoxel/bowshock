@@ -5,7 +5,7 @@ use iced::advanced::text::Alignment;
 use iced::widget::canvas::{Path, Stroke};
 use iced::{alignment, Color, Point, Rectangle, Size};
 
-use super::paint::{dashed, dotted, faded, lane_colors, link, outline, recovery_glyph, tag, vline};
+use super::paint::{dashed, dotted, faded, glyph_bounds, lane_colors, link, outline, recovery_glyph, tag, vline};
 use super::{Interaction, Lanes, Mode, Over};
 use super::{CARET_W, LINE_H, MARGIN_BAR, MARK_AT, MARK_R, MASS_H, TEXT_SMALL};
 use crate::build::lanes::geometry::{self, Axis, LaneBox, LABEL_W, RULER_H};
@@ -41,7 +41,8 @@ impl Lanes<'_> {
             if let Some(label) = &tick.label {
                 // The number hangs below its tick, right-aligned in the ruler column (on the screen: `x` runs down).
                 let number = Rectangle { x: 0.0, y: x + 2.0, width: NUMBER_RIGHT, height: LINE_H };
-                if x + 2.0 + LINE_H < size.width - CARET_W && !avoid.is_some_and(|a| a.intersects(&number)) {
+                let under_glyph = self.scene.joints.iter().any(|j| glyph_bounds(axis.px(j.station), j.tethered).intersects(&number));
+                if x + 2.0 + LINE_H < size.width - CARET_W && !under_glyph && !avoid.is_some_and(|a| a.intersects(&number)) {
                     f.text(label, Point::new(x + 2.0, NUMBER_RIGHT), t.ink_muted, TEXT_SMALL, MONO, Alignment::Right, alignment::Vertical::Top);
                 }
             }

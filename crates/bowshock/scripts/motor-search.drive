@@ -28,21 +28,22 @@ screenshot motors-online-offer.png
 click (500, 225)
 screenshot motors-online-offline.png
 
-# A real search, a sort by thrust (a second click reverses it), then two motors pinned to compare with the highlighted one.
+# A real search, a sort by name (a second click reverses it; THRUST is dropped at this width), then two motors pinned to compare
+# with the highlighted one.
 click #motor-search
 type backspace
 type backspace
 type backspace
 type "at j"
-click "THRUST"
-click (550, 138)
+click "MOTOR"
+click (310, 138)
 click "J350W"
-click (1095, 157)
+click (1145, 157)
 click "J500G"
-click (1095, 157)
+click (1145, 157)
 click "J340M"
 screenshot motors-compare.png
 
 # Any size lists the other diameters too, dimmed, with the reason they do not fit.
-click "Any size"
+click "Any"
 screenshot motors-any-size.png

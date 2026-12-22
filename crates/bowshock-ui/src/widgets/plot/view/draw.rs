@@ -285,14 +285,18 @@ impl PlotView<'_> {
         for &(b, label, labelled) in &bands {
             let alpha = if cx.t.bg_200.r > 0.5 { 0.07 } else { 0.16 };
             f.fill_rectangle(Point::new(b.x0, cx.plot.y), Size::new((b.x1 - b.x0).max(0.0), cx.plot.height), Color { a: alpha, ..cx.t.ink_muted });
-            // The label sits on a backing at the band's top, so a curve crossing it cannot hide it.
+            // The label sits on a backing at the band's top, or at its bottom when a curve crosses the top spot.
             if labelled && !label.is_empty() {
                 let upper = label.to_uppercase();
                 let text = ellipsize_mono(&upper, (b.x1 - b.x0 - 12.0).max(0.0), FONT_SMALL);
                 if !text.is_empty() {
-                    let w = mono_width(text.chars().count(), FONT_SMALL) + 8.0;
-                    f.fill_rectangle(Point::new(b.x0 + 2.0, cx.plot.y + 2.0), Size::new(w, 14.0), cx.t.bg_200);
-                    put(f, &text, Point::new(b.x0 + 6.0, cx.plot.y + 9.0), cx.t.ink_muted, FONT_SMALL, Alignment::Left, alignment::Vertical::Center, MONO);
+                    let size = Size::new(mono_width(text.chars().count(), FONT_SMALL) + 8.0, 14.0);
+                    let x = b.x0 + 2.0;
+                    let curves = cx.curve_boxes(panel, x, x + size.width);
+                    let spots = [cx.plot.y + 2.0, cx.bottom() - 2.0 - size.height].map(|y| Rectangle::new(Point::new(x, y), size));
+                    let rect = spots.into_iter().find(|s| !curves.iter().any(|c| c.intersects(s))).unwrap_or(spots[0]);
+                    f.fill_rectangle(rect.position(), size, cx.t.bg_200);
+                    put(f, &text, Point::new(x + 4.0, rect.center_y()), cx.t.ink_muted, FONT_SMALL, Alignment::Left, alignment::Vertical::Center, MONO);
                 }
             }
         }
@@ -442,25 +446,12 @@ impl PlotView<'_> {
             put(f, text, Point::new(right - 6.0, *y), color, FONT_SMALL, Alignment::Right, alignment::Vertical::Bottom, MONO);
             ends.push(rect);
         }
-        // The curves as small boxes under a label spanning `[x0, x1]` px, for an end label to keep off.
-        let curves = |x0: f32, x1: f32| -> Vec<Rectangle> {
-            let lines = panel.series.iter().filter(|s| s.fill.is_none());
-            lines
-                .flat_map(|s| {
-                    (0..=8).filter_map(move |i| {
-                        let px = x0 + (x1 - x0) * i as f32 / 8.0;
-                        let x = w0 + f64::from((px - cx.plot.x) / cx.plot.width) * (w1 - w0);
-                        s.value_at(x).map(|v| Rectangle::new(Point::new(px - 1.0, cx.ymap(v) - 1.0), Size::new(2.0, 2.0)))
-                    })
-                })
-                .collect()
-        };
         for (px, py, text) in end_candidates {
             let w = mono_width(text.chars().count(), FONT_SMALL);
             let (x, ax) = if px + 6.0 + w <= right { (px + 6.0, Alignment::Left) } else { ((px - 6.0).max(cx.plot.x + w + 2.0), Alignment::Right) };
             let y0 = if py - 12.0 < cx.plot.y + 22.0 { (py + 12.0).min(bottom - 4.0) } else { py - 8.0 };
             let x0 = if matches!(ax, Alignment::Left) { x } else { x - w };
-            let mut occupied = curves(x0, x0 + w);
+            let mut occupied = cx.curve_boxes(panel, x0, x0 + w);
             occupied.extend_from_slice(&ends);
             let (lo, hi) = (cx.plot.y + 8.0, bottom - 8.0);
             // With no spot clear of every curve, keeping off the other labels matters more.
@@ -689,6 +680,22 @@ impl PanelCtx<'_> {
 
     fn pt(&self, x: f64, y: f64) -> Point {
         Point::new(self.layout.px(x), self.ymap(y))
+    }
+
+    /// The curves of `panel` between `x0` and `x1` px as small boxes, for a label there to keep off.
+    fn curve_boxes(&self, panel: &Panel, x0: f32, x1: f32) -> Vec<Rectangle> {
+        const STEPS: u16 = 8;
+        let (w0, w1) = self.layout.window;
+        let xs = (0..=STEPS).map(|i| x0 + (x1 - x0) * f32::from(i) / f32::from(STEPS));
+        let lines = panel.series.iter().filter(|s| s.fill.is_none());
+        lines
+            .flat_map(|s| {
+                xs.clone().filter_map(move |px| {
+                    let x = w0 + f64::from((px - self.plot.x) / self.plot.width) * (w1 - w0);
+                    s.value_at(x).map(|v| Rectangle::new(Point::new(px - 1.0, self.ymap(v) - 1.0), Size::new(2.0, 2.0)))
+                })
+            })
+            .collect()
     }
 }
 
