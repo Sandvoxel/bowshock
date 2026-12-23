@@ -216,6 +216,8 @@ pub struct Flight {
     pub name: String,
     /// What it flies.
     pub spec: Spec,
+    /// The apogee (m above the pad) the rocket really reached on this flight. Not part of [`Spec`]: recording it never stales the run.
+    pub measured: Option<f64>,
     /// The compare colour slot (1–4, `series-1…4`) while ticked; stays with the flight.
     pub slot: Option<u8>,
     /// The last finished run.
@@ -231,7 +233,7 @@ pub struct Flight {
 impl Flight {
     /// A flight that has not run.
     pub fn new(id: FlightId, name: impl Into<String>, spec: Spec) -> Flight {
-        Flight { id, name: name.into(), spec, slot: None, run: None, running: false, error: None, ticket: 0 }
+        Flight { id, name: name.into(), spec, measured: None, slot: None, run: None, running: false, error: None, ticket: 0 }
     }
 
     /// Whether its result no longer matches its conditions or the document.
@@ -241,12 +243,12 @@ impl Flight {
 
     /// A flight that has not run, with the conditions stored in `def`.
     pub fn from_def(def: &FlightDef) -> Flight {
-        Flight::new(def.id, def.name.clone(), Spec::of(def))
+        Flight { measured: def.measured_apogee, ..Flight::new(def.id, def.name.clone(), Spec::of(def)) }
     }
 
     /// The stored definition of this flight.
     pub fn def(&self) -> FlightDef {
-        self.spec.stored(self.id, &self.name)
+        FlightDef { measured_apogee: self.measured, ..self.spec.stored(self.id, &self.name) }
     }
 }
 
@@ -321,6 +323,16 @@ mod tests {
         assert!(flights.windows(2).all(|w| w[0].id != w[1].id));
         // A flight survives the trip through its stored form.
         assert!(flights.iter().all(|f| Flight::from_def(&f.def()).spec == f.spec));
+    }
+
+    #[test]
+    fn a_measured_apogee_is_stored_but_never_stales_a_run() {
+        let mut def = FlightDef::nominal(1);
+        def.measured_apogee = Some(350.0);
+        let f = Flight::from_def(&def);
+        assert_eq!(f.measured, Some(350.0));
+        assert_eq!(f.def(), def);
+        assert_eq!(f.spec, Flight::from_def(&FlightDef::nominal(1)).spec);
     }
 
     #[test]

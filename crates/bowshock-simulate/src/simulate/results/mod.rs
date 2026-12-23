@@ -70,7 +70,7 @@ fn single<'a>(state: &'a State, ctx: &'a Ctx, flight: &'a Flight) -> Vec<Element
     let Some(run) = &flight.run else { return parts };
     let field_radius = flight.spec.field_radius;
     let mut sections = vec![
-        apogee_section(run, ctx, stale),
+        apogee_section(run, ctx, stale, state.past_correction(ctx, flight), flight.measured),
         ascent_section(run, ctx, stale, state.open_check),
         recovery_section(run, ctx, stale, state.open_check, field_radius),
     ];

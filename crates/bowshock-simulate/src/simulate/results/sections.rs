@@ -7,6 +7,7 @@ use iced::{mouse, Element, Widget};
 use crate::simulate::flight::Run;
 use crate::simulate::{format, CheckSite, CheckTarget, Message, OpenCheck};
 use bowshock_app_core::checks::Id;
+use bowshock_app_core::past_flights::Correction;
 use bowshock_app_core::Ctx;
 use bowshock_ui::units::{self, Quantity};
 use bowshock_ui::widgets::accordion::Section;
@@ -19,7 +20,9 @@ use super::bodies::{bodies_table, ejection_rows, opening_shock_rows, peak_branch
 use super::rows::{badge, check_badge, headline, landing_badge, line, BadgeCtx};
 
 /// 01 APOGEE: the headline, when it happens and the delay the motor's optimum asks for.
-pub(super) fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Section<'a, Message> {
+///
+/// `past` is the correction from the rocket's other recorded flights, `measured` the apogee this flight really reached.
+pub(super) fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool, past: Option<Correction>, measured: Option<f64>) -> Section<'a, Message> {
     let s = &run.result.summary;
     let sys = ctx.units;
     let off = run.delay - s.optimum_delay;
@@ -42,6 +45,27 @@ pub(super) fn apogee_section<'a>(run: &'a Run, ctx: &'a Ctx, stale: bool) -> Sec
         let mut rows = vec![headline(alt, alt_unit, stale, t.apogee)];
         rows.extend(band_line(run, |b| b.apogee, BandFormat::In(Quantity::Altitude, 0), sys, stale, false));
         rows.extend(lost_stability(run, stale));
+        if let Some(past) = past {
+            let (corrected, corrected_unit) = units::num_scaled(past.apply(s.apogee), Quantity::Altitude, sys, 0);
+            let side = if past.model_error_percent >= 0.0 { "high" } else { "low" };
+            let tip_text = format!(
+                "The simulated apogee corrected with {} other recorded flight{} of this rocket, on which the model read {:.0} % {side}. Each recorded flight \
+                 counts a little less than in full, so one flight corrects by half of what it differed.",
+                past.flights,
+                if past.flights == 1 { "" } else { "s" },
+                past.model_error_percent.abs(),
+            );
+            rows.push(tip::hover(line("From past flights", None, corrected, corrected_unit, stale, None), tip_text));
+        }
+        if let Some(measured) = measured {
+            let (value, unit) = units::num_scaled(measured, Quantity::Altitude, sys, 0);
+            let diff = (s.apogee / measured - 1.0) * 100.0;
+            let chip = badge(Severity::Info, format!("sim {diff:+.0} %"));
+            rows.push(tip::hover(
+                line("Measured", Some(chip), value, unit, stale, None),
+                "The apogee this flight really reached, and how far the simulation is from it.",
+            ));
+        }
         rows.push(line("Time to apogee", None, format!("{:.1}", s.time_to_apogee), "s", stale, Some(t.apogee)));
         // Read-only: the ejection delay is edited in the mount's Inspector, which the row opens.
         rows.push(tip::hover(

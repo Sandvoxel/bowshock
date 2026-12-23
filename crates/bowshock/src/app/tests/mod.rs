@@ -31,6 +31,7 @@ mod recovery;
 mod simulate_cant;
 mod simulate_flights;
 mod simulate_panels;
+mod simulate_past;
 mod simulate_plot_views;
 mod simulate_replay;
 mod simulate_results;

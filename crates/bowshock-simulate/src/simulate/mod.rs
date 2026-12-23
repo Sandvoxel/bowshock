@@ -124,6 +124,10 @@ pub struct State {
     coord_text: [String; 2],
     /// The coordinate field being typed in (`true` for longitude) and the flight selected when typing began.
     coord_editing: Option<(bool, FlightId)>,
+    /// The text of the measured-apogee field, in the display unit: the selected flight's measurement, or what is being typed.
+    measured_text: String,
+    /// The flight selected when typing in the measured-apogee field began.
+    measured_editing: Option<FlightId>,
     /// The forecast row of the wind profile, while open.
     pub forecast: Option<ForecastRow>,
     /// Whether the plots draw the dropped stages (`Dropped stages` in the plots header, on by default).
@@ -197,6 +201,8 @@ impl State {
             wind_level: None,
             coord_text: [String::new(), String::new()],
             coord_editing: None,
+            measured_text: String::new(),
+            measured_editing: None,
             view: CentreView::Plots,
             flights_open: true,
             solo_run: false,
@@ -269,6 +275,7 @@ impl State {
     /// Shows the edit selection's launch location in the coordinate fields (blank when they have none or differ), unless one
     /// is being typed in for the same selected flight.
     fn refresh_coords(&mut self) {
+        self.refresh_measured();
         if self.coord_editing.is_some_and(|(_, id)| id == self.primary()) {
             return;
         }
@@ -281,6 +288,16 @@ impl State {
         };
     }
 
+    /// Shows the selected flight's measured apogee in its field, unless one is being typed in for the same flight.
+    fn refresh_measured(&mut self) {
+        if self.measured_editing.is_some_and(|id| id == self.primary()) {
+            return;
+        }
+        self.measured_editing = None;
+        let unit = bowshock_ui::units::Quantity::Altitude.unit_for(self.units);
+        self.measured_text = self.selected_flight().measured.map(|m| bowshock_ui::units::format_in(m, unit)).unwrap_or_default();
+    }
+
     /// Takes `defs` as the flight list. A flight with the same id keeps its results, compare slot and tickets.
     fn adopt(&mut self, defs: &[FlightDef]) {
         let mut old = std::mem::take(&mut self.flights);
@@ -291,6 +308,7 @@ impl State {
                     let mut f = old.swap_remove(i);
                     f.name = d.name.clone();
                     f.spec = Spec::of(d);
+                    f.measured = d.measured_apogee;
                     f
                 }
                 None => Flight::from_def(d),
@@ -343,6 +361,16 @@ impl State {
             stamp = stamp.wrapping_add(terrain.id().wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
         }
         stamp
+    }
+
+    /// The correction the rocket's other recorded flights give `flight`'s apogee. A flight never corrects itself, and only flights
+    /// whose run is finished and current count.
+    pub fn past_correction(&self, ctx: &Ctx, flight: &Flight) -> Option<bowshock_app_core::past_flights::Correction> {
+        let pairs = self.flights.iter().filter(|f| f.id != flight.id && !f.running && !f.is_stale(self.stamp(ctx, &f.spec))).filter_map(|f| {
+            let run = f.run.as_ref()?;
+            Some((run.result.summary.apogee, f.measured?))
+        });
+        bowshock_app_core::past_flights::correction(pairs)
     }
 
     pub fn flight(&self, id: FlightId) -> Option<&Flight> {

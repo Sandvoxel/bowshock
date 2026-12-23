@@ -141,7 +141,7 @@ impl Spec {
         }
     }
 
-    /// The stored form of these conditions for flight `id` called `name`.
+    /// The stored form of these conditions for flight `id` called `name`, without a measured apogee (that is not a condition).
     pub fn stored(&self, id: FlightId, name: &str) -> FlightDef {
         FlightDef {
             id,
@@ -163,6 +163,7 @@ impl Spec {
                 air_start: self.air_start,
                 provenance: self.provenance.0.clone(),
             },
+            measured_apogee: None,
         }
     }
 }

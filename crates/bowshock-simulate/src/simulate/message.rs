@@ -232,6 +232,10 @@ pub enum Message {
     CoordInput(bool, String),
     /// Enter in a coordinate field: a number sets it, a blank field clears the location.
     CoordCommit,
+    /// Text typed in the measured-apogee field.
+    MeasuredInput(String),
+    /// Enter in the measured-apogee field: a number records it, a blank field clears it.
+    MeasuredCommit,
     /// A control that needs no action (the `Custom` launch site).
     Ignore,
     /// Open (`true`) or close the forecast row of the wind profile.

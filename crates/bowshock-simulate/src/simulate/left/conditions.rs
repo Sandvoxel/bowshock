@@ -83,6 +83,9 @@ pub(super) fn conditions<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Mess
 
     fields.push(heading("ROCKET"));
     fields.push(configuration(ctx, &flights, spec));
+    if count == 1 {
+        fields.push(measured_field(state, ctx));
+    }
 
     // Site, weather and rail fold away; closed, each says what it holds in one line.
     let group = |label: &'static str, key: &'static str, hint: String, rows: Vec<Element<'a, Message>>| -> Element<'a, Message> {
@@ -258,4 +261,13 @@ fn coord_field<'a>(state: &'a State, lon: bool, shared: &Shared) -> Element<'a, 
         .on_submit(Message::CoordCommit)
         .width(Fill);
     labeled(if lon { "Longitude °" } else { "Latitude °" }, input.boxed())
+}
+
+/// The apogee the rocket really reached on the selected flight: empty until recorded, and clearing it removes the record.
+fn measured_field<'a>(state: &'a State, ctx: &'a Ctx) -> Element<'a, Message> {
+    let input = input_field("Optional", &state.measured_text).on_input(Message::MeasuredInput).on_submit(Message::MeasuredCommit).width(Fill);
+    let unit = text(Quantity::Altitude.unit_for(ctx.units).symbol).font(MONO).size(TEXT_LABEL).style(theme::faint);
+    let field = row![labeled("Real apogee", input.boxed()), unit].spacing(SPACE_2).align_y(iced::Center);
+    let tip_text = "The apogee this flight really reached, above the pad. Other flights of this rocket use it to correct their predicted apogee.";
+    tip::hover(field.boxed(), tip_text)
 }

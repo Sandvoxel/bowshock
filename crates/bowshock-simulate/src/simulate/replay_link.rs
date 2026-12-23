@@ -51,7 +51,9 @@ impl State {
     /// cloth bake of each shown flight lacking one for its current rig, each on a worker thread.
     pub fn refresh(&mut self, ctx: &Ctx) -> Task<Action<Message>> {
         // A flight takes milliseconds, so a result the rocket or its conditions have outdated is flown again, never shown old.
-        let stale: Vec<_> = self.flights.iter().filter(|f| !f.running && f.error.is_none() && f.is_stale(self.stamp(ctx, &f.spec))).map(|f| f.id).collect();
+        // A recorded flight with no run yet is flown too: the correction from past flights needs what the model says of it.
+        let due = |f: &Flight| f.run.is_none() && f.measured.is_some() || f.is_stale(self.stamp(ctx, &f.spec));
+        let stale: Vec<_> = self.flights.iter().filter(|f| !f.running && f.error.is_none() && due(f)).map(|f| f.id).collect();
         let reruns: Vec<_> = stale.into_iter().map(|id| self.launch(id, ctx)).collect();
         let maps = Task::batch(reruns.into_iter().chain([self.fetch_maps(ctx)]));
         if self.view != CentreView::ThreeD || self.replay_problem(ctx).is_some() {

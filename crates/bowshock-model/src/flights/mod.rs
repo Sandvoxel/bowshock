@@ -46,12 +46,16 @@ pub struct FlightDef {
     /// Launch site and weather.
     #[serde(default)]
     pub conditions: Conditions,
+    /// The apogee (m above the pad) the rocket really reached on this flight, once flown. Not a flight condition: it never
+    /// changes what the simulation computes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured_apogee: Option<f64>,
 }
 
 impl FlightDef {
     /// The default flight, named `Nominal`, on the active configuration with [`Conditions::default`].
     pub fn nominal(id: FlightId) -> FlightDef {
-        FlightDef { id, name: "Nominal".to_string(), motor: FlightMotor::Active, delay: None, conditions: Conditions::default() }
+        FlightDef { id, name: "Nominal".to_string(), motor: FlightMotor::Active, delay: None, conditions: Conditions::default(), measured_apogee: None }
     }
 }
 
@@ -114,6 +118,7 @@ impl Rocket {
             if f.delay.is_some_and(|d| !d.is_finite() || d < 0.0) {
                 f.delay = None;
             }
+            f.measured_apogee = f.measured_apogee.filter(|m| m.is_finite() && *m > 0.0);
             f.conditions = f.conditions.sanitized();
         }
         self.flights = flights;

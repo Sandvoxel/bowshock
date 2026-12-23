@@ -30,6 +30,7 @@ pub mod live;
 pub mod menu;
 pub mod open;
 pub mod ork_export;
+pub mod past_flights;
 pub mod physics;
 pub mod recent;
 pub mod recovery;

@@ -34,6 +34,7 @@ fn windy() -> FlightDef {
         motor: FlightMotor::Motor(MotorRef::new("I284W", "AeroTech")),
         delay: Some(6.0),
         conditions: Conditions { wind_speed: 7.0, turbulence: Turbulence::High, ..Conditions::default() },
+        measured_apogee: Some(412.5),
     }
 }
 
@@ -120,6 +121,7 @@ fn loading_repairs_a_bad_flight_list() {
         motor: FlightMotor::Config(4242),
         delay: Some(f64::NAN),
         conditions: Conditions { wind_speed: -3.0, launch_angle: 9.0, temperature: 5.0, wind_from: -std::f64::consts::FRAC_PI_2, ..Conditions::default() },
+        measured_apogee: Some(-5.0),
     };
     r.set_flights(vec![FlightDef::nominal(1), bad]);
     let fixed = r.flights();
@@ -128,6 +130,7 @@ fn loading_repairs_a_bad_flight_list() {
     assert_eq!(fixed[1].name, "Flight 2");
     assert_eq!(fixed[1].motor, FlightMotor::Active, "a configuration that does not exist is dropped");
     assert_eq!(fixed[1].delay, None);
+    assert_eq!(fixed[1].measured_apogee, None, "a measurement that cannot be an apogee is dropped");
     let c = &fixed[1].conditions;
     assert_eq!((c.wind_speed, c.launch_angle, c.temperature), (0.0, MAX_LAUNCH_ANGLE, 220.0));
     assert!((c.wind_from - 1.5 * std::f64::consts::PI).abs() < 1e-12);
@@ -262,4 +265,19 @@ fn a_grid_point_that_is_not_a_place_is_dropped() {
     let bad = ValueSource { grid: Some(Location { latitude: f64::NAN, longitude: 0.0 }), ..forecast_source() };
     let c = Conditions { provenance: Provenance { wind: Some(bad), ..Provenance::default() }, ..Conditions::default() }.sanitized();
     assert_eq!(c.provenance.wind.map(|s| s.grid), Some(None));
+}
+
+#[test]
+fn a_measured_apogee_round_trips_and_is_not_written_when_absent() {
+    let back: FlightDef = serde_json::from_str(&serde_json::to_string(&windy()).unwrap()).unwrap();
+    assert_eq!(back.measured_apogee, Some(412.5));
+    assert!(!serde_json::to_string(&FlightDef::nominal(1)).unwrap().contains("measured_apogee"));
+    let mut r = Rocket::default();
+    r.set_flights(vec![
+        FlightDef { measured_apogee: Some(f64::NAN), ..FlightDef::nominal(1) },
+        FlightDef { measured_apogee: Some(300.0), ..FlightDef::nominal(2) },
+    ]);
+    let bytes = r.to_bytes();
+    let loaded = Rocket::from_bytes(&bytes).unwrap();
+    assert_eq!(loaded.flights().iter().map(|f| f.measured_apogee).collect::<Vec<_>>(), [None, Some(300.0)]);
 }

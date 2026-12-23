@@ -28,6 +28,8 @@ The results column has apogee, time to apogee, maximum speed, Mach and accelerat
 
 **Outside the tested data.** When a flight goes where the model has little measured data (above Mach 2.5, unusual fins, and so on), a notice says so. The flight still runs; treat its numbers with extra care. See [Accuracy](accuracy.md).
 
+**Past flights.** After you fly a rocket, type the apogee it really reached into **Real apogee** in the flight's conditions and press **Enter** (empty it to remove the record). The other flights of the same rocket then show a **From past flights** line under the apogee: the simulated apogee corrected by how far the model was off on the recorded flights. One recorded flight corrects by half of its difference, more flights by more. The headline, plots and exports stay the plain simulation. A recorded flight that follows the active configuration is tied to the configuration active when you record it.
+
 ### Plots
 
 Every quantity the flight records can be plotted: position, velocity, acceleration, aerodynamics, forces, mass and balance, atmosphere, recovery. Click a panel's title to choose what it shows; **+ series** adds another line with the same unit. The layout presets (Flight profile, Aerodynamics, Forces, Stability, Roll) are a starting point; your layout is saved in the rocket file. Drag across a plot and press **Enter** to zoom; **Esc** steps back.

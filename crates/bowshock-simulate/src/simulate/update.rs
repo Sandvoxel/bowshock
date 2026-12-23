@@ -68,6 +68,8 @@ impl State {
             | Message::WindLevel(_)
             | Message::CoordInput(_, _)
             | Message::CoordCommit
+            | Message::MeasuredInput(_)
+            | Message::MeasuredCommit
             | Message::ForecastOpen(_)
             | Message::ForecastTime(_)
             | Message::ForecastTemperature(_)
@@ -304,6 +306,21 @@ impl State {
         Task::none()
     }
 
+    /// Records (or clears) the apogee flight `id` really reached. A flight that follows the active configuration is pinned to the
+    /// configuration active now, so a later change of configuration cannot corrupt the record; its result stays current.
+    fn record_measured(&mut self, id: FlightId, value: Option<f64>, ctx: &mut Ctx) {
+        let active = ctx.doc.rocket().active_config_id();
+        let Some(flight) = self.flights.iter_mut().find(|f| f.id == id) else { return };
+        flight.measured = value;
+        if value.is_some() && flight.spec.motor == MotorChoice::Active {
+            flight.spec.motor = MotorChoice::Config(active);
+            if let Some(run) = flight.run.as_mut().filter(|r| r.spec.motor == MotorChoice::Active) {
+                run.spec.motor = MotorChoice::Config(active);
+            }
+        }
+        self.commit(ctx, "Set measured apogee", Some(&format!("flight:{id}:measured")));
+    }
+
     /// Flight spec edits, wind table, coordinates, and weather forecasts.
     fn update_conditions(&mut self, message: Message, ctx: &mut Ctx) -> Task<Action<Message>> {
         match message {
@@ -335,6 +352,25 @@ impl State {
                         let edit = if lon { Edit::Longitude(value) } else { Edit::Latitude(value) };
                         return self.update(Message::Edit(edit), ctx);
                     }
+                }
+            }
+            Message::MeasuredInput(text) => {
+                self.measured_editing = Some(self.primary());
+                self.measured_text = text;
+            }
+            Message::MeasuredCommit => {
+                if let Some(id) = self.measured_editing.take() {
+                    let text = self.measured_text.trim();
+                    let unit = bowshock_ui::units::Quantity::Altitude.unit_for(ctx.units);
+                    let value = if text.is_empty() {
+                        Some(None)
+                    } else {
+                        text.parse::<f64>().ok().map(|v| unit.to_si(v)).filter(|v| v.is_finite() && *v > 0.0).map(Some)
+                    };
+                    if let Some(value) = value {
+                        self.record_measured(id, value, ctx);
+                    }
+                    self.refresh_measured();
                 }
             }
             Message::ForecastOpen(open) => {
