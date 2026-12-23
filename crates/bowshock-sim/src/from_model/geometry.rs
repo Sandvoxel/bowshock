@@ -217,7 +217,7 @@ fn add_copies(r: &model::RadialPart, params: &model::InstanceParams, place: Plac
         angles: angles.clone(),
         parent,
         bodies,
-        le_radius: 0.0,
+        le_radius: r.le_radius(thickness),
     };
     match &params.kind {
         RadialKind::FinSet { root_chord, tip_chord, span, sweep, thickness } => {

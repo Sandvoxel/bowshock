@@ -761,3 +761,18 @@ fn a_blunted_nose_is_the_same_outline_in_the_sim() {
         }
     }
 }
+
+#[test]
+fn a_fin_edge_radius_reaches_the_vehicle_for_sections_that_use_it_and_never_exceeds_half_the_thickness() {
+    use bowshock_model::FinSection;
+    let (mut r, _) = single_stage();
+    let fins = r.radials()[0].id;
+    let db = MotorDb::bundled();
+    assert!(r.set_fin_section(fins, FinSection::Hexagonal(0.25)));
+    assert_eq!(vehicle(&r, &db, Phase::Full).unwrap().fin_sets[0].le_radius, 0.0);
+    assert!(r.set_fin_edge_radius(fins, 0.001));
+    assert_eq!(vehicle(&r, &db, Phase::Full).unwrap().fin_sets[0].le_radius, 0.001);
+    // A thinner plate caps the radius where it is flown.
+    assert!(r.set_dim(fins, bowshock_model::Dim::Thickness, 0.001).is_some());
+    assert_eq!(vehicle(&r, &db, Phase::Full).unwrap().fin_sets[0].le_radius, 0.0005);
+}

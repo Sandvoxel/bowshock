@@ -14,6 +14,8 @@ pub(super) struct Fin {
     pub(super) span: f64,
     pub(super) sweep: f64,
     pub(super) thickness: f64,
+    /// Leading-edge radius.
+    pub(super) le_radius: f64,
     /// From the base of the tube to the fin's leading edge at the root.
     pub(super) location: f64,
     pub(super) section: &'static str,
@@ -184,7 +186,19 @@ pub(super) fn booster(rocket: &Rocket, stations: &[f64], idxs: &[usize], last: b
             warnings.push(format!(
                 "{first_name}: RASAero II needs fins on every booster; a vanishingly small set (0.01 in) was written, which changes the aerodynamics by well under 0.1 %"
             ));
-            Fin { count: 3, chord: 0.02, tip: 0.01, span: 0.01, sweep: 0.0, thickness: 0.001, location: 0.02, section: "Square", fx1: 0.0, fx3: 0.0 }
+            Fin {
+                count: 3,
+                chord: 0.02,
+                tip: 0.01,
+                span: 0.01,
+                sweep: 0.0,
+                thickness: 0.001,
+                le_radius: 0.0,
+                location: 0.02,
+                section: "Square",
+                fx1: 0.0,
+                fx3: 0.0,
+            }
         }
         1 => all.remove(0),
         n => {
@@ -279,7 +293,19 @@ fn to_fin(r: &RadialPart, le: f64, base: f64, warnings: &mut Vec<String>) -> Fin
         ));
         location = 0.0;
     }
-    Fin { count: r.count, chord: root * IN, tip: tip * IN, span: span * IN, sweep: sweep * IN, thickness: thickness * IN, location, section, fx1, fx3 }
+    Fin {
+        count: r.count,
+        chord: root * IN,
+        tip: tip * IN,
+        span: span * IN,
+        sweep: sweep * IN,
+        thickness: thickness * IN,
+        le_radius: if matches!(r.cross_section, FinSection::Square | FinSection::Rounded) { 0.0 } else { r.le_radius(thickness) * IN },
+        location,
+        section,
+        fx1,
+        fx3,
+    }
 }
 
 /// The trapezoid `(root chord, tip chord, span, sweep, thickness)` (m) a fin is flown as; elliptical and freeform fins become the trapezoid of the

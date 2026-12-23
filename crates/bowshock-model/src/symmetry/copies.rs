@@ -274,6 +274,7 @@ impl Rocket {
             let own = p.effective(0);
             target.kind = own.kind;
             target.cant = own.cant;
+            target.edge_radius = p.edge_radius;
             target.parent = p.parent;
             target.offset = moved.unwrap_or(p.offset);
             target.material = p.material;

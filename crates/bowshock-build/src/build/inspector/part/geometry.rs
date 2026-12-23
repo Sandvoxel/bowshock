@@ -183,6 +183,9 @@ fn radial_rows<'a>(p: &Params<'a>, radial: &RadialPart) -> Vec<Element<'a, Messa
         if let FinSection::Hexagonal(fraction) = current {
             rows.push(p.form.num("Wedge length", fraction, Quantity::Percentage, Field::WedgeLength));
         }
+        if !matches!(current, FinSection::Square | FinSection::Rounded) {
+            rows.push(p.form.num("Edge radius", radial.edge_radius, Quantity::Length, Field::EdgeRadius));
+        }
         rows.extend(fillet_rows(p, radial));
         rows.extend(tab_rows(p, radial));
     }

@@ -186,7 +186,7 @@ fn write_fin(x: &mut Xml, f: &Fin) {
     x.text("SweepDistance", &num(f.sweep));
     x.text("TipChord", &num(f.tip));
     x.text("Thickness", &num(f.thickness));
-    x.text("LERadius", "0");
+    x.text("LERadius", &num(f.le_radius));
     x.text("Location", &num(f.location));
     x.text("AirfoilSection", f.section);
     x.text("FX1", &num(f.fx1));

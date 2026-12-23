@@ -11,5 +11,6 @@ pub use fin::{FilletShape, FinPlanform, FinSection, FinTab, TipToTipCloth, TipTo
 pub use pod_body::PodBody;
 #[cfg(test)]
 pub(crate) use radial::polygon_area_centroid;
+pub(crate) use radial::sees_edge_radius;
 pub(crate) use radial::MAX_COUNT;
 pub use radial::{Anchor, RadialKind, RadialPart};

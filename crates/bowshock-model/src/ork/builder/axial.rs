@@ -2,11 +2,11 @@ use roxmltree::Node;
 
 use super::shoulder;
 use crate::geometry::{NoseShape, PartKind};
+use crate::internal::{InternalKind, InternalPart, MassRole};
 use crate::material::MaterialKind;
 use crate::ork::xml::*;
 use crate::ork::{Builder, Parent};
 use crate::rocket::Rocket;
-use crate::internal::{InternalKind, InternalPart, MassRole};
 use crate::PartId;
 
 impl<'w> Builder<'w> {
@@ -256,7 +256,9 @@ impl<'w> Builder<'w> {
         let mut part = InternalPart::new(id, kind, host, at - stations[i]);
         part.name = Some(format!("{name} (stage mass override)"));
         self.r.internals.push(part);
-        self.warn(format!("{name}: the stage's own mass override ({mass:.3} kg) imported as a mass component at {at:.3} m, as OpenRocket adds it to the stage's parts"));
+        self.warn(format!(
+            "{name}: the stage's own mass override ({mass:.3} kg) imported as a mass component at {at:.3} m, as OpenRocket adds it to the stage's parts"
+        ));
     }
 
     pub(in crate::ork) fn nose_shape(&mut self, label: &str, shape: &str, param: f64) -> NoseShape {

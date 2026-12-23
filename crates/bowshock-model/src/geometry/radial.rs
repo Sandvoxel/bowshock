@@ -340,6 +340,9 @@ pub struct RadialPart {
     /// Fin cant: rotation about the fin's own span axis, radians (positive spins the rocket the same way as increasing angle).
     #[serde(default)]
     pub cant: f64,
+    /// Leading-edge radius of each fin, metres; 0 is sharp. Flown at most half the thickness (see [`RadialPart::le_radius`]).
+    #[serde(default, skip_serializing_if = "is_zero", serialize_with = "serialize_edge_radius")]
+    pub edge_radius: f64,
     /// What the offset is measured from; `None` is the kind's default (the bottom for a fin, else the top).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<Anchor>,
@@ -387,7 +390,30 @@ pub struct RadialPart {
     pub tab: Option<FinTab>,
 }
 
+thread_local! {
+    /// Whether a non-zero [`RadialPart::edge_radius`] was serialised since [`sees_edge_radius`] started.
+    static EDGE_RADIUS_SEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` (which serialises a document) and tells whether it wrote a fin edge radius.
+pub(crate) fn sees_edge_radius<T>(f: impl FnOnce() -> T) -> (T, bool) {
+    let outer = EDGE_RADIUS_SEEN.with(|seen| seen.replace(false));
+    let out = f();
+    (out, EDGE_RADIUS_SEEN.with(|seen| seen.replace(outer)))
+}
+
+// Only reached for a non-zero value (zero is skipped); the file format needs to know a document uses it.
+fn serialize_edge_radius<S: serde::Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
+    EDGE_RADIUS_SEEN.with(|seen| seen.set(true));
+    s.serialize_f64(*v)
+}
+
 impl RadialPart {
+    /// The leading-edge radius flown for a fin `thickness` thick: [`RadialPart::edge_radius`], never past half the thickness.
+    pub fn le_radius(&self, thickness: f64) -> f64 {
+        self.edge_radius.min(thickness / 2.0).max(0.0)
+    }
+
     /// A group with the default material for its kind, regular paint, a square section, no cant and no overrides.
     pub fn new(id: PartId, kind: RadialKind, parent: PartId, offset: f64, angle: f64, count: u8) -> RadialPart {
         let material = Self::default_material(&kind);
@@ -404,6 +430,7 @@ impl RadialPart {
             finish: Finish::default(),
             cross_section: FinSection::default(),
             cant: 0.0,
+            edge_radius: 0.0,
             mass_override: None,
             cg_override: None,
             cd_override: None,

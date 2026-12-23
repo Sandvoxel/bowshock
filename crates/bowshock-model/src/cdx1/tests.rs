@@ -406,3 +406,21 @@ fn a_motor_cluster_is_warned_about() {
     assert_eq!(e.warnings.len(), plain.warnings.len() + 1);
     assert!(e.xml.contains("ring of 3"));
 }
+
+#[test]
+fn a_fin_edge_radius_is_written_in_inches_and_zero_stays_zero() {
+    let mut r = one_stage();
+    let fin = r.radials().iter().find(|p| p.kind.is_fin()).unwrap().id;
+    let le = |r: &Rocket| {
+        let e = export(r, &Options::default()).unwrap();
+        let d = parse(&e.xml);
+        let booster = child(child(d.root_element(), "RocketDesign"), "BodyTube");
+        text(child(booster, "Fin"), "LERadius").to_string()
+    };
+    assert_eq!(le(&r), "0");
+    assert!(r.set_fin_edge_radius(fin, 0.0625 * M));
+    assert_eq!(le(&r), "0.0625");
+    // Square sections ignore it, so none is written.
+    assert!(r.set_fin_section(fin, FinSection::Square));
+    assert_eq!(le(&r), "0");
+}

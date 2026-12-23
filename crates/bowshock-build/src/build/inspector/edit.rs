@@ -77,6 +77,8 @@ pub enum Field {
     TabPosition,
     /// A fin group's hexagonal section: the length of each wedge as a fraction of the chord (shown in percent).
     WedgeLength,
+    /// A fin group's leading-edge radius, metres.
+    EdgeRadius,
     /// The active configuration's ejection delay of a motor mount.
     EjectionDelay,
     /// The delay the active configuration's motor in a mount was supplied with (what is drilled down from); resetting it goes
@@ -126,6 +128,7 @@ impl Field {
             Field::TabLength => "tab length".into(),
             Field::TabPosition => "tab position".into(),
             Field::WedgeLength => "wedge length".into(),
+            Field::EdgeRadius => "edge radius".into(),
             Field::EjectionDelay => "ejection delay".into(),
             Field::ShippedDelay => "supplied delay".into(),
             Field::StageDelay(_, EventKind::Separation) => "separation delay".into(),
@@ -248,6 +251,18 @@ pub fn apply_copy(r: &mut Rocket, id: PartId, copy: usize, field: Field, value: 
             let fraction = FinSection::clamp_wedge_fraction(value);
             let limited = (fraction != value).then_some("WEDGE LENGTH LIMIT 1–50 %");
             if r.set_fin_section(id, FinSection::Hexagonal(fraction)) {
+                Applied::yes(limited)
+            } else {
+                Applied::no()
+            }
+        }
+        Field::EdgeRadius => {
+            let Some(half) = r.radial(id).and_then(|fin| fin.kind.thickness()).map(|t| t / 2.0) else {
+                return Applied::no();
+            };
+            let radius = value.clamp(0.0, half);
+            let limited = (radius != value).then_some("EDGE RADIUS LIMIT: HALF THE THICKNESS");
+            if r.set_fin_edge_radius(id, radius) {
                 Applied::yes(limited)
             } else {
                 Applied::no()

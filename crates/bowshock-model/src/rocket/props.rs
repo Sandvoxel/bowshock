@@ -135,6 +135,24 @@ impl Rocket {
         }
     }
 
+    /// Sets the leading-edge radius of a fin group, metres. Returns whether `id` is a fin and `radius` is finite, not negative and at most half
+    /// the fin's thickness.
+    pub fn set_fin_edge_radius(&mut self, id: PartId, radius: f64) -> bool {
+        if self.pod_index(id).is_some() {
+            return self.in_pod(id, |s| s.set_fin_edge_radius(id, radius)).unwrap_or(false);
+        }
+        match self.radials.iter_mut().find(|p| p.id == id) {
+            Some(p) => match p.kind.thickness() {
+                Some(t) if radius.is_finite() && radius >= 0.0 && radius <= t / 2.0 => {
+                    p.edge_radius = radius;
+                    true
+                }
+                _ => false,
+            },
+            None => false,
+        }
+    }
+
     /// Sets the cant of a fin group, radians. Returns whether `id` is a radial part.
     pub fn set_cant(&mut self, id: PartId, cant: f64) -> bool {
         if self.pod_index(id).is_some() {
