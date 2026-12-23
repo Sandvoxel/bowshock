@@ -9,6 +9,10 @@ const CLASS_A_MAX_NS: f64 = 2.5;
 /// test-to-test difference: 15 %, a little over twice the 6.7 % standard deviation NFPA 1125 allows among the firings of one certification.
 pub const CERTIFIED_SCALE_LIMIT: f64 = 0.15;
 
+/// How far the impulse a production motor delivers lies from its certified one (fraction): the median of published repeat tests (Tripoli TMT 2001-04
+/// -2.65 %; Lecomte et al. 2025 -3.06 %), not a fit to flights. Flown by [`Motor::flown_points`]; see `docs/research/boost-speed.md`.
+pub const DELIVERED_IMPULSE_BIAS: f64 = -0.027;
+
 /// Prefix of [`Motor::id`] for motors that came from ThrustCurve.org (the catalogue or a download): `tc:` + its motorId.
 pub const THRUSTCURVE_ID_PREFIX: &str = "tc:";
 /// Prefix of [`Motor::id`] for motors read from a RASP file of unknown origin: `eng:` + [`Motor::content_hash`] in hex.
@@ -222,10 +226,20 @@ impl Motor {
         }
     }
 
-    /// The thrust curve the motor flies, `(s since ignition, N)`: the file's samples at the certified impulse ([`certified_scale`](Self::certified_scale)),
+    /// The thrust curve at the certified impulse, `(s since ignition, N)`: the file's samples scaled by [`certified_scale`](Self::certified_scale),
     /// from `(0, 0)` (a RASP table starts at its first thrust sample; the thrust is zero before it).
+    pub fn certified_points(&self) -> Vec<(f64, f64)> {
+        self.points_scaled(self.certified_scale())
+    }
+
+    /// The thrust curve a flight flies: [`certified_points`](Self::certified_points) less the shortfall production motors deliver
+    /// ([`DELIVERED_IMPULSE_BIAS`]). A motor with no listing (a user's own test or file) flies as its file says.
     pub fn flown_points(&self) -> Vec<(f64, f64)> {
-        let k = self.certified_scale();
+        let delivered = if self.thrustcurve.is_some() { 1.0 + DELIVERED_IMPULSE_BIAS } else { 1.0 };
+        self.points_scaled(delivered * self.certified_scale())
+    }
+
+    fn points_scaled(&self, k: f64) -> Vec<(f64, f64)> {
         let mut points = Vec::with_capacity(self.points.len() + 1);
         if self.points.first().is_some_and(|p| p.0 > 0.0) {
             points.push((0.0, 0.0));
@@ -234,7 +248,7 @@ impl Motor {
         points
     }
 
-    /// Total impulse the motor delivers, N·s: the certified impulse where the motor has one ([`certified_scale`](Self::certified_scale)), else the
+    /// Total impulse of the motor, N·s: the certified impulse where the motor has one ([`certified_scale`](Self::certified_scale)), else the
     /// integral of the file.
     pub fn total_impulse(&self) -> f64 {
         self.certified_scale() * self.file_impulse()

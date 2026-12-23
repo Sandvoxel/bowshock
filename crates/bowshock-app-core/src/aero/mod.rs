@@ -188,14 +188,13 @@ impl Default for Conditions {
 }
 
 /// The one-sigma dispersions of the Monte Carlo; the aerodynamic model-form term (`docs/aero-calibration.md`) replaces a scalar drag spread.
-/// Impulse bias and canopy spread: [`bowshock_sim::DELIVERED_IMPULSE_BIAS`], [`bowshock_sim::CANOPY_CDA_SIGMA`].
+/// Canopy spread: [`bowshock_sim::CANOPY_CDA_SIGMA`].
 pub fn dispersion() -> Dispersion {
     Dispersion {
         wind_speed: 1.0,
         wind_dir: 10f64.to_radians(),
         launch_angle: 1f64.to_radians(),
         thrust_scale: 0.03,
-        thrust_bias: bowshock_sim::DELIVERED_IMPULSE_BIAS,
         cd_scale: 0.0,
         mass: 0.02,
         canopy_cda: bowshock_sim::CANOPY_CDA_SIGMA,

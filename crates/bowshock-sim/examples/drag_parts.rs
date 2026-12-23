@@ -41,7 +41,17 @@ fn main() {
             let mut sum = [0.0; 6];
             for c in aero.components(m, re, None, 0.0) {
                 let d = c.drag;
-                let _ = writeln!(csv, "{m},{},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6}", c.name.replace(',', " "), d.friction, d.pressure, d.base, d.fins, d.protuberances, d.total);
+                let _ = writeln!(
+                    csv,
+                    "{m},{},{:.6},{:.6},{:.6},{:.6},{:.6},{:.6}",
+                    c.name.replace(',', " "),
+                    d.friction,
+                    d.pressure,
+                    d.base,
+                    d.fins,
+                    d.protuberances,
+                    d.total
+                );
                 for (k, x) in [d.friction, d.pressure, d.base, d.fins, d.protuberances, d.total].into_iter().enumerate() {
                     sum[k] += x;
                 }
@@ -104,7 +114,13 @@ fn main() {
             let (st, m) = (&stages[0], motors[0]);
             let c = &m.curve;
             let l = &input.launch;
-            let mut eng = format!("; flown curve of {id} as Bowshock flies it\nBOWSHOCK {:.1} {:.1} 0 {:.5} {:.5} Bowshock\n", c.diameter * 1000.0, c.length * 1000.0, c.propellant_mass, c.total_mass);
+            let mut eng = format!(
+                "; flown curve of {id} as Bowshock flies it\nBOWSHOCK {:.1} {:.1} 0 {:.5} {:.5} Bowshock\n",
+                c.diameter * 1000.0,
+                c.length * 1000.0,
+                c.propellant_mass,
+                c.total_mass
+            );
             for &(t, f) in &c.points {
                 let _ = writeln!(eng, "{t:.4} {f:.3}");
             }

@@ -4,7 +4,7 @@ viewport 1280x1000
 click lane "Fins"
 click "Birch plywood"
 screenshot 0-fins.png
-click "Regular paint · 20 µm"
+click "Regular paint · 30 µm"
 screenshot 1-finish-list.png
 click "Custom…"
 screenshot 2-custom-chosen.png

@@ -103,9 +103,8 @@ fn key_numbers_round_trip_through_a_parser() {
     near(val(bt, "Location"), 63.0);
     assert_eq!(text(design, "Surface"), "Rough Camouflage Paint");
     assert_eq!(text(design, "Turbulence"), "True");
-    // the only thing not carried over is the default finish's 20 um against RASAero II's 30.5 um
-    assert_eq!(e.warnings.len(), 1, "{:?}", e.warnings);
-    assert!(e.warnings[0].contains("nearest roughness"));
+    // the default finish's 30 um is within a few percent of RASAero II's 30.5 um, so nothing is lost
+    assert!(e.warnings.is_empty(), "{:?}", e.warnings);
     assert!(e.xml.contains("\r\n") && text(design, "Comments").contains("One stage"));
 }
 

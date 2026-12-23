@@ -246,8 +246,8 @@ impl Picker {
         let mut panel = Panel::new("THRUST", force.symbol).zero_based();
         for (i, &m) in shown.iter().enumerate() {
             let motor = &motors[m];
-            // the curve as it flies: the file at the certified impulse
-            let points: Vec<(f64, f64)> = motor.flown_points().into_iter().map(|(t, f)| (t, force.from_si(f))).collect();
+            // at the certified impulse, like the figures beside it
+            let points: Vec<(f64, f64)> = motor.certified_points().into_iter().map(|(t, f)| (t, force.from_si(f))).collect();
             let color = Self::column_color(i, shown.len());
             panel = panel.with(Series::new(motor.designation.clone(), points).color(color));
         }

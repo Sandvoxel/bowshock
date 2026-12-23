@@ -14,8 +14,8 @@ use super::run::json_files;
 use super::{dir, FT};
 use super::{indicated_above_pad, SplitLists};
 
-/// The dispersions compared: the app's apogee Monte Carlo (thrust 3 %, dry mass 2 %), with the old scalar drag dispersion (5 %), with the aerodynamic model-form draw instead,
-/// and with the thrust draw centred on the delivered impulse (`bowshock_sim::DELIVERED_IMPULSE_BIAS`). Wind, rail, canopy and deployment draws stay 0.
+/// The dispersions compared: thrust 3 % and dry mass 2 %, with the old scalar drag dispersion (5 %), and with the aerodynamic model-form draw instead
+/// (the app's Monte Carlo). Wind, rail, canopy and deployment draws stay 0.
 pub fn level3_variants() -> Vec<(&'static str, bowshock_sim::Dispersion)> {
     use bowshock_sim::Dispersion;
     let base = Dispersion { thrust_scale: 0.03, mass: 0.02, ..Dispersion::default() };
@@ -23,7 +23,6 @@ pub fn level3_variants() -> Vec<(&'static str, bowshock_sim::Dispersion)> {
         ("thrust + mass", base),
         ("+ scalar drag 5 %", Dispersion { cd_scale: 0.05, ..base }),
         ("+ aero model form", Dispersion { aero_model_form: 1.0, ..base }),
-        ("+ aero model form, delivered impulse -2.7 %", Dispersion { aero_model_form: 1.0, thrust_bias: bowshock_sim::DELIVERED_IMPULSE_BIAS, ..base }),
     ]
 }
 

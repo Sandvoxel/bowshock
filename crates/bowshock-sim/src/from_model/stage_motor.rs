@@ -10,7 +10,7 @@ use super::{find_motor, BridgeError};
 use crate::vehicle::{ClusterTube, StageMotor, ThrustCurve, Timing, Trigger};
 
 pub(super) fn thrust_curve(m: &Motor) -> ThrustCurve {
-    // The file's shape at the certified total impulse, from zero thrust at ignition (`Motor::flown_points`).
+    // The file's shape at the impulse a production motor delivers, from zero thrust at ignition (`Motor::flown_points`).
     let points = m.flown_points();
     ThrustCurve { points, propellant_mass: m.propellant_mass, total_mass: m.total_mass, length: m.length, diameter: m.diameter, nozzle_diameter: None }
 }

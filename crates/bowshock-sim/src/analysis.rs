@@ -107,10 +107,6 @@ pub fn vs_alpha(vehicle: &Vehicle, cg: f64, mach: f64, alpha_range: (f64, f64), 
         .collect()
 }
 
-/// How far a delivered total impulse lies from the certified one (fraction): the centre of the Monte Carlo thrust draw ([`Dispersion::thrust_bias`]).
-/// **A prior from published repeat tests (Tripoli TMT 2001-04: median -2.65 %; Lecomte et al. 2025: -3.06 %), not a fit to flights**; dispersed flights only.
-pub const DELIVERED_IMPULSE_BIAS: f64 = -0.027;
-
 /// The one-sigma fractional spread of a parachute's drag area `Cd A` as flown: 20 %, the default of [`Dispersion::canopy_cda`].
 /// **Sized from published descent data (Firth 2025; Knacke 1991), not fitted to any scorecard flight**; see `docs/aero-calibration.md`.
 pub const CANOPY_CDA_SIGMA: f64 = 0.20;
@@ -243,9 +239,6 @@ pub struct Dispersion {
     pub launch_angle: f64,
     /// Fractional thrust (impulse) standard deviation.
     pub thrust_scale: f64,
-    /// Mean of the thrust (impulse) factor less one: the draw is `1 + thrust_bias + thrust_scale * N(0, 1)`. 0 centres the draws on the curve as flown
-    /// (the certified impulse); [`DELIVERED_IMPULSE_BIAS`] is the published shortfall of a production motor against its certification.
-    pub thrust_bias: f64,
     /// Fractional drag coefficient standard deviation: one scalar per flight. Ignored (the normal sample is still consumed, so no
     /// other draw shifts) when `aero_model_form` is on: the model-form draw of the drag replaces it, so the drag is not counted twice.
     pub cd_scale: f64,
@@ -485,7 +478,7 @@ fn draw_cases(input: &SimInput, runs: usize, sigma: &Dispersion) -> Vec<Case> {
                 ..base.clone()
             };
             let draw = field.as_ref().map(|f| f.draw(&mut aero_rng));
-            let thrust = (1.0 + sigma.thrust_bias + sigma.thrust_scale * rng.normal()).max(0.1);
+            let thrust = (1.0 + sigma.thrust_scale * rng.normal()).max(0.1);
             // The sample is drawn either way; the model-form draw replaces the scalar.
             let cd_sample = (1.0 + sigma.cd_scale * rng.normal()).max(0.1);
             let tw = Tweaks { thrust, cd: if draw.is_some() { 1.0 } else { cd_sample }, mass: (1.0 + sigma.mass * rng.normal()).max(0.1), aero: None };
