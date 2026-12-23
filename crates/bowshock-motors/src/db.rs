@@ -297,8 +297,8 @@ mod tests {
         assert!((m.propellant_mass - 0.547904).abs() < 1e-6);
     }
 
-    /// The flight flies the certified impulse: the J570W file (1998 test) is scaled to the 2003 certification; a motor from a user's file, and a file
-    /// that is off its listing by more than a test can be, are flown as they are.
+    /// The J570W file (1998 test) is scaled to the 2003 certification, and a flight flies that less the shortfall of production motors; a motor from
+    /// a user's file flies as it is, and a file off its listing by more than a test can be is not scaled to it.
     #[test]
     fn the_certified_scale_brings_a_file_to_its_listed_impulse() {
         let db = MotorDb::bundled();
@@ -306,13 +306,15 @@ mod tests {
         assert!((j570.total_impulse() - 973.1).abs() < 1e-3 && (j570.file_impulse() - 1033.83).abs() < 0.01);
         assert!((j570.max_thrust() - j570.certified_scale() * 1149.795).abs() < 1e-3, "{}", j570.max_thrust());
         assert!((j570.thrust(j570.points[0].0) - j570.max_thrust()).abs() < 1e-9);
-        let flown = j570.flown_points();
-        assert_eq!((flown[0], flown.len()), ((0.0, 0.0), j570.points.len() + 1));
-        assert!((flown[1].1 - j570.max_thrust()).abs() < 1e-9);
+        let (certified, flown) = (j570.certified_points(), j570.flown_points());
+        assert_eq!((certified[0], certified.len()), ((0.0, 0.0), j570.points.len() + 1));
+        assert!((certified[1].1 - j570.max_thrust()).abs() < 1e-9);
+        assert!(certified.iter().zip(&flown).all(|(c, f)| c.0 == f.0 && (f.1 - 0.973 * c.1).abs() < 1e-9));
         assert!((j570.certified_scale() - 0.9413).abs() < 1e-4, "{}", j570.certified_scale());
         let mut own = j570.clone();
         own.thrustcurve = None;
         assert_eq!(own.certified_scale(), 1.0);
+        assert_eq!(own.flown_points()[1..], own.points[..]);
         // RATT K600: the file holds 614 N·s of a 2170 N·s motor (data/motors/AUDIT.md): not a test-to-test difference
         let broken = db.motors.iter().find(|m| m.manufacturer == "RATT" && m.designation.starts_with("K600")).unwrap();
         assert_eq!(broken.certified_scale(), 1.0);

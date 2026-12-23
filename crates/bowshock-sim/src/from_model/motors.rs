@@ -76,18 +76,18 @@ mod tests {
         assert_eq!(back.content_hash(), m.content_hash());
     }
 
-    /// A catalogue motor's copy flies the certified impulse, as the motor does: the J570W file holds 1033.8 N·s and the motor is certified at 973.1.
+    /// A catalogue motor's copy flies as the motor does: the J570W file holds 1033.8 N·s, is certified at 973.1 and flies 2.7 % less.
     #[test]
-    fn a_copy_of_a_listed_motor_flies_the_certified_impulse() {
+    fn a_copy_of_a_listed_motor_flies_as_the_motor_does() {
         let db = MotorDb::bundled();
         let m = db.find("J570W").unwrap();
         let back = motor_from_copy(&motor_copy(m));
         assert!((m.certified_scale() - 0.9413).abs() < 1e-4 && back.certified_scale() == m.certified_scale());
         assert_eq!(back.flown_points(), m.flown_points());
         assert!((back.total_impulse() - 973.1).abs() < 1e-3);
-        // and the flight's curve is the motor's own figures: what the motor picker shows is what flies
         let curve = thrust_curve(m);
-        assert!((curve.total_impulse() - m.total_impulse()).abs() < 1e-9 && (curve.thrust(0.5) - m.thrust(0.5)).abs() < 1e-9);
+        let k = 1.0 + bowshock_motors::DELIVERED_IMPULSE_BIAS;
+        assert!((curve.total_impulse() - k * m.total_impulse()).abs() < 1e-9 && (curve.thrust(0.5) - k * m.thrust(0.5)).abs() < 1e-9);
         assert_eq!(curve.points, thrust_curve(&back).points);
     }
 }

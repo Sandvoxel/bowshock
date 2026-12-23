@@ -347,7 +347,7 @@ pub fn spec_lines(p: &Picker, ctx: &Ctx, motors: &[usize]) -> Vec<Spec> {
             extra(
                 "Curve file",
                 format!(
-                    "{} {unit}, flown at the certified {}",
+                    "{} {unit}, scaled to the certified {}",
                     coarse(m.file_impulse(), Quantity::Impulse, units),
                     coarse(m.total_impulse(), Quantity::Impulse, units)
                 ),

@@ -81,7 +81,7 @@ fn rougher_finish_has_more_skin_friction() {
     assert_eq!(at(FinishChoice::All(Finish::Custom(500_000))), at(FinishChoice::All(Finish::Rough)));
     assert!(at(FinishChoice::All(Finish::Custom(60_000))) > at(FinishChoice::All(Finish::Custom(2_000))));
     assert_eq!(FinishChoice::All(Finish::Custom(60_000)).to_string(), "Custom (60 µm)");
-    assert_eq!(FinishChoice::All(Finish::RegularPaint).to_string(), "Regular paint · 20 µm");
+    assert_eq!(FinishChoice::All(Finish::RegularPaint).to_string(), "Regular paint · 30 µm");
 }
 
 #[test]

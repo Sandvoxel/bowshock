@@ -56,8 +56,8 @@ fn auto_radii_follow_the_neighbours_and_ignore_the_stale_number() {
     close(stations[4], 0.2 + 0.4 + 0.05 + 0.25, 1e-12);
     close(r.length(), 1.4, 1e-12);
     assert_eq!(r.name, "Mini two-stage");
-    // OpenRocket's `smooth` is 20 µm, which is Bowshock's Regular paint; `rough` is 500 µm.
-    assert_eq!(r.parts()[0].finish, crate::Finish::RegularPaint);
+    // OpenRocket's `smooth` is 20 µm, which no Bowshock preset has; `rough` is 500 µm.
+    assert_eq!(r.parts()[0].finish, crate::Finish::Custom(20_000));
     assert_eq!(r.parts()[0].finish.roughness(), 20e-6);
     assert_eq!(r.parts()[4].finish, crate::Finish::Rough);
     assert!(r.parts()[0].shoulder_aft.is_some() && r.parts()[0].shoulder_aft.diameter == 0.049);
@@ -657,10 +657,10 @@ fn finishes_keep_openrocket_roughness() {
         let f = doc(&body).rocket.parts()[0].finish;
         (f, (f.roughness() * 1e9).round() / 1e3)
     };
-    use crate::Finish::{Custom, RegularPaint, Rough, Unfinished};
+    use crate::Finish::{Custom, Rough, Unfinished};
     assert_eq!(um("rough"), (Rough, 500.0));
     assert_eq!(um("unfinished"), (Unfinished, 150.0));
-    assert_eq!(um("smooth"), (RegularPaint, 20.0));
+    assert_eq!(um("smooth"), (Custom(20_000), 20.0));
     assert_eq!(um("normal"), (Custom(60_000), 60.0));
     assert_eq!(um("polished"), (Custom(2_000), 2.0));
     assert_eq!(um("optimum"), (crate::Finish::SmoothPaint, 5.0));

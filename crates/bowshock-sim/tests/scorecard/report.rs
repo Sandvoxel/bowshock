@@ -597,8 +597,8 @@ fn calibration_section() -> String {
             s,
             "\n**Apogee intervals against the measured flights** (`scorecard --level3`, {} Monte Carlo flights per variant, thrust 3 % and dry mass 2 % in every row; evaluation only): the fraction of flights whose measured \
              apogee lies inside the central 68 % and 90 % interval of the predicted apogee, and the fraction whose measured apogee is below the predicted median (0.5 for a prediction centred on the \
-             flights). The last row is the app's Monte Carlo: its thrust draw is centred 2.7 % below the certified impulse (`bowshock_sim::DELIVERED_IMPULSE_BIAS`, published repeat tests of \
-             production motors; `docs/research/boost-speed.md`), the nominal flight is not.\n",
+             flights). The last row is the app's Monte Carlo. Catalogue motors fly 2.7 % below the certified impulse in every row, the nominal flight included \
+             (`bowshock_motors::DELIVERED_IMPULSE_BIAS`, published repeat tests of production motors; `docs/research/boost-speed.md`).\n",
             l3["runs_per_variant"]
         );
         s.push_str("| dispersion | flights | inside 68 % | inside 90 % | training (68 / 90 %) | holdout (68 / 90 %) | measured below the median (all / training / holdout) |\n|---|---|---|---|---|---|---|\n");

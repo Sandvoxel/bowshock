@@ -332,7 +332,8 @@ pub enum Finish {
     Rough,
     /// 150 µm: dip-galvanized metal, the nearest published row for an unsanded, textured tube (own estimate).
     Unfinished,
-    /// 20 µm: paint in aircraft mass production, the published row of ordinary paint (the default).
+    /// 30 µm: mass-production spray paint, the rough end of the published 20-30 µm (Hoerner; Missile DATCOM 1.2e-3 in), for hobby paint with its
+    /// seams and decals (the default).
     #[default]
     RegularPaint,
     /// 5 µm: optimum paint-sprayed surface.
@@ -400,7 +401,7 @@ impl Finish {
         match self {
             Finish::Rough => 500e-6,
             Finish::Unfinished => 150e-6,
-            Finish::RegularPaint => 20e-6,
+            Finish::RegularPaint => 30e-6,
             Finish::SmoothPaint => 5e-6,
             Finish::Polished => 0.5e-6,
             Finish::Custom(nm) => f64::from(nm.min(Finish::MAX_CUSTOM_NM)) / 1e9,
@@ -478,7 +479,7 @@ mod tests {
     fn finishes_are_ordered_by_roughness() {
         let r: Vec<f64> = Finish::ALL.iter().map(|f| f.roughness()).collect();
         assert!(r.windows(2).all(|w| w[0] > w[1]));
-        assert_eq!(Finish::default().roughness(), 20e-6);
+        assert_eq!(Finish::default().roughness(), 30e-6);
         assert_eq!(Finish::Polished.name(), "Polished");
     }
 

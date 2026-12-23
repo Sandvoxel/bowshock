@@ -150,7 +150,7 @@ pub(super) fn vehicle(f: &Value, db: &MotorDb, rasp: Option<&str>, setting: Sett
         Some(file) => return Err(format!("{file}: not in the repository")),
         None => find_motor(db, designation, manufacturer)?,
     };
-    // the file's shape at the certified total impulse, as the app flies it (`Motor::flown_points`; the file as it is for a motor from a fixture's own file or the local RASP file)
+    // as the app flies it (`Motor::flown_points`); a motor from a fixture's own file or the local RASP file flies as its file says
     let points = motor.flown_points();
     let nozzle_diameter = num(f, "nozzle_diameter_in").filter(|&d| d > 0.0).map(|d| d * IN);
     let curve = ThrustCurve {
