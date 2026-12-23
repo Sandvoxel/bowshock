@@ -1,5 +1,7 @@
 # Why the boost is flown too fast: thrust rebuilt from the flight accelerometers, candidate by candidate
 
+> **Superseded in part (22 Dec 2026):** the nominal flight now flies 0.973 of the certified impulse too (`bowshock_motors::DELIVERED_IMPULSE_BIAS`), and the Monte Carlo is centred on it. Points 4 and 5 below and section 6 describe the state before. Reasons and the sealed test: `docs/aero-changelog.md`, section 45.
+
 Made at HEAD `45b9b0d` in a worktree. `[INFERENCE]` marks a conclusion that is not a direct reading of a table or a source. `--sealed` was never run.
 Reproduce sections 2-4 (private validation tooling, not in this repository): `flight-logs/boost_thrust.py` (its output is kept as `boost_thrust.md` beside it; inputs in its header). Section 6: `scorecard --level3`.
 

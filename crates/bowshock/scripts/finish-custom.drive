@@ -2,14 +2,14 @@
 #   cargo run -q -p bowshock -- drive --example crates/bowshock/scripts/finish-custom.drive out/finish-custom
 viewport 1280x1000
 click lane "Fins"
-click "Birch plywood"
+click "Fiberglass"
 screenshot 0-fins.png
 click "Regular paint · 30 µm"
 screenshot 1-finish-list.png
 click "Custom…"
 screenshot 2-custom-chosen.png
 # Type 60 µm into the Roughness field; the select now reads `Custom (60 µm)` and lists it.
-click (1174, 369)
+click (1180, 748)
 type "60"
 type enter
 screenshot 3-roughness-60.png

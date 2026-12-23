@@ -6,8 +6,8 @@ A short summary. Every number below comes from a generated table (marked) or a l
 
 - **Stability:** against wind-tunnel and free-flight data, Bowshock's lift slope is within about 8 % and its centre of pressure within about 0.5 calibers on data it was not tuned on. Where it is off, the centre of pressure is usually too far **forward**: it reports less stability than the rocket has, the safe direction.
 - **Drag:** total drag within about 8 % on training data and 14 % on held-out data; transonic drag (Mach 0.8–1.2) is the weakest.
-- **Apogee:** on the 35 flights it was not tuned on, Bowshock reads about **11 % high** on average (21 training flights: 6 %). Part of that is mass: design files are usually lighter than the rocket that flew.
-- **Uncertainty bands:** the app's 90 % range held 92 % of measured apogees (87 % of held-out ones).
+- **Apogee:** on the 48 flights it was not tuned on, Bowshock is off by **9.6 %** on average and reads 4 % high (22 training flights: 5.2 %, 2 % low). On 24 flights of 9 rockets kept sealed until the model was final it was off by 10.4 % averaged per rocket (12.4 % over the flights) and read 9 % high; one of those rockets reads 32 % high for a reason not found.
+- **Uncertainty bands:** the app's 90 % range held 91 % of measured apogees (88 % of held-out ones).
 
 Bowshock is pre-alpha: check the margin and apogee independently before you fly.
 
@@ -52,38 +52,37 @@ Apogee error by peak Mach, then by how well the flight's mass is known.
 <!-- table:apogee-bands -->
 | split | peak-Mach band | n | mean \|error\| | bias | worst |
 |---|---|---|---|---|---|
-| holdout | subsonic | 16 | 9.8 | +8.9 | 33.2 |
-| | transonic | 13 | 14.2 | +13.1 | 31.0 |
+| holdout | subsonic | 25 | 10.0 | +2.6 | 35.0 |
+| | transonic | 17 | 9.3 | +6.5 | 24.5 |
 | | supersonic | 4 | 5.2 | −0.3 | 8.3 |
-| | high (> 2.5) | 2 | 17.7 | +17.7 | 20.3 |
-| | **all** | **35** | **11.4** | **+9.9** | 33.2 |
-| training | subsonic | 3 | 5.9 | −5.8 | 14.8 |
-| | transonic | 8 | 6.4 | +6.4 | 19.1 |
-| | supersonic | 8 | 5.3 | +5.3 | 13.5 |
-| | high | 2 | 7.3 | +0.1 | 7.5 |
-| | **all** | **21** | **6.0** | **+3.6** | 19.1 |
+| | high (> 2.5) | 2 | 15.5 | +15.5 | 20.3 |
+| | **all** | **48** | **9.6** | **+4.3** | 35.0 |
+| training | subsonic | 3 | 10.9 | −10.9 | 19.3 |
+| | transonic | 11 | 4.3 | +0.3 | 13.1 |
+| | supersonic | 6 | 3.9 | −0.4 | 6.5 |
+| | high | 2 | 5.4 | −5.4 | 8.3 |
+| | **all** | **22** | **5.2** | **−1.9** | 19.3 |
 <!-- /table -->
 
 <!-- table:apogee-mass -->
 | split | mass | n | mean \|error\| | bias | worst |
 |---|---|---|---|---|---|
-| holdout | launch weight recorded for the flight | 27 | 10.6 | +8.7 | 33.2 |
-| holdout | dry weighed (Goblin 10) | 1 | 14.2 | +14.2 | 14.2 |
-| holdout | design file (`.ork` flights) | 7 | 14.0 | +14.0 | 25.1 |
-| training | launch weight recorded | 7 | 5.4 | −1.7 | 14.8 |
-| training | **dry weighed** (the 13 Harvey Mudd course flights: 7 E190 at +7.5 %, 6 Adventurer at +5.3 %) | 13 | 6.5 | +6.5 | 19.1 |
-| training | design file (Wildhorn) | 1 | 3.6 | +3.6 | 3.6 |
+| holdout | launch weight recorded for the flight | 28 | 8.9 | +4.6 | 31.7 |
+| holdout | dry weighed (Goblin 10) | 1 | 10.0 | +10.0 | 10.0 |
+| holdout | design file (`.ork` flights) | 19 | 10.6 | +3.6 | 35.0 |
+| training | launch weight recorded | 8 | 6.6 | −5.5 | 19.3 |
+| training | **dry weighed** (the 13 Harvey Mudd course flights: 7 E190 at +1.2 %, 6 Adventurer at -0.6 %) | 13 | 4.5 | +0.3 | 13.1 |
+| training | design file (Wildhorn) | 1 | 2.5 | −2.5 | 2.5 |
 <!-- /table -->
 
 How often the measured apogee falls inside the app's uncertainty band, as each source of uncertainty is added:
 
 <!-- table:coverage -->
-| dispersion | inside 68 % | inside 90 % | holdout (68 / 90 %, n 30) |
+| dispersion | inside 68 % | inside 90 % | holdout (68 / 90 %, n 43) |
 |---|---|---|---|
-| thrust 3 % + dry mass 2 % | 0.34 | 0.46 | 0.27 / 0.37 |
-| + scalar drag 5 % | 0.38 | 0.50 | 0.27 / 0.40 |
-| + aero model form | **0.72** | **0.88** | 0.60 / 0.80 |
-| + aero model form, thrust centred 2.7 % below the certified impulse (the app) | 0.76 | 0.92 | 0.67 / 0.87 |
+| thrust 3 % + dry mass 2 % | 0.30 | 0.48 | 0.26 / 0.44 |
+| + scalar drag 5 % | 0.28 | 0.61 | 0.21 / 0.51 |
+| + aero model form | **0.77** | **0.91** | 0.70 / 0.88 |
 <!-- /table -->
 
 ## Known weak spots

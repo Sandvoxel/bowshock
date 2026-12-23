@@ -186,11 +186,11 @@ is arithmetic, not a defect); the check there is only that the net body lift is 
 
 Real flights with a logged altitude, flown with the build-up (`Extended`) drag through the point of the flight simulator the app uses
 (`bowshock_sim::simulate`, rigid body). The fixtures are the JSON files of `crates/bowshock/assets/validation/flights/` (read its `README.md`: units, the
-barometric conversion, the rail guide flown as two buttons, where the fixtures differ from the example files). Each rocket's headline flight is at Bowshock's default finish (20 um) unless the fixture states the rocket's real skin (`skin_roughness_in`), and the same flight at the design file's own setting is an extra column (the `roughness_in` of the team's design file; for an `.ork`, the design's own per-part finishes), with its
+barometric conversion, the rail guide flown as two buttons, where the fixtures differ from the example files). Each rocket's headline flight is at Bowshock's default finish (30 um) unless the fixture states the rocket's real skin (`skin_roughness_in`), and the same flight at the design file's own setting is an extra column (the `roughness_in` of the team's design file; for an `.ork`, the design's own per-part finishes), with its
 launch weight, centre of gravity, catalogue motor, rod and site (altitude, temperature, mean wind); a barometric apogee is compared with the model's apogee
 read as a barometric altimeter would (the pressure altitude of the site's own temperature profile). The split of a flight is its listing in
 `crates/bowshock-sim/tests/data/validation/flights.toml` (`training`; everything else is holdout). The Mach band is the band of the flight's peak Mach number.
-For a new fixture: ONE rule for every flight, `.ork` ones included: the headline flies Bowshock's default finish (20 um, every body segment, fin and tube-fin set; launch-lug bores keep the model's own 60 um) unless `skin_roughness_in` is stated. `roughness_in` is the surface setting of the team's design file (a design setting, mostly a zero-roughness run, not the rocket's skin), and an `.ork`'s finishes (e.g. Custom 60 um) are a design setting too, so both are flown only as the extra "at the design file's setting" column. State the
+For a new fixture: ONE rule for every flight, `.ork` ones included: the headline flies Bowshock's default finish (30 um, every body segment, fin and tube-fin set; launch-lug bores keep the model's own 60 um) unless `skin_roughness_in` is stated. `roughness_in` is the surface setting of the team's design file (a design setting, mostly a zero-roughness run, not the rocket's skin), and an `.ork`'s finishes (e.g. Custom 60 um) are a design setting too, so both are flown only as the extra "at the design file's setting" column. State the
 rocket's real skin with `skin_roughness_in` only when its source says what the finish was; that one is flown in the headline as `Finish::Custom`. The
 laminar-to-turbulent transition is not modelled (the skin is fully turbulent). `nozzle_diameter_in`, when present and above 0, is flown as the nozzle exit (jet model,
 altitude thrust); without it the exit is estimated from the motor.
@@ -213,7 +213,7 @@ error is reported on **all flights** and on **the flights with a recorded launch
 logs put most of the over-prediction of the other two groups in the boost, where a rocket heavier than its file, or a motor below its file, shows
 (`docs/aero-changelog.md`, entry 19). The regression gate (`scorecard_regression.rs`) stays on all flights.
 
-**Motor.** A catalogue motor is flown as the app flies it: the data file's curve scaled to the certified total impulse (`Motor::certified_scale`; the file as it is when the
+**Motor.** A catalogue motor is flown as the app flies it: the data file's curve scaled to the certified total impulse, less the 2.7 % production motors fall short of it (`Motor::flown_points`; the file as it is when the
 two differ by more than 15 %, or for a motor from a fixture's own file or the local RASP file).
 
 <!--FLIGHTS-->

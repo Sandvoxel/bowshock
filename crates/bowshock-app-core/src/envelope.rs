@@ -56,7 +56,7 @@ pub fn notices(vehicle: &Vehicle, result: &FlightResult) -> Vec<Notice> {
             label: format!("Mach {peak:.1} · above the measured data"),
             detail: format!(
                 "This flight reaches Mach {peak:.1}. Above Mach {HIGH_MACH} the model has few measured flights: the two held-out ones above it \
-                 read 19.6 % high on average (Proteus 6 +20.3 %, an ARCAS +18.9 %; docs/accuracy.md, \"Against real flights\"); the uncertainty band there rests on a literature prior, not on data."
+                 read 15.5 % high on average (Proteus 6 +20.3 %, an ARCAS +10.6 %; docs/accuracy.md, \"Against real flights\"); the uncertainty band there rests on a literature prior, not on data."
             ),
         });
     }

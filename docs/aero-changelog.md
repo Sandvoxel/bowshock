@@ -1880,6 +1880,38 @@ Flights that move: Hyperion-II +22.0 -> +22.3 %, Prometheus +4.2 -> +4.5 %, Altu
 
 **Result:** Aero scorecard unchanged; all workspace tests pass.
 
+## 45. Delivered impulse in every flight, 30 µm paint, four fixes, fin edge radius (22 Dec 2026; owner's decision, moves every prediction)
+
+**Why.** On 68 real flights `main` missed apogee by 10.8 % on average and read 9.2 % high.
+
+**Change:**
+1. **Fixes.** A rocket given as a mass and CG keeps a rod's pitch inertia when its motor case weighs nothing (it tumbled at burnout). Motors whose file is named for the case (Animal Motor Works) are found by their listed name. The `.ork` importer adds a stage's own mass override instead of dropping it.
+2. **Thrust.** A catalogue motor flies 0.973 of its certified impulse (`bowshock_motors::DELIVERED_IMPULSE_BIAS`): the median of published repeat tests (Tripoli 2001-04 -2.65 %; Lecomte et al. 2025 -3.06 %). The Monte Carlo already used it; its separate bias is gone, so it is not counted twice. A motor with no listing (a user's own file) flies as its file says.
+3. **Finish.** `Finish::RegularPaint` is 30 µm (was 20): mass-production spray paint, Missile DATCOM 1.2e-3 in, the rough end of the published 20-30 µm. OpenRocket's `smooth` (20 µm) imports as a custom finish.
+4. **Fin edge radius.** `RadialPart::edge_radius` reaches `FinSet::le_radius` (file format 1.4). Default 0, so nothing moves until it is set.
+
+**Chosen with flights in view.** The 68 flights had been looked at before 30 µm and the nominal thrust factor were chosen, and `docs/research/boost-speed.md` had advised against a factor on the nominal flight. So the choice was tested once on sealed flights.
+
+| flights | n | `main` mean / bias | fixes only | now |
+|---|---|---|---|---|
+| same flights | 68 | 10.8 % / +9.2 % | 10.2 % / +7.4 % | **8.3 % / +2.3 %** |
+| holdout | 47 | 12.9 % / +11.7 % | 12.1 % / +9.1 % | **9.6 % / +4.2 %** |
+| training | 21 | 6.0 % / +3.6 % | 6.1 % / +3.7 % | **5.4 % / -2.1 %** |
+
+Change over the 68: -2.4 points, 95 % interval -4.1 to -0.7, resampled by rocket. Uncertainty band on 64 flights: 77 % inside the 68 % range, 91 % inside the 90 % range.
+
+**Sealed look, once, at 62c62983.** 24 Harvey Mudd flights of 9 rockets the repository had never used. Selection rules, all fixtures and the criterion (mean absolute error per rocket, then over rockets) were fixed before any of them was simulated. The files state no licence, so they are not in the repository.
+
+| | `main` | now |
+|---|---|---|
+| per rocket | 13.7 % | **10.4 %** (change -3.3, 95 % interval -5.5 to -0.8) |
+| over 24 flights, mean / bias | 16.8 % / +14.2 % | **12.4 % / +8.6 %** |
+| within 10 % | 7 | **13** |
+
+The modified Mini DX3 (four G69N flights) reads +32 % for a reason not found; the same airframe on other motors reads +5 to +11 %. No constant was changed because of this look. The set is spent.
+
+**Correction from past flights** (`bowshock_app_core::past_flights`, display only): using earlier flights of the same rocket, 14.1 % -> 7.6 % on the set's 15 reflights. This check was not part of the criterion fixed beforehand; the method was.
+
 ## Not done / follow-ups
 * C4's post-stall crossflow law and the dropped-stage descent check; C8.3 (pod thrust split); the per-component CP display of C10; B3-B8 and the section C items of the review.
 * The review's remaining doc items (B7, B8 stale text) were left to avoid merge conflicts.
