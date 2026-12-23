@@ -18,7 +18,7 @@ pub const LOST_STABILITY_ANGLE: f64 = std::f64::consts::FRAC_PI_4;
 pub const INCLUDES: &str = "Motor thrust (3 %), dry mass (2 %), the aerodynamic model's own error (drag, lift and centre of pressure at each Mach), \
 the ground wind (1 m/s and 10° around the flight's own, so it also varies in a calm flight), rail tilt (1°), each parachute's drag area (20 %, the spread of \
 flown canopies against their stated Cd) and the altitude of an altitude deployment (10 m). The runs are centred on thrust 2.7 % below the certified \
-value (the median of published static repeat tests; the two weighed flights give 1.8 % and 2.3 %), so the band sits slightly under the headline flight.";
+value, as is the headline flight (the median of published static repeat tests; the two weighed flights give 1.8 % and 2.3 %).";
 
 /// What it does not vary.
 pub const LEAVES_OUT: &str = "The mass the rocket really flew at (a design file's mass is often low), anything the model has no data for \
@@ -26,7 +26,7 @@ pub const LEAVES_OUT: &str = "The mass the rocket really flew at (a design file'
 
 /// How well the apogee band holds, from `docs/accuracy.md`, "Against real flights" ("Coverage of the uncertainty band"): the same draw against the
 /// apogees of the registry's measured flights. Update it when that table is regenerated.
-pub const HOLDS: &str = "Against measured flights the apogee band held: 76 % of 50 flights fell inside the 68 % range and 92 % inside the 90 % range (67 % and 87 % of the 30 holdout flights). The band is wide: its median 90 % range spans 38 % of the predicted apogee, the 68 % range 24 %. The headline apogee itself read 10 % high on average (+10.0 %) on held-out flights, and 62 % of the measured apogees fall below the band's median (67 % of the held-out ones), so the band is centred high. The supersonic flights whose motor curves are not published, Proteus 6 among them, are not in this count.";
+pub const HOLDS: &str = "Against measured flights the apogee band held: 77 % of 64 flights fell inside the 68 % range and 91 % inside the 90 % range (70 % and 88 % of the 43 holdout flights). The band is wide: its median 90 % range spans 32 % of the predicted apogee, the 68 % range 21 %. The headline apogee itself read 4 % high on average on held-out flights, and 56 % of the measured apogees fall below the band's median (65 % of the held-out ones), so the band is centred slightly high. The supersonic flights whose motor curves are not published, Proteus 6 among them, are not in this count.";
 
 /// What the landing band is not.
 pub const LANDING_NOTE: &str = "The landing distance is the model's spread only: descent and drift are not checked against any measured landing.";
@@ -188,7 +188,6 @@ mod tests {
         let b = band(&input, RUNS);
         eprintln!("{RUNS} runs: {:.2} s; apogee {:?} against {:.0}", started.elapsed().as_secs_f64(), b.apogee, nominal.apogee);
         assert_eq!(b.runs, RUNS);
-        // The band is centred on thrust 2.7 % below certified, so the headline flight sits in it, usually in its upper half.
         for (i, v) in [(b.apogee, nominal.apogee), (b.max_speed, nominal.max_velocity), (b.max_mach, nominal.max_mach), (b.landing, nominal.landing.0)] {
             assert!(i.low < i.high, "{i:?}");
             assert!(i.low <= v && v <= i.high, "the flight itself lies inside its band: {i:?} {v}");
@@ -223,6 +222,12 @@ mod tests {
     /// burnout, with little margin left at its top speed.
     fn fixture(section: bowshock_model::FinSection, span_scale: f64) -> SimInput {
         let mut rocket = bowshock_model::Rocket::from_bytes(include_bytes!("../../bowshock/scripts/fixtures/supersonic-m1650.bowshock")).unwrap();
+        // The study was set up at 20 µm and the certified impulse, where the airfoil rocket loses its margin at its top speed; more drag or less
+        // thrust keeps it too slow to.
+        let ids: Vec<_> = rocket.parts().iter().map(|p| p.id).chain(rocket.radials().iter().map(|r| r.id)).collect();
+        for id in ids {
+            rocket.set_finish(id, bowshock_model::Finish::custom(20e-6));
+        }
         let fins: Vec<_> = rocket.radials().iter().map(|r| (r.id, r.kind.clone(), r.count)).collect();
         for (id, mut kind, count) in fins {
             if let bowshock_model::RadialKind::FinSet { span, .. } = &mut kind {
@@ -231,7 +236,11 @@ mod tests {
             rocket.set_radial(id, kind, count);
             rocket.set_fin_section(id, section);
         }
-        crate::flight::prepare_rocket(rocket, &bowshock_motors::MotorDb::bundled(), &crate::flight::Spec::default()).unwrap().0
+        let mut input = crate::flight::prepare_rocket(rocket, &bowshock_motors::MotorDb::bundled(), &crate::flight::Spec::default()).unwrap().0;
+        for motor in input.vehicle.stages.iter_mut().filter_map(|s| s.motor.as_mut()) {
+            motor.curve.points.iter_mut().for_each(|p| p.1 /= 1.0 + bowshock_motors::DELIVERED_IMPULSE_BIAS);
+        }
+        input
     }
 
     #[test]

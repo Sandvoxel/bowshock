@@ -123,11 +123,11 @@ fn nose_shapes_and_finishes_use_the_exact_names() {
     assert_eq!(names(NoseShape::VonKarman).0, "Von Karman Ogive");
     assert_eq!(names(NoseShape::Elliptical).0, "Elliptical");
     assert_eq!(names(NoseShape::Parabolic).0, "Parabolic");
-    assert_eq!(names(NoseShape::Haack(1.0 / 3.0)), ("LV-Haack".to_string(), false, 1));
-    assert_eq!(names(NoseShape::PowerSeries(0.5)), ("Power Law".to_string(), true, 1));
+    assert_eq!(names(NoseShape::Haack(1.0 / 3.0)), ("LV-Haack".to_string(), false, 0));
+    assert_eq!(names(NoseShape::PowerSeries(0.5)), ("Power Law".to_string(), true, 0));
     // a Haack series RASAero II does not have is the nearest one it does, said so
     let (shape, _, warnings) = names(NoseShape::Haack(1.0));
-    assert_eq!((shape.as_str(), warnings), ("Tangent Ogive", 2));
+    assert_eq!((shape.as_str(), warnings), ("Tangent Ogive", 1));
     let finish = |f: Finish| {
         let mut r = Rocket::default();
         let nose = r.insert(0, PartKind::NoseCone { shape: NoseShape::Conical, length: 0.2, diameter: 0.05, tip_radius: 0.0 }).unwrap();
@@ -167,7 +167,7 @@ fn two_stages_follow_the_examples_booster() {
     // the sustainer's tube is the example's, fins flush at 7 in
     let tube = child(design, "BodyTube");
     near(val(child(tube, "Fin"), "Location"), 7.0);
-    assert_eq!(e.warnings.len(), 1, "{:?}", e.warnings);
+    assert!(e.warnings.is_empty(), "{:?}", e.warnings);
 }
 
 /// A launch site and a flight, in the file's units (feet, degrees F, mph; pounds and inches); without them the site is the default and the list empty.

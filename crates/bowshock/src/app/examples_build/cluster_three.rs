@@ -86,7 +86,7 @@ pub(super) fn build_cluster_three() -> Rocket {
     r.rename_configuration(h70, "3x H70W");
     load(&mut r, &db, h70, mount, "H70W", "AeroTech", Some(12.0));
     let g104 = r.add_configuration("3x G104T");
-    load(&mut r, &db, g104, mount, "G104T", "AeroTech", Some(8.0));
+    load(&mut r, &db, g104, mount, "G104T", "AeroTech", Some(7.0));
     let h128 = r.add_configuration("3x H128W");
     load(&mut r, &db, h128, mount, "H128W", "AeroTech", None);
 

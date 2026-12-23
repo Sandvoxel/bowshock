@@ -363,9 +363,9 @@ fn the_chooser_refuses_a_rocket_without_a_mount() {
     assert!(Picker::open(app.ctx()).is_err());
 }
 
-/// What the chooser shows of a motor is what the flight flies: the J570W's data file holds 1033.8 N·s and the motor is certified (and flown) at 973.1.
+/// The chooser shows a motor at its certified impulse: the J570W's data file holds 1033.8 N·s and the motor is certified at 973.1.
 #[test]
-fn the_chooser_shows_a_motor_as_it_flies_and_names_the_files_own_impulse() {
+fn the_chooser_shows_a_motor_as_certified_and_names_the_files_own_impulse() {
     let (mut app, mut picker, _mount) = chooser();
     let ctx = app.ctx_mut();
     let motors = ctx.physics.motors().motors.clone();
@@ -374,14 +374,14 @@ fn the_chooser_shows_a_motor_as_it_flies_and_names_the_files_own_impulse() {
     let cell = |lines: &[detail::Spec], name: &str| lines.iter().find(|l| l.name == name).map(|l| l.cells.clone());
     let one = detail::spec_lines(&picker, ctx, &[j570]);
     assert_eq!(cell(&one, "Total impulse").unwrap(), ["J · 973 N·s"]);
-    assert_eq!(cell(&one, "Curve file").unwrap(), ["1034 N·s, flown at the certified 973"]);
+    assert_eq!(cell(&one, "Curve file").unwrap(), ["1034 N·s, scaled to the certified 973"]);
     // the J530 file is within a newton-second of its listing: nothing to say
     assert!(cell(&detail::spec_lines(&picker, ctx, &[j530]), "Curve file").is_none());
     // side by side the file's own impulse is a row of its own, empty for a motor whose file reads the same
     let two = detail::spec_lines(&picker, ctx, &[j570, j530]);
     assert_eq!(cell(&two, "Total impulse").unwrap()[0], "973");
     assert_eq!(cell(&two, "Curve file").unwrap(), ["1034", "—"]);
-    // the plot is the curve as flown (`from_model::thrust_curve` hands the same points to the flight)
+    // the plot is at the certified impulse too
     picker.update(Message::Select(j570), ctx);
     let peak = picker.curve.0.panels[0].series[0].points.iter().map(|p| p.1).fold(0.0, f64::max);
     assert!((peak - motors[j570].max_thrust()).abs() < 1e-6 && (peak - 0.9413 * 1149.795).abs() < 0.1, "{peak}");

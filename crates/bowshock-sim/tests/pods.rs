@@ -320,18 +320,19 @@ fn strap_on_motors_add_thrust_mass_and_apogee() {
     let (full, ..) = boosted(true);
     let (core_motor, pod_motor) = (db.find("I218R").unwrap(), db.find("G80T").unwrap());
 
-    // The stage's one equivalent motor: thrust summed (two copies of the pod's motor), masses summed, burn as long as the longest.
+    // The stage's one equivalent motor: thrust as delivered and summed (two copies of the pod's motor), masses summed, burn as long as the longest.
+    let delivered = 1.0 + bowshock_motors::DELIVERED_IMPULSE_BIAS;
     let v = fly(&full);
     assert_eq!(v.stages.len(), 1);
     let m = v.stages[0].motor.as_ref().unwrap();
     for t in [0.05, 0.3, 0.8, 1.5] {
-        let expected = core_motor.thrust(t) + 2.0 * pod_motor.thrust(t);
+        let expected = delivered * (core_motor.thrust(t) + 2.0 * pod_motor.thrust(t));
         assert!((m.curve.thrust(t) - expected).abs() < 1e-6 * expected.max(1.0) + 0.5, "t {t}: {} vs {expected}", m.curve.thrust(t));
     }
     assert!((m.curve.total_mass - (core_motor.total_mass + 2.0 * pod_motor.total_mass)).abs() < 1e-12);
     assert!((m.curve.propellant_mass - (core_motor.propellant_mass + 2.0 * pod_motor.propellant_mass)).abs() < 1e-12);
     assert!((m.curve.burn_time() - core_motor.burn_time().max(pod_motor.burn_time())).abs() < 1e-12);
-    assert!((m.curve.total_impulse() - (core_motor.total_impulse() + 2.0 * pod_motor.total_impulse())).abs() < 0.01 * m.curve.total_impulse());
+    assert!((m.curve.total_impulse() - delivered * (core_motor.total_impulse() + 2.0 * pod_motor.total_impulse())).abs() < 0.01 * m.curve.total_impulse());
     // The core motor's size and ejection charge stay.
     assert_eq!((m.curve.length, m.curve.diameter), (core_motor.length, core_motor.diameter));
     assert_eq!(m.ejection_delay, Some(8.0));
@@ -422,7 +423,8 @@ fn strap_ons_leave_with_their_stage_and_fire_alone_without_a_core_motor() {
     // The booster stage has no core motor: its motor is the two pod motors, with the diameter of 0 that takes nothing from the
     // core's base, their ejection delay and the stage's own ignition (at launch).
     let m = full.stages[0].motor.as_ref().unwrap();
-    assert!((m.curve.thrust(0.3) - 2.0 * g80.thrust(0.3)).abs() < 1e-6 * g80.thrust(0.3).max(1.0) + 0.5);
+    let expected = 2.0 * (1.0 + bowshock_motors::DELIVERED_IMPULSE_BIAS) * g80.thrust(0.3);
+    assert!((m.curve.thrust(0.3) - expected).abs() < 1e-6 * expected.max(1.0) + 0.5);
     assert!((m.curve.total_mass - 2.0 * g80.total_mass).abs() < 1e-12);
     assert_eq!((m.curve.diameter, m.ejection_delay), (0.0, Some(4.0)));
     assert_eq!(m.ignition, bowshock_sim::Timing::LAUNCH);
