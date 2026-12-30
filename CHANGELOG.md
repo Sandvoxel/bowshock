@@ -6,6 +6,46 @@ The aerodynamic model has its own, more detailed research log: [`docs/aero-chang
 
 ## [Unreleased](changelog.d/)
 
+## v0.1.3 (2026-12-29)
+
+### Added
+
+#### Build
+
+- Fins have an **Edge radius**, for the drag of a rounded leading edge. It matters most on fast rockets. It is written to RASAero exports too.
+
+#### Simulate
+
+- Record the apogee a rocket really reached with **Real apogee** in a flight's conditions. Its other flights then show **From past flights**: the simulated apogee corrected by how far the model was off.
+
+### Accuracy
+
+#### Flight simulation
+
+- Apogee predictions are closer to real flights, and most come out a few percent lower. Catalogue motors now fly 2.7 % under their certified impulse, which is what published repeat tests measured, and Regular paint is 30 µm instead of 20 µm. On 68 real flights the average apogee error went from 10.8 % to 8.3 %.
+
+### Bug fixes
+
+#### General
+
+- Text no longer runs together or gets cut off in several places: the motor chooser's class letters, the "max" drill depth beside Drill off, axis numbers on short Analyze plots, body names and limit labels crossed by a curve, the "Beyond flight envelope" label, and numbers on the Station Lanes ruler under its ticks or a recovery marker. Fires at now lines up with the fields around it in a narrow Inspector.
+
+#### Build
+
+- A booster's parachute with nothing closing the front of its tube now comes out where the stages separate, instead of warning that it has no joint to open; a solid bulkhead ahead of it still blocks that way.
+
+#### Flight simulation
+
+- A rocket whose motor case has no mass no longer tumbles at burnout.
+
+#### Motors
+
+- Animal Motor Works motors are found by their own name (J450, L1080) in the motor chooser.
+
+#### Files and import/export
+
+- Importing an OpenRocket file keeps a stage's own mass override. It was dropped before, so the rocket flew too light.
+
 ## v0.1.2 (2026-12-16)
 
 ### Added
